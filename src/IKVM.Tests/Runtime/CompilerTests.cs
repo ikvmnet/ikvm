@@ -444,6 +444,49 @@ namespace IKVM.Tests.Runtime
         }
 
         [TestMethod]
+        [DataRow(false)]
+        [DataRow(true)]
+        public void ClassFormatErrorIsThrownWhenMethodIsCalled(bool jsr)
+        {
+            // the exception block starts inside the invokestatic, which the parser leaves to the verifier to reject; a
+            // method with a subroutine is rejected by the jsr inliner before the verifier sees it
+            var c = new TestClassBuilder(jsr ? "CompilerClassFormatErrorJsr" : "CompilerClassFormatError");
+            c.AddMethod("m", "()I", 1, 1, (code, handlers) =>
+            {
+                var start = code.Offset;
+                code.InvokeStatic(c.F);
+                var end = code.Offset;
+                if (jsr)
+                {
+                    var subroutine = code.DefineLabel();
+                    code.Jsr(subroutine);
+                    code.Iconst1();
+                    code.Ireturn();
+                    code.MarkLabel(subroutine);
+                    code.Astore0();
+                    code.Ret(0);
+                }
+                else
+                {
+                    code.Iconst1();
+                    code.Ireturn();
+                }
+
+                var handler = code.Offset;
+                code.Pop();
+                code.Iconst0();
+                code.Ireturn();
+                handlers.Add(((ushort)(start + 1), end, handler, c.Class("java/lang/Exception")));
+            });
+
+            var clazz = c.Load();
+            var type = clazz.GetRuntimeType();
+            Invoke(type, "f").Should().BeNull();
+            FluentActions.Invoking(() => Invoke(type, "m")).Should().Throw<java.lang.ClassFormatError>()
+                .Which.getMessage().Should().StartWith("Illegal exception table");
+        }
+
+        [TestMethod]
         public void MissingMethodIsThrownWhenCalled()
         {
             var c = new TestClassBuilder("CompilerMissingMethod");

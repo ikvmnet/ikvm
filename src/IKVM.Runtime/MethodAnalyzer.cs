@@ -66,35 +66,15 @@ namespace IKVM.Runtime
         /// <param name="classFileMethod"></param>
         /// <param name="classLoader"></param>
         /// <exception cref="VerifyException"></exception>
-        /// <exception cref="ClassFormatError"></exception>
+        /// <exception cref="ClassFormatException"></exception>
         internal MethodAnalyzer(RuntimeContext context, RuntimeJavaType host, RuntimeJavaType type, RuntimeJavaMethod method, ClassFile classFile, Method classFileMethod, RuntimeClassLoader classLoader) :
-            base(classFile.TypeSystem, host, type, classFile, CheckMethod(classFile, classFileMethod), method?.GetParameters(), method?.ReturnType)
+            base(classFile.TypeSystem, host, type, classFile, classFileMethod, method?.GetParameters(), method?.ReturnType)
         {
             _context = context ?? throw new ArgumentNullException(nameof(context));
             _method = method;
             _classLoader = classLoader;
 
             Verify();
-        }
-
-        /// <summary>
-        /// Performs the checks the base verifier would, but reports an illegal exception table as a <see cref="ClassFormatError"/>.
-        /// </summary>
-        /// <param name="classFile"></param>
-        /// <param name="classFileMethod"></param>
-        /// <returns></returns>
-        /// <exception cref="VerifyException"></exception>
-        /// <exception cref="ClassFormatError"></exception>
-        static Method CheckMethod(ClassFile classFile, Method classFileMethod)
-        {
-            if (classFileMethod.VerifyError != null)
-                throw new VerifyException(classFileMethod.VerifyError);
-
-            // TODO figure out if we should throw this during class loading
-            if (HasValidExceptionTable(classFileMethod) == false)
-                throw new ClassFormatError($"Illegal exception table (class: {classFile.Name}, method: {classFileMethod.Name}, signature: {classFileMethod.Signature}");
-
-            return classFileMethod;
         }
 
         /// <inheritdoc />

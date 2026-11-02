@@ -361,7 +361,7 @@ namespace IKVM.Runtime
             /// <param name="classLoader"></param>
             /// <param name="flags"></param>
             /// <exception cref="VerifyException"></exception>
-            /// <exception cref="ClassFormatError"></exception>
+            /// <exception cref="ClassFormatException"></exception>
             /// <exception cref="InvalidOperationException"></exception>
             /// <exception cref="NotImplementedException"></exception>
             internal JsrMethodAnalyzer(RuntimeJavaMethod mw, ClassFile classFile, Method method, RuntimeClassLoader classLoader, InstructionFlags[] flags)
@@ -391,7 +391,7 @@ namespace IKVM.Runtime
                 }
                 catch (IndexOutOfRangeException)
                 {
-                    throw new ClassFormatError(string.Format("Illegal exception table (class: {0}, method: {1}, signature: {2}", classFile.Name, method.Name, method.Signature));
+                    throw new ClassFormatException("Illegal exception table (class: {0}, method: {1}, signature: {2})", classFile.Name, method.Name, method.Signature);
                 }
 
                 // start by computing the initial state, the stack is empty and the locals contain the arguments
