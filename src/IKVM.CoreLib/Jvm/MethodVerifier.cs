@@ -580,7 +580,9 @@ namespace IKVM.CoreLib.Jvm
 
                                         s.MultiPopAnyType(cpi.GetArgTypes()!.Length);
 
-                                        if (inst.NormalizedOpCode != NormalizedOpCode.InvokeStatic && inst.NormalizedOpCode != NormalizedOpCode.DynamicInvokeStatic)
+                                        // the runtime patches invokestatic into PrivilegedInvokeStatic or MethodHandleLink, then runs the
+                                        // type flow again when it demotes a fault block, so those have no receiver either
+                                        if (inst.NormalizedOpCode is not (NormalizedOpCode.InvokeStatic or NormalizedOpCode.DynamicInvokeStatic or NormalizedOpCode.PrivilegedInvokeStatic or NormalizedOpCode.MethodHandleLink))
                                         {
                                             var type = s.PopType();
                                             if (ReferenceEquals(cpi.Name, StringConstants.INIT))

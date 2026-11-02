@@ -104,6 +104,23 @@ namespace IKVM.CoreLib.Tests.Jvm
 
         }
 
+        /// <summary>
+        /// A verifier that can run its type flow again, as the runtime does after it has patched the code and demoted a
+        /// fault block.
+        /// </summary>
+        sealed class ReanalyzingVerifier : MethodVerifier
+        {
+
+            public ReanalyzingVerifier(TestJvmTypeSystem typeSystem, ClassFile classFile, Method method, TestJavaType[] argTypes, TestJavaType returnType) :
+                base(typeSystem, null, Subject, classFile, method, argTypes, returnType)
+            {
+
+            }
+
+            public void Reanalyze() => AnalyzeTypeFlow();
+
+        }
+
         static Method GetMethod(ClassFile classFile, string name, string signature)
         {
             signature = signature.Replace('/', '.');
@@ -561,6 +578,62 @@ namespace IKVM.CoreLib.Tests.Jvm
             var exception = info.GetRawStackType(4, 0);
             exception.IsFaultBlockException.Should().BeTrue();
             exception.Index.Should().Be(4);
+        }
+
+        [TestMethod]
+        public void PrivilegedInvokeStaticHasNoReceiverWhenFlowRunsAgain()
+        {
+            VerifyPatchedStaticInvokeAgain(NormalizedOpCode.PrivilegedInvokeStatic);
+        }
+
+        [TestMethod]
+        public void MethodHandleLinkHasNoReceiverWhenFlowRunsAgain()
+        {
+            VerifyPatchedStaticInvokeAgain(NormalizedOpCode.MethodHandleLink);
+        }
+
+        /// <summary>
+        /// Patches the invokestatic in a catch-all handler to the given opcode, then demotes the handler and runs the type
+        /// flow again, as the runtime does. The handler stores its exception, so demoting it changes the type of a local
+        /// at every instruction up to the call, and the second run reaches the patched call.
+        /// </summary>
+        static void VerifyPatchedStaticInvokeAgain(NormalizedOpCode opCode)
+        {
+            var builder = new SubjectBuilder();
+            builder.AddMethod(AccessFlag.Public | AccessFlag.Static, "m", "(Ljava/lang/Object;)Ljava/lang/Object;", 1, 2, (code, handlers) =>
+            {
+                var start = code.Offset;
+                code.InvokeStatic(builder.Constants.GetOrAddMethodref("Subject", "f", "()V"));
+                var end = code.Offset;
+                code.Aload0();
+                code.Areturn();
+                var handler = code.Offset;
+                code.Astore1();
+                code.Aload0();
+                code.InvokeStatic(builder.Constants.GetOrAddMethodref("Subject", "s", "(Ljava/lang/Object;)Ljava/lang/Object;"));
+                code.Areturn();
+                handlers.Add((start, end, handler, default));
+            });
+
+            var typeSystem = new TestJvmTypeSystem(false, Subject);
+            var classFile = builder.Link(typeSystem);
+            var method = GetMethod(classFile, "m", "(Ljava/lang/Object;)Ljava/lang/Object;");
+            var verifier = new ReanalyzingVerifier(typeSystem, classFile, method, [TestTypes.Object], TestTypes.Object);
+            verifier.Verify();
+
+            // invokestatic, aload_0, areturn, astore_1 (handler), aload_0, invokestatic, areturn
+            var info = verifier.GetCodeInfo();
+            info.GetLocalType(5, 1).IsFaultBlockException.Should().BeTrue();
+
+            method.Instructions[5].PatchOpCode(opCode);
+            info.ClearFaultBlockException(3);
+            verifier.Reanalyze();
+
+            var exception = info.GetLocalType(5, 1);
+            exception.IsFaultBlockException.Should().BeFalse();
+            exception.Type.Should().BeSameAs(TestTypes.Throwable);
+            info.GetStackHeight(6).Should().Be(1);
+            info.GetRawStackType(6, 0).Type.Should().BeSameAs(TestTypes.Object);
         }
 
         [TestMethod]
