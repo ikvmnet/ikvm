@@ -678,6 +678,10 @@ jobs:
     - name: Setup WSL
       if: runner.os == 'Windows'
       uses: Vampire/setup-wsl@v7
+      with:
+        # The action defaults to WSL2, and starting the WSL2 VM can hang the runner until GitHub reports that it lost
+        # communication (actions/runner-images#14938). jtreg only needs WSL to run shell tests, and WSL1 does that.
+        wsl-version: 1
     - name: Setup Linux
       if: runner.os == 'Linux'
       shell: bash
