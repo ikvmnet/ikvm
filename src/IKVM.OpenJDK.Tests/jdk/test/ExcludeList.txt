@@ -3626,7 +3626,7 @@ java/awt/Focus/Headless/HeadlessDefaultKeyboardFocusManager.java                
 java/awt/Focus/ModalDialogInitialFocusTest/ModalDialogInitialFocusTest.html                                             generic-all
 java/awt/Focus/ModalExcludedWindowClickTest/ModalExcludedWindowClickTest.html                                           macosx-all
 java/awt/Focus/MouseClickRequestFocusRaceTest/MouseClickRequestFocusRaceTest.html                                       linux-all,macosx-all
-java/awt/Focus/NonFocusableBlockedOwnerTest/NonFocusableBlockedOwnerTest.html                                           macosx-all
+java/awt/Focus/NonFocusableBlockedOwnerTest/NonFocusableBlockedOwnerTest.html                                           linux-all,macosx-all
 java/awt/Focus/WindowUpdateFocusabilityTest/WindowUpdateFocusabilityTest.html                                           macosx-all,windows-all
 java/awt/font/GlyphVector/TestLayoutFlags.java                                                                          macosx-all
 java/awt/font/Underline/UnderlineTest.java                                                                              macosx-all
@@ -3762,7 +3762,7 @@ java/awt/Modal/FileDialog/FileDialogTKModal4Test.java                           
 java/awt/Modal/FileDialog/FileDialogTKModal5Test.java                                                                   generic-all
 java/awt/Modal/FileDialog/FileDialogTKModal6Test.java                                                                   generic-all
 java/awt/Modal/FileDialog/FileDialogTKModal7Test.java                                                                   generic-all
-java/awt/Modal/ModalBlockingTests/BlockingDDAppModalTest.java                                                           linux-all,macosx-all
+java/awt/Modal/ModalBlockingTests/BlockingDDAppModalTest.java                                                           generic-all
 java/awt/Modal/ModalBlockingTests/BlockingDDModelessTest.java                                                           generic-all
 java/awt/Modal/ModalBlockingTests/BlockingDDNonModalTest.java                                                           generic-all
 java/awt/Modal/ModalBlockingTests/BlockingDDSetModalTest.java                                                           generic-all
