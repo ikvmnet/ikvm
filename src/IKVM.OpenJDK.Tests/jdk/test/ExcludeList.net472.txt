@@ -1,0 +1,4 @@
+# The test keeps its exported object only in a local that is dead after exportObject, and RMI holds exports weakly
+# until the first DGC dirty call. The .NET Framework JIT ends the local's lifetime, so a GC in that window fails the
+# first call with NoSuchObjectException.
+java/rmi/server/RMISocketFactory/useSocketFactory/unicast/TCPEndpointReadBug.java                                       windows-all
