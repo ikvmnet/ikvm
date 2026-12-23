@@ -2658,6 +2658,12 @@ sun/net/ftp/FtpGetContent.java                                                  
 # likely fails because java.net.preferIPv4Stack isn't implemented
 sun/net/sdp/sanity.sh                                                                                                   linux-all
 
+# JDK-8397505: fails deterministically since the November 2026 Windows update (runner OS build 26100.33828):
+# SSPI rejects the tests' hard-coded NTLM challenge in the second stage. Not flaky. Remove once ext/openjdk
+# carries the JDK-8397505 test fix.
+sun/net/www/protocol/http/NTLMHeadTest.java                                                                             windows-all
+sun/net/www/protocol/http/TestTransparentNTLM.java                                                                      windows-all
+
 sun/net/www/protocol/http/RetryUponTimeout.java                                                                         linux-all
 sun/nio/cs/TestCompoundTest.java                                                                                        linux-all
 sun/nio/cs/Test4200310.sh                                                                                               generic-all
