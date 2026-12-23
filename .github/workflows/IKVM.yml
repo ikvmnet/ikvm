@@ -718,7 +718,7 @@ jobs:
         name: tests--${{ steps.test-name.outputs.result }}
         path: ${{ env.WORKPATH }}
     - name: Restore Tests
-      run: tar xzvf tests--${{ steps.test-name.outputs.result }}.tar.gz
+      run: tar xzf tests--${{ steps.test-name.outputs.result }}.tar.gz
       working-directory: ${{ env.WORKPATH }}
     - name: Delete Tests
       shell: pwsh
