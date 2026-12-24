@@ -93,6 +93,11 @@ public class ZipFile implements ZipConstants, Closeable
   // File from which zip entries are read.
   private final RandomAccessFile raf;
 
+  // Length of the file when it was opened. RandomAccessFile.length() finds the end by
+  // seeking to it and back, which moves the file pointer that fillBuffer uses under the
+  // raf lock, so it is called only here, before any stream exists.
+  private final long rafLength;
+
   // The entries of this zip file when initialized and not yet closed.
   private LinkedHashMap<String, ZipEntry> entries;
 
@@ -191,9 +196,10 @@ public class ZipFile implements ZipConstants, Closeable
     if ((mode & OPEN_DELETE) != 0)
       file.deleteOnExit();
     this.raf = new RandomAccessFile(file, "r");
+    this.rafLength = raf.length();
     this.name = file.getPath();
     this.charset = charset;
-    this.hasLocHeader = raf.length() >= 4 && raf.readInt() == (int)((LOCSIG << 24) | ((LOCSIG & 0xFF00) << 8) | ((LOCSIG & 0xFF0000) >> 8) | (LOCSIG >> 24));
+    this.hasLocHeader = rafLength >= 4 && raf.readInt() == (int)((LOCSIG << 24) | ((LOCSIG & 0xFF00) << 8) | ((LOCSIG & 0xFF0000) >> 8) | (LOCSIG >> 24));
 
     boolean valid = false;
 
@@ -234,8 +240,7 @@ public class ZipFile implements ZipConstants, Closeable
 
   /**
    * Read the central directory of a zip file and fill the entries
-   * array.  This is called exactly once when first needed. It is called
-   * while holding the lock on <code>raf</code>.
+   * array.  This is called once, from the constructor.
    *
    * @exception IOException if a i/o error occured.
    * @exception ZipException if the central directory is malformed 
@@ -594,6 +599,21 @@ public class ZipFile implements ZipConstants, Closeable
 
   private class PartialInputStream extends InputStream
   {
+    // getInputStream returns this stream itself for a STORED entry, and callers may read it
+    // from several threads, as ZipEntryFreeTest and MultiThreadedReadTest do. So available,
+    // read and skip hold this lock while they use the fields below. The other methods take no
+    // lock. They are called from those three, on streams that never escape (readEntries,
+    // getComment), or before getInputStream returns the stream (addDummyByte). The
+    // InflaterInputStream returned for a DEFLATED entry is not safe to share between threads,
+    // as in the JDK.
+    //
+    // The lock is private, rather than the stream's own monitor, because callers lock the
+    // stream too. InputStreamReader passes the stream to Reader as its lock, and Reader.skip
+    // holds that lock while it calls into the decoder, which then takes its own lock, the
+    // InputStreamReader. A read on another thread takes the decoder's lock first and then
+    // calls read or available here, so if these methods locked the stream, the two threads
+    // could deadlock. The lock order is lock, then raf.
+    private final Object lock = new Object();
     private final byte[] buffer;
     private long bufferOffset;
     private int pos;
@@ -611,7 +631,7 @@ public class ZipFile implements ZipConstants, Closeable
       buffer = new byte[bufferSize];
       bufferOffset = -buffer.length;
       pos = buffer.length;
-      end = raf.length();
+      end = rafLength;
       lazy = true;
     }
 
@@ -625,7 +645,7 @@ public class ZipFile implements ZipConstants, Closeable
        * Note that a comment has a maximum length of 64K, so that is the
        * maximum we search backwards.
        */
-      long length = raf.length();
+      long length = rafLength;
       if (length == 0)
         throw new ZipException("zip file is empty");
       long pos = length - ENDHDR;
@@ -644,19 +664,49 @@ public class ZipFile implements ZipConstants, Closeable
     {
     }
 
+    // Runs lazyInitialSeek the first time the stream is used. lazy is cleared first, because
+    // lazyInitialSeek reads through this stream. If the seek fails, the stream is put back as
+    // it was, so that the next call tries again rather than reading on from where it stopped.
+    private void initialSeek() throws IOException
+    {
+      lazy = false;
+      boolean done = false;
+      try
+        {
+          lazyInitialSeek();
+          done = true;
+        }
+      finally
+        {
+          if (!done)
+            {
+              lazy = true;
+              bufferOffset = -buffer.length;
+              pos = buffer.length;
+              end = rafLength;
+            }
+        }
+    }
+
     void setLength(long length)
     {
       end = bufferOffset + pos + length;
     }
 
-    private void fillBuffer() throws IOException
+    // Moves the buffer to offset and fills it. Until the fill succeeds, the buffer is empty at
+    // offset, so if the fill fails, the next read tries again rather than returning what the
+    // buffer held before.
+    private void fillBuffer(long offset) throws IOException
     {
-      if (closed)
-        throw new ZipException("ZipFile closed");
-
+      bufferOffset = offset - buffer.length;
+      pos = buffer.length;
       synchronized (raf)
         {
-          long len = end - bufferOffset;
+          // close() sets closed and closes raf while it holds this lock.
+          if (closed)
+            throw new ZipException("ZipFile closed");
+
+          long len = end - offset;
           if (len == 0 && dummyByteCount > 0)
             {
               buffer[0] = 0;
@@ -664,95 +714,95 @@ public class ZipFile implements ZipConstants, Closeable
             }
           else
             {
-              raf.seek(bufferOffset);
+              raf.seek(offset);
               raf.readFully(buffer, 0, (int) Math.min(buffer.length, len));
             }
         }
+      bufferOffset = offset;
+      pos = 0;
     }
     
     public int available() throws IOException
     {
-      if (lazy)
+      synchronized (lock)
         {
-          lazy = false;
-          lazyInitialSeek();
+          if (lazy)
+            initialSeek();
+          long amount = end - (bufferOffset + pos);
+          if (amount > Integer.MAX_VALUE)
+            return Integer.MAX_VALUE;
+          return (int) amount;
         }
-      long amount = end - (bufferOffset + pos);
-      if (amount > Integer.MAX_VALUE)
-        return Integer.MAX_VALUE;
-      return (int) amount;
     }
     
     public int read() throws IOException
     {
-      if (bufferOffset + pos >= end + dummyByteCount)
-        return -1;
-      if (pos == buffer.length)
+      synchronized (lock)
         {
-          if (lazy)
+          if (bufferOffset + pos >= end + dummyByteCount)
+            return -1;
+          if (pos == buffer.length)
             {
-              lazy = false;
-              lazyInitialSeek();
-              return read();
+              if (lazy)
+                {
+                  initialSeek();
+                  return read();
+                }
+              fillBuffer(bufferOffset + buffer.length);
             }
-          bufferOffset += buffer.length;
-          pos = 0;
-          fillBuffer();
+
+          return buffer[pos++] & 0xFF;
         }
-      
-      return buffer[pos++] & 0xFF;
     }
 
     public int read(byte[] b, int off, int len) throws IOException
     {
-      if (lazy)
+      synchronized (lock)
         {
-          lazy = false;
-          lazyInitialSeek();
-        }
+          if (lazy)
+            initialSeek();
 
-      if (len > end + dummyByteCount - (bufferOffset + pos))
-        {
-          len = (int) (end + dummyByteCount - (bufferOffset + pos));
-          if (len == 0)
-            return -1;
-        }
+          if (len > end + dummyByteCount - (bufferOffset + pos))
+            {
+              len = (int) (end + dummyByteCount - (bufferOffset + pos));
+              if (len == 0)
+                return -1;
+            }
 
-      int totalBytesRead = Math.min(buffer.length - pos, len);
-      System.arraycopy(buffer, pos, b, off, totalBytesRead);
-      pos += totalBytesRead;
-      off += totalBytesRead;
-      len -= totalBytesRead;
+          int totalBytesRead = Math.min(buffer.length - pos, len);
+          System.arraycopy(buffer, pos, b, off, totalBytesRead);
+          pos += totalBytesRead;
+          off += totalBytesRead;
+          len -= totalBytesRead;
 
-      while (len > 0)
-        {
-          bufferOffset += buffer.length;
-          pos = 0;
-          fillBuffer();
-          int remain = Math.min(buffer.length, len);
-          System.arraycopy(buffer, pos, b, off, remain);
-          pos += remain;
-          off += remain;
-          len -= remain;
-          totalBytesRead += remain;
+          while (len > 0)
+            {
+              fillBuffer(bufferOffset + buffer.length);
+              int remain = Math.min(buffer.length, len);
+              System.arraycopy(buffer, pos, b, off, remain);
+              pos += remain;
+              off += remain;
+              len -= remain;
+              totalBytesRead += remain;
+            }
+
+          return totalBytesRead;
         }
-      
-      return totalBytesRead;
     }
 
     public long skip(long amount) throws IOException
     {
-      if (lazy)
+      synchronized (lock)
         {
-          lazy = false;
-          lazyInitialSeek();
+          if (lazy)
+            initialSeek();
+          if (amount < 0)
+            return 0;
+          if (amount > end - (bufferOffset + pos))
+            amount = end - (bufferOffset + pos);
+          seek(bufferOffset + pos + amount);
+          return amount;
         }
-      if (amount < 0)
-        return 0;
-      if (amount > end - (bufferOffset + pos))
-        amount = end - (bufferOffset + pos);
-      seek(bufferOffset + pos + amount);
-      return amount;
     }
 
     void seek(long newpos) throws IOException
@@ -764,9 +814,7 @@ public class ZipFile implements ZipConstants, Closeable
         }
       else
         {
-          bufferOffset = newpos;
-          pos = 0;
-          fillBuffer();
+          fillBuffer(newpos);
         }
     }
 
