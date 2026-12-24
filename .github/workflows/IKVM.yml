@@ -549,29 +549,44 @@ jobs:
     runs-on: ${{ fromJSON('{"win-x86":["windows-2025-vs2026"],"win-x64":["windows-2025-vs2026"],"linux-x64":["ubuntu-24.04"],"linux-arm64":["ubuntu-24.04-arm"],"osx-x64":["macos-15-intel"],"osx-arm64":["macos-15"]}')[matrix.sys] }}
     steps:
     - name: Install Visual C++ Runtime
-      if: runner.os == 'Windows'
+      if: runner.os == 'Windows' && startsWith(matrix.run, 'IKVM.OpenJDK.Tests')
+      timeout-minutes: 10
       shell: pwsh
       run: |
-        # The PKCS11 provider loads native libraries built against the older MSVC
-        # runtimes. Without them its tests fail across every Windows partition, so
-        # this step is required rather than incidental.
+        # The NSS libraries that the jtreg PKCS11 tests and KeyToolTest load, from
+        # jdk/test/sun/security/pkcs11/nss/lib/windows-amd64, import MSVCR100.dll, so
+        # these jobs need the Visual C++ 2010 x64 runtime. Nothing else does: IKVM's
+        # own native libraries link the hybrid CRT.
         #
-        # community.chocolatey.org has taken out whole runs when unavailable, and
-        # Microsoft's direct download links for the pre-2012 redistributables have
-        # moved, so retry here rather than depend on either being reliable first
-        # time.
-        $ErrorActionPreference = 'Continue'
-        $installed = $false
-        for ($try = 1; $try -le 5; $try++) {
-            $out = choco install vcredist-all -y --no-progress --ignore-checksums 2>&1
-            $code = $LASTEXITCODE
-            $out | Write-Host
-            # when the feed cannot resolve a dependency choco reports "installed 0/0 packages" and still exits 0
-            if (($code -in 0, 1641, 3010) -and -not ($out -match 'installed 0/0 packages')) { $installed = $true; break }
-            Write-Host "attempt $try failed with $code, retrying"
-            Start-Sleep -Seconds (15 * $try)
+        # Download it from Microsoft rather than through Chocolatey, whose outages
+        # have failed whole runs. Every attempt starts from a fresh file, so a
+        # truncated or corrupt download cannot spoil the retries.
+        $ErrorActionPreference = 'Stop'
+        $ProgressPreference = 'SilentlyContinue'
+        $dll = Join-Path $env:WINDIR 'System32\msvcr100.dll'
+        if (Test-Path $dll) { Write-Host "$dll is already installed"; exit 0 }
+        $url = 'https://download.microsoft.com/download/1/6/5/165255E7-1014-4D0A-B094-B6A430A6BFFC/vcredist_x64.exe'
+        $exe = Join-Path $env:RUNNER_TEMP 'vcredist2010_x64.exe'
+        for ($try = 1; ; $try++) {
+            try {
+                Remove-Item $exe -Force -ErrorAction Ignore
+                Invoke-WebRequest $url -OutFile $exe -TimeoutSec 120
+                $size = (Get-Item $exe).Length
+                if ($size -lt 1MB) { throw "the download is only $size bytes" }
+                $sig = Get-AuthenticodeSignature $exe
+                if ($sig.Status -ne 'Valid') { throw "its signature is $($sig.Status): $($sig.StatusMessage)" }
+                if ($sig.SignerCertificate.Subject -notmatch '(^|, )O=Microsoft Corporation(,|$)') { throw "it is signed by $($sig.SignerCertificate.Subject)" }
+                break
+            } catch {
+                if ($try -ge 5) { throw "could not download the Visual C++ 2010 redistributable: $_" }
+                Write-Host "attempt $try failed: $_"
+                Start-Sleep -Seconds (15 * $try)
+            }
         }
-        if (-not $installed) { throw 'could not install the Visual C++ runtimes' }
+        Write-Host "downloaded $size bytes, SHA-256 $((Get-FileHash $exe -Algorithm SHA256).Hash), signed by $($sig.SignerCertificate.Subject)"
+        $p = Start-Process $exe -ArgumentList '/q', '/norestart' -Wait -PassThru
+        Write-Host "the installer exited with $($p.ExitCode)"
+        if (-not (Test-Path $dll)) { throw "$dll is missing after the install" }
     - name: Free Disk Space (Linux)
       if: runner.os == 'Linux'
       uses: jlumbroso/free-disk-space@v1.3.1
@@ -678,6 +693,10 @@ jobs:
     - name: Setup WSL
       if: runner.os == 'Windows'
       uses: Vampire/setup-wsl@v7
+      with:
+        # The action defaults to WSL2, and starting the WSL2 VM can hang the runner until GitHub reports that it lost
+        # communication (actions/runner-images#14938). jtreg only needs WSL to run shell tests, and WSL1 does that.
+        wsl-version: 1
     - name: Setup Linux
       if: runner.os == 'Linux'
       shell: bash
@@ -699,7 +718,7 @@ jobs:
         name: tests--${{ steps.test-name.outputs.result }}
         path: ${{ env.WORKPATH }}
     - name: Restore Tests
-      run: tar xzvf tests--${{ steps.test-name.outputs.result }}.tar.gz
+      run: tar xzf tests--${{ steps.test-name.outputs.result }}.tar.gz
       working-directory: ${{ env.WORKPATH }}
     - name: Delete Tests
       shell: pwsh
