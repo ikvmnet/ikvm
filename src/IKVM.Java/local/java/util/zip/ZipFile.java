@@ -664,20 +664,49 @@ public class ZipFile implements ZipConstants, Closeable
     {
     }
 
+    // Runs lazyInitialSeek the first time the stream is used. lazy is cleared first, because
+    // lazyInitialSeek reads through this stream. If the seek fails, the stream is put back as
+    // it was, so that the next call tries again rather than reading on from where it stopped.
+    private void initialSeek() throws IOException
+    {
+      lazy = false;
+      boolean done = false;
+      try
+        {
+          lazyInitialSeek();
+          done = true;
+        }
+      finally
+        {
+          if (!done)
+            {
+              lazy = true;
+              bufferOffset = -buffer.length;
+              pos = buffer.length;
+              end = rafLength;
+            }
+        }
+    }
+
     void setLength(long length)
     {
       end = bufferOffset + pos + length;
     }
 
-    private void fillBuffer() throws IOException
+    // Moves the buffer to offset and fills it. Until the fill succeeds, the buffer is empty at
+    // offset, so if the fill fails, the next read tries again rather than returning what the
+    // buffer held before.
+    private void fillBuffer(long offset) throws IOException
     {
+      bufferOffset = offset - buffer.length;
+      pos = buffer.length;
       synchronized (raf)
         {
           // close() sets closed and closes raf while it holds this lock.
           if (closed)
             throw new ZipException("ZipFile closed");
 
-          long len = end - bufferOffset;
+          long len = end - offset;
           if (len == 0 && dummyByteCount > 0)
             {
               buffer[0] = 0;
@@ -685,10 +714,12 @@ public class ZipFile implements ZipConstants, Closeable
             }
           else
             {
-              raf.seek(bufferOffset);
+              raf.seek(offset);
               raf.readFully(buffer, 0, (int) Math.min(buffer.length, len));
             }
         }
+      bufferOffset = offset;
+      pos = 0;
     }
     
     public int available() throws IOException
@@ -696,10 +727,7 @@ public class ZipFile implements ZipConstants, Closeable
       synchronized (lock)
         {
           if (lazy)
-            {
-              lazy = false;
-              lazyInitialSeek();
-            }
+            initialSeek();
           long amount = end - (bufferOffset + pos);
           if (amount > Integer.MAX_VALUE)
             return Integer.MAX_VALUE;
@@ -717,13 +745,10 @@ public class ZipFile implements ZipConstants, Closeable
             {
               if (lazy)
                 {
-                  lazy = false;
-                  lazyInitialSeek();
+                  initialSeek();
                   return read();
                 }
-              bufferOffset += buffer.length;
-              pos = 0;
-              fillBuffer();
+              fillBuffer(bufferOffset + buffer.length);
             }
 
           return buffer[pos++] & 0xFF;
@@ -735,10 +760,7 @@ public class ZipFile implements ZipConstants, Closeable
       synchronized (lock)
         {
           if (lazy)
-            {
-              lazy = false;
-              lazyInitialSeek();
-            }
+            initialSeek();
 
           if (len > end + dummyByteCount - (bufferOffset + pos))
             {
@@ -755,9 +777,7 @@ public class ZipFile implements ZipConstants, Closeable
 
           while (len > 0)
             {
-              bufferOffset += buffer.length;
-              pos = 0;
-              fillBuffer();
+              fillBuffer(bufferOffset + buffer.length);
               int remain = Math.min(buffer.length, len);
               System.arraycopy(buffer, pos, b, off, remain);
               pos += remain;
@@ -775,10 +795,7 @@ public class ZipFile implements ZipConstants, Closeable
       synchronized (lock)
         {
           if (lazy)
-            {
-              lazy = false;
-              lazyInitialSeek();
-            }
+            initialSeek();
           if (amount < 0)
             return 0;
           if (amount > end - (bufferOffset + pos))
@@ -797,9 +814,7 @@ public class ZipFile implements ZipConstants, Closeable
         }
       else
         {
-          bufferOffset = newpos;
-          pos = 0;
-          fillBuffer();
+          fillBuffer(newpos);
         }
     }
 

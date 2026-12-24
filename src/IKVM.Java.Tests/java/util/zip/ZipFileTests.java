@@ -5,6 +5,7 @@ import java.io.FileOutputStream;
 import java.io.IOException;
 import java.io.InputStream;
 import java.io.InputStreamReader;
+import java.io.RandomAccessFile;
 import java.util.Random;
 import java.util.concurrent.CountDownLatch;
 import java.util.concurrent.atomic.AtomicBoolean;
@@ -13,6 +14,7 @@ import java.util.concurrent.atomic.AtomicLongArray;
 import java.util.concurrent.atomic.AtomicReference;
 import java.util.zip.CRC32;
 import java.util.zip.ZipEntry;
+import java.util.zip.ZipException;
 import java.util.zip.ZipFile;
 import java.util.zip.ZipOutputStream;
 
@@ -239,6 +241,101 @@ public class ZipFileTests {
             join(60000, skipper, readerThread);
             if (failure.get() != null)
                 throw new AssertionError("a thread failed", failure.get());
+        } finally {
+            file.delete();
+        }
+    }
+
+    /**
+     * A read that fails must leave the stream where it was. Here the ZipFile is closed while the
+     * stream still has bytes in its buffer. The stream may return those, but once a read fails, every
+     * read after it must fail too, rather than return what the buffer held before. The JDK's stream
+     * reports the end instead, which also passes.
+     */
+    @cli.Microsoft.VisualStudio.TestTools.UnitTesting.TestMethodAttribute.Annotation()
+    public void shouldNotReturnStaleBytesAfterReadFails() throws Throwable {
+        byte[] data = new byte[64 * 1024];
+        new Random(3).nextBytes(data);
+        File file = createStoredZip(data, "entry");
+        try {
+            InputStream in;
+            try (ZipFile zip = new ZipFile(file)) {
+                in = zip.getInputStream(zip.getEntry("entry"));
+                for (int i = 0; i < 100; i++)
+                    if (in.read() != (data[i] & 0xFF))
+                        throw new AssertionError("read the wrong value for byte " + i);
+            }
+            // Whatever the stream still returns must be the entry's next bytes.
+            int offset = 100;
+            String stop;
+            while (true) {
+                int b;
+                try {
+                    b = in.read();
+                } catch (IOException e) {
+                    stop = "failing with " + e;
+                    break;
+                }
+                if (b == -1) {
+                    stop = "reporting the end";
+                    break;
+                }
+                if (offset == data.length || b != (data[offset] & 0xFF))
+                    throw new AssertionError("read the wrong value for byte " + offset + " after the ZipFile was closed");
+                offset++;
+            }
+            byte[] buf = new byte[16];
+            for (int i = 0; i < 3; i++) {
+                int b;
+                try {
+                    b = in.read();
+                } catch (IOException expected) {
+                    b = -1;
+                }
+                if (b != -1)
+                    throw new AssertionError("read() returned " + b + " after " + stop);
+                int n;
+                try {
+                    n = in.read(buf, 0, buf.length);
+                } catch (IOException expected) {
+                    n = -1;
+                }
+                if (n != -1)
+                    throw new AssertionError("read(byte[], int, int) returned " + n + " bytes after " + stop);
+            }
+        } finally {
+            file.delete();
+        }
+    }
+
+    /**
+     * If the first read cannot seek to the entry's data, here because the entry's local header is
+     * damaged, the stream must stay as it was, so that the next read fails the same way rather than
+     * return the header and the bytes after it.
+     */
+    @cli.Microsoft.VisualStudio.TestTools.UnitTesting.TestMethodAttribute.Annotation()
+    public void shouldNotReturnHeaderBytesAfterInitialSeekFails() throws Throwable {
+        byte[] data = new byte[4096];
+        new Random(4).nextBytes(data);
+        File file = createStoredZip(data, "entry");
+        try {
+            // The entry's local header starts the file. ZipFile reads the central directory when it
+            // opens the file, and that is left alone.
+            try (RandomAccessFile raf = new RandomAccessFile(file, "rw")) {
+                raf.write(0);
+            }
+            try (ZipFile zip = new ZipFile(file)) {
+                InputStream in = zip.getInputStream(zip.getEntry("entry"));
+                for (int i = 0; i < 3; i++) {
+                    int b;
+                    try {
+                        b = in.read();
+                    } catch (ZipException expected) {
+                        continue;
+                    }
+                    throw new AssertionError("read() returned " + b + " from an entry whose local header is damaged");
+                }
+            }
         } finally {
             file.delete();
         }
