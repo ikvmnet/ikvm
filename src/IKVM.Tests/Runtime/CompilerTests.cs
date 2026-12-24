@@ -444,6 +444,80 @@ namespace IKVM.Tests.Runtime
         }
 
         [TestMethod]
+        [DataRow(false)]
+        [DataRow(true)]
+        public void ClassFormatErrorIsThrownWhenMethodIsCalled(bool jsr)
+        {
+            // the exception block starts inside the invokestatic, which the parser leaves to the verifier to reject; a
+            // method with a subroutine is rejected by the jsr inliner before the verifier sees it
+            var c = new TestClassBuilder(jsr ? "CompilerClassFormatErrorJsr" : "CompilerClassFormatError");
+            c.AddMethod("m", "()I", 1, 1, (code, handlers) =>
+            {
+                var start = code.Offset;
+                code.InvokeStatic(c.F);
+                var end = code.Offset;
+                if (jsr)
+                {
+                    var subroutine = code.DefineLabel();
+                    code.Jsr(subroutine);
+                    code.Iconst1();
+                    code.Ireturn();
+                    code.MarkLabel(subroutine);
+                    code.Astore0();
+                    code.Ret(0);
+                }
+                else
+                {
+                    code.Iconst1();
+                    code.Ireturn();
+                }
+
+                var handler = code.Offset;
+                code.Pop();
+                code.Iconst0();
+                code.Ireturn();
+                handlers.Add(((ushort)(start + 1), end, handler, c.Class("java/lang/Exception")));
+            });
+
+            var clazz = c.Load();
+            var type = clazz.GetRuntimeType();
+            Invoke(type, "f").Should().BeNull();
+            FluentActions.Invoking(() => Invoke(type, "m")).Should().Throw<java.lang.ClassFormatError>()
+                .Which.getMessage().Should().StartWith("Illegal exception table");
+        }
+
+        [TestMethod]
+        public void PrivilegedStaticCallInDemotedFaultBlock()
+        {
+            // an anonymous class may call the private methods of its host, so the analyzer patches the call to a
+            // privileged invokestatic; the catch-all handler stores its exception and then returns, so the analyzer
+            // demotes it from a fault block and runs the type flow over the patched call again
+            var host = new TestClassBuilder("CompilerPrivilegedHost");
+            host.AddMethod(AccessFlag.Private | AccessFlag.Static, "p", "(Ljava/lang/Object;)Ljava/lang/Object;", 1, 1, (code, handlers) => code.Aload0().Areturn());
+            var hostClass = host.Load();
+
+            var guest = new TestClassBuilder("CompilerPrivilegedGuest");
+            guest.AddMethod("m", "(Ljava/lang/Object;)Ljava/lang/Object;", 1, 2, (code, handlers) =>
+            {
+                var start = code.Offset;
+                code.AconstNull();
+                code.Athrow();
+                var handler = code.Offset;
+                code.Astore1();
+                code.Aload0();
+                code.InvokeStatic(guest.Constants.GetOrAddMethodref(host.Name, "p", "(Ljava/lang/Object;)Ljava/lang/Object;"));
+                code.Areturn();
+                handlers.Add((start, handler, handler, default(ClassConstantHandle)));
+            });
+
+            var theUnsafe = ((java.lang.Class)typeof(global::sun.misc.Unsafe)).getDeclaredField("theUnsafe");
+            theUnsafe.setAccessible(true);
+            var clazz = ((global::sun.misc.Unsafe)theUnsafe.get(null)).defineAnonymousClass(hostClass.JavaClass, guest.ToArray(), null);
+            var type = global::ikvm.runtime.Util.getRuntimeTypeFromClass(clazz);
+            Invoke(type, "m", "x").Should().Be("x");
+        }
+
+        [TestMethod]
         public void MissingMethodIsThrownWhenCalled()
         {
             var c = new TestClassBuilder("CompilerMissingMethod");
