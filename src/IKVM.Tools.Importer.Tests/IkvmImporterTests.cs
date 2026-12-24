@@ -193,6 +193,41 @@ namespace IKVM.Tools.Importer.Tests
         }
 
         [TestMethod]
+        [DataRow("library")]
+        [DataRow("exe")]
+        public async Task AnnotationsOnAssemblyClassAreAppliedToAssembly(string target)
+        {
+            var c = new InMemoryCompiler([
+                new InMemoryCodeUnit("assembly", "@Deprecated class assembly { }"),
+                new InMemoryCodeUnit("test.Main", "package test; public class Main { public static void main(String[] args) { } }"),
+            ]);
+            c.Compile();
+
+            // the search for a main method stops at the first one, so put the class that has it last
+            var j = WriteJar(new()
+            {
+                ["assembly.class"] = c.GetClassBytes("assembly"),
+                ["test/Main.class"] = c.GetClassBytes("test.Main"),
+            });
+
+            var (ret, diagnostics) = await ImportWithDiagnosticsAsync(j, $"-target:{target}");
+            ret.Should().Be(0);
+            diagnostics.Should().ContainSingle(i => i.Id == 137);
+
+            using var pe = new PEReader(File.OpenRead(Path.ChangeExtension(j, ".dll")));
+            var md = pe.GetMetadataReader();
+            var attributes = md.GetAssemblyDefinition().GetCustomAttributes()
+                .Select(i => md.GetCustomAttribute(i).Constructor)
+                .Where(i => i.Kind == HandleKind.MemberReference)
+                .Select(i => md.GetMemberReference((MemberReferenceHandle)i).Parent)
+                .Where(i => i.Kind == HandleKind.TypeReference)
+                .Select(i => md.GetTypeReference((TypeReferenceHandle)i))
+                .Select(i => md.GetString(i.Namespace) + "." + md.GetString(i.Name));
+            attributes.Should().Contain("java.lang.DeprecatedAttribute");
+            md.TypeDefinitions.Select(i => md.GetString(md.GetTypeDefinition(i).Name)).Should().Contain("Main").And.NotContain("assembly");
+        }
+
+        [TestMethod]
         public async Task ModuleInfoAndMultiReleaseEntriesAreNotCompiled()
         {
             var j = WriteJar(new()
