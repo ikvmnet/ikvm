@@ -497,14 +497,14 @@ namespace IKVM.Runtime
                 if (store == -1)
                 {
                     // it's a method argument, it has no initial store, but the type is simply the parameter type
-                    type = codeInfo.FindCommonBaseType(type, codeInfo.GetLocalType(0, localIndex));
+                    type = MergeStoreType(codeInfo, type, codeInfo.GetLocalType(0, localIndex));
                     isArg = true;
                 }
                 else
                 {
                     if (method.Instructions[store].NormalizedOpCode == NormalizedOpCode.InvokeSpecial)
                     {
-                        type = codeInfo.FindCommonBaseType(type, codeInfo.GetLocalType(store + 1, localIndex));
+                        type = MergeStoreType(codeInfo, type, codeInfo.GetLocalType(store + 1, localIndex));
                     }
                     else if (method.Instructions[store].NormalizedOpCode == NormalizedOpCode.StaticError)
                     {
@@ -514,7 +514,7 @@ namespace IKVM.Runtime
                     else
                     {
                         Debug.Assert(IsStoreLocal(method.Instructions[store].NormalizedOpCode));
-                        type = codeInfo.FindCommonBaseType(type, codeInfo.GetStackType(store, 0));
+                        type = MergeStoreType(codeInfo, type, codeInfo.GetStackType(store, 0));
                     }
                 }
                 // we can't have an invalid type, because that would have failed verification earlier
@@ -572,6 +572,19 @@ namespace IKVM.Runtime
                     local = MergeLocals(codeInfo, locals, localByStoreSite, local, v);
                 }
             }
+        }
+
+        /// <summary>
+        /// Merges the type of another store into the type of a local. The type of a local without any stores yet is null,
+        /// which the first store replaces, even if it stores a primitive.
+        /// </summary>
+        /// <param name="codeInfo"></param>
+        /// <param name="type"></param>
+        /// <param name="storeType"></param>
+        /// <returns></returns>
+        static VerificationType MergeStoreType(CodeInfo codeInfo, VerificationType type, VerificationType storeType)
+        {
+            return type.IsNull ? storeType : codeInfo.FindCommonBaseType(type, storeType);
         }
 
         static long MakeKey(int i, int j)

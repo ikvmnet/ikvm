@@ -301,23 +301,20 @@ namespace IKVM.CoreLib.Jvm
             states[handlerIndex].ClearFaultBlockException();
         }
 
+        /// <summary>
+        /// Returns the type that values of both of the given types can be merged to, or top if there is none. Null and
+        /// 'java.lang.Object' merge with any reference, but not with an unusable value, a primitive or an object whose
+        /// constructor has not run, so those are ruled out first.
+        /// </summary>
+        /// <param name="typeSystem"></param>
+        /// <param name="states">The states of every instruction of the method, through which a fault block exception is cleared.</param>
+        /// <param name="type1"></param>
+        /// <param name="type2"></param>
+        /// <returns></returns>
         internal static VerificationType<TType> FindCommonBaseType(TTypeSystem typeSystem, InstructionState<TTypeSystem, TType, TMember, TField, TMethod>[] states, VerificationType<TType> type1, VerificationType<TType> type2)
         {
             // types are equal
             if (type1 == type2)
-                return type1;
-
-            // merging java.lang.Object with anything can only result in java.lang.Object
-            var obj = VerificationType<TType>.Reference(typeSystem.TypeOfJavaLangObject);
-            if (type1 == obj || type2 == obj)
-                return obj;
-
-            // first type is null, return second
-            if (type1.IsNull)
-                return type2;
-
-            // second type is null, return first
-            if (type2.IsNull)
                 return type1;
 
             // verifier invalid
@@ -343,6 +340,19 @@ namespace IKVM.CoreLib.Jvm
             // an object whose constructor has not run cannot be merged
             if (type1.IsUninitialized || type2.IsUninitialized)
                 return VerificationType<TType>.Top;
+
+            // first type is null, return second
+            if (type1.IsNull)
+                return type2;
+
+            // second type is null, return first
+            if (type2.IsNull)
+                return type1;
+
+            // merging java.lang.Object with any other reference can only result in java.lang.Object
+            var obj = VerificationType<TType>.Reference(typeSystem.TypeOfJavaLangObject);
+            if (type1 == obj || type2 == obj)
+                return obj;
 
             // only references remain
             var tw1 = type1.Type!;

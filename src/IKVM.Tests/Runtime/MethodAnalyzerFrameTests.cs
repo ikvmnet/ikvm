@@ -848,7 +848,7 @@ namespace IKVM.Tests.Runtime
         public void MergeOfIncompatibleLocalsMakesTheLocalUnusable()
         {
             var c = new TestClassBuilder("FrameMergeLocals");
-            c.AddMethod("m", "(I)V", 1, 4, (code, handlers) =>
+            c.AddMethod("m", "(I)V", 1, 6, (code, handlers) =>
             {
                 var other = code.DefineLabel();
                 var end = code.DefineLabel();
@@ -857,17 +857,21 @@ namespace IKVM.Tests.Runtime
                 code.Iconst1().Istore1();
                 code.Fconst1().Fstore2();
                 code.Ldc(c.Constants.GetOrAddString("s")).Astore3();
+                code.AconstNull().Astore(4);
+                code.Iconst1().Istore(5);
                 code.Goto(end);
                 code.MarkLabel(other);
                 code.Ldc(c.Constants.GetOrAddString("s")).Astore1();
                 code.Fconst1().Fstore2();
                 code.Ldc(c.Class("java/lang/Integer")).Pop().AconstNull().Astore3();
+                code.Iconst1().Istore(4);
+                code.AconstNull().Checkcast(c.Class("java/lang/Object")).Astore(5);
                 code.MarkLabel(end);
                 code.Return();
             });
 
             var frames = Frames(c, "m", "(I)V");
-            frames[frames.Length - 2].Should().Be("|I,top,F,java.lang.String");
+            frames[frames.Length - 2].Should().Be("|I,top,F,java.lang.String,top,top");
         }
 
         [TestMethod]
@@ -1185,6 +1189,27 @@ namespace IKVM.Tests.Runtime
                 code.Return();
             });
             ShouldFailVerification(c, "m", "(I)V");
+        }
+
+        [TestMethod]
+        public void MergeOfObjectAndIntOnStackIsVerifyError()
+        {
+            var c = new TestClassBuilder("FrameErrMergeObjectInt");
+            c.AddMethod("m", "(ILjava/lang/Object;)V", 1, 2, (code, handlers) =>
+            {
+                var other = code.DefineLabel();
+                var end = code.DefineLabel();
+                code.Iload0();
+                code.Ifeq(other);
+                code.Aload1();
+                code.Goto(end);
+                code.MarkLabel(other);
+                code.Iconst0();
+                code.MarkLabel(end);
+                code.Pop();
+                code.Return();
+            });
+            ShouldFailVerification(c, "m", "(ILjava/lang/Object;)V");
         }
 
         [TestMethod]

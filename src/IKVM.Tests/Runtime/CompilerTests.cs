@@ -446,6 +446,53 @@ namespace IKVM.Tests.Runtime
         [TestMethod]
         [DataRow(false)]
         [DataRow(true)]
+        public void CatchAnyHandlerSharesItsRethrow(bool isNull)
+        {
+            // the catch-any handler stores its exception and rethrows it, but shares the code that rethrows with a path
+            // that stores another reference, so it needs the exception and can't be compiled to a fault block; null
+            // merged with the exception can be thrown without a cast
+            var c = new TestClassBuilder(isNull ? "CompilerSharedRethrowNull" : "CompilerSharedRethrowObject");
+            c.AddMethod("m", "(ZLjava/lang/Object;)V", 1, 3, (code, handlers) =>
+            {
+                var protect = code.DefineLabel();
+                var rethrow = code.DefineLabel();
+                code.Iload0();
+                code.Ifeq(protect);
+                if (isNull)
+                    code.AconstNull();
+                else
+                    code.Aload1();
+                code.Astore2();
+                code.Goto(rethrow);
+                code.MarkLabel(protect);
+                var start = code.Offset;
+                code.Aload1();
+                code.Checkcast(c.Class("java/lang/Throwable"));
+                code.Athrow();
+                var handler = code.Offset;
+                code.Astore2();
+                code.MarkLabel(rethrow);
+                code.Aload2();
+                if (isNull == false)
+                    code.Checkcast(c.Class("java/lang/Throwable"));
+                code.Athrow();
+                handlers.Add((start, handler, handler, default(ClassConstantHandle)));
+            });
+
+            var type = c.Load().GetRuntimeType();
+            var e = new java.lang.IllegalStateException();
+            FluentActions.Invoking(() => Invoke(type, "m", false, e)).Should().Throw<java.lang.IllegalStateException>().Which.Should().BeSameAs(e);
+
+            // throwing null becomes a NullPointerException only once Java code catches it
+            if (isNull)
+                FluentActions.Invoking(() => Invoke(type, "m", true, e)).Should().Throw<NullReferenceException>();
+            else
+                FluentActions.Invoking(() => Invoke(type, "m", true, e)).Should().Throw<java.lang.IllegalStateException>().Which.Should().BeSameAs(e);
+        }
+
+        [TestMethod]
+        [DataRow(false)]
+        [DataRow(true)]
         public void ClassFormatErrorIsThrownWhenMethodIsCalled(bool jsr)
         {
             // the exception block starts inside the invokestatic, which the parser leaves to the verifier to reject; a
