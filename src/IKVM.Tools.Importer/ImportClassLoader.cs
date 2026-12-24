@@ -2811,6 +2811,10 @@ namespace IKVM.Tools.Importer
                             }
                         }
                     }
+                    catch (ByteCodeException)
+                    {
+
+                    }
                     catch (ClassFormatException)
                     {
 

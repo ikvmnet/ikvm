@@ -228,6 +228,27 @@ namespace IKVM.Tools.Importer.Tests
         }
 
         [TestMethod]
+        public async Task MainMethodSearchSkipsClassThatCannotBeRead()
+        {
+            var c = new InMemoryCompiler([new InMemoryCodeUnit("test.Main", "package test; public class Main { public static void main(String[] args) { } }")]);
+            c.Compile();
+            var main = c.GetClassBytes("test.Main");
+
+            // the search for a main method stops at the first one, so put the class that has it last
+            var j = WriteJar(new()
+            {
+                ["test/Truncated.class"] = main.Take(60).ToArray(),
+                ["test/Main.class"] = main,
+            });
+
+            var (ret, diagnostics) = await ImportWithDiagnosticsAsync(j, "-target:exe");
+            ret.Should().Be(0);
+
+            // the class is reported like it is when importing a library
+            diagnostics.Should().ContainSingle(i => i.Id == 101).Which.Args[0].Should().Be("test.Truncated");
+        }
+
+        [TestMethod]
         public async Task ModuleInfoAndMultiReleaseEntriesAreNotCompiled()
         {
             var j = WriteJar(new()
