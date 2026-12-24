@@ -93,6 +93,11 @@ public class ZipFile implements ZipConstants, Closeable
   // File from which zip entries are read.
   private final RandomAccessFile raf;
 
+  // Length of the file when it was opened. RandomAccessFile.length() finds the end by
+  // seeking to it and back, which moves the file pointer that fillBuffer uses under the
+  // raf lock, so it is called only here, before any stream exists.
+  private final long rafLength;
+
   // The entries of this zip file when initialized and not yet closed.
   private LinkedHashMap<String, ZipEntry> entries;
 
@@ -191,9 +196,10 @@ public class ZipFile implements ZipConstants, Closeable
     if ((mode & OPEN_DELETE) != 0)
       file.deleteOnExit();
     this.raf = new RandomAccessFile(file, "r");
+    this.rafLength = raf.length();
     this.name = file.getPath();
     this.charset = charset;
-    this.hasLocHeader = raf.length() >= 4 && raf.readInt() == (int)((LOCSIG << 24) | ((LOCSIG & 0xFF00) << 8) | ((LOCSIG & 0xFF0000) >> 8) | (LOCSIG >> 24));
+    this.hasLocHeader = rafLength >= 4 && raf.readInt() == (int)((LOCSIG << 24) | ((LOCSIG & 0xFF00) << 8) | ((LOCSIG & 0xFF0000) >> 8) | (LOCSIG >> 24));
 
     boolean valid = false;
 
@@ -625,7 +631,7 @@ public class ZipFile implements ZipConstants, Closeable
       buffer = new byte[bufferSize];
       bufferOffset = -buffer.length;
       pos = buffer.length;
-      end = raf.length();
+      end = rafLength;
       lazy = true;
     }
 
@@ -639,7 +645,7 @@ public class ZipFile implements ZipConstants, Closeable
        * Note that a comment has a maximum length of 64K, so that is the
        * maximum we search backwards.
        */
-      long length = raf.length();
+      long length = rafLength;
       if (length == 0)
         throw new ZipException("zip file is empty");
       long pos = length - ENDHDR;

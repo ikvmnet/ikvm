@@ -19,8 +19,11 @@ import java.util.zip.ZipOutputStream;
 @cli.Microsoft.VisualStudio.TestTools.UnitTesting.TestClassAttribute.Annotation()
 public class ZipFileTests {
 
+    static final String COMMENT = "ZipFileTests";
+
     /**
-     * Writes a zip file with one STORED entry per name, each holding the given data.
+     * Writes a zip file with one STORED entry per name, each holding the given data, and with
+     * COMMENT as its comment.
      */
     static File createStoredZip(byte[] data, String... names) throws IOException {
         CRC32 crc = new CRC32();
@@ -28,6 +31,7 @@ public class ZipFileTests {
         File file = File.createTempFile("ZipFileTests", ".zip");
         try (ZipOutputStream zip = new ZipOutputStream(new FileOutputStream(file))) {
             zip.setMethod(ZipOutputStream.STORED);
+            zip.setComment(COMMENT);
             for (String name : names) {
                 ZipEntry entry = new ZipEntry(name);
                 entry.setSize(data.length);
@@ -126,6 +130,66 @@ public class ZipFileTests {
             for (int v = 0; v < dataCounts.length; v++)
                 if (counts.get(v) != dataCounts[v])
                     throw new AssertionError("the readers got " + counts.get(v) + " bytes of value " + v + " between them, but the entry holds " + dataCounts[v]);
+        } finally {
+            file.delete();
+        }
+    }
+
+    /**
+     * Opening entry streams and reading the comment must not disturb a stream of the same ZipFile
+     * that another thread is reading. getInputStream and getComment used to call
+     * RandomAccessFile.length(), which seeks to the end of the file and back while other streams use
+     * the file pointer. getComment also reads the end of the file itself, through the same pointer.
+     */
+    @cli.Microsoft.VisualStudio.TestTools.UnitTesting.TestMethodAttribute.Annotation()
+    public void canOpenEntryStreamsWhileAnotherIsRead() throws Throwable {
+        byte[] data = new byte[1024 * 1024];
+        new Random(2).nextBytes(data);
+        File file = createStoredZip(data, "a", "b");
+        try (ZipFile zip = new ZipFile(file)) {
+            final ZipEntry a = zip.getEntry("a");
+            final ZipEntry b = zip.getEntry("b");
+            final AtomicBoolean done = new AtomicBoolean();
+            final AtomicReference<Throwable> failure = new AtomicReference<>();
+            Thread[] openers = new Thread[2];
+            for (int i = 0; i < openers.length; i++) {
+                openers[i] = new Thread(() -> {
+                    try {
+                        while (!done.get()) {
+                            zip.getInputStream(b).close();
+                            String comment = zip.getComment();
+                            if (!COMMENT.equals(comment))
+                                throw new AssertionError("getComment returned " + comment);
+                        }
+                    } catch (Throwable t) {
+                        failure.compareAndSet(null, t);
+                    }
+                }, "opener-" + i);
+            }
+            start(openers);
+            try {
+                byte[] buf = new byte[8192];
+                for (int round = 0; round < 20; round++) {
+                    try (InputStream in = zip.getInputStream(a)) {
+                        int offset = 0;
+                        for (int n; (n = in.read(buf, 0, buf.length)) != -1; ) {
+                            if (offset + n > data.length)
+                                throw new AssertionError("round " + round + " read more than the entry's " + data.length + " bytes");
+                            for (int i = 0; i < n; i++)
+                                if (buf[i] != data[offset + i])
+                                    throw new AssertionError("round " + round + " read the wrong value for byte " + (offset + i));
+                            offset += n;
+                        }
+                        if (offset != data.length)
+                            throw new AssertionError("round " + round + " read " + offset + " of the entry's " + data.length + " bytes");
+                    }
+                }
+            } finally {
+                done.set(true);
+                join(60000, openers);
+            }
+            if (failure.get() != null)
+                throw new AssertionError("an opener failed", failure.get());
         } finally {
             file.delete();
         }
