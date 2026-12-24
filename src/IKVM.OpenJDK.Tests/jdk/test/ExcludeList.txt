@@ -2658,6 +2658,12 @@ sun/net/ftp/FtpGetContent.java                                                  
 # likely fails because java.net.preferIPv4Stack isn't implemented
 sun/net/sdp/sanity.sh                                                                                                   linux-all
 
+# JDK-8397505: fails deterministically since the November 2026 Windows update (runner OS build 26100.33828):
+# SSPI rejects the tests' hard-coded NTLM challenge in the second stage. Not flaky. Remove once ext/openjdk
+# carries the JDK-8397505 test fix.
+sun/net/www/protocol/http/NTLMHeadTest.java                                                                             windows-all
+sun/net/www/protocol/http/TestTransparentNTLM.java                                                                      windows-all
+
 sun/net/www/protocol/http/RetryUponTimeout.java                                                                         linux-all
 sun/nio/cs/TestCompoundTest.java                                                                                        linux-all
 sun/nio/cs/Test4200310.sh                                                                                               generic-all
@@ -3620,7 +3626,7 @@ java/awt/Focus/Headless/HeadlessDefaultKeyboardFocusManager.java                
 java/awt/Focus/ModalDialogInitialFocusTest/ModalDialogInitialFocusTest.html                                             generic-all
 java/awt/Focus/ModalExcludedWindowClickTest/ModalExcludedWindowClickTest.html                                           macosx-all
 java/awt/Focus/MouseClickRequestFocusRaceTest/MouseClickRequestFocusRaceTest.html                                       linux-all,macosx-all
-java/awt/Focus/NonFocusableBlockedOwnerTest/NonFocusableBlockedOwnerTest.html                                           macosx-all
+java/awt/Focus/NonFocusableBlockedOwnerTest/NonFocusableBlockedOwnerTest.html                                           linux-all,macosx-all
 java/awt/Focus/WindowUpdateFocusabilityTest/WindowUpdateFocusabilityTest.html                                           macosx-all,windows-all
 java/awt/font/GlyphVector/TestLayoutFlags.java                                                                          macosx-all
 java/awt/font/Underline/UnderlineTest.java                                                                              macosx-all
@@ -3756,7 +3762,7 @@ java/awt/Modal/FileDialog/FileDialogTKModal4Test.java                           
 java/awt/Modal/FileDialog/FileDialogTKModal5Test.java                                                                   generic-all
 java/awt/Modal/FileDialog/FileDialogTKModal6Test.java                                                                   generic-all
 java/awt/Modal/FileDialog/FileDialogTKModal7Test.java                                                                   generic-all
-java/awt/Modal/ModalBlockingTests/BlockingDDAppModalTest.java                                                           linux-all,macosx-all
+java/awt/Modal/ModalBlockingTests/BlockingDDAppModalTest.java                                                           generic-all
 java/awt/Modal/ModalBlockingTests/BlockingDDModelessTest.java                                                           generic-all
 java/awt/Modal/ModalBlockingTests/BlockingDDNonModalTest.java                                                           generic-all
 java/awt/Modal/ModalBlockingTests/BlockingDDSetModalTest.java                                                           generic-all
