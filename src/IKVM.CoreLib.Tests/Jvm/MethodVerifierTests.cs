@@ -555,7 +555,13 @@ namespace IKVM.CoreLib.Tests.Jvm
         [TestMethod]
         public void BaloadOnIntArrayFails()
         {
-            Verifying("([I)I", 2, 1, code => code.Aload0().Iconst0().Baload().Ireturn()).Should().Throw<VerifyException>();
+            Verifying("([I)I", 2, 1, code => code.Aload0().Iconst0().Baload().Ireturn()).Should().Throw<VerifyException>().WithMessage("Byte or boolean array expected *");
+        }
+
+        [TestMethod]
+        public void BastoreOnIntArrayFails()
+        {
+            Verifying("([I)V", 3, 1, code => code.Aload0().Iconst0().Iconst0().Bastore().Return()).Should().Throw<VerifyException>().WithMessage("Byte or boolean array expected *");
         }
 
         [TestMethod]
@@ -829,6 +835,36 @@ namespace IKVM.CoreLib.Tests.Jvm
             var classFile = builder.Link(typeSystem);
             var verifier = new MethodVerifier(typeSystem, null, Subject, classFile, GetMethod(classFile, "m", "()V"), null, null);
             verifier.Invoking(v => v.Verify()).Should().Throw<VerifyException>();
+        }
+
+        /// <summary>
+        /// Verifies a static method that consists of the given code, without saying which method it is, which is how a
+        /// static initializer is checked for side effects.
+        /// </summary>
+        static Action VerifyingUnknown(Action<SubjectBuilder, CodeBuilder> emit)
+        {
+            var builder = new SubjectBuilder();
+            builder.AddStatic("m", "()V", 1, 0, code => emit(builder, code));
+
+            var typeSystem = new TestJvmTypeSystem(false, Subject);
+            var classFile = builder.Link(typeSystem);
+            return new MethodVerifier(typeSystem, null, Subject, classFile, GetMethod(classFile, "m", "()V"), null, null).Verify;
+        }
+
+        [TestMethod]
+        public void UnknownMethodCanOnlyStoreNullInReferenceField()
+        {
+            VerifyingUnknown((c, code) => code.AconstNull().PutStatic(c.Constants.GetOrAddFieldref("Subject", "o", "Ljava/lang/Object;")).Return())
+                .Should().NotThrow();
+            VerifyingUnknown((c, code) => code.Ldc(c.Constants.GetOrAddString("s")).PutStatic(c.Constants.GetOrAddFieldref("Subject", "o", "Ljava/lang/Object;")).Return())
+                .Should().Throw<VerifyException>().WithMessage("Null expected on stack *");
+        }
+
+        [TestMethod]
+        public void UnknownMethodCannotLoadReferenceField()
+        {
+            VerifyingUnknown((c, code) => code.GetStatic(c.Constants.GetOrAddFieldref("Subject", "o", "Ljava/lang/Object;")).Pop().Return())
+                .Should().Throw<VerifyException>().WithMessage("Primitive static field expected *");
         }
 
         [TestMethod]

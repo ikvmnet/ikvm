@@ -303,7 +303,7 @@ namespace IKVM.CoreLib.Jvm
 
                                         var type = s.PopArrayType();
                                         if (!IsNullOrUnloadable(type) && type.Type != ArrayOf(_typeSystem.TypeOfByte) && type.Type != ArrayOf(_typeSystem.TypeOfBoolean))
-                                            throw new VerifyException();
+                                            throw new VerifyException("Byte or boolean array expected");
 
                                         s.PushInt();
                                         break;
@@ -315,7 +315,7 @@ namespace IKVM.CoreLib.Jvm
 
                                         var type = s.PopArrayType();
                                         if (!IsNullOrUnloadable(type) && type.Type != ArrayOf(_typeSystem.TypeOfByte) && type.Type != ArrayOf(_typeSystem.TypeOfBoolean))
-                                            throw new VerifyException();
+                                            throw new VerifyException("Byte or boolean array expected");
 
                                         break;
                                     }
@@ -439,7 +439,7 @@ namespace IKVM.CoreLib.Jvm
                                                 break;
                                             case 'L':
                                             case '[':
-                                                throw new VerifyException();
+                                                throw new VerifyException("Primitive static field expected");
                                             default:
                                                 throw new InvalidOperationException();
                                         }
@@ -479,7 +479,7 @@ namespace IKVM.CoreLib.Jvm
                                             case 'L':
                                             case '[':
                                                 if (!s.PopAnyType().IsNull)
-                                                    throw new VerifyException();
+                                                    throw new VerifyException("Null expected on stack");
                                                 break;
                                             default:
                                                 throw new InvalidOperationException();

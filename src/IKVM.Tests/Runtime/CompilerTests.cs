@@ -444,6 +444,20 @@ namespace IKVM.Tests.Runtime
         }
 
         [TestMethod]
+        public void VerifyErrorFromReflectionNamesTheClass()
+        {
+            var c = new TestClassBuilder("CompilerVerifyErrorReflection");
+            c.AddDefaultConstructor();
+            c.AddMethod("m", "()V", 1, 0, (code, handlers) => code.Pop().Return());
+
+            var clazz = c.Load().JavaClass;
+            FluentActions.Invoking(() => clazz.getDeclaredMethods()).Should().Throw<java.lang.VerifyError>()
+                .Which.getMessage().Should().Be("CompilerVerifyErrorReflection");
+            FluentActions.Invoking(() => clazz.getDeclaredConstructors()).Should().Throw<java.lang.VerifyError>()
+                .Which.getMessage().Should().Be("CompilerVerifyErrorReflection");
+        }
+
+        [TestMethod]
         [DataRow(false)]
         [DataRow(true)]
         public void CatchAnyHandlerSharesItsRethrow(bool isNull)
