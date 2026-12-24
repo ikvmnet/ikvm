@@ -1,4 +1,6 @@
-﻿using System.IO;
+﻿using System;
+using System.Collections.Generic;
+using System.IO;
 using System.Runtime.InteropServices;
 using System.Text;
 using System.Threading.Tasks;
@@ -173,6 +175,13 @@ namespace IKVM.Tests.Java.java.net
             u.getPath().Should().Be("/tmp/foo");
         }
 
+        /// <summary>
+        /// Fetches a page from several badssl.com hosts, to show that TLS works with the certificates and key exchanges they use.
+        /// badssl.com is a public site that sometimes doesn't accept connections or stops answering, so a host that cannot be reached,
+        /// or a connect or read that times out, makes the result inconclusive rather than a failure. Other failures, such as a failed
+        /// handshake, a rejected certificate or a connection reset during the handshake, still fail the test.
+        /// </summary>
+        /// <param name="prefix"></param>
         [DataTestMethod]
         [DataRow("tls-v1-2")]
         [DataRow("sha256")]
@@ -188,11 +197,55 @@ namespace IKVM.Tests.Java.java.net
         [DataRow("dh1024")]
         public void CanGetFromURL(string prefix)
         {
-            var stm = new global::java.net.URL($"https://{prefix}.badssl.com/").openStream();
-            var buf = new byte[8192];
-            var bytesRead = stm.read(buf, 0, buf.Length);
-            var str = Encoding.UTF8.GetString(buf, 0, bytesRead);
-            str.Should().Contain($"{prefix}.badssl.com");
+            var url = $"https://{prefix}.badssl.com/";
+
+            try
+            {
+                // Without timeouts, a host that stops answering can hang the test. The read timeout is longer than the 60 seconds
+                // servers commonly allow for a handshake, so a handshake that IKVM stalls should end with the server closing the
+                // connection, which fails the test, rather than with a read timeout, which does not.
+                var con = new global::java.net.URL(url).openConnection();
+                con.setConnectTimeout(30000);
+                con.setReadTimeout(90000);
+                var stm = con.getInputStream();
+                var buf = new byte[8192];
+                var bytesRead = stm.read(buf, 0, buf.Length);
+                var str = Encoding.UTF8.GetString(buf, 0, bytesRead);
+                str.Should().Contain($"{prefix}.badssl.com");
+            }
+            catch (global::java.io.IOException e) when (IsUnavailable(e))
+            {
+                Assert.Inconclusive($"{url} could not be reached or stopped answering: {string.Join(" <- ", Causes(e))}");
+            }
+        }
+
+        /// <summary>
+        /// Returns whether the exception, or one of its causes, is a ConnectException, NoRouteToHostException, UnknownHostException or
+        /// SocketTimeoutException: the connection was refused, a connect or read timed out, there was no route to the host, or the name
+        /// did not resolve. On Windows, the OS giving up on a connection whose data goes unacknowledged is also reported as a read
+        /// timeout. The causes are searched because JSSE before 8u512 can wrap a read timeout in an SSLException.
+        /// </summary>
+        /// <param name="e"></param>
+        /// <returns></returns>
+        static bool IsUnavailable(Exception e)
+        {
+            foreach (var t in Causes(e))
+                if (t is global::java.net.ConnectException or global::java.net.NoRouteToHostException or global::java.net.UnknownHostException or global::java.net.SocketTimeoutException)
+                    return true;
+
+            return false;
+        }
+
+        /// <summary>
+        /// Returns the exception followed by its causes. Java lets a chain of causes loop, so it stops after sixteen.
+        /// </summary>
+        /// <param name="e"></param>
+        /// <returns></returns>
+        static IEnumerable<Exception> Causes(Exception e)
+        {
+            var depth = 0;
+            for (var t = e; t != null && depth < 16; t = (t as global::java.lang.Throwable)?.getCause(), depth++)
+                yield return t;
         }
 
         [TestMethod]
