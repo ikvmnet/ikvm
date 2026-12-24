@@ -94,6 +94,11 @@ namespace IKVM.Runtime
                         var v1 = locals[i];
                         var v2 = locals[j];
 
+                        // a fault block exception is not on the stack, so it is never stored in the local, and merging it
+                        // with another type would clear it now that the method has already been analyzed
+                        if (v1.type.IsFaultBlockException || v2.type.IsFaultBlockException)
+                            continue;
+
                         if (v1.name != null && v1.name == v2.name && v1.start_pc == v2.start_pc && v1.end_pc == v2.end_pc && v1.local == v2.local) // FIX: Kotlin’s constructor parameters for nested/anonymous classes often share the same LVT name, prevent merging distinct slots (e.g., two "$receiver" params in kotlin)
                         {
                             // we can only merge if the resulting type is valid (this protects against incorrect
