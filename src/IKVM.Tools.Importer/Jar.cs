@@ -94,6 +94,9 @@ namespace IKVM.Tools.Importer
                 get { return Jar.Items[Index].path; }
             }
 
+            /// <summary>
+            /// Removes the entry from the jar. A blank entry takes its place, because items refer to their entry by index.
+            /// </summary>
             internal void Remove()
             {
                 Jar.Items[Index] = new JarItem();
@@ -128,11 +131,15 @@ namespace IKVM.Tools.Importer
 
             public bool MoveNext()
             {
-                if (index + 1 < jar.Items.Count)
+                while (index + 1 < jar.Items.Count)
                 {
                     index++;
-                    return true;
+
+                    // skip the blank entries that removed items leave behind
+                    if (jar.Items[index].name != null)
+                        return true;
                 }
+
                 return false;
             }
         }

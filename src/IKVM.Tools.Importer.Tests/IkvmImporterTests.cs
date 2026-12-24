@@ -175,6 +175,24 @@ namespace IKVM.Tools.Importer.Tests
         }
 
         [TestMethod]
+        public async Task NoJarStubsLeavesNoTraceOfCompiledClassesInJar()
+        {
+            var j = WriteJar(new()
+            {
+                ["test/A.class"] = BuildClass(52, "test/A"),
+                ["test/B.class"] = BuildClass(55, "test/B"),
+                ["test/resource.bin"] = [1, 2, 3],
+            });
+
+            var (ret, _) = await ImportWithDiagnosticsAsync(j, "-nojarstubs");
+            ret.Should().Be(0);
+
+            // there is no class list, but a class that could not be compiled is still included as a resource
+            var entries = ReadEmbeddedJarEntries(Path.ChangeExtension(j, ".dll"));
+            entries.Select(i => i.FullName).Should().BeEquivalentTo("test/B.class", "test/resource.bin");
+        }
+
+        [TestMethod]
         public async Task ModuleInfoAndMultiReleaseEntriesAreNotCompiled()
         {
             var j = WriteJar(new()
@@ -223,11 +241,13 @@ namespace IKVM.Tools.Importer.Tests
         }
 
         /// <summary>
-        /// Imports the given jar and returns the exit code and the diagnostics that were reported.
+        /// Imports the given jar with the given additional options and returns the exit code and the diagnostics that were
+        /// reported. The assembly is written next to the jar.
         /// </summary>
         /// <param name="jar"></param>
+        /// <param name="options"></param>
         /// <returns></returns>
-        static async Task<(int, List<(int Id, string[] Args)>)> ImportWithDiagnosticsAsync(string jar)
+        static async Task<(int, List<(int Id, string[] Args)>)> ImportWithDiagnosticsAsync(string jar, params string[] options)
         {
             var ikvmLibs = Path.Combine(TESTBASE, "lib", "net8.0");
             var libPaths = DotNetSdkUtil.GetPathToReferenceAssemblies("net8.0", ".NET", "8.0");
@@ -243,6 +263,7 @@ namespace IKVM.Tools.Importer.Tests
             args.Add($"-runtime:{Path.Combine(ikvmLibs, "IKVM.Runtime.dll")}");
             args.Add("-nostdlib");
             args.Add($"-log:json,file={log}");
+            args.AddRange(options);
             args.Add($"-out:{asm}");
             args.Add(jar);
 
