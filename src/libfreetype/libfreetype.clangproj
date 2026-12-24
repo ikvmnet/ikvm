@@ -36,6 +36,7 @@
         <Compile Include="$(FreeTypeDir)src\cid\type1cid.c" />
         <Compile Include="$(FreeTypeDir)src\dlg\dlgwrap.c" />
         <Compile Include="$(FreeTypeDir)src\gzip\ftgzip.c" />
+        <Compile Include="$(FreeTypeDir)src\hvf\hvf.c" />
         <Compile Include="$(FreeTypeDir)src\lzw\ftlzw.c" />
         <Compile Include="$(FreeTypeDir)src\pcf\pcf.c" />
         <Compile Include="$(FreeTypeDir)src\pfr\pfr.c" />
