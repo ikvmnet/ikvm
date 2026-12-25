@@ -243,8 +243,20 @@ namespace IKVM.Reflection.Reader
         /// </summary>
         public override bool IsGenericType => IsGenericTypeDefinition;
 
-        /// <inheritdoc />
-        public override bool IsGenericTypeDefinition => _definition.GetGenericParameters().Count > 0;
+        /// <summary>
+        /// Gets a value indicating whether the type has generic parameters. The result is cached in the type flags,
+        /// because the emitter asks for every type it references.
+        /// </summary>
+        public override bool IsGenericTypeDefinition
+        {
+            get
+            {
+                if ((typeFlags & (TypeFlags.IsGenericTypeDefinition | TypeFlags.NotGenericTypeDefinition)) == 0)
+                    typeFlags |= _definition.GetGenericParameters().Count > 0 ? TypeFlags.IsGenericTypeDefinition : TypeFlags.NotGenericTypeDefinition;
+
+                return (typeFlags & TypeFlags.IsGenericTypeDefinition) != 0;
+            }
+        }
 
         /// <summary>
         /// Returns a <see cref="Type"/> object that represents a generic type definition from which the current generic

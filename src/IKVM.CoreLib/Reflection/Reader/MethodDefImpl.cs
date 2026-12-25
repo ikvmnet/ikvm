@@ -139,8 +139,18 @@ namespace IKVM.Reflection.Reader
         /// <inheritdoc />
         public override int MetadataToken => MetadataTokens.GetToken(_handle);
 
-        /// <inheritdoc />
-        public override bool IsGenericMethodDefinition => _definition.GetGenericParameters().Count > 0;
+        /// <summary>
+        /// Gets a value indicating whether the method has generic parameters. The parameters are read once, and a
+        /// method without any shares the empty array.
+        /// </summary>
+        public override bool IsGenericMethodDefinition
+        {
+            get
+            {
+                PopulateGenericArguments();
+                return _typeArgs.Length > 0;
+            }
+        }
 
         /// <summary>
         /// Gets a value indicating whether the method is generic. A method read from a MethodDef row is generic only
