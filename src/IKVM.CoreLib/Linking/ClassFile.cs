@@ -351,7 +351,7 @@ namespace IKVM.CoreLib.Linking
             try
             {
                 using var clazz = IKVM.ByteCode.Decoding.ClassFile.Read(bytes.AsMemory(offset, length));
-                return GetClassName(clazz, out isstub);
+                return GetClassName(clazz, bytes.AsSpan(offset, length), out isstub);
             }
             catch (IKVM.ByteCode.UnsupportedClassVersionException e)
             {
@@ -367,18 +367,140 @@ namespace IKVM.CoreLib.Linking
         /// This method returns the class name, and whether or not the class is an IKVM stub.
         /// </summary>
         /// <param name="reader"></param>
+        /// <param name="bytes">The bytes <paramref name="reader"/> read.</param>
         /// <param name="isstub"></param>
         /// <returns></returns>
         /// <exception cref="UnsupportedClassVersionException"></exception>
         /// <exception cref="ClassFormatException"></exception>
-        static string GetClassName(ByteCode.Decoding.ClassFile reader, out bool isstub)
+        static string GetClassName(ByteCode.Decoding.ClassFile reader, ReadOnlySpan<byte> bytes, out bool isstub)
         {
             if (UnsupportedClassVersionException.IsSupported(reader.Version) == false)
                 throw new UnsupportedClassVersionException(reader.Version);
 
             // this is a terrible way to go about encoding this information
-            isstub = reader.Constants.Any(i => i.Kind == ConstantKind.Utf8 && reader.Constants.Get((Utf8ConstantHandle)i).Value == "IKVM.NET.Assembly");
+            if (TryFindStubMarker(reader, bytes, out isstub) == false)
+                isstub = reader.Constants.Any(i => i.Kind == ConstantKind.Utf8 && reader.Constants.Get((Utf8ConstantHandle)i).Value == StubMarker);
+
             return string.Intern(reader.Constants.Get(reader.This).Name.Replace('/', '.'));
+        }
+
+        /// <summary>
+        /// The UTF-8 constant that marks a class file as an IKVM stub.
+        /// </summary>
+        const string StubMarker = "IKVM.NET.Assembly";
+
+        /// <summary>
+        /// Finds whether a UTF-8 constant of a class file is <see cref="StubMarker"/> by walking the bytes of its
+        /// constant pool, so that the constants are not decoded into strings; this runs for every class file the
+        /// importer reads.
+        /// </summary>
+        /// <param name="reader">The class file, already read from <paramref name="bytes"/>, so that its pool is well formed.</param>
+        /// <param name="bytes">The bytes of the class file.</param>
+        /// <param name="isstub">Whether the class file is a stub, if the pool could be walked.</param>
+        /// <returns><see langword="true"/> if the pool could be walked; otherwise <see langword="false"/>.</returns>
+        static bool TryFindStubMarker(ByteCode.Decoding.ClassFile reader, ReadOnlySpan<byte> bytes, out bool isstub)
+        {
+            isstub = false;
+
+            // magic, minor and major version, then the constant count
+            if (bytes.Length < 10)
+                return false;
+
+            var count = (bytes[8] << 8) | bytes[9];
+            var pos = 10;
+            for (int slot = 1; slot < count; slot++)
+            {
+                if (pos >= bytes.Length)
+                    return false;
+
+                int size;
+                switch (bytes[pos++])
+                {
+                    case 1: // Utf8
+                        if (pos + 2 > bytes.Length)
+                            return false;
+
+                        var length = (bytes[pos] << 8) | bytes[pos + 1];
+                        pos += 2;
+                        if (pos + length > bytes.Length)
+                            return false;
+
+                        if (length >= StubMarker.Length && IsStubMarker(reader, (ushort)slot, bytes.Slice(pos, length)))
+                        {
+                            isstub = true;
+                            return true;
+                        }
+
+                        size = length;
+                        break;
+                    case 7: // Class
+                    case 8: // String
+                    case 16: // MethodType
+                    case 19: // Module
+                    case 20: // Package
+                        size = 2;
+                        break;
+                    case 15: // MethodHandle
+                        size = 3;
+                        break;
+                    case 3: // Integer
+                    case 4: // Float
+                    case 9: // Fieldref
+                    case 10: // Methodref
+                    case 11: // InterfaceMethodref
+                    case 12: // NameAndType
+                    case 17: // Dynamic
+                    case 18: // InvokeDynamic
+                        size = 4;
+                        break;
+                    case 5: // Long
+                    case 6: // Double
+                        size = 8;
+                        slot++;
+                        break;
+                    default:
+                        return false;
+                }
+
+                pos += size;
+            }
+
+            return true;
+        }
+
+        /// <summary>
+        /// Finds whether a UTF-8 constant decodes to <see cref="StubMarker"/>. The decoder makes a string with one
+        /// character for every byte that is not a continuation byte (10xxxxxx), so only a constant with as many of
+        /// those as the marker has characters can be the marker. If it is ASCII, its bytes are its characters;
+        /// otherwise it is decoded, as overlong forms and stray continuation bytes are the decoder's to interpret.
+        /// </summary>
+        /// <param name="reader">The class file the constant is in.</param>
+        /// <param name="slot">The index of the constant.</param>
+        /// <param name="value">The bytes of the constant.</param>
+        /// <returns></returns>
+        static bool IsStubMarker(ByteCode.Decoding.ClassFile reader, ushort slot, ReadOnlySpan<byte> value)
+        {
+            var marker = "IKVM.NET.Assembly"u8;
+            var chars = 0;
+            var ascii = true;
+
+            foreach (var b in value)
+            {
+                if (b >= 0x80)
+                {
+                    ascii = false;
+                    if ((b & 0xC0) == 0x80)
+                        continue;
+                }
+
+                if (++chars > marker.Length)
+                    return false;
+            }
+
+            if (chars != marker.Length)
+                return false;
+
+            return ascii ? value.SequenceEqual(marker) : reader.Constants.Get(new Utf8ConstantHandle(slot)).Value == StubMarker;
         }
 
         readonly TTypeSystem _typeSystem;

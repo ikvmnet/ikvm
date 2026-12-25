@@ -102,6 +102,7 @@ namespace IKVM.Reflection.Reader
         readonly Dictionary<StringHandle, string> _strings = [];
         readonly Dictionary<TypeName, Type> _types = [];
         readonly Dictionary<TypeName, LazyForwardedType> _forwardedTypes = [];
+        readonly HashSet<int> _typeNameHashes = [];
 
         /// <summary>
         /// Initializes a new instance.
@@ -161,7 +162,10 @@ namespace IKVM.Reflection.Reader
                     if (type.IsModulePseudoType)
                         _moduleType = type;
                     else if (!type.IsNestedByFlags)
+                    {
                         _types.Add(type.TypeName, type);
+                        _typeNameHashes.Add(type.TypeName.GetFullNameHash());
+                    }
                 }
 
                 // add forwarded types to forwardedTypes dictionary (because Module.GetType(string) should return them)
@@ -169,7 +173,11 @@ namespace IKVM.Reflection.Reader
                 {
                     var exported = _metadata.GetExportedType(h);
                     if (exported.Implementation.Kind == HandleKind.AssemblyReference)
-                        _forwardedTypes.Add(GetTypeName(exported.Namespace, exported.Name), new LazyForwardedType(MetadataTokens.GetRowNumber(h) - 1));
+                    {
+                        var name = GetTypeName(exported.Namespace, exported.Name);
+                        _forwardedTypes.Add(name, new LazyForwardedType(MetadataTokens.GetRowNumber(h) - 1));
+                        _typeNameHashes.Add(name.GetFullNameHash());
+                    }
                 }
             }
         }
@@ -481,6 +489,18 @@ namespace IKVM.Reflection.Reader
                     return fw.GetType(this);
 
             return type;
+        }
+
+        /// <summary>
+        /// Tests the hash of a full name against those of the top-level types the module defines or forwards.
+        /// </summary>
+        /// <param name="fullName">The string that starts with the full name of the type.</param>
+        /// <param name="length">The length of the full name.</param>
+        /// <returns><see langword="false"/> if the module certainly neither defines nor forwards the type; otherwise, <see langword="true"/>.</returns>
+        internal override bool MightFindType(string fullName, int length)
+        {
+            PopulateTypeDef();
+            return _typeNameHashes.Contains(TypeName.GetFullNameHash(fullName, length));
         }
 
         /// <summary>

@@ -166,6 +166,17 @@ namespace IKVM.Reflection.Emit
         }
 
         /// <summary>
+        /// Records the current position as the location of a token if the token is a pseudo token. Only pseudo tokens
+        /// change when the module is written, so the others need no fixup.
+        /// </summary>
+        /// <param name="token">The token about to be written.</param>
+        void RecordTokenFixupIfPseudo(int token)
+        {
+            if (ModuleBuilder.IsPseudoToken(token))
+                RecordTokenFixup();
+        }
+
+        /// <summary>
         /// Writes the opcode to the IL stream and updates the stack depth by the opcode's fixed stack change. The
         /// caller must ensure there is enough capacity.
         /// </summary>
@@ -665,7 +676,7 @@ namespace IKVM.Reflection.Emit
                 InternalEmit(opcode);
 
                 UpdateStackSize(opcode, 0);
-                RecordTokenFixup();
+                RecordTokenFixupIfPseudo(tk);
                 PutInteger4(tk);
             }
         }
@@ -718,8 +729,9 @@ namespace IKVM.Reflection.Emit
             stackchange--;
             UpdateStackSize(OpCodes.Calli, stackchange);
 
-            RecordTokenFixup();
-            PutInteger4(modBuilder.GetSignatureToken(sig).Token);
+            var tk = modBuilder.GetSignatureToken(sig).Token;
+            RecordTokenFixupIfPseudo(tk);
+            PutInteger4(tk);
         }
 
         /// <summary>
@@ -769,8 +781,9 @@ namespace IKVM.Reflection.Emit
 
             EnsureCapacity(7);
             Emit(OpCodes.Calli);
-            RecordTokenFixup();
-            PutInteger4(modBuilder.GetSignatureToken(sig).Token);
+            var tk = modBuilder.GetSignatureToken(sig).Token;
+            RecordTokenFixupIfPseudo(tk);
+            PutInteger4(tk);
         }
 
         /// <summary>
@@ -799,10 +812,8 @@ namespace IKVM.Reflection.Emit
             // push the return value if there is one
             if (methodInfo.ReturnType != _methodBuilder.ModuleBuilder.Universe.System_Void)
                 stackchange++;
-            // pop the parameters
-            Type[] parameters = methodInfo.GetParameterTypes();
-            if (parameters != null)
-                stackchange -= parameters.Length;
+            // pop the parameters; only their number is needed, so no array of their types is built
+            stackchange -= methodInfo.ParameterCount;
 
             // pop the this parameter if the method is non-static and the instruction is not newobj
             if (!methodInfo.IsStatic && !opcode.Equals(OpCodes.Newobj))
@@ -812,7 +823,7 @@ namespace IKVM.Reflection.Emit
                 stackchange -= optionalParameterTypes.Length;
             UpdateStackSize(opcode, stackchange);
 
-            RecordTokenFixup();
+            RecordTokenFixupIfPseudo(tk);
             PutInteger4(tk);
         }
 
@@ -852,13 +863,11 @@ namespace IKVM.Reflection.Emit
                                 opcode.Equals(OpCodes.Newobj),
                                 "Unexpected opcode encountered for StackBehaviour of VarPop.");
 
-                Type[] parameters = con.GetParameterTypes();
-                if (parameters != null)
-                    stackchange -= parameters.Length;
+                stackchange -= con.ParameterCount;
             }
             UpdateStackSize(opcode, stackchange);
 
-            RecordTokenFixup();
+            RecordTokenFixupIfPseudo(tk);
             PutInteger4(tk);
         }
 
@@ -877,7 +886,7 @@ namespace IKVM.Reflection.Emit
 
             EnsureCapacity(7);
             InternalEmit(opcode);
-            RecordTokenFixup();
+            RecordTokenFixupIfPseudo(tempVal);
             PutInteger4(tempVal);
         }
 
@@ -1008,7 +1017,7 @@ namespace IKVM.Reflection.Emit
             var tempVal = modBuilder.GetFieldToken(field).Token;
             EnsureCapacity(7);
             InternalEmit(opcode);
-            RecordTokenFixup();
+            RecordTokenFixupIfPseudo(tempVal);
             PutInteger4(tempVal);
         }
 

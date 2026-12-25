@@ -219,6 +219,15 @@ namespace IKVM.Reflection
         internal abstract Type FindType(TypeName name);
 
         /// <summary>
+        /// Returns whether <see cref="FindType(TypeName)"/> might find the type that a full name splits into, as a cheap
+        /// test that lets a lookup fail without splitting the name. It may give false positives, never false negatives.
+        /// </summary>
+        /// <param name="fullName">The string that starts with the full name of the type.</param>
+        /// <param name="length">The length of the full name.</param>
+        /// <returns><see langword="false"/> if this module certainly neither defines nor forwards the type; otherwise, <see langword="true"/>.</returns>
+        internal virtual bool MightFindType(string fullName, int length) => true;
+
+        /// <summary>
         /// Finds a type defined in this module by its name, ignoring case.
         /// </summary>
         /// <param name="lowerCaseName">The namespace and name of the type, converted to lower case.</param>
@@ -310,20 +319,24 @@ namespace IKVM.Reflection
             if (className.Length == 0)
                 return false;
 
-            type = FindType(TypeName.Split(end == -1 ? className : className[..end]));
-            if (type == null)
+            // most of these lookups fail, so test first whether the module could have the type at all
+            if (MightFindType(className, end == -1 ? className.Length : end))
             {
-                if (__IsMissing)
-                    throw new MissingModuleException((MissingModule)this);
+                type = FindType(TypeName.Split(end == -1 ? className : className[..end]));
+                if (type != null)
+                {
+                    if (end == -1)
+                        return true;
 
-                return true;
+                    type = null;
+                    return false;
+                }
             }
 
-            if (end == -1)
-                return true;
+            if (__IsMissing)
+                throw new MissingModuleException((MissingModule)this);
 
-            type = null;
-            return false;
+            return true;
         }
 
         /// <summary>

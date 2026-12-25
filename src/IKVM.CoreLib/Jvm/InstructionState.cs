@@ -159,6 +159,32 @@ namespace IKVM.CoreLib.Jvm
         }
 
         /// <summary>
+        /// Initializes a new instance without a stack or local variables.
+        /// </summary>
+        /// <param name="typeSystem"></param>
+        /// <param name="states"></param>
+        /// <exception cref="ArgumentNullException"></exception>
+        InstructionState(TTypeSystem typeSystem, InstructionState<TTypeSystem, TType, TMember, TField, TMethod>[] states)
+        {
+            _typeSystem = typeSystem;
+            _states = states ?? throw new ArgumentNullException(nameof(states));
+            _stack = null!;
+            _locals = null!;
+        }
+
+        /// <summary>
+        /// Creates the state an analysis works in. It has no stack or local variables until a state is copied to it
+        /// with <see cref="CopyTo"/>, so it allocates nothing that the copy would replace.
+        /// </summary>
+        /// <param name="typeSystem"></param>
+        /// <param name="states">The states of every instruction of the method.</param>
+        /// <returns></returns>
+        internal static InstructionState<TTypeSystem, TType, TMember, TField, TMethod> CreateWorkingState(TTypeSystem typeSystem, InstructionState<TTypeSystem, TType, TMember, TField, TMethod>[] states)
+        {
+            return new InstructionState<TTypeSystem, TType, TMember, TField, TMethod>(typeSystem, states);
+        }
+
+        /// <summary>
         /// Gets the type system.
         /// </summary>
         internal readonly TTypeSystem TypeSystem => _typeSystem;
@@ -200,6 +226,34 @@ namespace IKVM.CoreLib.Jvm
             var copy = new InstructionState<TTypeSystem, TType, TMember, TField, TMethod>(_typeSystem, _states, new VerificationType<TType>[_stack.Length], 0, _stack.Length, _locals, _uninitializedThis);
             copy._flags &= ~ShareFlags.Stack;
             return copy;
+        }
+
+        /// <summary>
+        /// Creates the state at entry to an exception handler: the local variables of this state, and only the
+        /// exception on the stack.
+        /// </summary>
+        /// <param name="exception">The type of the exception.</param>
+        /// <param name="stack">On return, the stack of the new state. The stack is the same for every state that enters the handler, so <see cref="CopyLocals(VerificationType{TType}[])"/> can share it to create the next one.</param>
+        /// <returns></returns>
+        internal InstructionState<TTypeSystem, TType, TMember, TField, TMethod> CopyLocals(VerificationType<TType> exception, out VerificationType<TType>[] stack)
+        {
+            var copy = CopyLocals();
+            copy.PushType(exception);
+            stack = copy._stack;
+            return copy;
+        }
+
+        /// <summary>
+        /// Creates the state at entry to an exception handler from the local variables of this state and a stack
+        /// that <see cref="CopyLocals(VerificationType{TType}, out VerificationType{TType}[])"/> built for an earlier
+        /// entry to the same handler. The new state shares the stack, and a state copies a shared stack before it
+        /// writes to it, so the stack does not change.
+        /// </summary>
+        /// <param name="exceptionStack">The stack, holding only the exception.</param>
+        /// <returns></returns>
+        internal InstructionState<TTypeSystem, TType, TMember, TField, TMethod> CopyLocals(VerificationType<TType>[] exceptionStack)
+        {
+            return new InstructionState<TTypeSystem, TType, TMember, TField, TMethod>(_typeSystem, _states, exceptionStack, 1, exceptionStack.Length, _locals, _uninitializedThis);
         }
 
         /// <summary>
@@ -921,7 +975,7 @@ namespace IKVM.CoreLib.Jvm
             if ((_flags & ShareFlags.Stack) != 0)
             {
                 _flags &= ~ShareFlags.Stack;
-                _stack = (VerificationType<TType>[])_stack.Clone();
+                _stack = Duplicate(_stack);
             }
         }
 
@@ -933,8 +987,25 @@ namespace IKVM.CoreLib.Jvm
             if ((_flags & ShareFlags.Locals) != 0)
             {
                 _flags &= ~ShareFlags.Locals;
-                _locals = (VerificationType<TType>[])_locals.Clone();
+                _locals = Duplicate(_locals);
             }
+        }
+
+        /// <summary>
+        /// Returns a copy of the array. This runs whenever a state first writes to an array it shares, which happens at
+        /// every visit of an instruction that pushes a value or stores a local variable, and allocating and copying
+        /// directly is cheaper than <see cref="Array.Clone"/>, which goes through the runtime's generic object cloning.
+        /// </summary>
+        /// <param name="array"></param>
+        /// <returns></returns>
+        static VerificationType<TType>[] Duplicate(VerificationType<TType>[] array)
+        {
+            if (array.Length == 0)
+                return array;
+
+            var copy = new VerificationType<TType>[array.Length];
+            array.AsSpan().CopyTo(copy);
+            return copy;
         }
 
         internal void ClearFaultBlockException()

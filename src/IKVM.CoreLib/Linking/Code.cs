@@ -69,9 +69,6 @@ namespace IKVM.CoreLib.Linking
             // we don't know how many instructions we will read until we read them, so first parse them into a temporary array
             var _instructions = ArrayPool<Instruction<TTypeSystem, TType, TMember, TField, TMethod>>.Shared.Rent((int)attribute.Code.Length + 1);
 
-            // a rented array contains whatever was left in it, and reading an instruction only sets the fields its opcode uses
-            Array.Clear(_instructions, 0, (int)attribute.Code.Length + 1);
-
             try
             {
                 int instructionCount = 0;
@@ -86,12 +83,17 @@ namespace IKVM.CoreLib.Linking
                     {
                         lastIns = instruction;
 
+                        // a rented array contains whatever was left in it, and reading an instruction only sets the
+                        // fields its opcode uses, so each slot is cleared as it is used; clearing the whole array
+                        // would touch a slot for every byte of code, of which only one in two or three is used
+                        _instructions[instructionCount] = default;
                         _instructions[instructionCount].Read(instruction, classFile);
                         _hasJsr |= _instructions[instructionCount].NormalizedOpCode == NormalizedOpCode.Jsr;
                         instructionCount++;
                     }
 
                     // we add an additional nop instruction to make it easier for consumers of the code array
+                    _instructions[instructionCount] = default;
                     _instructions[instructionCount++].SetTermNop((ushort)(lastIns.IsNotNil ? lastIns.Offset + lastIns.Data.Length : 0));
                 }
                 catch (ArgumentOutOfRangeException e)
@@ -107,9 +109,11 @@ namespace IKVM.CoreLib.Linking
                     _verifyError = e.Message;
                 }
 
-                // copy from temporary array into properly sized array
+                // copy from temporary array into properly sized array, then clear the slots used, and the one a failed
+                // read stopped at, so that the pooled array does not keep their switch tables alive
                 this._instructions = new Instruction<TTypeSystem, TType, TMember, TField, TMethod>[instructionCount];
                 Array.Copy(_instructions, 0, this._instructions, 0, instructionCount);
+                Array.Clear(_instructions, 0, Math.Min(instructionCount + 1, _instructions.Length));
 
                 // build the pcIndexMap
                 var pcIndexMap = new int[this._instructions[instructionCount - 1].PC + 1];

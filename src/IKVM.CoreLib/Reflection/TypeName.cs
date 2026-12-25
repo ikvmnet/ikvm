@@ -118,6 +118,45 @@ namespace IKVM.Reflection
         internal TypeName ToLowerInvariant() => new(_ns?.ToLowerInvariant(), _name.ToLowerInvariant());
 
         /// <summary>
+        /// Hashes the full name of this type name, namespace and name joined by a dot, the same way
+        /// <see cref="GetFullNameHash(string, int)"/> hashes a full name given as a string.
+        /// </summary>
+        /// <returns>The hash.</returns>
+        internal int GetFullNameHash()
+        {
+            var hash = FullNameHashSeed;
+
+            if (_ns != null)
+            {
+                hash = HashChars(hash, _ns, _ns.Length);
+                hash = HashChar(hash, '.');
+            }
+
+            return HashChars(hash, _name, _name.Length);
+        }
+
+        /// <summary>
+        /// Hashes the start of a string as a full type name. A name that <see cref="Split(string)"/> turns into a
+        /// type name hashes to that type name's <see cref="GetFullNameHash()"/>.
+        /// </summary>
+        /// <param name="fullName">The string that starts with the full name.</param>
+        /// <param name="length">The length of the full name.</param>
+        /// <returns>The hash.</returns>
+        internal static int GetFullNameHash(string fullName, int length) => HashChars(FullNameHashSeed, fullName, length);
+
+        const int FullNameHashSeed = unchecked((int)2166136261);
+
+        static int HashChars(int hash, string s, int length)
+        {
+            for (var i = 0; i < length; i++)
+                hash = HashChar(hash, s[i]);
+
+            return hash;
+        }
+
+        static int HashChar(int hash, char c) => unchecked((hash ^ c) * 16777619);
+
+        /// <summary>
         /// Splits an unescaped full type name into namespace and name at the last dot.
         /// </summary>
         /// <param name="name">The unescaped full name of the type.</param>

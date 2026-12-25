@@ -455,6 +455,10 @@ namespace IKVM.Runtime
 
         internal static UntangledExceptionTable UntangleExceptionBlocks(RuntimeContext context, ClassFile classFile, Method method)
         {
+            // most methods have no exception handlers
+            if (method.ExceptionTable.Length == 0)
+                return new UntangledExceptionTable([]);
+
             var instructions = method.Instructions;
             var ar = new List<ExceptionTableEntry>(method.ExceptionTable);
 
@@ -827,6 +831,14 @@ namespace IKVM.Runtime
 
         static bool AnalyzePotentialFaultBlocks(CodeInfo codeInfo, Method method, UntangledExceptionTable exceptions)
         {
+            // only a catch-all handler can be a fault block
+            var hasCatchAll = false;
+            for (int i = 0; i < exceptions.Length && hasCatchAll == false; i++)
+                hasCatchAll = exceptions[i].CatchType.IsNil;
+
+            if (hasCatchAll == false)
+                return false;
+
             var code = method.Instructions;
             var changed = false;
             var done = false;
@@ -898,11 +910,16 @@ namespace IKVM.Runtime
         static void ConvertFinallyBlocks(CodeInfo codeInfo, Method method, UntangledExceptionTable exceptions)
         {
             var code = method.Instructions;
-            var flags = ComputePartialReachability(codeInfo, code, exceptions, 0, false);
+
+            // reachability is needed only for a fault block, and is computed at the first one, before anything is
+            // patched, so that every fault block sees the reachability of the unpatched code
+            InstructionFlags[] flags = null;
             for (int i = 0; i < exceptions.Length; i++)
             {
                 if (exceptions[i].CatchType.IsNil && codeInfo.HasState(exceptions[i].HandlerIndex) && codeInfo.GetRawStackType(exceptions[i].HandlerIndex, 0).IsFaultBlockException)
                 {
+                    flags ??= ComputePartialReachability(codeInfo, code, exceptions, 0, false);
+
                     if (IsSynchronizedBlockHandler(code, exceptions[i].HandlerIndex) &&
                         exceptions[i].EndIndex - 2 >= exceptions[i].StartIndex &&
                         TryFindSingleTryBlockExit(code, flags, exceptions, new ExceptionTableEntry(exceptions[i].StartIndex, exceptions[i].EndIndex - 2, exceptions[i].HandlerIndex, ClassConstantHandle.Nil, exceptions[i].Ordinal), i, out var exit) &&
