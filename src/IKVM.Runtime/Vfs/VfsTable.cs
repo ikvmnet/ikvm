@@ -181,7 +181,7 @@ namespace IKVM.Runtime.Vfs
             if (Directory.Exists(ikvmHome) == false)
                 throw new DirectoryNotFoundException("Could not locate IkvmHome when finding VFS.");
 
-            return PathExtensions.EnsureEndingDirectorySeparator(Path.Combine(ikvmHome, "assembly", GetAssemblyDirectoryName(context, assembly), "classes"));
+            return PathExtensions.EnsureEndingDirectorySeparator(Path.Combine(ikvmHome, "assembly", GetAssemblyPath(context, assembly), "classes"));
 #endif
         }
 
@@ -203,8 +203,20 @@ namespace IKVM.Runtime.Vfs
             if (Directory.Exists(ikvmHome) == false)
                 throw new DirectoryNotFoundException("Could not locate IkvmHome when finding VFS.");
 
-            return PathExtensions.EnsureEndingDirectorySeparator(Path.Combine(ikvmHome, "assembly", GetAssemblyDirectoryName(context, assembly), "resources"));
+            return PathExtensions.EnsureEndingDirectorySeparator(Path.Combine(ikvmHome, "assembly", GetAssemblyPath(context, assembly), "resources"));
 #endif
+        }
+
+        /// <summary>
+        /// Gets the path of the directory of the given assembly, relative to the directory that holds all assemblies.
+        /// </summary>
+        /// <param name="context"></param>
+        /// <param name="assembly"></param>
+        /// <returns></returns>
+        static string GetAssemblyPath(VfsContext context, Assembly assembly)
+        {
+            var owner = context.GetAssemblyContext(assembly);
+            return Path.Combine(owner.DirectoryName ?? "", GetAssemblyDirectoryName(owner, assembly));
         }
 
         /// <summary>
