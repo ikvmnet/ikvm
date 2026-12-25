@@ -333,6 +333,9 @@ namespace IKVM.Tools.Importer
                     compilerOptions.targetIsModule = true;
                     compilerOptions.target = PEFileKinds.Dll;
                     compilerOptions.guessFileKind = false;
+
+                    // a module's embedded jars are named after its module version id (see ImportClassLoader.WriteResources),
+                    // which a deterministic image only gets once it has been written
                     nonDeterministicOutput = true;
                     break;
                 case ImportTarget.Library:
