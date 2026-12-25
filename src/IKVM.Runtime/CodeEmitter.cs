@@ -62,7 +62,10 @@ namespace IKVM.Runtime
 
         public MethodInfo ObjectToStringMethod => objectToString ??= context.Types.Object.GetMethod("ToString", BindingFlags.Public | BindingFlags.Instance, null, [], null);
 
-        public MethodInfo VerboseCastFailureMethod => verboseCastFailure ??= JVM.SafeGetEnvironmentVariable("IKVM_VERBOSE_CAST") == null ? null : context.ByteCodeHelperMethods.VerboseCastFailure;
+        // read once, because the method is wanted for every checkcast and is usually null, which the field cannot cache
+        readonly bool verboseCast = JVM.SafeGetEnvironmentVariable("IKVM_VERBOSE_CAST") != null;
+
+        public MethodInfo VerboseCastFailureMethod => verboseCast ? verboseCastFailure ??= context.ByteCodeHelperMethods.VerboseCastFailure : null;
 
         public MethodInfo MonitorEnterMethod => monitorEnter ??= context.Resolver.ResolveCoreType(typeof(System.Threading.Monitor).FullName).AsReflection().GetMethod("Enter", BindingFlags.Public | BindingFlags.Static, null, [context.Types.Object], null);
 
@@ -103,14 +106,54 @@ namespace IKVM.Runtime
 
         readonly RuntimeContext context;
 
+        /// <summary>
+        /// The largest instruction list kept for reuse, so that a thread holds on to at most this many entries.
+        /// </summary>
+        const int MaxCachedCodeCapacity = 8192;
+
+        /// <summary>
+        /// The instruction list of the last method emitted on this thread, cleared, which the next emitter takes.
+        /// Growing a new list for every method is one of the largest sources of garbage when compiling a module.
+        /// </summary>
+        [ThreadStatic]
+        static List<OpCodeWrapper> cachedCode;
+
         ILGenerator ilgen_real;
         bool inFinally;
-        Stack<bool> exceptionStack = new Stack<bool>();
+        Stack<bool> exceptionStack;
         IKVM.Attributes.LineNumberTableAttribute.LineNumberWriter linenums;
-        CodeEmitterLocal[] tempLocals = new CodeEmitterLocal[32];
+        CodeEmitterLocal[] tempLocals; // allocated when first used
         ISymbolDocumentWriter symbols;
-        List<OpCodeWrapper> code = new List<OpCodeWrapper>(10);
+        List<OpCodeWrapper> code = TakeCachedCode();
         readonly Type declaringType;
+
+        /// <summary>
+        /// Takes the instruction list cached on this thread, or creates one.
+        /// </summary>
+        /// <returns></returns>
+        static List<OpCodeWrapper> TakeCachedCode()
+        {
+            var list = cachedCode;
+            if (list == null)
+                return new List<OpCodeWrapper>(10);
+
+            cachedCode = null;
+            return list;
+        }
+
+        /// <summary>
+        /// Clears the instruction list once its instructions are emitted and caches it for the next emitter on this
+        /// thread, unless a larger one is cached already.
+        /// </summary>
+        void CacheCode()
+        {
+            var list = code;
+            code = new List<OpCodeWrapper>();
+            list.Clear();
+
+            if (list.Capacity <= MaxCachedCodeCapacity && (cachedCode == null || cachedCode.Capacity < list.Capacity))
+                cachedCode = list;
+        }
 
         enum CodeType : short
         {
@@ -2041,6 +2084,8 @@ namespace IKVM.Runtime
                 code[i].RealEmit(ilOffset, this, ref lineNumber);
                 ilOffset = ilgen_real.ILOffset;
             }
+
+            CacheCode();
         }
 
         internal void DumpMethod()
@@ -2117,6 +2162,8 @@ namespace IKVM.Runtime
 
         internal CodeEmitterLocal UnsafeAllocTempLocal(Type type)
         {
+            tempLocals ??= new CodeEmitterLocal[32];
+
             int free = -1;
             for (int i = 0; i < tempLocals.Length; i++)
             {
@@ -2143,13 +2190,16 @@ namespace IKVM.Runtime
 
         internal CodeEmitterLocal AllocTempLocal(Type type)
         {
-            for (int i = 0; i < tempLocals.Length; i++)
+            if (tempLocals != null)
             {
-                var lb = tempLocals[i];
-                if (lb != null && lb.LocalType == type)
+                for (int i = 0; i < tempLocals.Length; i++)
                 {
-                    tempLocals[i] = null;
-                    return lb;
+                    var lb = tempLocals[i];
+                    if (lb != null && lb.LocalType == type)
+                    {
+                        tempLocals[i] = null;
+                        return lb;
+                    }
                 }
             }
 
@@ -2160,6 +2210,7 @@ namespace IKVM.Runtime
         {
             EmitPseudoOpCode(CodeType.ReleaseTempLocal, lb);
 
+            tempLocals ??= new CodeEmitterLocal[32];
             for (int i = 0; i < tempLocals.Length; i++)
             {
                 if (tempLocals[i] == null)
@@ -2177,7 +2228,8 @@ namespace IKVM.Runtime
 
         internal void BeginExceptionBlock()
         {
-            exceptionStack.Push(inFinally);
+            // most methods have no exception blocks, so the stack is created at the first
+            (exceptionStack ??= new Stack<bool>()).Push(inFinally);
             inFinally = false;
             EmitPseudoOpCode(CodeType.BeginExceptionBlock, null);
         }
