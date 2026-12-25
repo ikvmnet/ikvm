@@ -586,15 +586,21 @@ namespace IKVM.Tests.Runtime
 
         /// <summary>
         /// Builds a class that implements the three ghost interfaces: CharSequence, holding the text "abc", Cloneable
-        /// and Serializable.
+        /// and Serializable. Its class file version lets it call the default methods of CharSequence with invokespecial.
         /// </summary>
         static TestClassBuilder GhostImplementer(string name)
         {
-            var c = new TestClassBuilder(name, CharSequence, "java/lang/Cloneable", "java/io/Serializable");
+            var c = new TestClassBuilder(name, AccessFlag.Public, 52, CharSequence, "java/lang/Cloneable", "java/io/Serializable");
             c.AddDefaultConstructor();
             AddCharSequenceMethods(c, "abc");
             return c;
         }
+
+        /// <summary>
+        /// Emits IntStream.sum() on the stream on the stack.
+        /// </summary>
+        static CodeBuilder Sum(TestClassBuilder c, CodeBuilder code) => code
+            .InvokeInterface(c.Constants.GetOrAddInterfaceMethodref("java/util/stream/IntStream", "sum", "()I"), 1, 0);
 
         /// <summary>
         /// Emits new StringBuilder().append(this).toString(), which calls append(CharSequence).
@@ -617,6 +623,15 @@ namespace IKVM.Tests.Runtime
         static void ShouldWrapThis(LoadedClass clazz, Type type, string name, string ghost)
         {
             FormatMethods(clazz, type, name).Should().Contain($"stfld System.Object {ghost.Replace('/', '.')}::__<ref>", "{0} passes this as a {1}", name, ghost);
+        }
+
+        /// <summary>
+        /// Asserts that the compiled method calls the default method of CharSequence with the given name itself, which
+        /// takes the wrapper value by reference, as invokespecial does.
+        /// </summary>
+        static void ShouldCallDefaultMethod(LoadedClass clazz, Type type, string name, string method)
+        {
+            FormatMethods(clazz, type, name).Should().Contain($"java.lang.CharSequence::<default>{method}()", "{0} calls CharSequence.{1} with invokespecial", name, method);
         }
 
         [TestMethod]
@@ -689,6 +704,63 @@ namespace IKVM.Tests.Runtime
         }
 
         [TestMethod]
+        [DataRow("chars")]
+        [DataRow("codePoints")]
+        public void DefaultMethodIsCalledWithSuper(string method)
+        {
+            // CharSequence.super.chars()
+            var c = GhostImplementer("CompilerGhostSuper" + method);
+            var target = c.Constants.GetOrAddInterfaceMethodref(CharSequence, method, "()Ljava/util/stream/IntStream;");
+            c.AddMethod(AccessFlag.Public, "m", "()I", 1, 1, (code, handlers) => Sum(c, code.Aload0().InvokeSpecial(target)).Ireturn());
+
+            var clazz = c.Load();
+            var type = clazz.GetRuntimeType();
+            ShouldWrapThis(clazz, type, "m", CharSequence);
+            ShouldCallDefaultMethod(clazz, type, "m", method);
+            InvokeOn(Activator.CreateInstance(type), type, "m").Should().Be('a' + 'b' + 'c');
+        }
+
+        [TestMethod]
+        public void DefaultMethodIsCalledWithSuperOnCopyOfThis()
+        {
+            // only hand-made code calls invokespecial on another reference than this (here a copy of it)
+            var c = GhostImplementer("CompilerGhostSuperCopy");
+            var chars = c.Constants.GetOrAddInterfaceMethodref(CharSequence, "chars", "()Ljava/util/stream/IntStream;");
+            c.AddMethod(AccessFlag.Public, "m", "()I", 1, 2, (code, handlers) => Sum(c, code.Aload0().Astore1().Aload1().InvokeSpecial(chars)).Ireturn());
+
+            var clazz = c.Load();
+            var type = clazz.GetRuntimeType();
+            ShouldWrapThis(clazz, type, "m", CharSequence);
+            ShouldCallDefaultMethod(clazz, type, "m", "chars");
+            InvokeOn(Activator.CreateInstance(type), type, "m").Should().Be('a' + 'b' + 'c');
+        }
+
+        [TestMethod]
+        public void SuperCallOnNullThrowsNullPointerException()
+        {
+            // the verifier lets null be the receiver of invokespecial, and the call itself must throw: chars() would
+            // run without touching it, as it only returns a stream
+            var c = GhostImplementer("CompilerGhostSuperNull");
+            var chars = c.Constants.GetOrAddInterfaceMethodref(CharSequence, "chars", "()Ljava/util/stream/IntStream;");
+            c.AddMethod(AccessFlag.Public, "m", "()I", 1, 1, (code, handlers) =>
+            {
+                var start = code.Offset;
+                code.AconstNull().InvokeSpecial(chars);
+                var end = code.Offset;
+                code.Pop().Iconst0().Ireturn();
+                var handler = code.Offset;
+                code.Pop().IconstM1().Ireturn();
+                handlers.Add((start, end, handler, c.Class("java/lang/NullPointerException")));
+            });
+
+            var clazz = c.Load();
+            var type = clazz.GetRuntimeType();
+            ShouldWrapThis(clazz, type, "m", CharSequence);
+            ShouldCallDefaultMethod(clazz, type, "m", "chars");
+            InvokeOn(Activator.CreateInstance(type), type, "m").Should().Be(-1);
+        }
+
+        [TestMethod]
         public void DefaultMethodOfInterfaceExtendingCharSequenceUsesThis()
         {
             // the default methods of an interface that extends a ghost interface get this as an object reference too
@@ -701,11 +773,15 @@ namespace IKVM.Tests.Runtime
                 .Iconst2()
                 .Imul()
                 .Ireturn());
+            var chars = t.Constants.GetOrAddInterfaceMethodref(CharSequence, "chars", "()Ljava/util/stream/IntStream;");
+            t.AddMethod(AccessFlag.Public, "sum", "()I", 1, 1, (code, handlers) => Sum(t, code.Aload0().InvokeSpecial(chars)).Ireturn());
 
             var text = t.Load(loader);
             var textType = text.GetRuntimeType();
             ShouldWrapThis(text, textType, "<default>copy", CharSequence);
             ShouldWrapThis(text, textType, "<default>twice", CharSequence);
+            ShouldWrapThis(text, textType, "<default>sum", CharSequence);
+            ShouldCallDefaultMethod(text, textType, "<default>sum", "chars");
 
             var c = new TestClassBuilder("CompilerGhostThisTextImpl", AccessFlag.Public, 52, t.Name);
             c.AddDefaultConstructor();
@@ -713,6 +789,7 @@ namespace IKVM.Tests.Runtime
             var instance = Activator.CreateInstance(c.Load(loader).GetRuntimeType());
             InvokeOn(instance, textType, "copy").Should().Be("xy");
             InvokeOn(instance, textType, "twice").Should().Be(4);
+            InvokeOn(instance, textType, "sum").Should().Be('x' + 'y');
         }
 
     }

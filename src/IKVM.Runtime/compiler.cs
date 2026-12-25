@@ -1244,6 +1244,12 @@ namespace IKVM.Runtime
                                 }
                             }
 
+                            // the methods of a ghost interface take the wrapper value by reference, so when a class that
+                            // implements the interface, or an interface that extends it, calls one of its default methods
+                            // with invokespecial (CharSequence.super.chars()), the receiver is wrapped like the receiver of
+                            // invokeinterface and the default method is called directly
+                            var ghostSpecial = instr.NormalizedOpCode == NormalizedOpCode.InvokeSpecial && method.DeclaringType.IsGhost && !clazz.IsGhost;
+
                             // if the stack values don't match the argument types (for interface argument types)
                             // we must emit code to cast the stack value to the interface type
                             if (isinvokespecial && method.IsConstructor && type.IsUninitializedNew)
@@ -1256,12 +1262,14 @@ namespace IKVM.Runtime
                                 var methodArgs = method.GetParameters();
                                 var args = new RuntimeJavaType[methodArgs.Length + 1];
                                 methodArgs.CopyTo(args, 1);
-                                if (instr.NormalizedOpCode == NormalizedOpCode.InvokeInterface)
+                                if (instr.NormalizedOpCode == NormalizedOpCode.InvokeInterface || ghostSpecial)
                                     args[0] = method.DeclaringType;
                                 else
                                     args[0] = thisType;
 
-                                CastInterfaceArgs(method.DeclaringType, args, i, true);
+                                // a default method that is called directly doesn't check its receiver for null, so any receiver
+                                // but this is checked first
+                                CastInterfaceArgs(method.DeclaringType, args, i, true, ghostSpecial && !type.IsThis);
                             }
 
                             if (isinvokespecial && method.IsConstructor)
@@ -1424,7 +1432,7 @@ namespace IKVM.Runtime
 
                                 if (isinvokespecial)
                                 {
-                                    if (type.IsThis)
+                                    if (type.IsThis || ghostSpecial)
                                     {
                                         method.EmitCall(ilGenerator);
                                     }
@@ -3035,7 +3043,9 @@ namespace IKVM.Runtime
         }
 
         // NOTE despite its name this also handles value type args
-        void CastInterfaceArgs(RuntimeJavaType declaringType, RuntimeJavaType[] args, int instructionIndex, bool instanceMethod)
+        // with nullCheckThis, a receiver that is wrapped in a ghost interface's value is checked for null first, for a callee
+        // that doesn't check it itself
+        void CastInterfaceArgs(RuntimeJavaType declaringType, RuntimeJavaType[] args, int instructionIndex, bool instanceMethod, bool nullCheckThis = false)
         {
             bool needsCast = false;
             int firstCastArg = -1;
@@ -3153,6 +3163,12 @@ namespace IKVM.Runtime
                         }
                         else
                         {
+                            if (i == 0 && instanceMethod && nullCheckThis)
+                            {
+                                ilGenerator.Emit(OpCodes.Dup);
+                                ilGenerator.EmitNullCheck();
+                            }
+
                             var ghost = ilGenerator.AllocTempLocal(finish.Context.Types.Object);
                             ilGenerator.Emit(OpCodes.Stloc, ghost);
                             var local = ilGenerator.AllocTempLocal(args[i].TypeAsSignatureType);
