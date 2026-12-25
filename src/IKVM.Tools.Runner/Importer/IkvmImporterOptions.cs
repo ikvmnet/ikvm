@@ -105,6 +105,12 @@ namespace IKVM.Tools.Runner.Importer
         /// </summary>
         public IkvmImporterDebugMode Debug { get; set; }
 
+        /// <summary>
+        /// Whether the same inputs should always produce the same assembly. If not set, the importer's default applies,
+        /// which is deterministic.
+        /// </summary>
+        public bool? Deterministic { get; set; }
+
         public bool NoAutoSerialization { get; set; }
 
         public bool NoGlobbing { get; set; }

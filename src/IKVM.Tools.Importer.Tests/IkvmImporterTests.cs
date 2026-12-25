@@ -122,59 +122,36 @@ namespace IKVM.Tools.Importer.Tests
         }
 
         [TestMethod]
-        [DataRow("net472", "net472", ".NETFramework", "4.7.2")]
-        [DataRow("net8.0", "net8.0", ".NET", "8.0")]
-        public async Task DeterministicImportIsReproducible(string ikvmFramework, string targetFramework, string targetFrameworkIdentifier, string targetFrameworkVersion)
+        [DataRow("net472", "net472", ".NETFramework", "4.7.2", "-deterministic")]
+        [DataRow("net8.0", "net8.0", ".NET", "8.0", "-deterministic")]
+        [DataRow("net472", "net472", ".NETFramework", "4.7.2", null)]
+        [DataRow("net8.0", "net8.0", ".NET", "8.0", null)]
+        public async Task DeterministicImportIsReproducible(string ikvmFramework, string targetFramework, string targetFrameworkIdentifier, string targetFrameworkVersion, string deterministicArg)
         {
-            var s = new StreamReader(typeof(IkvmImporterTests).Assembly.GetManifestResourceStream("IKVM.Tools.Importer.Tests.IkvmImporterTests.java")).ReadToEnd();
-            var f = new InMemoryCodeUnit("ikvm.tools.importer.tests.IkvmImporterTests", s);
-            var c = new InMemoryCompiler([f]);
-            c.Compile();
-            var d = Path.Combine(Path.GetTempPath(), Guid.NewGuid().ToString("n"));
-            Directory.CreateDirectory(d);
-            var j = Path.Combine(d, "IKVM.Tools.Importer.Tests.Java.jar");
-            c.WriteJar(j);
+            // without an argument the import is deterministic by default
+            string[] extraArgs = deterministicArg != null ? [deterministicArg] : [];
 
-            // add a plain resource so the embedded jar carries more than the class list
-            using (var zip = new ZipArchive(File.Open(j, FileMode.Open), ZipArchiveMode.Update))
-            using (var w = new StreamWriter(zip.CreateEntry("ikvm/tools/importer/tests/resource.txt").Open()))
-                w.Write("resource");
-
-            var ikvmLibs = Path.Combine(TESTBASE, "lib", ikvmFramework);
-            var libPaths = DotNetSdkUtil.GetPathToReferenceAssemblies(targetFramework, targetFrameworkIdentifier, targetFrameworkVersion);
-
-            async Task<string> ImportAsync(string name)
-            {
-                var asm = Path.Combine(d, name, "IKVM.Tools.Importer.Tests.Java.dll");
-                Directory.CreateDirectory(Path.GetDirectoryName(asm));
-
-                var args = new List<string>();
-                foreach (var i in libPaths)
-                    args.Add($"-lib:{i}");
-                foreach (var dll in Directory.GetFiles(ikvmLibs, "*.dll"))
-                    args.Add($"-reference:{dll}");
-
-                args.Add($"-runtime:{Path.Combine(ikvmLibs, "IKVM.Runtime.dll")}");
-                args.Add("-nostdlib");
-                args.Add("-deterministic");
-                args.Add("-assembly:IKVM.Tools.Importer.Tests.Java");
-                args.Add($"-out:{asm}");
-                args.Add(j);
-
-                var ret = await ImportTool.InvokeAsync(args.ToArray(), CancellationToken.None);
-                ret.Should().Be(0);
-                File.Exists(asm).Should().BeTrue();
-                return asm;
-            }
-
-            var a = await ImportAsync("a");
-            var b = await ImportAsync("b");
+            var j = WriteJarWithResource();
+            var a = await ImportIntoDirectoryAsync(j, "a", ikvmFramework, targetFramework, targetFrameworkIdentifier, targetFrameworkVersion, extraArgs);
+            var b = await ImportIntoDirectoryAsync(j, "b", ikvmFramework, targetFramework, targetFrameworkIdentifier, targetFrameworkVersion, extraArgs);
             File.ReadAllBytes(b).Should().Equal(File.ReadAllBytes(a));
+            File.ReadAllBytes(Path.ChangeExtension(b, ".pdb")).Should().Equal(File.ReadAllBytes(Path.ChangeExtension(a, ".pdb")));
 
             // entry timestamps must not depend on the time of the build, even when both imports land in the same second
             var entries = ReadEmbeddedJarEntries(a);
             entries.Should().Contain(i => i.FullName == "ikvm/tools/importer/tests/resource.txt");
             entries.Should().OnlyContain(i => i.LastWriteTime.DateTime == new DateTime(1980, 1, 1));
+        }
+
+        [TestMethod]
+        public async Task DeterministicImportCanBeTurnedOff()
+        {
+            var j = WriteJarWithResource();
+            var a = await ImportIntoDirectoryAsync(j, "a", "net8.0", "net8.0", ".NET", "8.0", "-deterministic:false");
+            var b = await ImportIntoDirectoryAsync(j, "b", "net8.0", "net8.0", ".NET", "8.0", "-deterministic:false");
+
+            // a non-deterministic image gets a random module version id
+            ReadModuleVersionId(b).Should().NotBe(ReadModuleVersionId(a));
         }
 
         [TestMethod]
@@ -455,6 +432,29 @@ namespace IKVM.Tools.Importer.Tests
         }
 
         /// <summary>
+        /// Compiles the test class into a jar in a new temporary directory, and adds a plain resource so the embedded
+        /// jar carries more than the class list.
+        /// </summary>
+        /// <returns></returns>
+        static string WriteJarWithResource()
+        {
+            var s = new StreamReader(typeof(IkvmImporterTests).Assembly.GetManifestResourceStream("IKVM.Tools.Importer.Tests.IkvmImporterTests.java")).ReadToEnd();
+            var f = new InMemoryCodeUnit("ikvm.tools.importer.tests.IkvmImporterTests", s);
+            var c = new InMemoryCompiler([f]);
+            c.Compile();
+            var d = Path.Combine(Path.GetTempPath(), Guid.NewGuid().ToString("n"));
+            Directory.CreateDirectory(d);
+            var j = Path.Combine(d, "IKVM.Tools.Importer.Tests.Java.jar");
+            c.WriteJar(j);
+
+            using (var zip = new ZipArchive(File.Open(j, FileMode.Open), ZipArchiveMode.Update))
+            using (var w = new StreamWriter(zip.CreateEntry("ikvm/tools/importer/tests/resource.txt").Open()))
+                w.Write("resource");
+
+            return j;
+        }
+
+        /// <summary>
         /// Imports the given jar and returns whether .NET is free to choose when the static initializer of the class
         /// 'test.Initialized' runs. That is only right if the initializer has no side effects.
         /// </summary>
@@ -470,6 +470,57 @@ namespace IKVM.Tools.Importer.Tests
             var md = pe.GetMetadataReader();
             var type = md.TypeDefinitions.Select(md.GetTypeDefinition).Single(i => md.GetString(i.Name) == "Initialized");
             return (type.Attributes & System.Reflection.TypeAttributes.BeforeFieldInit) != 0;
+        }
+
+        /// <summary>
+        /// Imports the given jar into the named subdirectory of the jar's directory and returns the path of the assembly.
+        /// Each import writes an assembly of the same name, so that imports can be compared byte for byte.
+        /// </summary>
+        /// <param name="jar"></param>
+        /// <param name="name"></param>
+        /// <param name="ikvmFramework"></param>
+        /// <param name="targetFramework"></param>
+        /// <param name="targetFrameworkIdentifier"></param>
+        /// <param name="targetFrameworkVersion"></param>
+        /// <param name="extraArgs"></param>
+        /// <returns></returns>
+        static async Task<string> ImportIntoDirectoryAsync(string jar, string name, string ikvmFramework, string targetFramework, string targetFrameworkIdentifier, string targetFrameworkVersion, params string[] extraArgs)
+        {
+            var ikvmLibs = Path.Combine(TESTBASE, "lib", ikvmFramework);
+            var libPaths = DotNetSdkUtil.GetPathToReferenceAssemblies(targetFramework, targetFrameworkIdentifier, targetFrameworkVersion);
+
+            var asm = Path.Combine(Path.GetDirectoryName(jar), name, "IKVM.Tools.Importer.Tests.Java.dll");
+            Directory.CreateDirectory(Path.GetDirectoryName(asm));
+
+            var args = new List<string>();
+            foreach (var i in libPaths)
+                args.Add($"-lib:{i}");
+            foreach (var dll in Directory.GetFiles(ikvmLibs, "*.dll"))
+                args.Add($"-reference:{dll}");
+
+            args.Add($"-runtime:{Path.Combine(ikvmLibs, "IKVM.Runtime.dll")}");
+            args.Add("-nostdlib");
+            args.AddRange(extraArgs);
+            args.Add("-assembly:IKVM.Tools.Importer.Tests.Java");
+            args.Add($"-out:{asm}");
+            args.Add(jar);
+
+            var ret = await ImportTool.InvokeAsync(args.ToArray(), CancellationToken.None);
+            ret.Should().Be(0);
+            File.Exists(asm).Should().BeTrue();
+            return asm;
+        }
+
+        /// <summary>
+        /// Reads the module version id of the given assembly.
+        /// </summary>
+        /// <param name="path"></param>
+        /// <returns></returns>
+        static Guid ReadModuleVersionId(string path)
+        {
+            using var pe = new PEReader(File.OpenRead(path));
+            var md = pe.GetMetadataReader();
+            return md.GetGuid(md.GetModuleDefinition().Mvid);
         }
 
         /// <summary>

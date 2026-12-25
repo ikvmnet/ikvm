@@ -776,6 +776,45 @@ namespace IKVM.MSBuild.Tasks.Tests
         }
 
         [TestMethod]
+        [DataRow(null, "true")]
+        [DataRow("", "true")]
+        [DataRow("true", "true")]
+        [DataRow("false", "false")]
+        [DataRow("False", "false")]
+        public void Should_be_deterministic_unless_turned_off(string deterministic, string expected)
+        {
+            // items that other SDKs add, such as those of MavenReference, never set the metadata
+            var t = BuildTestTask("net6.0", "0.0.0");
+            var i = BuildItem(HELLOWORLD1_JAR, "helloworld", "0.0.0.0");
+            if (deterministic != null)
+                i.SetMetadata(IkvmReferenceItemMetadata.Deterministic, deterministic);
+            t.Items = [i];
+            t.Execute().Should().BeTrue();
+
+            i.GetMetadata(IkvmReferenceItemMetadata.Deterministic).Should().Be(expected);
+        }
+
+        [TestMethod]
+        public void Should_vary_by_deterministic()
+        {
+            var t1 = BuildTestTask("net6.0", "0.0.0");
+            var i1 = BuildItem(HELLOWORLD1_JAR, "helloworld", "0.0.0.0");
+            i1.SetMetadata(IkvmReferenceItemMetadata.Deterministic, "true");
+            t1.Items = [i1];
+            t1.Execute().Should().BeTrue();
+
+            var t2 = BuildTestTask("net6.0", "0.0.0");
+            var i2 = BuildItem(HELLOWORLD1_JAR, "helloworld", "0.0.0.0");
+            i2.SetMetadata(IkvmReferenceItemMetadata.Deterministic, "false");
+            t2.Items = [i2];
+            t2.Execute().Should().BeTrue();
+
+            var identity1 = i1.GetMetadata(IkvmReferenceItemMetadata.IkvmIdentity);
+            var identity2 = i2.GetMetadata(IkvmReferenceItemMetadata.IkvmIdentity);
+            identity1.Should().NotBe(identity2);
+        }
+
+        [TestMethod]
         public void Should_sort_by_reference_order()
         {
             var t = BuildTestTask("net6.0", "0.0.0");

@@ -76,6 +76,7 @@
                 item.Optimize = string.Equals(item.Item.GetMetadata(IkvmReferenceItemMetadata.Optimize), "true", StringComparison.OrdinalIgnoreCase);
                 item.StrictFinalFieldSemantics = string.Equals(item.Item.GetMetadata(IkvmReferenceItemMetadata.StrictFinalFieldSemantics), "true", StringComparison.OrdinalIgnoreCase);
                 item.RemoveAssertions = string.Equals(item.Item.GetMetadata(IkvmReferenceItemMetadata.RemoveAssertions), "true", StringComparison.OrdinalIgnoreCase);
+                item.Deterministic = string.Equals(item.Item.GetMetadata(IkvmReferenceItemMetadata.Deterministic), "false", StringComparison.OrdinalIgnoreCase) == false;
                 item.Save();
             }
 
@@ -295,6 +296,12 @@
         public bool RemoveAssertions { get; set; } = false;
 
         /// <summary>
+        /// Whether IKVMC should produce the same assembly from the same inputs. Only an explicit 'false' turns it off,
+        /// so items that never set it, such as those of other SDKs, stay deterministic.
+        /// </summary>
+        public bool Deterministic { get; set; } = true;
+
+        /// <summary>
         /// Writes the metadata to the item.
         /// </summary>
         public void Save()
@@ -327,6 +334,7 @@
             Item.SetMetadata(IkvmReferenceItemMetadata.Optimize, Optimize ? "true" : "false");
             Item.SetMetadata(IkvmReferenceItemMetadata.StrictFinalFieldSemantics, StrictFinalFieldSemantics ? "true" : "false");
             Item.SetMetadata(IkvmReferenceItemMetadata.RemoveAssertions, RemoveAssertions ? "true" : "false");
+            Item.SetMetadata(IkvmReferenceItemMetadata.Deterministic, Deterministic ? "true" : "false");
         }
 
         /// <summary>

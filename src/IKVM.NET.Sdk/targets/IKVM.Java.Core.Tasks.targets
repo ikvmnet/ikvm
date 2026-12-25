@@ -123,6 +123,7 @@
             Platform="$(PlatformTarget.ToLowerInvariant())"
             Main="$(StartupObject)"
             Debug="$(DebugType)"
+            Deterministic="$(Deterministic)"
             NoWarn="$(NoWarn.Replace(',', ';'))"
             TreatWarningsAsErrors="$(TreatWarningsAsErrors)"
             WarningsAsErrors="$(WarningsAsErrors.Replace(',', ';'))"

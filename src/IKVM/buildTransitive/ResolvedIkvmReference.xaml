@@ -114,6 +114,12 @@
         </BoolProperty.DataSource>
     </BoolProperty>
 
+    <BoolProperty Name="Deterministic" DisplayName="Deterministic" Category="Compilation" Description="Whether the same inputs always produce the same assembly. On unless set to false; the project Deterministic setting does not apply.">
+        <BoolProperty.DataSource>
+            <DataSource HasConfigurationCondition="False" ItemType="IkvmReference" Persistence="ProjectFile" SourceOfDefaultValue="AfterContext" />
+        </BoolProperty.DataSource>
+    </BoolProperty>
+
     <StringProperty Name="KeyFile" DisplayName="Key File" Category="Signing" Description="Strong name key file used to sign the generated assembly. Defaults to the project IkvmKeyFile.">
         <StringProperty.DataSource>
             <DataSource HasConfigurationCondition="False" ItemType="IkvmReference" Persistence="ProjectFile" SourceOfDefaultValue="AfterContext" />

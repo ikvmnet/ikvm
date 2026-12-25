@@ -160,7 +160,7 @@ namespace IKVM.Tools.Importer
 
             Add(DeterministicOption = new Option<bool>(
                 aliases: ["-deterministic"],
-                description: "Produce a deterministic assembly (including module version GUID and timestamp)."));
+                description: "Produce a deterministic assembly (including module version GUID and timestamp). On by default; -deterministic:false turns it off."));
 
             Add(OptimizeOption = new Option<bool>(
                 aliases: ["-optimize"],
