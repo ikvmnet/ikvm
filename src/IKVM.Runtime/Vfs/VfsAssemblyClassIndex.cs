@@ -21,6 +21,8 @@ namespace IKVM.Runtime.Vfs
     /// a search for a package stops at the first type within it, and whatever is asked next goes on from there. An assembly never loses types, but it can get
     /// more of them: when a type that could not be loaded can be loaded later, or by hot reload. Where that is possible, this looks for new types each time it
     /// is asked something, and starts over if there are any. It does not notice new types of a dynamic assembly, but those are not part of the file system.
+    /// This refers to the assembly and its types, but does not keep them from being unloaded: it is only reachable through the directory of the assembly, and
+    /// <see cref="VfsAssemblyDirectory"/> holds that no longer than the assembly lives.
     /// </remarks>
     internal sealed class VfsAssemblyClassIndex
     {

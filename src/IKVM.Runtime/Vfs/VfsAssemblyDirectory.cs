@@ -22,9 +22,9 @@
   
 */
 using System;
-using System.Collections.Concurrent;
 using System.Linq;
 using System.Reflection;
+using System.Runtime.CompilerServices;
 using System.Text;
 
 namespace IKVM.Runtime.Vfs
@@ -36,7 +36,11 @@ namespace IKVM.Runtime.Vfs
     internal sealed class VfsAssemblyDirectory : VfsDirectory
     {
 
-        readonly ConcurrentDictionary<Assembly, VfsDirectory> directories = new ConcurrentDictionary<Assembly, VfsDirectory>();
+        /// <summary>
+        /// Maps each assembly to its directory, which holds everything that is cached about the assembly. A directory lives as long as its assembly, and does
+        /// not keep it from being unloaded.
+        /// </summary>
+        readonly ConditionalWeakTable<Assembly, VfsDirectory> directories = new();
 
         /// <summary>
         /// Initializes a new instance.
@@ -137,7 +141,7 @@ namespace IKVM.Runtime.Vfs
                 foreach (var assemblyName in Context.GetAssemblyNames())
                     if (Context.GetAssembly(assemblyName) is Assembly assembly)
                         if (assembly.ManifestModule.ModuleVersionId == guid && assembly.IsDynamic == false)
-                            return directories.GetOrAdd(assembly, CreateAssemblyDirectory);
+                            return directories.GetValue(assembly, CreateAssemblyDirectory);
 
                 return null;
             }
@@ -149,7 +153,7 @@ namespace IKVM.Runtime.Vfs
                 {
                     var assembly = Context.GetAssembly(assemblyName);
                     if (assembly != null && assembly.IsDynamic == false && name == VfsTable.GetAssemblyDirectoryName(Context, assembly))
-                        return directories.GetOrAdd(assembly, CreateAssemblyDirectory);
+                        return directories.GetValue(assembly, CreateAssemblyDirectory);
                 }
 
                 return null;
