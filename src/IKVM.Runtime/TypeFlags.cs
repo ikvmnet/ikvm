@@ -40,6 +40,8 @@ namespace IKVM.Runtime
         HasUnsupportedAbstractMethods = 32,
         Anonymous = 64,
         Linked = 128,
+        Collectible = 256,
+        NotCollectible = 512,
 
     }
 

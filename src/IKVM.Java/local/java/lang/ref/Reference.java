@@ -63,7 +63,10 @@ public abstract class Reference<T>
         return weakRef == null;
     }
 
-    static native boolean noclassgc();
+    /**
+     * Returns whether the class goes away when its assembly is unloaded. Most classes live as long as the VM.
+     */
+    private static native boolean isCollectible(Class<?> c);
 
     /* -- Referent accessor and setters -- */
 
@@ -187,9 +190,9 @@ public abstract class Reference<T>
     Reference(T referent, ReferenceQueue queue)
     {
         this.queue = queue == null ? ReferenceQueue.NULL : queue;
-        if (referent instanceof Class && noclassgc())
+        if (referent instanceof Class && !isCollectible((Class<?>)referent))
         {
-            // We don't do Class gc, so no point in using a weak reference for classes.
+            // Nothing can unload the class, so no point in using a weak reference for it.
             weakRef = null;
             strongRef = referent;
         }

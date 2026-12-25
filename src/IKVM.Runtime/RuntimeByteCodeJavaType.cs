@@ -362,6 +362,13 @@ namespace IKVM.Runtime
             }
         }
 
+#if NET && !IMPORTER
+
+        // classes are compiled into dynamic assemblies that are never unloaded
+        protected override bool GetIsCollectible() => false;
+
+#endif
+
         internal override void Finish()
         {
             // we don't need locking, because Finish is Thread safe
