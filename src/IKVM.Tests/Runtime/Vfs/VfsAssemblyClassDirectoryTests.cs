@@ -177,7 +177,7 @@ namespace IKVM.Tests.Runtime.Vfs
         [TestMethod]
         public void ListsOtherTypesWhenOneCannotBeLoaded()
         {
-            var assembly = CreateAssembly(("A", "First", false), ("A.B", "Second", false), ("C", "Broken", true), ("D", "Last", false));
+            var assembly = CreateAssembly(GetUniqueAssemblyName(), ("A", "First", false), ("A.B", "Second", false), ("C", "Broken", true), ("D", "Last", false));
             assembly.Invoking(a => a.GetTypes()).Should().Throw<ReflectionTypeLoadException>().Which.Types.Should().Contain(i => i == null);
 
             var root = GetRoot(assembly);
@@ -187,6 +187,34 @@ namespace IKVM.Tests.Runtime.Vfs
             GetPackage(root, "cli/A").List().Should().Equal("First.class", "B");
             GetPackage(root, "cli/A/B").List().Should().Equal("Second.class");
             GetPackage(root, "cli/D").List().Should().Equal("Last.class");
+        }
+
+        [TestMethod]
+        public void FindsTypeThatCanBeLoadedLater()
+        {
+            var assemblyName = GetUniqueAssemblyName();
+            var assembly = CreateAssembly(assemblyName, ("A", "First", false), ("C", "Broken", true), ("D", "Last", false));
+
+            var listed = GetRoot(assembly);
+            GetPackage(listed, "cli").List().Should().Equal("A", "D");
+            var searched = GetRoot(assembly);
+            GetPackage(searched, "cli/C").Should().BeNull();
+
+            // from here on the assembly with the base class can be found
+            var missing = CreateAssembly(assemblyName + ".Missing", ("Missing", "Base", false));
+            ResolveEventHandler resolve = (_, e) => new AssemblyName(e.Name).Name == assemblyName + ".Missing" ? missing : null;
+            AppDomain.CurrentDomain.AssemblyResolve += resolve;
+
+            try
+            {
+                GetPackage(listed, "cli").List().Should().Equal("A", "C", "D");
+                GetPackage(searched, "cli/C").Should().NotBeNull();
+                GetPackage(searched, "cli/C").List().Should().Equal("Broken.class");
+            }
+            finally
+            {
+                AppDomain.CurrentDomain.AssemblyResolve -= resolve;
+            }
         }
 
         [TestMethod]
@@ -221,7 +249,9 @@ namespace IKVM.Tests.Runtime.Vfs
             GetPackage(root, "java/awt/dnd/peer").List();
             GetPackage(root, "java/nope");
             GetPackage(root, "nope");
-            (GC.GetAllocatedBytesForCurrentThread() - start).Should().BeLessThan(100_000);
+
+            // normally this takes a few kilobytes, but when hot reload is possible, the index looks for new types each time
+            (GC.GetAllocatedBytesForCurrentThread() - start).Should().BeLessThan(5_000_000);
         }
 
         [TestMethod]
@@ -239,14 +269,23 @@ namespace IKVM.Tests.Runtime.Vfs
 #endif
 
         /// <summary>
-        /// Creates and loads an assembly with the given types. The ones marked as broken cannot be loaded, because their base class is in an assembly that does
-        /// not exist.
+        /// Gets a name for an assembly that no other test uses.
         /// </summary>
+        /// <returns></returns>
+        static string GetUniqueAssemblyName()
+        {
+            return "IKVM.Tests.VfsAssemblyClassDirectoryTests." + Guid.NewGuid().ToString("N");
+        }
+
+        /// <summary>
+        /// Creates and loads an assembly with the given types. The ones marked as broken cannot be loaded, because their base class Missing.Base is in an
+        /// assembly that does not exist: its name is that of this assembly followed by ".Missing".
+        /// </summary>
+        /// <param name="assemblyName"></param>
         /// <param name="types"></param>
         /// <returns></returns>
-        static Assembly CreateAssembly(params (string Namespace, string Name, bool Broken)[] types)
+        static Assembly CreateAssembly(string assemblyName, params (string Namespace, string Name, bool Broken)[] types)
         {
-            var assemblyName = "IKVM.Tests.VfsAssemblyClassDirectoryTests." + Guid.NewGuid().ToString("N");
             var metadata = new MetadataBuilder();
             metadata.AddModule(0, metadata.GetOrAddString(assemblyName + ".dll"), metadata.GetOrAddGuid(Guid.NewGuid()), default, default);
             metadata.AddAssembly(metadata.GetOrAddString(assemblyName), new Version(1, 0, 0, 0), default, default, default, default);

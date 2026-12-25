@@ -55,8 +55,23 @@ namespace IKVM.Runtime.Vfs
         /// <returns></returns>
         public override VfsEntry GetEntry(string name)
         {
-            return cache.GetOrAdd(name, CreateEntry);
+            if (cache.TryGetValue(name, out var entry))
+                return entry;
+
+            // a package that does not exist is not remembered, because it can turn up later
+            entry = CreateEntry(name);
+            if (entry is null && IsClassFile(name) == false)
+                return null;
+
+            return cache.GetOrAdd(name, entry);
         }
+
+        /// <summary>
+        /// Returns <c>true</c> if the name is that of a class file, and <c>false</c> if it is that of a package.
+        /// </summary>
+        /// <param name="name"></param>
+        /// <returns></returns>
+        static bool IsClassFile(string name) => name.EndsWith(".class", StringComparison.Ordinal);
 
         /// <summary>
         /// Creates a new entry for the specified name.
@@ -65,7 +80,7 @@ namespace IKVM.Runtime.Vfs
         /// <returns></returns>
         VfsEntry CreateEntry(string name)
         {
-            if (name.EndsWith(".class", StringComparison.Ordinal))
+            if (IsClassFile(name))
                 return GetClassEntry(new JavaTypeName(package, new JavaUnqualifiedTypeName(name.Substring(0, name.Length - ".class".Length))));
             else
                 return GetPackageEntry(new JavaPackageName(package, name));
