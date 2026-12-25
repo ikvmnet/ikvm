@@ -72,6 +72,56 @@ namespace IKVM.Tools.Importer.Tests
         }
 
         [TestMethod]
+        [DataRow("if (b) x = 1; else f();", false)]
+        [DataRow("switch (x) { case 1: x = 2; break; default: f(); }", false)]
+        [DataRow("if (b) x = 1; else x = 1 / x;", false)]
+        [DataRow("if (b) x = 1; else Other.y = 1;", false)]
+        [DataRow("if (b) x = 1; else x = 2;", true)]
+        public async Task StaticInitializerIsCheckedForSideEffectsInEveryBranch(string code, bool sideEffectFree)
+        {
+            // javac ends the first branch with a goto, so the others are behind it
+            var j = CompileInitializedClass($"static boolean b; static int x; static {{ {code} }} static void f() {{ x = 3; }}");
+            (await IsBeforeFieldInitAsync(j)).Should().Be(sideEffectFree);
+        }
+
+        [TestMethod]
+        public async Task StaticInitializerIsCheckedForSideEffectsInLoopBody()
+        {
+            // the Eclipse compiler puts the condition of a loop after its body, and starts with a goto to the condition
+            var builder = new ClassFileBuilder(new ClassFormatVersion(49, 0), AccessFlag.Public | AccessFlag.Super, "test/Initialized", "java/lang/Object");
+            builder.AddField(AccessFlag.Static, "b", "Z", new AttributeTableBuilder(builder.Constants));
+
+            // static { while (b) Thread.yield(); }
+            var code = new IKVM.ByteCode.Buffers.BlobBuilder();
+            new CodeBuilder(code)
+                .DefineLabel(out var body)
+                .DefineLabel(out var condition)
+                .Goto(condition)
+                .MarkLabel(body)
+                .InvokeStatic(builder.Constants.GetOrAddMethodref("java/lang/Thread", "yield", "()V"))
+                .MarkLabel(condition)
+                .GetStatic(builder.Constants.GetOrAddFieldref("test/Initialized", "b", "Z"))
+                .Ifne(body)
+                .Return();
+            builder.AddMethod(AccessFlag.Static, "<clinit>", "()V", new AttributeTableBuilder(builder.Constants).Code(1, 0, code, e => { }, null));
+
+            var buffer = new IKVM.ByteCode.Buffers.BlobBuilder();
+            builder.Serialize(buffer);
+            (await IsBeforeFieldInitAsync(WriteJar(new() { ["test/Initialized.class"] = buffer.ToArray() }))).Should().BeFalse();
+        }
+
+        [TestMethod]
+        [DataRow("if (b) x = 1; else f();", false)]
+        [DataRow("if (b) x = 1; else x = 2;", true)]
+        public async Task StaticInitializerIsCheckedForSideEffectsWithoutRemovedAssertions(string code, bool sideEffectFree)
+        {
+            // javac starts the static initializer with a call to Class.desiredAssertionStatus(), which the option removes
+            var j = CompileInitializedClass($"static boolean b; static int x; static {{ {code} }} static void f() {{ assert b; x = 3; }}");
+            (await IsBeforeFieldInitAsync(j)).Should().BeFalse();
+            (await IsBeforeFieldInitAsync(j, "-removeassertions")).Should().Be(sideEffectFree);
+        }
+
+        [TestMethod]
         [DataRow("net472", "net472", ".NETFramework", "4.7.2")]
         [DataRow("net8.0", "net8.0", ".NET", "8.0")]
         public async Task DeterministicImportIsReproducible(string ikvmFramework, string targetFramework, string targetFrameworkIdentifier, string targetFrameworkVersion)
@@ -223,11 +273,13 @@ namespace IKVM.Tools.Importer.Tests
         }
 
         /// <summary>
-        /// Imports the given jar and returns the exit code and the diagnostics that were reported.
+        /// Imports the given jar with the given additional options and returns the exit code and the diagnostics that were
+        /// reported. The assembly is written next to the jar.
         /// </summary>
         /// <param name="jar"></param>
+        /// <param name="options"></param>
         /// <returns></returns>
-        static async Task<(int, List<(int Id, string[] Args)>)> ImportWithDiagnosticsAsync(string jar)
+        static async Task<(int, List<(int Id, string[] Args)>)> ImportWithDiagnosticsAsync(string jar, params string[] options)
         {
             var ikvmLibs = Path.Combine(TESTBASE, "lib", "net8.0");
             var libPaths = DotNetSdkUtil.GetPathToReferenceAssemblies("net8.0", ".NET", "8.0");
@@ -243,6 +295,7 @@ namespace IKVM.Tools.Importer.Tests
             args.Add($"-runtime:{Path.Combine(ikvmLibs, "IKVM.Runtime.dll")}");
             args.Add("-nostdlib");
             args.Add($"-log:json,file={log}");
+            args.AddRange(options);
             args.Add($"-out:{asm}");
             args.Add(jar);
 
@@ -261,6 +314,43 @@ namespace IKVM.Tools.Importer.Tests
             }
 
             return (ret, diagnostics);
+        }
+
+        /// <summary>
+        /// Writes a jar with a class 'test.Initialized' that has the given members, and a class 'test.Other' that has a
+        /// static int field 'y', to a temporary location.
+        /// </summary>
+        /// <param name="members"></param>
+        /// <returns></returns>
+        static string CompileInitializedClass(string members)
+        {
+            var c = new InMemoryCompiler([
+                new InMemoryCodeUnit("test.Initialized", $"package test; public class Initialized {{ {members} }}"),
+                new InMemoryCodeUnit("test.Other", "package test; public class Other { public static int y; }"),
+            ]);
+            c.Compile();
+
+            var j = Path.Combine(Path.GetTempPath(), Guid.NewGuid().ToString("n") + ".jar");
+            c.WriteJar(j);
+            return j;
+        }
+
+        /// <summary>
+        /// Imports the given jar and returns whether .NET is free to choose when the static initializer of the class
+        /// 'test.Initialized' runs. That is only right if the initializer has no side effects.
+        /// </summary>
+        /// <param name="jar"></param>
+        /// <param name="options"></param>
+        /// <returns></returns>
+        static async Task<bool> IsBeforeFieldInitAsync(string jar, params string[] options)
+        {
+            var (ret, _) = await ImportWithDiagnosticsAsync(jar, options);
+            ret.Should().Be(0);
+
+            using var pe = new PEReader(File.OpenRead(Path.ChangeExtension(jar, ".dll")));
+            var md = pe.GetMetadataReader();
+            var type = md.TypeDefinitions.Select(md.GetTypeDefinition).Single(i => md.GetString(i.Name) == "Initialized");
+            return (type.Attributes & System.Reflection.TypeAttributes.BeforeFieldInit) != 0;
         }
 
         /// <summary>

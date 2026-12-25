@@ -718,8 +718,8 @@ namespace IKVM.Runtime
 
                 for (int i = 0; i < m.Instructions.Length; i++)
                 {
-                    NormalizedOpCode bc;
-                    while ((bc = m.Instructions[i].NormalizedOpCode) == NormalizedOpCode.Goto)
+                    var bc = m.Instructions[i].NormalizedOpCode;
+                    if (bc == NormalizedOpCode.Goto)
                     {
                         int target = m.Instructions[i].TargetIndex;
                         if (target <= i)
@@ -729,8 +729,12 @@ namespace IKVM.Runtime
                             return false;
                         }
                         // we must skip the unused instructions because the "remove assertions" optimization
-                        // uses a goto to remove the (now unused) code
-                        i = target;
+                        // puts a goto at the start to remove the (now unused) code, but the code after any
+                        // other goto can be in use, for example as the else branch of an if
+                        if (i == 0 && classFile.HasAssertions)
+                            i = target - 1;
+
+                        continue;
                     }
                     if (bc == NormalizedOpCode.GetStatic || bc == NormalizedOpCode.PutStatic)
                     {
