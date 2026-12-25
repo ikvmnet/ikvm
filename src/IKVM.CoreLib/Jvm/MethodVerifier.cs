@@ -210,7 +210,7 @@ namespace IKVM.CoreLib.Jvm
 
         protected void AnalyzeTypeFlow()
         {
-            var s = new InstructionState<TTypeSystem, TType, TMember, TField, TMethod>(_typeSystem, _state, _classFileMethod.MaxLocals, _classFileMethod.MaxStack);
+            var s = InstructionState<TTypeSystem, TType, TMember, TField, TMethod>.CreateWorkingState(_typeSystem, _state);
             var done = false;
             var instructions = _classFileMethod.Instructions;
 
