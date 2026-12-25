@@ -788,9 +788,9 @@ namespace IKVM.Runtime
             var exceptions = GetExceptionTableFor(flags);
             var exceptionIndex = 0;
             // intrinsics and peephole optimizations patch upcoming instructions (e.g. to __nop) while emitting, and
-            // fault handlers are compiled once per exception table entry that targets them, so every pass works on
-            // its own copy to keep those patches from leaking into later compilations of the same bytecode
-            var code = (Instruction[])m.Instructions.Clone();
+            // fault handlers are compiled once per exception table entry that targets them, so a pass that patches
+            // works on its own copy to keep those patches from leaking into later compilations of the same bytecode
+            var code = new PassInstructions(m.Instructions);
             var blockStack = new Stack<Block>();
             var instructionIsForwardReachable = true;
             if (startIndex != 0)
@@ -1323,7 +1323,7 @@ namespace IKVM.Runtime
                                             if (thisType.GetMethod("fillInStackTrace", "()Ljava.lang.Throwable;", true).DeclaringType == finish.Context.JavaBase.TypeOfjavaLangThrowable)
                                                 ilGenerator.Emit(OpCodes.Call, finish.Context.CompilerFactory.SuppressFillInStackTraceMethod);
                                             if ((flags[i + 1] & InstructionFlags.BranchTarget) == 0)
-                                                code[i + 1].PatchOpCode(NormalizedOpCode.AthrowNoUnmap);
+                                                code.PatchOpCode(i + 1, NormalizedOpCode.AthrowNoUnmap);
                                         }
                                     }
 
