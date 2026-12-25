@@ -261,6 +261,8 @@ Value = b.ToString();
             <_IkvmCompilerArgs Remove="@(_IkvmCompilerArgs)" />
             <_IkvmCompilerArgs Include="-bootstrap" Condition=" '$(Bootstrap)' == 'true' " />
             <_IkvmCompilerArgs Include="-debug $(DebugType)" Condition=" '$(DebugType)' != 'none' " />
+            <_IkvmCompilerArgs Include="-deterministic" Condition=" '$(Deterministic)' != 'false' " />
+            <_IkvmCompilerArgs Include="-deterministic:false" Condition=" '$(Deterministic)' == 'false' " />
             <_IkvmCompilerArgs Include="-nowarn $(NoWarn.Replace(';', ','))" Condition=" '$(NoWarn)' != '' " />
             <_IkvmCompilerArgs Include="-warnaserror" Condition=" '$(TreatWarningsAsErrors)' == 'true' " />
             <_IkvmCompilerArgs Include="-warnaserror $(WarningsAsErrors.Replace(';', ','))" Condition=" '$(TreatWarningsAsErrors)' != 'true' And '$(WarningsAsErrors)' != '' " />

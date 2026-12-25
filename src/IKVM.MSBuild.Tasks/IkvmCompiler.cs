@@ -101,6 +101,11 @@ namespace IKVM.MSBuild.Tasks
 
         public string Debug { get; set; }
 
+        /// <summary>
+        /// Whether the same inputs should always produce the same assembly. On unless turned off, as in the importer.
+        /// </summary>
+        public bool Deterministic { get; set; } = true;
+
         public bool NoAutoSerialization { get; set; }
 
         public bool NoGlobbing { get; set; }
@@ -299,6 +304,8 @@ namespace IKVM.MSBuild.Tasks
                 "embedded" => IkvmImporterDebugMode.Embedded,
                 _ => throw new NotImplementedException($"Unknown Debug option '{Debug}'.")
             };
+
+            options.Deterministic = Deterministic;
 
             options.NoAutoSerialization = NoAutoSerialization;
             options.NoGlobbing = NoGlobbing;
