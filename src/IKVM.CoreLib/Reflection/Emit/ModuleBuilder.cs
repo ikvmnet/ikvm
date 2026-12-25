@@ -492,10 +492,17 @@ namespace IKVM.Reflection.Emit
         /// </summary>
         void WriteTypeDefTable()
         {
+            // these tables are large, and letting them grow by doubling means a chain of large object allocations,
+            // which wait for a background collection if one is running, so they are sized once the counts are known
+            Metadata.SetCapacity(TableIndex.TypeDef, _types.Count);
+
             var fieldList = 1;
             var methodList = 1;
             foreach (var type in _types)
                 type.WriteTypeDefRecord(ref fieldList, ref methodList);
+
+            Metadata.SetCapacity(TableIndex.Field, fieldList - 1);
+            Metadata.SetCapacity(TableIndex.MethodDef, methodList - 1);
         }
 
         /// <summary>
@@ -506,6 +513,9 @@ namespace IKVM.Reflection.Emit
             var paramList = 1;
             foreach (var type in _types)
                 type.WriteMethodDefRecords(ref paramList);
+
+            // sized for the same reason as the tables in WriteTypeDefTable
+            Metadata.SetCapacity(TableIndex.Param, paramList - 1);
         }
 
         /// <summary>
