@@ -219,6 +219,14 @@ namespace IKVM.Reflection
         internal abstract Type FindType(TypeName name);
 
         /// <summary>
+        /// Returns whether <see cref="FindType(TypeName)"/> might find the type that a full name splits into, as a cheap
+        /// test that lets a lookup fail without splitting the name. It may give false positives, never false negatives.
+        /// </summary>
+        /// <param name="fullName">The full name of the type.</param>
+        /// <returns><see langword="false"/> if this module certainly neither defines nor forwards the type; otherwise, <see langword="true"/>.</returns>
+        internal virtual bool MightFindType(ReadOnlySpan<char> fullName) => true;
+
+        /// <summary>
         /// Finds a type defined in this module by its name, ignoring case.
         /// </summary>
         /// <param name="lowerCaseName">The namespace and name of the type, converted to lower case.</param>
@@ -310,7 +318,11 @@ namespace IKVM.Reflection
             if (className.Length == 0)
                 return false;
 
-            type = FindType(TypeName.Split(end == -1 ? className : className[..end]));
+            // most of these lookups fail, so test first whether the module could have the type at all
+            var length = end == -1 ? className.Length : end;
+            if (MightFindType(className.AsSpan(0, length)))
+                type = FindType(TypeName.Split(className[..length]));
+
             if (type == null)
             {
                 if (__IsMissing)
