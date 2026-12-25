@@ -57,6 +57,7 @@ namespace IKVM.CoreLib.Jvm
         readonly bool _isMethodKnown;
         readonly TType? _returnType;
         readonly Dictionary<int, VerificationType<TType>> _newTypes = new Dictionary<int, VerificationType<TType>>();
+        VerificationType<TType>[]?[]? _handlerStacks;
 
         /// <summary>
         /// Initializes a new instance.
@@ -1220,22 +1221,33 @@ namespace IKVM.CoreLib.Jvm
 
         void MergeExceptionHandler(int exceptionIndex, ref InstructionState<TTypeSystem, TType, TMember, TField, TMethod> curr)
         {
-            var idx = _classFileMethod.ExceptionTable[exceptionIndex].HandlerIndex;
-            var exp = curr.CopyLocals();
+            var entry = _classFileMethod.ExceptionTable[exceptionIndex];
 
-            var catchType = _classFileMethod.ExceptionTable[exceptionIndex].CatchType;
-            if (catchType.IsNil)
-            {
-                exp.PushType(VerificationType<TType>.FaultBlockException(_typeSystem.TypeOfJavaLangThrowable, idx));
-            }
-            else
-            {
-                // TODO if the exception type is unloadable we should consider pushing
-                // Throwable as the type and recording a loader constraint
-                exp.PushType(GetConstantPoolClassType(catchType));
-            }
+            // every instruction the entry covers enters the handler with the same stack, so it is created once and shared
+            _handlerStacks ??= new VerificationType<TType>[]?[_classFileMethod.ExceptionTable.Length];
+            _state[entry.HandlerIndex] += curr.EnterHandler(_handlerStacks[exceptionIndex] ??= CreateHandlerStack(entry));
+        }
 
-            _state[idx] += exp;
+        /// <summary>
+        /// Creates the stack at entry to an exception handler, which holds only the exception.
+        /// </summary>
+        /// <param name="entry"></param>
+        /// <returns></returns>
+        /// <exception cref="VerifyException"></exception>
+        VerificationType<TType>[] CreateHandlerStack(ExceptionTableEntry entry)
+        {
+            // TODO if the exception type is unloadable we should consider pushing
+            // Throwable as the type and recording a loader constraint
+            var exception = entry.CatchType.IsNil
+                ? VerificationType<TType>.FaultBlockException(_typeSystem.TypeOfJavaLangThrowable, entry.HandlerIndex)
+                : InstructionState<TTypeSystem, TType, TMember, TField, TMethod>.GetVerificationType(_typeSystem, GetConstantPoolClassType(entry.CatchType));
+
+            if (_classFileMethod.MaxStack == 0)
+                throw new VerifyException("Stack overflow");
+
+            var stack = new VerificationType<TType>[_classFileMethod.MaxStack];
+            stack[0] = exception;
+            return stack;
         }
 
         // this verification pass must run on the unmodified bytecode stream

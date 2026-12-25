@@ -173,14 +173,14 @@ namespace IKVM.CoreLib.Jvm
         }
 
         /// <summary>
-        /// Creates a new instance with the same local variables and an empty stack.
+        /// Creates the state at entry to an exception handler: the local variables of this state, and only the exception
+        /// on the stack. The new state shares the given stack, and copies it before it writes to it.
         /// </summary>
+        /// <param name="exceptionStack">A stack that holds only the exception.</param>
         /// <returns></returns>
-        internal InstructionState<TTypeSystem, TType, TMember, TField, TMethod> CopyLocals()
+        internal InstructionState<TTypeSystem, TType, TMember, TField, TMethod> EnterHandler(VerificationType<TType>[] exceptionStack)
         {
-            var copy = new InstructionState<TTypeSystem, TType, TMember, TField, TMethod>(_typeSystem, _states, new VerificationType<TType>[_stack.Length], 0, _stack.Length, _locals, _uninitializedThis);
-            copy._flags &= ~ShareFlags.Stack;
-            return copy;
+            return new InstructionState<TTypeSystem, TType, TMember, TField, TMethod>(_typeSystem, _states, exceptionStack, 1, exceptionStack.Length, _locals, _uninitializedThis);
         }
 
         /// <summary>

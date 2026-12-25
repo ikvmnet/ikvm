@@ -625,16 +625,24 @@ namespace IKVM.CoreLib.Tests.Jvm
         }
 
         [TestMethod]
-        public void CopyingLocalsGivesAnEmptyStack()
+        public void EnteringAHandlerKeepsTheLocalsAndLeavesTheGivenStackAlone()
         {
             var s = NewState();
             s.PushInt();
             s.SetLocalInt(0, 0);
 
-            var copy = s.CopyLocals();
-            copy.GetStackHeight().Should().Be(0);
-            copy.GetLocalType(0).Should().Be(VT.Int);
-            copy.SetLocalFloat(0, 0);
+            var stack = new VT[4];
+            stack[0] = Ref(TestTypes.Exception);
+
+            var handler = s.EnterHandler(stack);
+            handler.GetStackHeight().Should().Be(1);
+            handler.GetStackSlotEx(0).Should().Be(Ref(TestTypes.Exception));
+            handler.GetLocalType(0).Should().Be(VT.Int);
+
+            handler.PopAnyType();
+            handler.PushFloat();
+            handler.SetLocalFloat(0, 0);
+            stack[0].Should().Be(Ref(TestTypes.Exception), "a state copies a shared stack before it writes to it");
             s.GetLocalType(0).Should().Be(VT.Int);
         }
 
