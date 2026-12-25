@@ -94,6 +94,11 @@ namespace IKVM.Runtime
                         var v1 = locals[i];
                         var v2 = locals[j];
 
+                        // a fault block exception is not on the stack, so it is never stored in the local, and merging it
+                        // with another type would clear it now that the method has already been analyzed
+                        if (v1.type.IsFaultBlockException || v2.type.IsFaultBlockException)
+                            continue;
+
                         if (v1.name != null && v1.name == v2.name && v1.start_pc == v2.start_pc && v1.end_pc == v2.end_pc && v1.local == v2.local) // FIX: Kotlin’s constructor parameters for nested/anonymous classes often share the same LVT name, prevent merging distinct slots (e.g., two "$receiver" params in kotlin)
                         {
                             // we can only merge if the resulting type is valid (this protects against incorrect
@@ -492,14 +497,14 @@ namespace IKVM.Runtime
                 if (store == -1)
                 {
                     // it's a method argument, it has no initial store, but the type is simply the parameter type
-                    type = codeInfo.FindCommonBaseType(type, codeInfo.GetLocalType(0, localIndex));
+                    type = MergeStoreType(codeInfo, type, codeInfo.GetLocalType(0, localIndex));
                     isArg = true;
                 }
                 else
                 {
                     if (method.Instructions[store].NormalizedOpCode == NormalizedOpCode.InvokeSpecial)
                     {
-                        type = codeInfo.FindCommonBaseType(type, codeInfo.GetLocalType(store + 1, localIndex));
+                        type = MergeStoreType(codeInfo, type, codeInfo.GetLocalType(store + 1, localIndex));
                     }
                     else if (method.Instructions[store].NormalizedOpCode == NormalizedOpCode.StaticError)
                     {
@@ -509,7 +514,7 @@ namespace IKVM.Runtime
                     else
                     {
                         Debug.Assert(IsStoreLocal(method.Instructions[store].NormalizedOpCode));
-                        type = codeInfo.FindCommonBaseType(type, codeInfo.GetStackType(store, 0));
+                        type = MergeStoreType(codeInfo, type, codeInfo.GetStackType(store, 0));
                     }
                 }
                 // we can't have an invalid type, because that would have failed verification earlier
@@ -567,6 +572,19 @@ namespace IKVM.Runtime
                     local = MergeLocals(codeInfo, locals, localByStoreSite, local, v);
                 }
             }
+        }
+
+        /// <summary>
+        /// Merges the type of another store into the type of a local. The type of a local without any stores yet is null,
+        /// which the first store replaces, even if it stores a primitive.
+        /// </summary>
+        /// <param name="codeInfo"></param>
+        /// <param name="type"></param>
+        /// <param name="storeType"></param>
+        /// <returns></returns>
+        static VerificationType MergeStoreType(CodeInfo codeInfo, VerificationType type, VerificationType storeType)
+        {
+            return type.IsNull ? storeType : codeInfo.FindCommonBaseType(type, storeType);
         }
 
         static long MakeKey(int i, int j)

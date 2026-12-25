@@ -1392,7 +1392,7 @@ namespace IKVM.Runtime
                             case '[':
                                 if (!stack.PopAnyType().IsNull)
                                 {
-                                    throw new VerifyException();
+                                    throw new VerifyException("Null expected on stack");
                                 }
                                 break;
                             default:

@@ -285,6 +285,34 @@ namespace IKVM.CoreLib.Tests.Jvm
         }
 
         [TestMethod]
+        public void BranchesMergingThisAndNullGiveAPlainReference()
+        {
+            // '(b ? null : this)' on the stack, and local 0 after one path stores null into it: both may be null
+            var builder = new SubjectBuilder();
+            builder.AddMethod(AccessFlag.Public, "m", "(Z)V", 1, 2, (code, handlers) =>
+            {
+                var other = code.DefineLabel();
+                var end = code.DefineLabel();
+                code.Iload1();
+                code.Ifeq(other);
+                code.AconstNull();
+                code.Astore0();
+                code.AconstNull();
+                code.Goto(end);
+                code.MarkLabel(other);
+                code.Aload0();
+                code.MarkLabel(end);
+                code.Pop();
+                code.Return();
+            });
+
+            // iload_1, ifeq, aconst_null, astore_0, aconst_null, goto, aload_0, pop, return
+            var info = Verify(builder, "m", "(Z)V");
+            info.GetRawStackType(7, 0).Should().Be(VerificationType<TestJavaType>.Reference(Subject));
+            info.GetLocalType(7, 0).Should().Be(VerificationType<TestJavaType>.Reference(Subject));
+        }
+
+        [TestMethod]
         public void BranchesMergingIntAndFloatLeaveUnusableLocal()
         {
             Verifying("(Z)I", 1, 2, code =>
@@ -300,6 +328,75 @@ namespace IKVM.CoreLib.Tests.Jvm
                 code.MarkLabel(end);
                 code.Iload1().Ireturn();
             }).Should().Throw<VerifyException>();
+        }
+
+        /// <summary>
+        /// Verifies 'static Object m(boolean, Object)', which runs one of the given pieces of code and then
+        /// <paramref name="join"/>. The states of the two are merged in the order in which they are given.
+        /// </summary>
+        static CodeInfo VerifyBranches(Action<CodeBuilder> first, Action<CodeBuilder> second, Action<CodeBuilder> join)
+        {
+            return VerifyStatic("(ZLjava/lang/Object;)Ljava/lang/Object;", 2, 4, code =>
+            {
+                var other = code.DefineLabel();
+                var end = code.DefineLabel();
+                code.Iload0();
+                code.Ifeq(other);
+                first(code);
+                code.Goto(end);
+                code.MarkLabel(other);
+                second(code);
+                code.MarkLabel(end);
+                join(code);
+            });
+        }
+
+        [TestMethod]
+        public void BranchesMergingReferenceAndPrimitiveOnStackFail()
+        {
+            foreach (var reference in new Action<CodeBuilder>[] { code => code.Aload1(), code => code.AconstNull() })
+            {
+                foreach (var primitive in new Action<CodeBuilder>[] { code => code.Iconst1(), code => code.Fconst1() })
+                {
+                    FluentActions.Invoking(() => VerifyBranches(reference, primitive, code => code.Pop().Aload1().Areturn())).Should().Throw<VerifyException>().WithMessage("cannot merge *");
+                    FluentActions.Invoking(() => VerifyBranches(primitive, reference, code => code.Pop().Aload1().Areturn())).Should().Throw<VerifyException>().WithMessage("cannot merge *");
+                }
+            }
+        }
+
+        [TestMethod]
+        public void BranchesMergingReferenceAndPrimitiveLeaveUnusableLocal()
+        {
+            var primitives = new (Action<CodeBuilder> Store, Action<CodeBuilder> Load)[]
+            {
+                (code => code.Iconst1().Istore2(), code => code.Iload2().Pop()),
+                (code => code.Fconst1().Fstore2(), code => code.Fload2().Pop()),
+                (code => code.Lconst1().Lstore2(), code => code.Lload2().Pop2()),
+                (code => code.Dconst1().Dstore2(), code => code.Dload2().Pop2()),
+            };
+
+            foreach (var reference in new Action<CodeBuilder>[] { code => code.Aload1().Astore2(), code => code.AconstNull().Astore2() })
+            {
+                foreach (var (store, load) in primitives)
+                {
+                    foreach (var (first, second) in new[] { (reference, store), (store, reference) })
+                    {
+                        FluentActions.Invoking(() => VerifyBranches(first, second, code => code.Aload2().Areturn())).Should().Throw<VerifyException>();
+                        FluentActions.Invoking(() => VerifyBranches(first, second, code => { load(code); code.Aload1().Areturn(); })).Should().Throw<VerifyException>();
+                        VerifyBranches(first, second, code => code.Aload1().Areturn());
+                    }
+                }
+            }
+        }
+
+        [TestMethod]
+        public void BranchThatDoesNotStoreLeavesUnusableLocal()
+        {
+            foreach (var reference in new Action<CodeBuilder>[] { code => code.Aload1().Astore2(), code => code.AconstNull().Astore2() })
+            {
+                FluentActions.Invoking(() => VerifyBranches(reference, code => code.Nop(), code => code.Aload2().Areturn())).Should().Throw<VerifyException>();
+                FluentActions.Invoking(() => VerifyBranches(code => code.Nop(), reference, code => code.Aload2().Areturn())).Should().Throw<VerifyException>();
+            }
         }
 
         [TestMethod]
@@ -486,7 +583,13 @@ namespace IKVM.CoreLib.Tests.Jvm
         [TestMethod]
         public void BaloadOnIntArrayFails()
         {
-            Verifying("([I)I", 2, 1, code => code.Aload0().Iconst0().Baload().Ireturn()).Should().Throw<VerifyException>();
+            Verifying("([I)I", 2, 1, code => code.Aload0().Iconst0().Baload().Ireturn()).Should().Throw<VerifyException>().WithMessage("Byte or boolean array expected *");
+        }
+
+        [TestMethod]
+        public void BastoreOnIntArrayFails()
+        {
+            Verifying("([I)V", 3, 1, code => code.Aload0().Iconst0().Iconst0().Bastore().Return()).Should().Throw<VerifyException>().WithMessage("Byte or boolean array expected *");
         }
 
         [TestMethod]
@@ -578,6 +681,49 @@ namespace IKVM.CoreLib.Tests.Jvm
             var exception = info.GetRawStackType(4, 0);
             exception.IsFaultBlockException.Should().BeTrue();
             exception.Index.Should().Be(4);
+        }
+
+        [TestMethod]
+        public void CatchAnyExceptionThatMeetsAnotherReferenceIsNotAFaultBlockException()
+        {
+            // the handler rethrows its exception, but shares the code that does so with a path on which the local holds
+            // something else, so it needs the actual exception; null merged with it can be thrown without a cast
+            foreach (var isNull in new[] { false, true })
+            {
+                var builder = new SubjectBuilder();
+                builder.AddMethod(AccessFlag.Public | AccessFlag.Static, "m", "(ZLjava/lang/Object;)V", 1, 3, (code, handlers) =>
+                {
+                    var protect = code.DefineLabel();
+                    var rethrow = code.DefineLabel();
+                    code.Iload0();
+                    code.Ifeq(protect);
+                    if (isNull)
+                        code.AconstNull();
+                    else
+                        code.Aload1();
+                    code.Astore2();
+                    code.Goto(rethrow);
+                    code.MarkLabel(protect);
+                    var start = code.Offset;
+                    code.InvokeStatic(builder.Constants.GetOrAddMethodref("Subject", "f", "()V"));
+                    var end = code.Offset;
+                    code.Return();
+                    var handler = code.Offset;
+                    code.Astore2();
+                    code.MarkLabel(rethrow);
+                    code.Aload2();
+                    if (isNull == false)
+                        code.Checkcast(builder.Class("java/lang/Throwable"));
+                    code.Athrow();
+                    handlers.Add((start, end, handler, default));
+                });
+
+                // the handler is instruction 7, after iload_0, ifeq, aload_1 or aconst_null, astore_2, goto, invokestatic and return
+                var info = Verify(builder, "m", "(ZLjava/lang/Object;)V");
+                var exception = info.GetRawStackType(7, 0);
+                exception.IsFaultBlockException.Should().BeFalse();
+                exception.Type.Should().BeSameAs(TestTypes.Throwable);
+            }
         }
 
         [TestMethod]
@@ -717,6 +863,36 @@ namespace IKVM.CoreLib.Tests.Jvm
             var classFile = builder.Link(typeSystem);
             var verifier = new MethodVerifier(typeSystem, null, Subject, classFile, GetMethod(classFile, "m", "()V"), null, null);
             verifier.Invoking(v => v.Verify()).Should().Throw<VerifyException>();
+        }
+
+        /// <summary>
+        /// Verifies a static method that consists of the given code, without saying which method it is, which is how a
+        /// static initializer is checked for side effects.
+        /// </summary>
+        static Action VerifyingUnknown(Action<SubjectBuilder, CodeBuilder> emit)
+        {
+            var builder = new SubjectBuilder();
+            builder.AddStatic("m", "()V", 1, 0, code => emit(builder, code));
+
+            var typeSystem = new TestJvmTypeSystem(false, Subject);
+            var classFile = builder.Link(typeSystem);
+            return new MethodVerifier(typeSystem, null, Subject, classFile, GetMethod(classFile, "m", "()V"), null, null).Verify;
+        }
+
+        [TestMethod]
+        public void UnknownMethodCanOnlyStoreNullInReferenceField()
+        {
+            VerifyingUnknown((c, code) => code.AconstNull().PutStatic(c.Constants.GetOrAddFieldref("Subject", "o", "Ljava/lang/Object;")).Return())
+                .Should().NotThrow();
+            VerifyingUnknown((c, code) => code.Ldc(c.Constants.GetOrAddString("s")).PutStatic(c.Constants.GetOrAddFieldref("Subject", "o", "Ljava/lang/Object;")).Return())
+                .Should().Throw<VerifyException>().WithMessage("Null expected on stack *");
+        }
+
+        [TestMethod]
+        public void UnknownMethodCannotLoadReferenceField()
+        {
+            VerifyingUnknown((c, code) => code.GetStatic(c.Constants.GetOrAddFieldref("Subject", "o", "Ljava/lang/Object;")).Pop().Return())
+                .Should().Throw<VerifyException>().WithMessage("Primitive static field expected *");
         }
 
         [TestMethod]

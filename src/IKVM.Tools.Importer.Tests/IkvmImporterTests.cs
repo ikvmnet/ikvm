@@ -178,6 +178,56 @@ namespace IKVM.Tools.Importer.Tests
         }
 
         [TestMethod]
+        public async Task NamedVariableDoesNotTurnFaultBlockIntoCatchBlock()
+        {
+            // the LocalVariableTable of each method names one variable, which holds a reference and then the exception of a
+            // catch-any handler that rethrows it, so with symbols the compiler merges the locals of the two
+            var builder = new ClassFileBuilder(new ClassFormatVersion(49, 0), AccessFlag.Public | AccessFlag.Super, "test/A", "java/lang/Object");
+            AddMethod("fromString", code => code.Ldc(builder.Constants.GetOrAddString("s")));
+            AddMethod("fromObject", code => code.AconstNull().Checkcast(builder.Constants.GetOrAddClass("java/lang/Object")));
+            AddMethod("fromNull", code => code.AconstNull());
+
+            void AddMethod(string name, Action<CodeBuilder> emit)
+            {
+                var buffer = new IKVM.ByteCode.Buffers.BlobBuilder();
+                var code = new CodeBuilder(buffer);
+                emit(code);
+                code.Astore0();
+                var start = code.Offset;
+                code.InvokeStatic(builder.Constants.GetOrAddMethodref("java/lang/Thread", "yield", "()V"));
+                var end = code.Offset;
+                code.Return();
+                var handler = code.Offset;
+                code.Astore0();
+                code.Aload0();
+                code.Athrow();
+
+                var variables = new AttributeTableBuilder(builder.Constants);
+                variables.LocalVariableTable(e => e.LocalVariable(start, (ushort)(code.Offset - start), builder.Constants.GetOrAddUtf8("v"), builder.Constants.GetOrAddUtf8("Ljava/lang/Object;"), 0));
+                var attributes = new AttributeTableBuilder(builder.Constants);
+                attributes.Code(1, 1, buffer, e => e.Exception(start, end, handler, default), variables);
+                builder.AddMethod(AccessFlag.Public | AccessFlag.Static, name, "()V", attributes);
+            }
+
+            var classFile = new IKVM.ByteCode.Buffers.BlobBuilder();
+            builder.Serialize(classFile);
+            var j = WriteJar(new() { ["test/A.class"] = classFile.ToArray() });
+
+            var (ret, _) = await ImportWithDiagnosticsAsync(j, "-debug:portable");
+            ret.Should().Be(0);
+
+            // rethrowing ends a fault block, which a catch block can't do
+            using var pe = new PEReader(File.OpenRead(Path.ChangeExtension(j, ".dll")));
+            var md = pe.GetMetadataReader();
+            foreach (var name in new[] { "fromString", "fromObject", "fromNull" })
+            {
+                var method = md.MethodDefinitions.Select(i => md.GetMethodDefinition(i)).Single(i => md.GetString(i.Name) == name);
+                pe.GetMethodBody(method.RelativeVirtualAddress).ExceptionRegions.Should().ContainSingle()
+                    .Which.Kind.Should().Be(ExceptionRegionKind.Fault, "{0} rethrows the exception", name);
+            }
+        }
+
+        [TestMethod]
         public async Task UnsupportedClassVersionIsSummarizedPerJar()
         {
             var j = WriteJar(new()
