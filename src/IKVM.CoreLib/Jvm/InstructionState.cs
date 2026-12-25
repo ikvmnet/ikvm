@@ -173,26 +173,7 @@ namespace IKVM.CoreLib.Jvm
         }
 
         /// <summary>
-        /// Copies this instruction state to the specified instruction state.
-        /// </summary>
-        /// <param name="target"></param>
-        internal void CopyTo(ref InstructionState<TTypeSystem, TType, TMember, TField, TMethod> target)
-        {
-            if (_initialized == false)
-                throw new InvalidOperationException();
-
-            target._flags = ShareFlags.All;
-            target._stack = _stack;
-            target._stackLen = _stackLen;
-            target._stackEnd = _stackEnd;
-            target._locals = _locals;
-            target._uninitializedThis = _uninitializedThis;
-            target._changed = true;
-            target._initialized = _initialized;
-        }
-
-        /// <summary>
-        /// Creates a new instance with the same local variables.
+        /// Creates a new instance with the same local variables and an empty stack.
         /// </summary>
         /// <returns></returns>
         internal InstructionState<TTypeSystem, TType, TMember, TField, TMethod> CopyLocals()
@@ -921,7 +902,7 @@ namespace IKVM.CoreLib.Jvm
             if ((_flags & ShareFlags.Stack) != 0)
             {
                 _flags &= ~ShareFlags.Stack;
-                _stack = (VerificationType<TType>[])_stack.Clone();
+                _stack = _stack.AsSpan().ToArray(); // cheaper than Array.Clone, and most visits of an instruction get here
             }
         }
 
@@ -933,7 +914,7 @@ namespace IKVM.CoreLib.Jvm
             if ((_flags & ShareFlags.Locals) != 0)
             {
                 _flags &= ~ShareFlags.Locals;
-                _locals = (VerificationType<TType>[])_locals.Clone();
+                _locals = _locals.AsSpan().ToArray();
             }
         }
 

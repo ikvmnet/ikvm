@@ -210,7 +210,6 @@ namespace IKVM.CoreLib.Jvm
 
         protected void AnalyzeTypeFlow()
         {
-            var s = new InstructionState<TTypeSystem, TType, TMember, TField, TMethod>(_typeSystem, _state, _classFileMethod.MaxLocals, _classFileMethod.MaxStack);
             var done = false;
             var instructions = _classFileMethod.Instructions;
 
@@ -234,7 +233,7 @@ namespace IKVM.CoreLib.Jvm
                                     MergeExceptionHandler(j, ref _state[i]);
 
                             // copy current frame to this frame
-                            _state[i].CopyTo(ref s);
+                            var s = _state[i].Copy();
 
                             var inst = instructions[i];
                             switch (inst.NormalizedOpCode)
