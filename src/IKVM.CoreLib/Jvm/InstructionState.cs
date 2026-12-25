@@ -229,6 +229,34 @@ namespace IKVM.CoreLib.Jvm
         }
 
         /// <summary>
+        /// Creates the state at entry to an exception handler: the local variables of this state, and only the
+        /// exception on the stack.
+        /// </summary>
+        /// <param name="exception">The type of the exception.</param>
+        /// <param name="stack">On return, the stack of the new state. The stack is the same for every state that enters the handler, so <see cref="CopyLocals(VerificationType{TType}[])"/> can share it to create the next one.</param>
+        /// <returns></returns>
+        internal InstructionState<TTypeSystem, TType, TMember, TField, TMethod> CopyLocals(VerificationType<TType> exception, out VerificationType<TType>[] stack)
+        {
+            var copy = CopyLocals();
+            copy.PushType(exception);
+            stack = copy._stack;
+            return copy;
+        }
+
+        /// <summary>
+        /// Creates the state at entry to an exception handler from the local variables of this state and a stack
+        /// that <see cref="CopyLocals(VerificationType{TType}, out VerificationType{TType}[])"/> built for an earlier
+        /// entry to the same handler. The new state shares the stack, and a state copies a shared stack before it
+        /// writes to it, so the stack does not change.
+        /// </summary>
+        /// <param name="exceptionStack">The stack, holding only the exception.</param>
+        /// <returns></returns>
+        internal InstructionState<TTypeSystem, TType, TMember, TField, TMethod> CopyLocals(VerificationType<TType>[] exceptionStack)
+        {
+            return new InstructionState<TTypeSystem, TType, TMember, TField, TMethod>(_typeSystem, _states, exceptionStack, 1, exceptionStack.Length, _locals, _uninitializedThis);
+        }
+
+        /// <summary>
         /// Creates a new state which is the merged combination of the two specified states.
         /// </summary>
         /// <param name="s1"></param>

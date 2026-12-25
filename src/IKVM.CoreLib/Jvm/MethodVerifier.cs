@@ -57,6 +57,7 @@ namespace IKVM.CoreLib.Jvm
         readonly bool _isMethodKnown;
         readonly TType? _returnType;
         readonly Dictionary<int, VerificationType<TType>> _newTypes = new Dictionary<int, VerificationType<TType>>();
+        VerificationType<TType>[]?[]? _handlerStacks;
 
         /// <summary>
         /// Initializes a new instance.
@@ -1222,18 +1223,28 @@ namespace IKVM.CoreLib.Jvm
         void MergeExceptionHandler(int exceptionIndex, ref InstructionState<TTypeSystem, TType, TMember, TField, TMethod> curr)
         {
             var idx = _classFileMethod.ExceptionTable[exceptionIndex].HandlerIndex;
-            var exp = curr.CopyLocals();
 
+            // the stack at entry to a handler holds only the exception, so it is the same for every instruction the
+            // entry covers: it is built at the first merge, which raises any error, and shared by the later ones
+            _handlerStacks ??= new VerificationType<TType>[]?[_classFileMethod.ExceptionTable.Length];
+            ref var stack = ref _handlerStacks[exceptionIndex];
+            if (stack != null)
+            {
+                _state[idx] += curr.CopyLocals(stack);
+                return;
+            }
+
+            InstructionState<TTypeSystem, TType, TMember, TField, TMethod> exp;
             var catchType = _classFileMethod.ExceptionTable[exceptionIndex].CatchType;
             if (catchType.IsNil)
             {
-                exp.PushType(VerificationType<TType>.FaultBlockException(_typeSystem.TypeOfJavaLangThrowable, idx));
+                exp = curr.CopyLocals(VerificationType<TType>.FaultBlockException(_typeSystem.TypeOfJavaLangThrowable, idx), out stack);
             }
             else
             {
                 // TODO if the exception type is unloadable we should consider pushing
                 // Throwable as the type and recording a loader constraint
-                exp.PushType(GetConstantPoolClassType(catchType));
+                exp = curr.CopyLocals(InstructionState<TTypeSystem, TType, TMember, TField, TMethod>.GetVerificationType(_typeSystem, GetConstantPoolClassType(catchType)), out stack);
             }
 
             _state[idx] += exp;
