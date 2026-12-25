@@ -56,7 +56,6 @@ namespace IKVM.CoreLib.Jvm
         protected readonly InstructionState<TTypeSystem, TType, TMember, TField, TMethod>[] _state;
         readonly bool _isMethodKnown;
         readonly TType? _returnType;
-        readonly Dictionary<int, VerificationType<TType>> _newTypes = new Dictionary<int, VerificationType<TType>>();
         VerificationType<TType>[]?[]? _handlerStacks;
 
         /// <summary>
@@ -740,18 +739,13 @@ namespace IKVM.CoreLib.Jvm
                                     break;
                                 case NormalizedOpCode.New:
                                     {
-                                        // mark the type, so that we can ascertain that it is a "new object"
-                                        if (!_newTypes.TryGetValue(i, out var type))
-                                        {
-                                            var classType = GetConstantPoolClassType(inst.Arg1);
-                                            if (_typeSystem.GetArrayRank(classType) > 0)
-                                                throw new VerifyException("Illegal use of array type");
+                                        // mark the type, so that we can ascertain that it is a "new object"; verification types
+                                        // compare by value, so every visit of the instruction pushes an equal type
+                                        var classType = GetConstantPoolClassType(inst.Arg1);
+                                        if (_typeSystem.GetArrayRank(classType) > 0)
+                                            throw new VerifyException("Illegal use of array type");
 
-                                            type = VerificationType<TType>.Uninitialized(classType, i);
-                                            _newTypes[i] = type;
-                                        }
-
-                                        s.PushType(type);
+                                        s.PushType(VerificationType<TType>.Uninitialized(classType, i));
                                         break;
                                     }
                                 case NormalizedOpCode.Multianewarray:
