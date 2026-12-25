@@ -98,10 +98,20 @@ jobs:
       with:
         android: false
         swap-storage: false
+    # Runners that GitHub hosts at AWS freeze when they swap to a file made with fallocate, and the job is lost
+    # (actions/runner-images#15576). Write every block of the file with dd instead.
     - name: Set Swap Space
-      uses: pierotofy/set-swap-space@master
-      with:
-        swap-size-gb: 8
+      run: |
+        if [ -f /swapfile ]; then
+          sudo swapoff /swapfile || true
+          sudo rm /swapfile
+        fi
+        sudo dd if=/dev/zero of=/swapfile bs=1M count=8192 oflag=direct
+        sudo chmod 600 /swapfile
+        sudo mkswap /swapfile
+        sudo swapon /swapfile
+        swapon --show
+        free -h
     - name: Checkout Source
       uses: actions/checkout@v7
       with:
