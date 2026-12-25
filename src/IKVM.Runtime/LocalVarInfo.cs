@@ -236,6 +236,18 @@ namespace IKVM.Runtime
             return allLocalVars;
         }
 
+        /// <summary>
+        /// Clears the per-instruction tables once the method is compiled, so that the local variables they reference
+        /// do not survive younger collections while the tables wait for an older one.
+        /// </summary>
+        internal readonly void Release()
+        {
+            if (localVars != null)
+                Array.Clear(localVars, 0, localVars.Length);
+            if (invokespecialLocalVars != null)
+                Array.Clear(invokespecialLocalVars, 0, invokespecialLocalVars.Length);
+        }
+
         static bool IsLoadLocal(NormalizedOpCode bc)
         {
             return bc is
@@ -417,7 +429,12 @@ namespace IKVM.Runtime
                     argpos++;
             }
 
-            return FindLocalVariablesImpl(mw.DeclaringType.Context, codeInfo, classFile, method, state);
+            var localStoreReaders = FindLocalVariablesImpl(mw.DeclaringType.Context, codeInfo, classFile, method, state);
+
+            // the states are garbage now, but an array that is large or was promoted outlives the younger collections
+            // that follow, and until it is collected it would keep the store sites it references alive
+            Array.Clear(state, 0, state.Length);
+            return localStoreReaders;
         }
 
         /// <summary>
@@ -511,6 +528,8 @@ namespace IKVM.Runtime
                                     curr.Merge(handlerState[j]);
                                 }
                             }
+
+                            Array.Clear(handlerState, 0, handlerState.Length);
                         }
 
                         switch (OpCodeMetaData.GetFlowKind(instructions[i].NormalizedOpCode))
