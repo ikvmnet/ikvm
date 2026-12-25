@@ -7,6 +7,7 @@ using FluentAssertions;
 using Microsoft.VisualStudio.TestTools.UnitTesting;
 
 #if NET
+using System.Reflection;
 using System.Runtime.CompilerServices;
 using System.Runtime.Loader;
 #endif
@@ -46,6 +47,58 @@ namespace IKVM.Tests.Runtime
             public Action<object> Finalizing;
 
             ~FinalizedSample() => Finalizing?.Invoke(this);
+
+        }
+
+        public class SerializableSample : global::java.util.ArrayList
+        {
+
+            public int Number;
+
+        }
+
+        public enum EnumSample
+        {
+
+            One,
+
+        }
+
+        public delegate void DelegateSample();
+
+        public class AttributeSample : Attribute
+        {
+
+        }
+
+        /// <summary>
+        /// Reads objects whose classes are in the specified assembly or in the class library.
+        /// </summary>
+        class SampleInputStream : global::java.io.ObjectInputStream
+        {
+
+            readonly Assembly assembly;
+
+            public SampleInputStream(byte[] buffer, Assembly assembly) :
+                base(new global::java.io.ByteArrayInputStream(buffer))
+            {
+                this.assembly = assembly;
+            }
+
+            protected override global::java.lang.Class resolveClass(global::java.io.ObjectStreamClass desc)
+            {
+                return global::java.lang.Class.forName(desc.getName(), false, global::ikvm.runtime.AssemblyClassLoader.getAssemblyClassLoader(assembly));
+            }
+
+        }
+
+        /// <summary>
+        /// Gives the finalizer thread its Java thread, which holds on to the assemblies of the code that needed it first.
+        /// </summary>
+        class JavaThreadUser
+        {
+
+            ~JavaThreadUser() => global::java.lang.Thread.currentThread();
 
         }
 
@@ -168,6 +221,142 @@ namespace IKVM.Tests.Runtime
                 GetClassFile(typeof(List<>).MakeGenericType(type)).getPort().Should().NotBe(gone.getPort()).And.NotBe(kept.getPort());
                 gone.Invoking(u => u.openStream()).Should().Throw<global::java.io.FileNotFoundException>();
             }));
+        }
+
+        static byte[] Write(object o)
+        {
+            var b = new global::java.io.ByteArrayOutputStream();
+            using (var s = new global::java.io.ObjectOutputStream(b))
+                s.writeObject(o);
+
+            return b.toByteArray();
+        }
+
+        static object CreateSerializableSample(Assembly assembly)
+        {
+            var o = Activator.CreateInstance(assembly.GetType(typeof(SerializableSample).FullName, true));
+            o.GetType().GetField(nameof(SerializableSample.Number)).SetValue(o, 5);
+            return o;
+        }
+
+        [TestMethod]
+        public void AssemblyCanBeUnloadedAfterBeanInfoOfItsTypesWasRead()
+        {
+            ShouldBeUnloaded(UseAndUnload(type =>
+            {
+                var i = global::java.beans.Introspector.getBeanInfo(GetClass(type));
+                i.getBeanDescriptor().getBeanClass().Should().BeSameAs(GetClass(type));
+                i.getMethodDescriptors().Select(m => m.getName()).Should().Contain(nameof(Sample.GetSamples));
+            }));
+        }
+
+        [TestMethod]
+        public void AssemblyCanBeUnloadedAfterItsTypesWereSerialized()
+        {
+            ShouldBeUnloaded(UseAndUnload(type =>
+            {
+                var o = CreateSerializableSample(type.Assembly);
+                using var s = new SampleInputStream(Write(o), type.Assembly);
+                var c = s.readObject();
+                c.GetType().Should().BeSameAs(o.GetType());
+                c.GetType().GetField(nameof(SerializableSample.Number)).GetValue(c).Should().Be(5);
+            }));
+        }
+
+        [TestMethod]
+        public void ReferencesToClassesStayAsLongAsTheAssembly()
+        {
+            var queue = new global::java.lang.@ref.ReferenceQueue();
+            var references = new List<global::java.lang.@ref.Reference>();
+
+            ShouldBeUnloaded(UseAndUnload(type =>
+            {
+                var l = global::ikvm.runtime.AssemblyClassLoader.getAssemblyClassLoader(type.Assembly);
+                var prefix = "cli." + typeof(CollectibleAssemblyTests).FullName + "$";
+                var classes = new Func<global::java.lang.Class>[]
+                {
+                    () => GetClass(type),
+                    () => GetClass(type.MakeArrayType()),
+                    () => GetClass(typeof(List<>).MakeGenericType(type)),
+                    () => GetClass(typeof(List<>).MakeGenericType(type).MakeArrayType()),
+                    () => global::java.lang.Class.forName(prefix + nameof(EnumSample) + "$__Enum", true, l),
+                    () => global::java.lang.Class.forName(prefix + nameof(DelegateSample) + "$Method", true, l),
+                    () => global::java.lang.Class.forName(prefix + nameof(AttributeSample) + "$Annotation", true, l),
+                };
+
+                foreach (var c in classes)
+                {
+                    references.Add(new global::java.lang.@ref.WeakReference(c(), queue));
+                    references.Add(new global::java.lang.@ref.SoftReference(c(), queue));
+                    references.Add(new global::java.lang.@ref.PhantomReference(c(), queue));
+                }
+
+                // a class is in use as long as its assembly, even if nothing else refers to it
+                for (int n = 0; n < 5; n++)
+                    Collect();
+
+                queue.poll().Should().BeNull();
+                for (int i = 0; i < references.Count; i++)
+                    if (references[i] is not global::java.lang.@ref.PhantomReference)
+                        references[i].get().Should().NotBeNull().And.BeSameAs(classes[i / 3]());
+            }));
+
+            var queued = new HashSet<object>();
+            for (int n = 0; n < 20 && queued.Count < references.Count; n++)
+            {
+                Collect();
+                while (queue.poll() is object r)
+                    queued.Add(r);
+            }
+
+            references.Should().AllSatisfy(r => r.get().Should().BeNull());
+            queued.SetEquals(references).Should().BeTrue();
+        }
+
+        [TestMethod]
+        public void FinalizersCanUseTheClassCachesWhileTheAssemblyIsUnloaded()
+        {
+            new Action(() => new JavaThreadUser())();
+            Collect();
+
+            var weak = (global::java.lang.@ref.WeakReference)null;
+            var results = new List<object>();
+
+            ShouldBeUnloaded(UseAndUnload(type =>
+            {
+                var t = type.Assembly.GetType(typeof(FinalizedSample).FullName, true);
+                var o = Activator.CreateInstance(t);
+
+                object[] UseCaches() => new object[]
+                {
+                    global::java.beans.Introspector.getBeanInfo(GetClass(t)).getMethodDescriptors().Length,
+                    Write(CreateSerializableSample(type.Assembly)).Length,
+                    new global::java.lang.@ref.WeakReference(GetClass(t)).get() == GetClass(t),
+                };
+
+                var expected = UseCaches();
+                weak = new global::java.lang.@ref.WeakReference(GetClass(t));
+
+                t.GetField(nameof(FinalizedSample.Instance)).SetValue(null, o);
+                t.GetField(nameof(FinalizedSample.Finalizing)).SetValue(o, new Action<object>(self =>
+                {
+                    try
+                    {
+                        results.Add(UseCaches().SequenceEqual(expected));
+
+                        // the second time, the finalizers of everything that is unloaded with it have run
+                        if (results.Count == 1)
+                            GC.ReRegisterForFinalize(self);
+                    }
+                    catch (Exception e)
+                    {
+                        results.Add(e.ToString());
+                    }
+                }));
+            }));
+
+            results.Should().Equal(true, true);
+            weak.get().Should().BeNull();
         }
 
         [TestMethod]

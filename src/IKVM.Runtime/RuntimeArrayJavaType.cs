@@ -179,6 +179,13 @@ namespace IKVM.Runtime
             return ultimateElementTypeWrapper;
         }
 
+#if NET && !IMPORTER && !EXPORTER
+
+        // the .NET type can be an array of objects that says nothing about the element type
+        protected override bool GetIsCollectible() => ultimateElementTypeWrapper.IsCollectible;
+
+#endif
+
         internal static Type MakeArrayType(Type type, int dims)
         {
             // NOTE this is not just an optimization, but it is also required to

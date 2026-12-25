@@ -121,7 +121,7 @@ public class SoftReference<T> extends Reference<T> {
     {
         if (referent != null) {
             strongRef = referent;
-            if (!(referent instanceof Class && noclassgc())) {
+            if (!isStrongOrNullRef()) {
                 new Object() {
                     protected void finalize() {
                         strongRef = null;
