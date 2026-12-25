@@ -872,21 +872,32 @@ namespace IKVM.Runtime
             throw new NotImplementedException();
 #else
             var wrapped = false;
-            var r = MapException<Exception>(t.InnerException, true, false);
-            if (r is not java.lang.Error)
-            {
-                // Forwarding "r" as cause only doesn't make it available in the debugger details
-                // of current versions of VS, so at least provide a text representation instead.
-                // Not wrapping at all might be the even better approach, but it was introduced for
-                // some reason I guess.
-                r = new java.lang.ExceptionInInitializerError(r.ToString());
-                wrapped = true;
-            }
-
+            Exception r;
             if (failedTypes.TryGetValue(t, out _))
             {
                 r = new java.lang.NoClassDefFoundError("Could not initialize class " + t.TypeName);
                 wrapped = true;
+            }
+            else if (t.InnerException is TypeInitializationException inner)
+            {
+                // The type failed because another one did, and Java code gets to see the error of that other type. The
+                // error must not count as reported unless the handler matches it, so the handler is passed on.
+                r = MapTypeInitializeException(inner, handler);
+                if (r == null)
+                    return null;
+            }
+            else
+            {
+                r = MapException<Exception>(t.InnerException, true, false);
+                if (r is not java.lang.Error)
+                {
+                    // Forwarding "r" as cause only doesn't make it available in the debugger details
+                    // of current versions of VS, so at least provide a text representation instead.
+                    // Not wrapping at all might be the even better approach, but it was introduced for
+                    // some reason I guess.
+                    r = new java.lang.ExceptionInInitializerError(r.ToString());
+                    wrapped = true;
+                }
             }
 
             if (handler != null && !handler.IsInstanceOfType(r))

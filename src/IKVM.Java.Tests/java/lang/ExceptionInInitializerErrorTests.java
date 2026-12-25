@@ -33,6 +33,29 @@ public class ExceptionInInitializerErrorTests {
 
     }
 
+    static class Cause {
+
+        static int zero;
+        static int value = 1 / zero;
+
+        static void touch() {
+
+        }
+
+    }
+
+    static class Dependent {
+
+        static {
+            Cause.touch();
+        }
+
+        static void touch() {
+
+        }
+
+    }
+
     static void checkFirstUse(Runnable use, String cause) {
         try {
             use.run();
@@ -65,6 +88,23 @@ public class ExceptionInInitializerErrorTests {
         checkFirstUse(() -> Second.Holder.touch(), "java.lang.NullPointerException");
         checkLaterUse(() -> First.Holder.touch());
         checkLaterUse(() -> Second.Holder.touch());
+    }
+
+    /**
+     * Dependent fails because of Cause. The first handler that gets to see the error doesn't match, so the next one has to find
+     * it as if it was the first.
+     */
+    @cli.Microsoft.VisualStudio.TestTools.UnitTesting.TestMethodAttribute.Annotation()
+    public void handlerThatDoesNotMatchLeavesTheErrorToTheNextOne() throws Throwable {
+        checkFirstUse(() -> {
+            try {
+                Dependent.touch();
+            } catch (RuntimeException e) {
+                throw new AssertionError("the wrong handler caught " + e);
+            }
+        }, "java.lang.ArithmeticException");
+        checkLaterUse(() -> Dependent.touch());
+        checkLaterUse(() -> Cause.touch());
     }
 
 }
