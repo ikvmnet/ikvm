@@ -52,10 +52,14 @@ namespace IKVM.Runtime
         static readonly bool cleanStackTrace = JVM.SafeGetEnvironmentVariable("IKVM_DISABLE_STACKTRACE_CLEANING") == null;
 
         readonly RuntimeContext context;
-        readonly Dictionary<string, string> failedTypes = new Dictionary<string, string>();
 
 #if FIRST_PASS == false
         readonly ConditionalWeakTable<Exception, Exception> exceptions = new();
+
+        // The exceptions of failed types that were already reported to Java code. The CLR throws the same object each time
+        // a failed type is used, and a different one for each type. TypeName is no substitute: for a nested type it lacks
+        // the declaring type, and it never names the assembly.
+        readonly ConditionalWeakTable<TypeInitializationException, object> failedTypes = new();
 #endif
 
         /// <summary>
@@ -67,8 +71,9 @@ namespace IKVM.Runtime
             this.context = context ?? throw new ArgumentNullException(nameof(context));
 
 #if FIRST_PASS == false
-            // make sure the exceptions map continues to work during AppDomain finalization
+            // make sure the exception maps continue to work during AppDomain finalization
             GC.SuppressFinalize(exceptions);
+            GC.SuppressFinalize(failedTypes);
 #endif
         }
 
@@ -878,17 +883,16 @@ namespace IKVM.Runtime
                 wrapped = true;
             }
 
-            var type = t.TypeName;
-            if (failedTypes.ContainsKey(type))
+            if (failedTypes.TryGetValue(t, out _))
             {
-                r = new java.lang.NoClassDefFoundError("Could not initialize class " + type);
+                r = new java.lang.NoClassDefFoundError("Could not initialize class " + t.TypeName);
                 wrapped = true;
             }
 
             if (handler != null && !handler.IsInstanceOfType(r))
                 return null;
 
-            failedTypes[type] = type;
+            failedTypes.GetOrCreateValue(t);
             if (wrapped)
             {
                 // transplant the stack trace
