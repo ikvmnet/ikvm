@@ -772,6 +772,11 @@ namespace IKVM.Runtime
                             noop = false;
                             return false;
                         }
+                        else
+                        {
+                            // the field may hold something other than zero, for example its ConstantValue
+                            noop = false;
+                        }
                     }
                     else if (OpCodeMetaData.CanThrowException(bc))
                     {
