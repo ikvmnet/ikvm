@@ -148,21 +148,23 @@ namespace IKVM.Reflection.Emit
         #region Internal Members
 
         /// <summary>
-        /// Records the current position in the IL stream as the location of a token that must be resolved when the
-        /// module is written.
+        /// Writes a token to the IL stream. A pseudo token changes when the module is written, so its position is
+        /// recorded to be patched then. The caller must ensure there is enough capacity.
         /// </summary>
-        internal virtual void RecordTokenFixup()
+        /// <param name="token">The token to write.</param>
+        void PutToken(int token)
         {
-            if (_relocFixupList == null)
+            if (ModuleBuilder.IsPseudoToken(token))
             {
-                _relocFixupList = new int[DefaultFixupArraySize];
-            }
-            else if (_relocFixupList.Length <= _relocFixupCount)
-            {
-                _relocFixupList = EnlargeArray(_relocFixupList);
+                if (_relocFixupList == null)
+                    _relocFixupList = new int[DefaultFixupArraySize];
+                else if (_relocFixupList.Length <= _relocFixupCount)
+                    _relocFixupList = EnlargeArray(_relocFixupList);
+
+                _relocFixupList[_relocFixupCount++] = _length;
             }
 
-            _relocFixupList[_relocFixupCount++] = _length;
+            PutInteger4(token);
         }
 
         /// <summary>
@@ -665,8 +667,7 @@ namespace IKVM.Reflection.Emit
                 InternalEmit(opcode);
 
                 UpdateStackSize(opcode, 0);
-                RecordTokenFixup();
-                PutInteger4(tk);
+                PutToken(tk);
             }
         }
 
@@ -718,8 +719,8 @@ namespace IKVM.Reflection.Emit
             stackchange--;
             UpdateStackSize(OpCodes.Calli, stackchange);
 
-            RecordTokenFixup();
-            PutInteger4(modBuilder.GetSignatureToken(sig).Token);
+            var tk = modBuilder.GetSignatureToken(sig).Token;
+            PutToken(tk);
         }
 
         /// <summary>
@@ -769,8 +770,8 @@ namespace IKVM.Reflection.Emit
 
             EnsureCapacity(7);
             Emit(OpCodes.Calli);
-            RecordTokenFixup();
-            PutInteger4(modBuilder.GetSignatureToken(sig).Token);
+            var tk = modBuilder.GetSignatureToken(sig).Token;
+            PutToken(tk);
         }
 
         /// <summary>
@@ -800,9 +801,7 @@ namespace IKVM.Reflection.Emit
             if (methodInfo.ReturnType != _methodBuilder.ModuleBuilder.Universe.System_Void)
                 stackchange++;
             // pop the parameters
-            Type[] parameters = methodInfo.GetParameterTypes();
-            if (parameters != null)
-                stackchange -= parameters.Length;
+            stackchange -= methodInfo.ParameterCount;
 
             // pop the this parameter if the method is non-static and the instruction is not newobj
             if (!methodInfo.IsStatic && !opcode.Equals(OpCodes.Newobj))
@@ -812,8 +811,7 @@ namespace IKVM.Reflection.Emit
                 stackchange -= optionalParameterTypes.Length;
             UpdateStackSize(opcode, stackchange);
 
-            RecordTokenFixup();
-            PutInteger4(tk);
+            PutToken(tk);
         }
 
         /// <summary>
@@ -852,20 +850,16 @@ namespace IKVM.Reflection.Emit
                                 opcode.Equals(OpCodes.Newobj),
                                 "Unexpected opcode encountered for StackBehaviour of VarPop.");
 
-                Type[] parameters = con.GetParameterTypes();
-                if (parameters != null)
-                    stackchange -= parameters.Length;
+                stackchange -= con.ParameterCount;
             }
             UpdateStackSize(opcode, stackchange);
 
-            RecordTokenFixup();
-            PutInteger4(tk);
+            PutToken(tk);
         }
 
         /// <summary>
         /// Puts the specified instruction onto the Microsoft intermediate language (MSIL) stream followed by the
-        /// metadata token for the given type. The location of the token is recorded so that it can be patched when the
-        /// module is written.
+        /// metadata token for the given type.
         /// </summary>
         /// <param name="opcode">The MSIL instruction to be put onto the stream.</param>
         /// <param name="cls">A <see cref="Type"/>.</param>
@@ -877,8 +871,7 @@ namespace IKVM.Reflection.Emit
 
             EnsureCapacity(7);
             InternalEmit(opcode);
-            RecordTokenFixup();
-            PutInteger4(tempVal);
+            PutToken(tempVal);
         }
 
         /// <summary>
@@ -1008,8 +1001,7 @@ namespace IKVM.Reflection.Emit
             var tempVal = modBuilder.GetFieldToken(field).Token;
             EnsureCapacity(7);
             InternalEmit(opcode);
-            RecordTokenFixup();
-            PutInteger4(tempVal);
+            PutToken(tempVal);
         }
 
         /// <summary>
@@ -1020,12 +1012,11 @@ namespace IKVM.Reflection.Emit
         /// <param name="str">The <see cref="string"/> to be emitted.</param>
         public void Emit(OpCode opcode, string str)
         {
-            // the user string token is final, so no fixup is recorded for it
             ModuleBuilder modBuilder = (ModuleBuilder)_methodBuilder.Module;
             var tempVal = modBuilder.GetStringConstant(str).Token;
             EnsureCapacity(7);
             InternalEmit(opcode);
-            PutInteger4(tempVal);
+            PutToken(tempVal);
         }
 
         /// <summary>
