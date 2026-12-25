@@ -63,6 +63,7 @@ namespace IKVM.Runtime
         readonly bool keepAlive;
         readonly bool strictfp;
         readonly bool emitLineNumbers;
+        InstructionFlags[] entryFlags;
         int[] scopeBegin;
         int[] scopeClose;
 
@@ -120,7 +121,7 @@ namespace IKVM.Runtime
                 var verifier = finish.Context.MethodAnalyzerFactory.Create(host, clazz, mw, classFile, m, classLoader);
                 exceptions = MethodAnalyzer.UntangleExceptionBlocks(finish.Context, classFile, m);
                 ma = verifier.GetCodeInfoAndErrors(exceptions, out harderrors);
-                localVars = new LocalVarInfo(ma, classFile, m, exceptions, mw, classLoader);
+                localVars = new LocalVarInfo(ma, classFile, m, exceptions, mw, classLoader, classLoader.EmitSymbols ? EntryFlags : null);
             }
             finally
             {
@@ -135,7 +136,7 @@ namespace IKVM.Runtime
                 }
                 else if (classLoader.EmitStackTraceInfo)
                 {
-                    var flags = ComputePartialReachability(0, false);
+                    var flags = EntryFlags;
                     for (int i = 0; i < m.Instructions.Length; i++)
                     {
                         if ((flags[i] & InstructionFlags.Reachable) == 0)
@@ -217,7 +218,7 @@ namespace IKVM.Runtime
             if (args.Length > (m.IsStatic ? 4 : 3) && m.ExceptionTable.Length != 0)
             {
                 bool[] workarounds = null;
-                var flags = ComputePartialReachability(0, false);
+                var flags = EntryFlags;
                 for (int i = 0; i < m.Instructions.Length; i++)
                 {
                     if ((flags[i] & InstructionFlags.Reachable) == 0)
@@ -778,7 +779,8 @@ namespace IKVM.Runtime
 
         void Compile(Block block, int startIndex)
         {
-            var flags = ComputePartialReachability(startIndex, true);
+            // without exception handlers no fault block can be skipped, so reachability from the entry is the same
+            var flags = startIndex == 0 && this.exceptions.Length == 0 ? EntryFlags : ComputePartialReachability(startIndex, true);
             var exceptions = GetExceptionTableFor(flags);
             var exceptionIndex = 0;
             // intrinsics and peephole optimizations patch upcoming instructions (e.g. to __nop) while emitting, and
@@ -3863,6 +3865,9 @@ namespace IKVM.Runtime
 
         ExceptionTableEntry[] GetExceptionTableFor(InstructionFlags[] flags)
         {
+            if (exceptions.Length == 0)
+                return [];
+
             var list = new List<ExceptionTableEntry>();
 
             // return only reachable exception handlers (because the code gen depends on that)
@@ -3876,6 +3881,13 @@ namespace IKVM.Runtime
 
             return list.ToArray();
         }
+
+        /// <summary>
+        /// Gets the reachability of the instructions from the method entry, through every exception handler. The
+        /// instructions and the exception table do not change once they are analyzed, so it is computed once and
+        /// shared by everything that reads it.
+        /// </summary>
+        InstructionFlags[] EntryFlags => entryFlags ??= ComputePartialReachability(0, false);
 
         InstructionFlags[] ComputePartialReachability(int initialInstructionIndex, bool skipFaultBlocks)
         {
