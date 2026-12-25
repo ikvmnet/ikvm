@@ -6,6 +6,7 @@ using System.Text;
 using FluentAssertions;
 
 using IKVM.ByteCode;
+using IKVM.ByteCode.Encoding;
 using IKVM.Java.Tests.Util;
 using IKVM.Runtime;
 
@@ -541,6 +542,177 @@ namespace IKVM.Tests.Runtime
 
             SkipIfEmittingSymbols();
             SnapshotAssert.Match("CompilerMissingMethod.m", FormatMethods(clazz, type, "m"));
+        }
+
+        const string CharSequence = "java/lang/CharSequence";
+
+        static object InvokeOn(object target, Type type, string name, params object[] args)
+        {
+            try
+            {
+                return type.GetMethod(name, AllDeclared).Invoke(target, args);
+            }
+            catch (TargetInvocationException e)
+            {
+                throw e.InnerException;
+            }
+        }
+
+        /// <summary>
+        /// Adds the methods of a CharSequence that holds the given text.
+        /// </summary>
+        static void AddCharSequenceMethods(TestClassBuilder c, string text)
+        {
+            var value = c.Constants.GetOrAddString(text);
+            c.AddMethod(AccessFlag.Public, "length", "()I", 1, 1, (code, handlers) => code
+                .LoadConstant(value)
+                .InvokeVirtual(c.Constants.GetOrAddMethodref("java/lang/String", "length", "()I"))
+                .Ireturn());
+            c.AddMethod(AccessFlag.Public, "charAt", "(I)C", 2, 2, (code, handlers) => code
+                .LoadConstant(value)
+                .Iload1()
+                .InvokeVirtual(c.Constants.GetOrAddMethodref("java/lang/String", "charAt", "(I)C"))
+                .Ireturn());
+            c.AddMethod(AccessFlag.Public, "subSequence", "(II)Ljava/lang/CharSequence;", 3, 3, (code, handlers) => code
+                .LoadConstant(value)
+                .Iload1()
+                .Iload2()
+                .InvokeVirtual(c.Constants.GetOrAddMethodref("java/lang/String", "subSequence", "(II)Ljava/lang/CharSequence;"))
+                .Areturn());
+            c.AddMethod(AccessFlag.Public, "toString", "()Ljava/lang/String;", 1, 1, (code, handlers) => code
+                .LoadConstant(value)
+                .Areturn());
+        }
+
+        /// <summary>
+        /// Builds a class that implements the three ghost interfaces: CharSequence, holding the text "abc", Cloneable
+        /// and Serializable.
+        /// </summary>
+        static TestClassBuilder GhostImplementer(string name)
+        {
+            var c = new TestClassBuilder(name, CharSequence, "java/lang/Cloneable", "java/io/Serializable");
+            c.AddDefaultConstructor();
+            AddCharSequenceMethods(c, "abc");
+            return c;
+        }
+
+        /// <summary>
+        /// Emits new StringBuilder().append(this).toString(), which calls append(CharSequence).
+        /// </summary>
+        static CodeBuilder AppendThis(TestClassBuilder c, CodeBuilder code) => code
+            .New(c.Class("java/lang/StringBuilder"))
+            .Dup()
+            .InvokeSpecial(c.Constants.GetOrAddMethodref("java/lang/StringBuilder", "<init>", "()V"))
+            .Aload0()
+            .InvokeVirtual(c.Constants.GetOrAddMethodref("java/lang/StringBuilder", "append", "(Ljava/lang/CharSequence;)Ljava/lang/StringBuilder;"))
+            .InvokeVirtual(c.Constants.GetOrAddMethodref("java/lang/StringBuilder", "toString", "()Ljava/lang/String;"));
+
+        /// <summary>
+        /// Asserts that the compiled method stores a reference in the wrapper value of the given ghost interface, as a
+        /// method must when it passes this where the interface is expected: only in the ghost interface's own methods
+        /// is this already a pointer to a wrapper. The tests check this before they run the method, because a callee
+        /// that is handed the object itself as the wrapper reads the object's method table pointer as the reference,
+        /// and the access violation that follows cannot be caught, so it would end the whole test run.
+        /// </summary>
+        static void ShouldWrapThis(LoadedClass clazz, Type type, string name, string ghost)
+        {
+            FormatMethods(clazz, type, name).Should().Contain($"stfld System.Object {ghost.Replace('/', '.')}::__<ref>", "{0} passes this as a {1}", name, ghost);
+        }
+
+        [TestMethod]
+        [DataRow("java/lang/CharSequence")]
+        [DataRow("java/lang/Cloneable")]
+        [DataRow("java/io/Serializable")]
+        public void ThisIsPassedAsGhostInterface(string ghost)
+        {
+            // the callee must get the object itself back, whether this is the only argument or follows another one of
+            // the ghost type (then the compiler saves it and loads it again from arg 0)
+            var c = GhostImplementer("CompilerGhostThis" + ghost.Substring(ghost.LastIndexOf('/') + 1));
+            var first = c.Constants.GetOrAddMethodref(c.Name, "first", $"(L{ghost};)Ljava/lang/Object;");
+            var second = c.Constants.GetOrAddMethodref(c.Name, "second", $"(L{ghost};L{ghost};)Ljava/lang/Object;");
+            c.AddMethod("first", $"(L{ghost};)Ljava/lang/Object;", 1, 1, (code, handlers) => code.Aload0().Areturn());
+            c.AddMethod("second", $"(L{ghost};L{ghost};)Ljava/lang/Object;", 1, 2, (code, handlers) => code.Aload1().Areturn());
+            c.AddMethod(AccessFlag.Public, "alone", "()Ljava/lang/Object;", 1, 1, (code, handlers) => code.Aload0().InvokeStatic(first).Areturn());
+            c.AddMethod(AccessFlag.Public, "twice", "()Ljava/lang/Object;", 2, 1, (code, handlers) => code.Aload0().Aload0().InvokeStatic(second).Areturn());
+
+            var clazz = c.Load();
+            var type = clazz.GetRuntimeType();
+            ShouldWrapThis(clazz, type, "alone", ghost);
+            ShouldWrapThis(clazz, type, "twice", ghost);
+
+            var instance = Activator.CreateInstance(type);
+            ReferenceEquals(InvokeOn(instance, type, "alone"), instance).Should().BeTrue();
+            ReferenceEquals(InvokeOn(instance, type, "twice"), instance).Should().BeTrue();
+        }
+
+        [TestMethod]
+        public void ThisPassedAsCharSequenceCanBeUsed()
+        {
+            var c = GhostImplementer("CompilerGhostThisUse");
+            var length = c.Constants.GetOrAddInterfaceMethodref(CharSequence, "length", "()I");
+            var measure = c.Constants.GetOrAddMethodref(c.Name, "measure", "(Ljava/lang/CharSequence;)I");
+            c.AddMethod("measure", "(Ljava/lang/CharSequence;)I", 1, 1, (code, handlers) => code.Aload0().InvokeInterface(length, 1, 0).Ireturn());
+            c.AddMethod(AccessFlag.Public, "m", "()I", 1, 1, (code, handlers) => code.Aload0().InvokeStatic(measure).Ireturn());
+
+            var clazz = c.Load();
+            var type = clazz.GetRuntimeType();
+            ShouldWrapThis(clazz, type, "m", CharSequence);
+            InvokeOn(Activator.CreateInstance(type), type, "m").Should().Be(3);
+        }
+
+        [TestMethod]
+        public void StringBuilderAppendsThis()
+        {
+            var c = GhostImplementer("CompilerGhostThisAppend");
+            c.AddMethod(AccessFlag.Public, "m", "()Ljava/lang/String;", 3, 1, (code, handlers) => AppendThis(c, code).Areturn());
+
+            var clazz = c.Load();
+            var type = clazz.GetRuntimeType();
+            ShouldWrapThis(clazz, type, "m", CharSequence);
+            InvokeOn(Activator.CreateInstance(type), type, "m").Should().Be("abc");
+        }
+
+        [TestMethod]
+        public void GhostInterfaceMethodIsCalledOnThis()
+        {
+            // ((CharSequence)this).length(): the ghost interface's methods take their wrapper by reference
+            var c = GhostImplementer("CompilerGhostThisReceiver");
+            c.AddMethod(AccessFlag.Public, "m", "()I", 1, 1, (code, handlers) => code
+                .Aload0()
+                .InvokeInterface(c.Constants.GetOrAddInterfaceMethodref(CharSequence, "length", "()I"), 1, 0)
+                .Ireturn());
+
+            var clazz = c.Load();
+            var type = clazz.GetRuntimeType();
+            ShouldWrapThis(clazz, type, "m", CharSequence);
+            InvokeOn(Activator.CreateInstance(type), type, "m").Should().Be(3);
+        }
+
+        [TestMethod]
+        public void DefaultMethodOfInterfaceExtendingCharSequenceUsesThis()
+        {
+            // the default methods of an interface that extends a ghost interface get this as an object reference too
+            var loader = new ByteArrayClassLoader();
+            var t = new TestClassBuilder("CompilerGhostThisText", AccessFlag.Public | AccessFlag.Interface | AccessFlag.Abstract, 52, CharSequence);
+            t.AddMethod(AccessFlag.Public, "copy", "()Ljava/lang/String;", 3, 1, (code, handlers) => AppendThis(t, code).Areturn());
+            t.AddMethod(AccessFlag.Public, "twice", "()I", 2, 1, (code, handlers) => code
+                .Aload0()
+                .InvokeInterface(t.Constants.GetOrAddInterfaceMethodref(t.Name, "length", "()I"), 1, 0)
+                .Iconst2()
+                .Imul()
+                .Ireturn());
+
+            var text = t.Load(loader);
+            var textType = text.GetRuntimeType();
+            ShouldWrapThis(text, textType, "<default>copy", CharSequence);
+            ShouldWrapThis(text, textType, "<default>twice", CharSequence);
+
+            var c = new TestClassBuilder("CompilerGhostThisTextImpl", AccessFlag.Public, 52, t.Name);
+            c.AddDefaultConstructor();
+            AddCharSequenceMethods(c, "xy");
+            var instance = Activator.CreateInstance(c.Load(loader).GetRuntimeType());
+            InvokeOn(instance, textType, "copy").Should().Be("xy");
+            InvokeOn(instance, textType, "twice").Should().Be(4);
         }
 
     }
