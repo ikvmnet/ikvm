@@ -121,7 +121,7 @@ namespace IKVM.Runtime
                 var verifier = finish.Context.MethodAnalyzerFactory.Create(host, clazz, mw, classFile, m, classLoader);
                 exceptions = MethodAnalyzer.UntangleExceptionBlocks(finish.Context, classFile, m);
                 ma = verifier.GetCodeInfoAndErrors(exceptions, out harderrors);
-                localVars = new LocalVarInfo(ma, classFile, m, exceptions, mw, classLoader, classLoader.EmitSymbols ? EntryFlags : null);
+                localVars = new LocalVarInfo(ma, m, exceptions, debug, debug ? EntryFlags : null);
             }
             finally
             {
@@ -131,7 +131,7 @@ namespace IKVM.Runtime
             if (m.LineNumberTable.Count > 0)
             {
                 var emitLineNumbers = false;
-                if (classLoader.EmitSymbols)
+                if (debug)
                 {
                     emitLineNumbers = true;
                 }

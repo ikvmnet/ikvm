@@ -242,7 +242,7 @@ namespace IKVM.Tests.Runtime
         /// </summary>
         public LocalVarInfo AnalyzeLocals()
         {
-            return new LocalVarInfo(CodeInfo, Class.ClassFile, Method, Exceptions, JavaMethod, Class.Type.ClassLoader);
+            return new LocalVarInfo(CodeInfo, Method, Exceptions, Class.Type.ClassLoader.EmitSymbols);
         }
 
         public InstructionFlags[] Reachability(int initialInstructionIndex = 0, bool skipFaultBlocks = false)
