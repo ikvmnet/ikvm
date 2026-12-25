@@ -11,6 +11,8 @@ using FluentAssertions;
 using IKVM.Java.Tests.Util;
 
 using java.lang;
+using java.security;
+using java.util.concurrent;
 
 using Microsoft.VisualStudio.TestTools.UnitTesting;
 
@@ -52,6 +54,27 @@ namespace IKVM.Tests.Java.java.lang
             public void run()
             {
                 action();
+            }
+
+        }
+
+        /// <summary>
+        /// Denies the thread that creates it access to any thread group.
+        /// </summary>
+        class ThreadGroupSecurityManager : SecurityManager
+        {
+
+            readonly Thread thread = Thread.currentThread();
+
+            public override void checkAccess(ThreadGroup g)
+            {
+                if (Thread.currentThread() == thread)
+                    throw new SecurityException(g.getName());
+            }
+
+            public override void checkPermission(Permission perm)
+            {
+
             }
 
         }
@@ -155,6 +178,47 @@ namespace IKVM.Tests.Java.java.lang
             finally
             {
                 Directory.Delete(dir, true);
+            }
+        }
+
+        [TestMethod]
+        public void CanListThreadsOutsideOfMainGroup()
+        {
+            var group = Thread.currentThread().getThreadGroup();
+            while (group.getParent() != null)
+                group = group.getParent();
+
+            var latch = new CountDownLatch(1);
+            var thread = new Thread(group, new TestRunnable(() => latch.@await()));
+            thread.start();
+
+            try
+            {
+                Thread.getAllStackTraces().containsKey(thread).Should().BeTrue();
+            }
+            finally
+            {
+                latch.countDown();
+                thread.join();
+            }
+        }
+
+        /// <summary>
+        /// Listing threads has permissions of its own, so it doesn't take access to the groups of the threads.
+        /// </summary>
+        [TestMethod]
+        public void CanListThreadsWithoutAccessToThreadGroups()
+        {
+            var manager = global::java.lang.System.getSecurityManager();
+            global::java.lang.System.setSecurityManager(new ThreadGroupSecurityManager());
+
+            try
+            {
+                Thread.getAllStackTraces().containsKey(Thread.currentThread()).Should().BeTrue();
+            }
+            finally
+            {
+                global::java.lang.System.setSecurityManager(manager);
             }
         }
 
