@@ -150,6 +150,15 @@ jobs:
         key: nuget--${{ runner.os }}--${{ steps.nuget-key.outputs.hash }}
         restore-keys: |
           nuget--${{ runner.os }}--
+    # Cache only the repository: ~/.m2/settings.xml holds a token, and pull requests can read the caches of main.
+    # hashFiles is fine here, since it doesn't walk the workspace to find files that are named without wildcards.
+    - name: Cache Maven Packages
+      uses: actions/cache@v6
+      with:
+        path: ~/.m2/repository
+        key: maven--${{ runner.os }}--${{ hashFiles('src/IKVM.Java/dep.pom', 'src/IKVM.Java/IKVM.Java.ikvmproj') }}
+        restore-keys: |
+          maven--${{ runner.os }}--
     - name: Cache cargo
       uses: actions/cache@v6
       with:
