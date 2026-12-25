@@ -1,4 +1,5 @@
 ﻿using System;
+using System.Collections.Generic;
 using System.IO;
 using System.Runtime.InteropServices;
 using System.Threading.Tasks;
@@ -13,6 +14,8 @@ using IKVM.Java.Tests.Util;
 using java.lang;
 using java.security;
 using java.util.concurrent;
+
+using jdk.@internal.misc;
 
 using Microsoft.VisualStudio.TestTools.UnitTesting;
 
@@ -59,6 +62,31 @@ namespace IKVM.Tests.Java.java.lang
         }
 
         /// <summary>
+        /// Passes on the values that threads leave behind when they end.
+        /// </summary>
+        class TestThreadLocal : TerminatingThreadLocal
+        {
+
+            readonly Action<object> action;
+
+            /// <summary>
+            /// Initializes a new instance.
+            /// </summary>
+            /// <param name="action"></param>
+            /// <exception cref="System.ArgumentNullException"></exception>
+            public TestThreadLocal(Action<object> action)
+            {
+                this.action = action ?? throw new ArgumentNullException(nameof(action));
+            }
+
+            protected override void threadTerminated(object value)
+            {
+                action(value);
+            }
+
+        }
+
+        /// <summary>
         /// Denies the thread that creates it access to any thread group.
         /// </summary>
         class ThreadGroupSecurityManager : SecurityManager
@@ -77,6 +105,33 @@ namespace IKVM.Tests.Java.java.lang
 
             }
 
+        }
+
+        /// <summary>
+        /// Runs the action on a .NET thread, waits until Java knows that the thread has ended, and returns the Java thread.
+        /// </summary>
+        /// <param name="action"></param>
+        /// <returns></returns>
+        static Thread RunDotNetThread(Action action)
+        {
+            var thread = (Thread)null;
+            var dotNetThread = new global::System.Threading.Thread(() =>
+            {
+                thread = Thread.currentThread();
+                action();
+            });
+            dotNetThread.Start();
+            dotNetThread.Join();
+
+            // Java learns it when the garbage collector finalizes an object the thread held
+            for (var i = 0; i < 100 && thread.isAlive(); i++)
+            {
+                GC.Collect();
+                GC.WaitForPendingFinalizers();
+                Thread.sleep(10);
+            }
+
+            return thread;
         }
 
         public TestContext TestContext { get; set; }
@@ -220,6 +275,29 @@ namespace IKVM.Tests.Java.java.lang
             {
                 global::java.lang.System.setSecurityManager(manager);
             }
+        }
+
+        /// <summary>
+        /// The JDK frees the native buffers that it caches for a thread this way.
+        /// </summary>
+        [TestMethod]
+        public void CanCleanUpThreadLocalOfDotNetThread()
+        {
+            var values = new List<(Thread, object)>();
+            var local = new TestThreadLocal(value => values.Add((Thread.currentThread(), value)));
+            var thread = RunDotNetThread(() => local.set("value"));
+
+            thread.isAlive().Should().BeFalse();
+            values.Should().Equal((thread, "value"));
+        }
+
+        [TestMethod]
+        public void CanEndDotNetThreadWhenThreadLocalFailsToCleanUp()
+        {
+            var local = new TestThreadLocal(value => throw new IllegalStateException());
+            var thread = RunDotNetThread(() => local.set("value"));
+
+            thread.isAlive().Should().BeFalse();
         }
 
         /// <summary>
