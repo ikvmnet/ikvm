@@ -22,6 +22,7 @@
   
 */
 using System;
+using System.Collections.Generic;
 using System.Diagnostics;
 
 using IKVM.Attributes;
@@ -34,8 +35,6 @@ using IKVM.Reflection;
 using IKVM.Reflection.Emit;
 
 using Type = IKVM.Reflection.Type;
-
-using System.Collections.Generic;
 
 #else
 using System.Reflection;
@@ -65,6 +64,7 @@ namespace IKVM.Runtime
         readonly Modifiers modifiers;
         TypeFlags flags;
         RuntimeJavaMethod[] methods;
+        MethodIndex methodIndex;
         RuntimeJavaField[] fields;
 #if !IMPORTER && !EXPORTER
         java.lang.Class classObject;
@@ -721,38 +721,158 @@ namespace IKVM.Runtime
         /// <returns></returns>
         internal RuntimeJavaMethod GetMethod(string name, string desc, bool inherit)
         {
-            // ensure params are interned for faster equality comparison
+            // member names and signatures are interned, so once the arguments are interned the lookup compares by
+            // reference; interning costs a lookup in the runtime's string table, so it is done once and not per type
             name = string.Intern(name);
             desc = string.Intern(desc);
 
-            // scan for method with matching name and descriptor
-            foreach (var method in GetMethods())
-                if (ReferenceEquals(method.Name, name) && ReferenceEquals(method.Signature, desc))
+            // look for method with matching name and descriptor, then in the base types
+            for (var type = this; type != null; type = inherit ? type.BaseTypeWrapper : null)
+            {
+                var method = type.FindDeclaredMethod(name, desc);
+                if (method != null)
                     return method;
-
-            // check base type
-            var baseWrapper = BaseTypeWrapper;
-            if (inherit && baseWrapper != null)
-                return baseWrapper.GetMethod(name, desc, inherit);
+            }
 
             return null;
         }
 
+        /// <summary>
+        /// Gets the method with the specified name and signature, declared by this type or by an interface it
+        /// implements, searched depth first.
+        /// </summary>
+        /// <param name="name"></param>
+        /// <param name="sig"></param>
+        /// <returns></returns>
         internal RuntimeJavaMethod GetInterfaceMethod(string name, string sig)
         {
-            var method = GetMethod(name, sig, false);
+            return FindInterfaceMethod(string.Intern(name), string.Intern(sig));
+        }
+
+        /// <summary>
+        /// Implements <see cref="GetInterfaceMethod"/> once the name and signature are interned.
+        /// </summary>
+        /// <param name="name">The interned name.</param>
+        /// <param name="sig">The interned signature.</param>
+        /// <returns></returns>
+        RuntimeJavaMethod FindInterfaceMethod(string name, string sig)
+        {
+            var method = FindDeclaredMethod(name, sig);
             if (method != null)
                 return method;
 
             var interfaces = Interfaces;
             for (int i = 0; i < interfaces.Length; i++)
             {
-                method = interfaces[i].GetInterfaceMethod(name, sig);
+                method = interfaces[i].FindInterfaceMethod(name, sig);
                 if (method != null)
                     return method;
             }
 
             return null;
+        }
+
+        /// <summary>
+        /// Finds a method of this type by its interned name and signature. Types with few methods are scanned, and
+        /// the others are looked up in an index of their methods, built at the first lookup. A deep hierarchy of
+        /// large types, such as the AWT and Swing components, otherwise scans hundreds of methods per lookup.
+        /// </summary>
+        /// <param name="name">The interned name.</param>
+        /// <param name="sig">The interned signature.</param>
+        /// <returns>The first method with the name and signature, or <see langword="null"/> if there is none.</returns>
+        RuntimeJavaMethod FindDeclaredMethod(string name, string sig)
+        {
+            var methods = GetMethods();
+            if (methods.Length <= MethodIndex.MinMethods)
+            {
+                foreach (var method in methods)
+                    if (ReferenceEquals(method.Name, name) && ReferenceEquals(method.Signature, sig))
+                        return method;
+
+                return null;
+            }
+
+            // the published array is never changed, so the index stays valid until another array is published
+            var index = methodIndex;
+            if (index == null || ReferenceEquals(index.Methods, methods) == false)
+                System.Threading.Volatile.Write(ref methodIndex, index = new MethodIndex(methods));
+
+            return index.Find(name, sig);
+        }
+
+        /// <summary>
+        /// Indexes a published method array by name and signature. Member names and signatures are interned, so the
+        /// keys compare by reference.
+        /// </summary>
+        sealed class MethodIndex
+        {
+
+            /// <summary>
+            /// The number of methods up to which a scan is used instead of an index.
+            /// </summary>
+            internal const int MinMethods = 16;
+
+            readonly Dictionary<Key, RuntimeJavaMethod> byKey;
+
+            /// <summary>
+            /// Initializes a new instance.
+            /// </summary>
+            /// <param name="methods">The published methods.</param>
+            internal MethodIndex(RuntimeJavaMethod[] methods)
+            {
+                Methods = methods;
+                byKey = new Dictionary<Key, RuntimeJavaMethod>(methods.Length);
+
+                // added from the end, so that of two methods with the same name and signature the first is kept, as a
+                // scan would find it
+                for (int i = methods.Length - 1; i >= 0; i--)
+                    byKey[new Key(methods[i].Name, methods[i].Signature)] = methods[i];
+            }
+
+            /// <summary>
+            /// Gets the method array the index was built from.
+            /// </summary>
+            internal RuntimeJavaMethod[] Methods { get; }
+
+            /// <summary>
+            /// Finds the method with the interned name and signature.
+            /// </summary>
+            /// <param name="name"></param>
+            /// <param name="sig"></param>
+            /// <returns></returns>
+            internal RuntimeJavaMethod Find(string name, string sig)
+            {
+                return byKey.TryGetValue(new Key(name, sig), out var method) ? method : null;
+            }
+
+            /// <summary>
+            /// An interned name and signature, compared and hashed by reference.
+            /// </summary>
+            readonly struct Key : IEquatable<Key>
+            {
+
+                readonly string name;
+                readonly string sig;
+
+                /// <summary>
+                /// Initializes a new instance.
+                /// </summary>
+                /// <param name="name"></param>
+                /// <param name="sig"></param>
+                internal Key(string name, string sig)
+                {
+                    this.name = name;
+                    this.sig = sig;
+                }
+
+                public bool Equals(Key other) => ReferenceEquals(name, other.name) && ReferenceEquals(sig, other.sig);
+
+                public override bool Equals(object obj) => obj is Key other && Equals(other);
+
+                public override int GetHashCode() => System.Runtime.CompilerServices.RuntimeHelpers.GetHashCode(name) * 31 + System.Runtime.CompilerServices.RuntimeHelpers.GetHashCode(sig);
+
+            }
+
         }
 
         internal void SetMethods(RuntimeJavaMethod[] methods)
