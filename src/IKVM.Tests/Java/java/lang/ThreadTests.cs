@@ -8,6 +8,8 @@ using CliWrap.Buffered;
 
 using FluentAssertions;
 
+using IKVM.Java.Tests.Util;
+
 using java.lang;
 
 using Microsoft.VisualStudio.TestTools.UnitTesting;
@@ -18,6 +20,19 @@ namespace IKVM.Tests.Java.java.lang
     [TestClass]
     public class ThreadTests
     {
+
+        const string MainThreadSource = """
+            package ikvm.tests.mainthread;
+
+            public class Main {
+
+                public static void main(String[] args) {
+                    System.out.println(Thread.currentThread().getName());
+                    System.out.println(new Thread().getName());
+                }
+
+            }
+            """;
 
         class TestRunnable : Runnable
         {
@@ -106,6 +121,41 @@ namespace IKVM.Tests.Java.java.lang
         {
             foreach (var ste in Thread.currentThread().getStackTrace())
                 TestContext.WriteLine(ste.ToString());
+        }
+
+        /// <summary>
+        /// The java program is what names the main thread, so this has to start it.
+        /// </summary>
+        [TestMethod]
+        public async Task CanGetNameOfMainThread()
+        {
+            var compiler = new InMemoryCompiler([new InMemoryCodeUnit("ikvm.tests.mainthread.Main", MainThreadSource)]);
+            compiler.Compile();
+
+            // the permission is lost if the tests were copied from another machine
+            var java = Path.Combine(global::java.lang.System.getProperty("java.home"), "bin", "java");
+            new global::java.io.File(java).setExecutable(true, false);
+
+            var dir = Path.Combine(Path.GetTempPath(), Path.GetRandomFileName());
+            Directory.CreateDirectory(dir);
+
+            try
+            {
+                var jar = Path.Combine(dir, "mainthread.jar");
+                compiler.WriteJar(jar);
+
+                var result = await Cli.Wrap(java)
+                    .WithArguments(["-cp", jar, "ikvm.tests.mainthread.Main"])
+                    .WithValidation(CommandResultValidation.None)
+                    .ExecuteBufferedAsync();
+
+                result.ExitCode.Should().Be(0, "the program reported: {0}", result.StandardError);
+                result.StandardOutput.Split(['\r', '\n'], StringSplitOptions.RemoveEmptyEntries).Should().Equal("main", "Thread-0");
+            }
+            finally
+            {
+                Directory.Delete(dir, true);
+            }
         }
 
         /// <summary>
