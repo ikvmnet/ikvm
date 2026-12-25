@@ -302,23 +302,23 @@ namespace IKVM.Runtime
                     // let that generated the manufactured nested classes
                     // (note that for generic outer types, we need to duplicate this in ClassLoaderWrapper.LoadGenericClass)
                     RuntimeJavaType outer = null;
-                    if (name.EndsWith(RuntimeManagedJavaType.DelegateInterfaceSuffix))
+                    if (name.EndsWith(RuntimeManagedJavaType.DelegateInterfaceSuffix, StringComparison.Ordinal))
                     {
                         outer = DoLoad(name.Substring(0, name.Length - RuntimeManagedJavaType.DelegateInterfaceSuffix.Length));
                     }
-                    else if (name.EndsWith(RuntimeManagedJavaType.AttributeAnnotationSuffix))
+                    else if (name.EndsWith(RuntimeManagedJavaType.AttributeAnnotationSuffix, StringComparison.Ordinal))
                     {
                         outer = DoLoad(name.Substring(0, name.Length - RuntimeManagedJavaType.AttributeAnnotationSuffix.Length));
                     }
-                    else if (name.EndsWith(RuntimeManagedJavaType.AttributeAnnotationReturnValueSuffix))
+                    else if (name.EndsWith(RuntimeManagedJavaType.AttributeAnnotationReturnValueSuffix, StringComparison.Ordinal))
                     {
                         outer = DoLoad(name.Substring(0, name.Length - RuntimeManagedJavaType.AttributeAnnotationReturnValueSuffix.Length));
                     }
-                    else if (name.EndsWith(RuntimeManagedJavaType.AttributeAnnotationMultipleSuffix))
+                    else if (name.EndsWith(RuntimeManagedJavaType.AttributeAnnotationMultipleSuffix, StringComparison.Ordinal))
                     {
                         outer = DoLoad(name.Substring(0, name.Length - RuntimeManagedJavaType.AttributeAnnotationMultipleSuffix.Length));
                     }
-                    else if (name.EndsWith(RuntimeManagedJavaType.EnumEnumSuffix))
+                    else if (name.EndsWith(RuntimeManagedJavaType.EnumEnumSuffix, StringComparison.Ordinal))
                     {
                         outer = DoLoad(name.Substring(0, name.Length - RuntimeManagedJavaType.EnumEnumSuffix.Length));
                     }
