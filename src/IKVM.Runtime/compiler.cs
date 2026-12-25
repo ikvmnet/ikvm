@@ -575,6 +575,9 @@ namespace IKVM.Runtime
             }
             finally
             {
+                // the analysis results are not needed once the method is compiled
+                c.ma.Release();
+                c.localVars.Release();
                 Profiler.Leave("Compile");
             }
         }

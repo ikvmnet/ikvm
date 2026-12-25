@@ -231,6 +231,17 @@ namespace IKVM.Runtime
             return allLocalVars;
         }
 
+        /// <summary>
+        /// Clears the per-instruction tables once the method is compiled, for the same reason as <see cref="CodeInfo.Release"/>.
+        /// </summary>
+        internal void Release()
+        {
+            if (localVars != null)
+                Array.Clear(localVars, 0, localVars.Length);
+            if (invokespecialLocalVars != null)
+                Array.Clear(invokespecialLocalVars, 0, invokespecialLocalVars.Length);
+        }
+
         static bool IsLoadLocal(NormalizedOpCode bc)
         {
             return bc is
@@ -416,6 +427,8 @@ namespace IKVM.Runtime
                 if (state[i].sites != null && IsLoadLocal(instructions[i].NormalizedOpCode) && (instructions[i].NormalizedOpCode != NormalizedOpCode.Aload || !codeInfo.GetRawStackType(i + 1, 0).IsFaultBlockException))
                     localStoreReaders[i] = state[i].sites[instructions[i].NormalizedArg1].Instructions;
 
+            // cleared for the same reason as in Release
+            Array.Clear(state, 0, state.Length);
             return localStoreReaders;
         }
 
@@ -496,6 +509,8 @@ namespace IKVM.Runtime
                                     curr.Merge(handlerState[j]);
                                 }
                             }
+
+                            Array.Clear(handlerState, 0, handlerState.Length);
                         }
 
                         switch (OpCodeMetaData.GetFlowKind(instructions[i].NormalizedOpCode))
