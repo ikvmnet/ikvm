@@ -833,7 +833,7 @@ namespace IKVM.Runtime
 #if FIRST_PASS
             throw new NotImplementedException();
 #else
-            exceptions.Add(e, NOT_REMAPPED);
+            SetMappedException(e, NOT_REMAPPED);
 #endif
         }
 
@@ -856,7 +856,7 @@ namespace IKVM.Runtime
                 var org = Interlocked.Exchange(ref t.original, null);
                 if (org != null)
                 {
-                    exceptions.Add(org, e);
+                    SetMappedException(org, e);
                     e = org;
                 }
             }
@@ -925,6 +925,27 @@ namespace IKVM.Runtime
         }
 
         /// <summary>
+        /// Remembers which exception stands for the given .NET exception in Java code: a Java exception, or
+        /// <see cref="NOT_REMAPPED"/> for the .NET exception itself.
+        /// </summary>
+        /// <remarks>
+        /// The last call wins. The same exception object can get here any number of times, because it can be caught and
+        /// thrown again, and several threads can throw it at the same time.
+        /// </remarks>
+        /// <param name="e"></param>
+        /// <param name="mapped"></param>
+        void SetMappedException(Exception e, Exception mapped)
+        {
+#if FIRST_PASS
+            throw new NotImplementedException();
+#else
+            // ConditionalWeakTable.Add fails if there is an entry already, and .NET Framework has no AddOrUpdate
+            while (exceptions.GetValue(e, _ => mapped) != mapped)
+                exceptions.Remove(e);
+#endif
+        }
+
+        /// <summary>
         /// Maps the given exception to a form suitable for exposure to Java code.
         /// </summary>
         /// <typeparam name="TTarget"></typeparam>
@@ -950,11 +971,7 @@ namespace IKVM.Runtime
                 if (remapped == null)
                 {
                     remapped = Throwable.__mapImpl(e);
-                    if (remapped == e)
-                        exceptions.Add(e, NOT_REMAPPED);
-                    else
-                        exceptions.Add(e, remapped);
-
+                    SetMappedException(e, remapped == e ? NOT_REMAPPED : remapped);
                     e = remapped;
                 }
                 else if (remapped != NOT_REMAPPED)
@@ -994,7 +1011,7 @@ namespace IKVM.Runtime
                 }
 
                 if (nonJavaException && !remap)
-                    exceptions.Add(e, NOT_REMAPPED);
+                    SetMappedException(e, NOT_REMAPPED);
 
                 return (T)e;
             }
