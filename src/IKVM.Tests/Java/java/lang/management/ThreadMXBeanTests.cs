@@ -155,6 +155,30 @@ namespace IKVM.Tests.Java.java.lang.management
             }
         }
 
+        [TestMethod]
+        public void ShouldReturnThreadsOutsideOfMainGroup()
+        {
+            var group = Thread.currentThread().getThreadGroup();
+            while (group.getParent() != null)
+                group = group.getParent();
+
+            var latch = new CountDownLatch(1);
+            var thread = new Thread(group, Delegates.toRunnable(() => latch.@await()));
+            thread.start();
+
+            try
+            {
+                var bean = ManagementFactory.getThreadMXBean();
+                bean.getAllThreadIds().Should().Contain(thread.getId());
+                bean.getThreadInfo(thread.getId()).Should().NotBeNull();
+            }
+            finally
+            {
+                latch.countDown();
+                thread.join();
+            }
+        }
+
     }
 
 }
