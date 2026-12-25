@@ -117,6 +117,10 @@ namespace IKVM.Runtime
         /// <summary>
         /// Gets or creates a new instance in a thread safe manner.
         /// </summary>
+        /// <remarks>
+        /// Check the field before calling this. Passing <paramref name="create"/> allocates a delegate, and the compiler
+        /// reads some of these properties several times for every instruction.
+        /// </remarks>
         /// <typeparam name="T"></typeparam>
         /// <param name="value"></param>
         /// <param name="create"></param>
@@ -156,39 +160,39 @@ namespace IKVM.Runtime
         /// <summary>
         /// Gets the <see cref="Types"/> associated with this instance of the runtime.
         /// </summary>
-        public Types Types => GetOrCreateSingleton(ref types, () => new Types(this));
+        public Types Types => types ?? GetOrCreateSingleton(ref types, () => new Types(this));
 
         /// <summary>
         /// Gets the <see cref="CoreClasses"/> associated with this instance of the runtime.
         /// </summary>
-        public CoreClasses JavaBase => GetOrCreateSingleton(ref javaBase, () => new CoreClasses(this));
+        public CoreClasses JavaBase => javaBase ?? GetOrCreateSingleton(ref javaBase, () => new CoreClasses(this));
 
         /// <summary>
         /// Gets the <see cref="AttributeHelper"/> associated with this instance of the runtime.
         /// </summary>
-        public AttributeHelper AttributeHelper => GetOrCreateSingleton(ref attributeHelper, () => new AttributeHelper(this));
+        public AttributeHelper AttributeHelper => attributeHelper ?? GetOrCreateSingleton(ref attributeHelper, () => new AttributeHelper(this));
 
         /// <summary>
         /// Gets the <see cref="RuntimePrimitiveJavaTypeFactory"/> associated with this instance of the runtime.
         /// </summary>
-        public RuntimePrimitiveJavaTypeFactory PrimitiveJavaTypeFactory => GetOrCreateSingleton(ref primitiveJavaTypeFactory, () => new RuntimePrimitiveJavaTypeFactory(this));
+        public RuntimePrimitiveJavaTypeFactory PrimitiveJavaTypeFactory => primitiveJavaTypeFactory ?? GetOrCreateSingleton(ref primitiveJavaTypeFactory, () => new RuntimePrimitiveJavaTypeFactory(this));
 
         /// <summary>
         /// Gets the <see cref="RuntimeVerifierJavaTypeFactory"/> associated with this instance of the runtime.
         /// </summary>
-        public RuntimeVerifierJavaTypeFactory VerifierJavaTypeFactory => GetOrCreateSingleton(ref verifierJavaTypeFactory, () => new RuntimeVerifierJavaTypeFactory(this));
+        public RuntimeVerifierJavaTypeFactory VerifierJavaTypeFactory => verifierJavaTypeFactory ?? GetOrCreateSingleton(ref verifierJavaTypeFactory, () => new RuntimeVerifierJavaTypeFactory(this));
 
         /// <summary>
         /// Gets the <see cref="Intrinsics"/> associated with this instance.
         /// </summary>
-        public Intrinsics Intrinsics => GetOrCreateSingleton(ref intrinsics, () => new Intrinsics(this));
+        public Intrinsics Intrinsics => intrinsics ?? GetOrCreateSingleton(ref intrinsics, () => new Intrinsics(this));
 
 #if IMPORTER == false
 
         /// <summary>
         /// Gets the <see cref="StubGenerator"/> associated with this instance of the runtime.
         /// </summary>
-        public StubGenerator StubGenerator => GetOrCreateSingleton(ref stubGenerator, () => new StubGenerator(this));
+        public StubGenerator StubGenerator => stubGenerator ?? GetOrCreateSingleton(ref stubGenerator, () => new StubGenerator(this));
 
 #endif
 
@@ -197,48 +201,48 @@ namespace IKVM.Runtime
         /// <summary>
         /// Gets the <see cref="CodeEmitterFactory"/> associated with this instance of the runtime.
         /// </summary>
-        public CodeEmitterFactory CodeEmitterFactory => GetOrCreateSingleton(ref codeEmitterFactory, () => new CodeEmitterFactory(this));
+        public CodeEmitterFactory CodeEmitterFactory => codeEmitterFactory ?? GetOrCreateSingleton(ref codeEmitterFactory, () => new CodeEmitterFactory(this));
 
         /// <summary>
         /// Gets the <see cref="DynamicClassLoaderFactory"/> associated with this instance of the runtime.
         /// </summary>
-        public DynamicClassLoaderFactory DynamicClassLoaderFactory => GetOrCreateSingleton(ref dynamicClassLoaderFactory, () => new DynamicClassLoaderFactory(this));
+        public DynamicClassLoaderFactory DynamicClassLoaderFactory => dynamicClassLoaderFactory ?? GetOrCreateSingleton(ref dynamicClassLoaderFactory, () => new DynamicClassLoaderFactory(this));
 
         /// <summary>
         /// Gets the <see cref="ByteCodeHelperMethods"/> associated with this instance of the runtime.
         /// </summary>
-        public ByteCodeHelperMethods ByteCodeHelperMethods => GetOrCreateSingleton(ref byteCodeHelperMethods, () => new ByteCodeHelperMethods(this));
+        public ByteCodeHelperMethods ByteCodeHelperMethods => byteCodeHelperMethods ?? GetOrCreateSingleton(ref byteCodeHelperMethods, () => new ByteCodeHelperMethods(this));
 
         /// <summary>
         /// Gets the <see cref="Serialization"/> associated with this instance of the runtime.
         /// </summary>
-        public Serialization Serialization => GetOrCreateSingleton(ref serialization, () => new Serialization(this));
+        public Serialization Serialization => serialization ?? GetOrCreateSingleton(ref serialization, () => new Serialization(this));
 
         /// <summary>
         /// Gets the <see cref="CompilerFactory"/> associated with this instance of the runtime.
         /// </summary>
         /// 
-        public CompilerFactory CompilerFactory => GetOrCreateSingleton(ref compilerFactory, () => new CompilerFactory(this, bootstrap));
+        public CompilerFactory CompilerFactory => compilerFactory ?? GetOrCreateSingleton(ref compilerFactory, () => new CompilerFactory(this, bootstrap));
 
         /// <summary>
         /// Gets the <see cref="InterlockedMethods"/> associated with this instance of the runtime.
         /// </summary>
-        public InterlockedMethods InterlockedMethods => GetOrCreateSingleton(ref interlockedMethods, () => new InterlockedMethods(this));
+        public InterlockedMethods InterlockedMethods => interlockedMethods ?? GetOrCreateSingleton(ref interlockedMethods, () => new InterlockedMethods(this));
 
         /// <summary>
         /// Gets the <see cref="MethodAnalyzerFactory"/> associated with this instance of the runtime.
         /// </summary>
-        public MethodAnalyzerFactory MethodAnalyzerFactory => GetOrCreateSingleton(ref methodAnalyzerFactory, () => new MethodAnalyzerFactory(this));
+        public MethodAnalyzerFactory MethodAnalyzerFactory => methodAnalyzerFactory ?? GetOrCreateSingleton(ref methodAnalyzerFactory, () => new MethodAnalyzerFactory(this));
 
         /// <summary>
         /// Gets the <see cref="MethodHandleUtil"/> associated with this instance of the runtime.
         /// </summary>
-        public MethodHandleUtil MethodHandleUtil => GetOrCreateSingleton(ref methodHandleUtil, () => new MethodHandleUtil(this));
+        public MethodHandleUtil MethodHandleUtil => methodHandleUtil ?? GetOrCreateSingleton(ref methodHandleUtil, () => new MethodHandleUtil(this));
 
         /// <summary>
         /// Gets the <see cref="Boxer"/> associated with this instance of the runtime.
         /// </summary>
-        public Boxer Boxer => GetOrCreateSingleton(ref boxer, () => new Boxer(this));
+        public Boxer Boxer => boxer ?? GetOrCreateSingleton(ref boxer, () => new Boxer(this));
 
 #endif
 
@@ -247,29 +251,29 @@ namespace IKVM.Runtime
         /// <summary>
         /// Gets the <see cref="ExceptionHelper"/> associated with this instance of the runtime.
         /// </summary>
-        public ExceptionHelper ExceptionHelper => GetOrCreateSingleton(ref exceptionHelper, () => new ExceptionHelper(this));
+        public ExceptionHelper ExceptionHelper => exceptionHelper ?? GetOrCreateSingleton(ref exceptionHelper, () => new ExceptionHelper(this));
 
 #endif
 
         /// <summary>
         /// Gets the <see cref="RuntimeClassLoaderFactory"/> associated with this instance of the runtime.
         /// </summary>
-        public RuntimeClassLoaderFactory ClassLoaderFactory => GetOrCreateSingleton(ref classLoaderFactory, () => new RuntimeClassLoaderFactory(this));
+        public RuntimeClassLoaderFactory ClassLoaderFactory => classLoaderFactory ?? GetOrCreateSingleton(ref classLoaderFactory, () => new RuntimeClassLoaderFactory(this));
 
         /// <summary>
         /// Gets the <see cref="RuntimeAssemblyClassLoaderFactory"/> associated with this instance of the runtime.
         /// </summary>
-        public RuntimeAssemblyClassLoaderFactory AssemblyClassLoaderFactory => GetOrCreateSingleton(ref assemblyClassLoaderFactory, () => new RuntimeAssemblyClassLoaderFactory(this));
+        public RuntimeAssemblyClassLoaderFactory AssemblyClassLoaderFactory => assemblyClassLoaderFactory ?? GetOrCreateSingleton(ref assemblyClassLoaderFactory, () => new RuntimeAssemblyClassLoaderFactory(this));
 
         /// <summary>
         /// Gets the <see cref="RuntimeManagedJavaTypeFactory"/> associated with this instance of the runtime.
         /// </summary>
-        public RuntimeManagedJavaTypeFactory ManagedJavaTypeFactory => GetOrCreateSingleton(ref managedJavaTypeFactory, () => new RuntimeManagedJavaTypeFactory(this));
+        public RuntimeManagedJavaTypeFactory ManagedJavaTypeFactory => managedJavaTypeFactory ?? GetOrCreateSingleton(ref managedJavaTypeFactory, () => new RuntimeManagedJavaTypeFactory(this));
 
         /// <summary>
         /// Gets the <see cref="RuntimeManagedJavaTypeFactory"/> associated with this instance of the runtime.
         /// </summary>
-        public RuntimeManagedByteCodeJavaTypeFactory ManagedByteCodeJavaTypeFactory => GetOrCreateSingleton(ref managedByteCodeJavaTypeFactory, () => new RuntimeManagedByteCodeJavaTypeFactory(this));
+        public RuntimeManagedByteCodeJavaTypeFactory ManagedByteCodeJavaTypeFactory => managedByteCodeJavaTypeFactory ?? GetOrCreateSingleton(ref managedByteCodeJavaTypeFactory, () => new RuntimeManagedByteCodeJavaTypeFactory(this));
 
 #if IMPORTER || EXPORTER
 
@@ -281,7 +285,7 @@ namespace IKVM.Runtime
         /// <summary>
         /// Gets the <see cref="FakeTypes"/> associated with this instance of the runtime.
         /// </summary>
-        public FakeTypes FakeTypes => GetOrCreateSingleton(ref fakeTypes, () => new FakeTypes(this));
+        public FakeTypes FakeTypes => fakeTypes ?? GetOrCreateSingleton(ref fakeTypes, () => new FakeTypes(this));
 
 #endif
 
@@ -290,7 +294,7 @@ namespace IKVM.Runtime
         /// <summary>
         /// Gets the <see cref="ProxyGenerator"/> associated with this instance of the runtime.
         /// </summary>
-        public ProxyGenerator ProxyGenerator => GetOrCreateSingleton(ref proxyGenerator, () => new ProxyGenerator(this));
+        public ProxyGenerator ProxyGenerator => proxyGenerator ?? GetOrCreateSingleton(ref proxyGenerator, () => new ProxyGenerator(this));
 
 #endif
 
