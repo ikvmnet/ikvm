@@ -49,7 +49,8 @@ namespace IKVM.Runtime
         /// <param name="exceptions"></param>
         /// <param name="mw"></param>
         /// <param name="classLoader"></param>
-        internal LocalVarInfo(CodeInfo ma, ClassFile classFile, Method method, UntangledExceptionTable exceptions, RuntimeJavaMethod mw, RuntimeClassLoader classLoader)
+        /// <param name="entryFlags">The reachability of the instructions from the method entry, if the caller has it; it is needed only when symbols are emitted.</param>
+        internal LocalVarInfo(CodeInfo ma, ClassFile classFile, Method method, UntangledExceptionTable exceptions, RuntimeJavaMethod mw, RuntimeClassLoader classLoader, InstructionFlags[] entryFlags = null)
         {
             var localStoreReaders = FindLocalVariables(ma, mw, classFile, method);
 
@@ -65,7 +66,7 @@ namespace IKVM.Runtime
             var forwarders = new Dictionary<LocalVar, LocalVar>();
             if (classLoader.EmitSymbols)
             {
-                var flags = MethodAnalyzer.ComputePartialReachability(ma, method.Instructions, exceptions, 0, false);
+                var flags = entryFlags ?? MethodAnalyzer.ComputePartialReachability(ma, method.Instructions, exceptions, 0, false);
 
                 // if we're emitting debug info, we need to keep dead stores as well...
                 for (int i = 0; i < instructions.Length; i++)
