@@ -329,6 +329,31 @@ namespace IKVM.Runtime
 #endif
         }
 
+#if NET
+
+        /// <summary>
+        /// Gets whether the type goes away when its assembly is unloaded. Whatever can live longer than the assembly
+        /// must not hold on to such a type or its class.
+        /// </summary>
+        internal bool IsCollectible
+        {
+            get
+            {
+                if ((flags & (TypeFlags.Collectible | TypeFlags.NotCollectible)) == 0)
+                    SetTypeFlag(GetIsCollectible() ? TypeFlags.Collectible : TypeFlags.NotCollectible);
+
+                return (flags & TypeFlags.Collectible) != 0;
+            }
+        }
+
+        /// <summary>
+        /// Finds out whether the type goes away when its assembly is unloaded. The answer is remembered.
+        /// </summary>
+        /// <returns></returns>
+        protected virtual bool GetIsCollectible() => TypeAsTBD.IsCollectible;
+
+#endif
+
 #endif // !IMPORTER && !EXPORTER
 
         public override string ToString()
