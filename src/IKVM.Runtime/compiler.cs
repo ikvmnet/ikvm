@@ -1216,11 +1216,14 @@ namespace IKVM.Runtime
                             var type = ma.GetRawStackType(i, argcount);
                             var thisType = ComputeThisType(type, method, instr.NormalizedOpCode);
 
-                            var eic = new EmitIntrinsicContext(method, finish, ilGenerator, ma, i, mw, classFile, code, flags);
-                            if (method.IsIntrinsic && method.EmitIntrinsic(eic))
+                            if (method.IsIntrinsic)
                             {
-                                nonleaf |= eic.NonLeaf;
-                                break;
+                                var eic = new EmitIntrinsicContext(method, finish, ilGenerator, ma, i, mw, classFile, code, flags);
+                                if (method.EmitIntrinsic(eic))
+                                {
+                                    nonleaf |= eic.NonLeaf;
+                                    break;
+                                }
                             }
 
                             nonleaf = true;
@@ -1255,7 +1258,7 @@ namespace IKVM.Runtime
                                 // the this reference is included in the argument list because it may also need to be cast
                                 var methodArgs = method.GetParameters();
                                 var args = new RuntimeJavaType[methodArgs.Length + 1];
-                                methodArgs.CopyTo(args, 1);
+                                methodArgs.AsSpan().CopyTo(args.AsSpan(1));
                                 if (instr.NormalizedOpCode == NormalizedOpCode.InvokeInterface)
                                     args[0] = method.DeclaringType;
                                 else
