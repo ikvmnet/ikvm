@@ -788,9 +788,11 @@ namespace IKVM.Runtime
             var exceptions = GetExceptionTableFor(flags);
             var exceptionIndex = 0;
             // intrinsics and peephole optimizations patch upcoming instructions (e.g. to __nop) while emitting, and
-            // fault handlers are compiled once per exception table entry that targets them, so every pass works on
-            // its own copy to keep those patches from leaking into later compilations of the same bytecode
-            var code = (Instruction[])m.Instructions.Clone();
+            // fault handlers are compiled once per exception table entry that targets them, so a pass that patches
+            // works on its own copy to keep those patches from leaking into later compilations of the same bytecode;
+            // the copy is made at the first patch, because most passes patch nothing
+            var code = m.Instructions;
+            var codeIsCopy = false;
             var blockStack = new Stack<Block>();
             var instructionIsForwardReachable = true;
             if (startIndex != 0)
@@ -1184,8 +1186,15 @@ namespace IKVM.Runtime
                     case NormalizedOpCode.MethodHandleLink:
                         {
                             var method = GetMethodCallEmitter(instr.NormalizedOpCode, instr.Arg1);
-                            if (method.IsIntrinsic && method.EmitIntrinsic(new EmitIntrinsicContext(method, finish, ilGenerator, ma, i, mw, classFile, code, flags)))
-                                break;
+                            if (method.IsIntrinsic)
+                            {
+                                var eic = new EmitIntrinsicContext(method, finish, ilGenerator, ma, i, mw, classFile, code, codeIsCopy, flags);
+                                var emitted = method.EmitIntrinsic(eic);
+                                code = eic.Code;
+                                codeIsCopy = eic.CodeIsCopy;
+                                if (emitted)
+                                    break;
+                            }
 
                             // if the stack values don't match the argument types (for interface argument types)
                             // we must emit code to cast the stack value to the interface type
@@ -1218,8 +1227,11 @@ namespace IKVM.Runtime
 
                             if (method.IsIntrinsic)
                             {
-                                var eic = new EmitIntrinsicContext(method, finish, ilGenerator, ma, i, mw, classFile, code, flags);
-                                if (method.EmitIntrinsic(eic))
+                                var eic = new EmitIntrinsicContext(method, finish, ilGenerator, ma, i, mw, classFile, code, codeIsCopy, flags);
+                                var emitted = method.EmitIntrinsic(eic);
+                                code = eic.Code;
+                                codeIsCopy = eic.CodeIsCopy;
+                                if (emitted)
                                 {
                                     nonleaf |= eic.NonLeaf;
                                     break;
@@ -1315,7 +1327,7 @@ namespace IKVM.Runtime
                                             if (thisType.GetMethod("fillInStackTrace", "()Ljava.lang.Throwable;", true).DeclaringType == finish.Context.JavaBase.TypeOfjavaLangThrowable)
                                                 ilGenerator.Emit(OpCodes.Call, finish.Context.CompilerFactory.SuppressFillInStackTraceMethod);
                                             if ((flags[i + 1] & InstructionFlags.BranchTarget) == 0)
-                                                code[i + 1].PatchOpCode(NormalizedOpCode.AthrowNoUnmap);
+                                                PatchOpCode(ref code, ref codeIsCopy, i + 1, NormalizedOpCode.AthrowNoUnmap);
                                         }
                                     }
 
@@ -3881,6 +3893,25 @@ namespace IKVM.Runtime
             }
 
             return list.ToArray();
+        }
+
+        /// <summary>
+        /// Patches the opcode of an instruction for the rest of the current compilation pass, first copying the
+        /// instructions if the pass is still reading the method's own.
+        /// </summary>
+        /// <param name="code">The instructions of the pass, replaced by the copy when one is made.</param>
+        /// <param name="codeIsCopy">Whether <paramref name="code"/> is already a copy owned by the pass.</param>
+        /// <param name="index">The index of the instruction to patch.</param>
+        /// <param name="opcode">The new opcode.</param>
+        static void PatchOpCode(ref Instruction[] code, ref bool codeIsCopy, int index, NormalizedOpCode opcode)
+        {
+            if (codeIsCopy == false)
+            {
+                code = (Instruction[])code.Clone();
+                codeIsCopy = true;
+            }
+
+            code[index].PatchOpCode(opcode);
         }
 
         /// <summary>

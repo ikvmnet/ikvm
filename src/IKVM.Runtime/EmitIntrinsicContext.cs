@@ -38,11 +38,21 @@ namespace IKVM.Runtime
         internal readonly int OpcodeIndex;
         internal readonly RuntimeJavaMethod Caller;
         internal readonly ClassFile ClassFile;
-        internal readonly Instruction[] Code;
         internal readonly InstructionFlags[] Flags;
         internal bool NonLeaf = true;
 
-        internal EmitIntrinsicContext(RuntimeJavaMethod method, RuntimeByteCodeJavaType.FinishContext context, CodeEmitter ilgen, CodeInfo ma, int opcodeIndex, RuntimeJavaMethod caller, ClassFile classFile, Instruction[] code, InstructionFlags[] flags)
+        /// <summary>
+        /// The instructions the compiler is emitting. They may be the method's own until something is patched, and
+        /// are replaced by a copy at the first patch, which the compiler picks up again from here afterwards.
+        /// </summary>
+        internal Instruction[] Code { get; private set; }
+
+        /// <summary>
+        /// Whether <see cref="Code"/> is a copy owned by the current compilation pass, which may be patched in place.
+        /// </summary>
+        internal bool CodeIsCopy { get; private set; }
+
+        internal EmitIntrinsicContext(RuntimeJavaMethod method, RuntimeByteCodeJavaType.FinishContext context, CodeEmitter ilgen, CodeInfo ma, int opcodeIndex, RuntimeJavaMethod caller, ClassFile classFile, Instruction[] code, bool codeIsCopy, InstructionFlags[] flags)
         {
             this.Method = method;
             this.Context = context;
@@ -52,6 +62,7 @@ namespace IKVM.Runtime
             this.Caller = caller;
             this.ClassFile = classFile;
             this.Code = code;
+            this.CodeIsCopy = codeIsCopy;
             this.Flags = flags;
         }
 
@@ -125,6 +136,12 @@ namespace IKVM.Runtime
 
         internal void PatchOpCode(int offset, NormalizedOpCode opc)
         {
+            if (CodeIsCopy == false)
+            {
+                Code = (Instruction[])Code.Clone();
+                CodeIsCopy = true;
+            }
+
             Code[OpcodeIndex + offset].PatchOpCode(opc);
         }
 
