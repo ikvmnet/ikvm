@@ -64,7 +64,9 @@ public abstract class Reference<T>
     }
 
     /**
-     * Returns whether the class goes away when its assembly is unloaded. Most classes live as long as the VM.
+     * Returns whether the class can be unloaded. .NET only does that if the load context or the dynamic assembly of
+     * the class was created as collectible. HotSpot needs no such check, because its references are plain objects.
+     * Here, a weak reference takes a GC handle and a finalizer, which classes that are never unloaded can do without.
      */
     private static native boolean isCollectible(Class<?> c);
 
