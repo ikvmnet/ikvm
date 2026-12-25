@@ -140,10 +140,78 @@ namespace IKVM.Tests.Runtime
             }
             """;
 
+        const string NullOrThisClassName = "CompilerNullOrThis";
+        const string NullOrThisFinalClassName = "CompilerNullOrThisFinal";
+        const string NullOrThisSequenceClassName = "CompilerNullOrThisSequence";
+
+        /// <summary>
+        /// Uses a reference that is null on one path and 'this' on the other, which must not be taken for 'this'.
+        /// </summary>
+        const string NullOrThisSource = """
+            public class CompilerNullOrThis {
+
+                int field;
+
+                long longField;
+
+                public CompilerNullOrThis() { }
+
+                private String privateMethod() { return "called"; }
+
+                final String finalMethod() { return "called"; }
+
+                String virtualMethod() { return "called"; }
+
+                String callPrivate(boolean b) { return (b ? null : this).privateMethod(); }
+
+                String callFinal(boolean b) { return (b ? null : this).finalMethod(); }
+
+                String callVirtual(boolean b) { return (b ? null : this).virtualMethod(); }
+
+                int assignField(boolean b, int v) { return (b ? null : this).field = v; }
+
+                long assignLongField(boolean b, long v) { return (b ? null : this).longField = v; }
+
+                static String take(CharSequence s, Object o) { return o == null ? "null" : "called"; }
+
+                String passAfterGhost(boolean b) { return take("s", b ? null : this); }
+
+            }
+
+            final class CompilerNullOrThisFinal {
+
+                public CompilerNullOrThisFinal() { }
+
+                String method() { return "called"; }
+
+                String call(boolean b) { return (b ? null : this).method(); }
+
+            }
+
+            class CompilerNullOrThisSequence implements CharSequence {
+
+                public CompilerNullOrThisSequence() { }
+
+                public int length() { return 1; }
+
+                public char charAt(int index) { return 's'; }
+
+                public CharSequence subSequence(int start, int end) { return this; }
+
+                static String take(CharSequence s, Object self) { return s == null ? "null" : s == self ? "called" : "another object"; }
+
+                String pass(boolean b) { return take(b ? null : this, this); }
+
+            }
+            """;
+
         static LoadedClass snapshotClass;
         static Type snapshotType;
         static LoadedClass finalizerClass;
         static Type finalizerType;
+        static Type nullOrThisType;
+        static Type nullOrThisFinalType;
+        static Type nullOrThisSequenceType;
 
         [ClassInitialize]
         public static void ClassInitialize(TestContext context)
@@ -155,6 +223,12 @@ namespace IKVM.Tests.Runtime
             snapshotType = snapshotClass.GetRuntimeType();
             finalizerClass = LoadedClass.Load(FinalizerClassName, compiler.GetClassBytes(FinalizerClassName));
             finalizerType = finalizerClass.GetRuntimeType();
+
+            var nullOrThis = new InMemoryCompiler([new InMemoryCodeUnit(NullOrThisClassName, NullOrThisSource)]);
+            nullOrThis.Compile();
+            nullOrThisType = LoadedClass.Load(NullOrThisClassName, nullOrThis.GetClassBytes(NullOrThisClassName)).GetRuntimeType();
+            nullOrThisFinalType = LoadedClass.Load(NullOrThisFinalClassName, nullOrThis.GetClassBytes(NullOrThisFinalClassName)).GetRuntimeType();
+            nullOrThisSequenceType = LoadedClass.Load(NullOrThisSequenceClassName, nullOrThis.GetClassBytes(NullOrThisSequenceClassName)).GetRuntimeType();
         }
 
         static void SkipIfEmittingSymbols()
@@ -237,14 +311,108 @@ namespace IKVM.Tests.Runtime
 
         static object Invoke(Type type, string name, params object[] args)
         {
+            return InvokeInstance(type, null, name, args);
+        }
+
+        static object InvokeInstance(Type type, object instance, string name, params object[] args)
+        {
             try
             {
-                return type.GetMethod(name, AllDeclared).Invoke(null, args);
+                return type.GetMethod(name, AllDeclared).Invoke(instance, args);
             }
             catch (TargetInvocationException e)
             {
                 throw e.InnerException;
             }
+        }
+
+        [TestMethod]
+        [DataRow("callPrivate")]
+        [DataRow("callFinal")]
+        [DataRow("callVirtual")]
+        public void CallOnNullOrThisChecksForNull(string name)
+        {
+            // a method that cannot be overridden is called on 'this' without a null check, which must not happen to a
+            // reference that may be null; the NullReferenceException becomes a NullPointerException once Java code
+            // catches it
+            var o = Activator.CreateInstance(nullOrThisType);
+            InvokeInstance(nullOrThisType, o, name, false).Should().Be("called");
+            FluentActions.Invoking(() => InvokeInstance(nullOrThisType, o, name, true)).Should().Throw<NullReferenceException>();
+        }
+
+        [TestMethod]
+        public void CallOnNullOrThisOfFinalClassChecksForNull()
+        {
+            var o = Activator.CreateInstance(nullOrThisFinalType);
+            InvokeInstance(nullOrThisFinalType, o, "call", false).Should().Be("called");
+            FluentActions.Invoking(() => InvokeInstance(nullOrThisFinalType, o, "call", true)).Should().Throw<NullReferenceException>();
+        }
+
+        [TestMethod]
+        [DataRow("assignField", "field", 7)]
+        [DataRow("assignLongField", "longField", 7L)]
+        public void AssigningFieldOfNullOrThisChecksForNull(string name, string field, object value)
+        {
+            // the assigned value is duplicated below the receiver, which moves the receiver through a temporary; 'this'
+            // is not kept there but loaded again from argument 0
+            var o = Activator.CreateInstance(nullOrThisType);
+            var f = nullOrThisType.GetField(field, AllDeclared);
+            FluentActions.Invoking(() => InvokeInstance(nullOrThisType, o, name, true, value)).Should().Throw<NullReferenceException>();
+            f.GetValue(o).Should().NotBe(value, "the field must not be assigned");
+            InvokeInstance(nullOrThisType, o, name, false, value).Should().Be(value);
+            f.GetValue(o).Should().Be(value);
+        }
+
+        [TestMethod]
+        [DataRow(false, "called")]
+        [DataRow(true, "null")]
+        public void NullOrThisPassedAfterAGhostArgumentKeepsItsValue(bool b, string expected)
+        {
+            // the arguments after one of a ghost interface type are moved through temporaries, like the receiver above
+            var o = Activator.CreateInstance(nullOrThisType);
+            InvokeInstance(nullOrThisType, o, "passAfterGhost", b).Should().Be(expected);
+        }
+
+        [TestMethod]
+        [DataRow(false, "called")]
+        [DataRow(true, "null")]
+        public void NullOrThisPassedAsAGhostKeepsItsValue(bool b, string expected)
+        {
+            // a reference passed as a ghost interface is wrapped, but 'this' is taken to point at a wrapper already
+            var o = Activator.CreateInstance(nullOrThisSequenceType);
+            InvokeInstance(nullOrThisSequenceType, o, "pass", b).Should().Be(expected);
+        }
+
+        [TestMethod]
+        [DataRow(false)]
+        [DataRow(true)]
+        public void CallOnLocalZeroAfterStoringNullChecksForNull(bool isFinal)
+        {
+            // javac never assigns to 'this', but the JVM allows local 0 to be overwritten, here with null on one path
+            var c = new TestClassBuilder(isFinal ? "CompilerNullLocalZeroFinal" : "CompilerNullLocalZeroPrivate");
+            c.AddDefaultConstructor();
+            c.AddMethod(isFinal ? AccessFlag.Final : AccessFlag.Private, "target", "()Ljava/lang/String;", 1, 1, (code, handlers) => code.Ldc(c.Constants.GetOrAddString("called")).Areturn());
+            c.AddMethod(AccessFlag.Public, "m", "(Z)Ljava/lang/String;", 1, 2, (code, handlers) =>
+            {
+                var target = c.Constants.GetOrAddMethodref(c.Name, "target", "()Ljava/lang/String;");
+                var join = code.DefineLabel();
+                code.Iload1();
+                code.Ifeq(join);
+                code.AconstNull();
+                code.Astore0();
+                code.MarkLabel(join);
+                code.Aload0();
+                if (isFinal)
+                    code.InvokeVirtual(target);
+                else
+                    code.InvokeSpecial(target);
+                code.Areturn();
+            });
+
+            var type = c.Load().GetRuntimeType();
+            var o = Activator.CreateInstance(type);
+            InvokeInstance(type, o, "m", false).Should().Be("called");
+            FluentActions.Invoking(() => InvokeInstance(type, o, "m", true)).Should().Throw<NullReferenceException>();
         }
 
         [TestMethod]

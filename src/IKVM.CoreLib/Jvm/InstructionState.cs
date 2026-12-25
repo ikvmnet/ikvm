@@ -304,7 +304,7 @@ namespace IKVM.CoreLib.Jvm
         /// <summary>
         /// Returns the type that values of both of the given types can be merged to, or top if there is none. Null and
         /// 'java.lang.Object' merge with any reference, but not with an unusable value, a primitive or an object whose
-        /// constructor has not run, so those are ruled out first.
+        /// constructor has not run, so those are ruled out first. 'This' only survives a merge with itself.
         /// </summary>
         /// <param name="typeSystem"></param>
         /// <param name="states">The states of every instruction of the method, through which a fault block exception is cleared.</param>
@@ -341,13 +341,14 @@ namespace IKVM.CoreLib.Jvm
             if (type1.IsUninitialized || type2.IsUninitialized)
                 return VerificationType<TType>.Top;
 
-            // first type is null, return second
+            // null merged with a reference gives that reference, but without the 'this' flag: the compiler takes a
+            // value of type 'this' to be the receiver, calling methods on it without a null check and loading it again
+            // from argument 0 instead of keeping a copy, and a value that may be null is not the receiver
             if (type1.IsNull)
-                return type2;
+                return type2.WithoutFlags();
 
-            // second type is null, return first
             if (type2.IsNull)
-                return type1;
+                return type1.WithoutFlags();
 
             // merging java.lang.Object with any other reference can only result in java.lang.Object
             var obj = VerificationType<TType>.Reference(typeSystem.TypeOfJavaLangObject);

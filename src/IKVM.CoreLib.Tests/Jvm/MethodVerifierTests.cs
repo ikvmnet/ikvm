@@ -285,6 +285,34 @@ namespace IKVM.CoreLib.Tests.Jvm
         }
 
         [TestMethod]
+        public void BranchesMergingThisAndNullGiveAPlainReference()
+        {
+            // '(b ? null : this)' on the stack, and local 0 after one path stores null into it: both may be null
+            var builder = new SubjectBuilder();
+            builder.AddMethod(AccessFlag.Public, "m", "(Z)V", 1, 2, (code, handlers) =>
+            {
+                var other = code.DefineLabel();
+                var end = code.DefineLabel();
+                code.Iload1();
+                code.Ifeq(other);
+                code.AconstNull();
+                code.Astore0();
+                code.AconstNull();
+                code.Goto(end);
+                code.MarkLabel(other);
+                code.Aload0();
+                code.MarkLabel(end);
+                code.Pop();
+                code.Return();
+            });
+
+            // iload_1, ifeq, aconst_null, astore_0, aconst_null, goto, aload_0, pop, return
+            var info = Verify(builder, "m", "(Z)V");
+            info.GetRawStackType(7, 0).Should().Be(VerificationType<TestJavaType>.Reference(Subject));
+            info.GetLocalType(7, 0).Should().Be(VerificationType<TestJavaType>.Reference(Subject));
+        }
+
+        [TestMethod]
         public void BranchesMergingIntAndFloatLeaveUnusableLocal()
         {
             Verifying("(Z)I", 1, 2, code =>

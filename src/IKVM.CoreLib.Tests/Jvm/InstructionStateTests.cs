@@ -182,6 +182,35 @@ namespace IKVM.CoreLib.Tests.Jvm
         }
 
         [TestMethod]
+        public void MergingThisWithNullGivesThePlainType()
+        {
+            // the result may be null, and 'this' never is
+            Merge(VT.This(TestTypes.String), VT.Null).Should().Be(Ref(TestTypes.String));
+            Merge(VT.This(TestTypes.Object), VT.Null).Should().Be(Ref(TestTypes.Object));
+        }
+
+        [TestMethod]
+        public void MergingThisWithNullInAStateGivesThePlainType()
+        {
+            // the receiver of '(b ? null : this).m()', and local 0 after one path stores null into it
+            var withThis = NewState();
+            withThis.PushType(VT.This(TestTypes.String));
+            withThis.SetLocalType(0, VT.This(TestTypes.String), -1);
+            withThis._changed = false;
+            var withNull = NewState();
+            withNull.PushType(VT.Null);
+            withNull.SetLocalType(0, VT.Null, 2);
+            withNull._changed = false;
+
+            foreach (var s in new[] { withThis + withNull, withNull + withThis })
+            {
+                s._changed.Should().BeTrue();
+                s.GetStackSlotEx(0).Should().Be(Ref(TestTypes.String));
+                s.GetLocalType(0).Should().Be(Ref(TestTypes.String));
+            }
+        }
+
+        [TestMethod]
         public void MergingAFaultBlockExceptionClearsItAtItsHandler()
         {
             var exception = VT.FaultBlockException(TestTypes.Throwable, 2);
