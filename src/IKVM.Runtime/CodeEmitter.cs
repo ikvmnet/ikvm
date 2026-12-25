@@ -791,7 +791,8 @@ namespace IKVM.Runtime
                         code[i + 2] = new OpCodeWrapper(OpCodes.Ceq, null);
                         code.RemoveRange(i + 3, 3);
                     }
-                    else if (code[i].opcode == OpCodes.Ble || code[i].opcode == OpCodes.Ble_Un)
+                    // NOTE we can't optimize Ble, because the inverse is cgt.un for floating point (NaN), but cgt for integers
+                    else if (code[i].opcode == OpCodes.Ble_Un)
                     {
                         code[i] = new OpCodeWrapper(OpCodes.Cgt, null);
                         code.RemoveRange(i + 1, 5);
@@ -810,7 +811,8 @@ namespace IKVM.Runtime
                         code[i + 2] = new OpCodeWrapper(OpCodes.Ceq, null);
                         code.RemoveRange(i + 3, 3);
                     }
-                    else if (code[i].opcode == OpCodes.Bge || code[i].opcode == OpCodes.Bge_Un)
+                    // NOTE we can't optimize Bge, because the inverse is clt.un for floating point (NaN), but clt for integers
+                    else if (code[i].opcode == OpCodes.Bge_Un)
                     {
                         code[i] = new OpCodeWrapper(OpCodes.Clt, null);
                         code.RemoveRange(i + 1, 5);
