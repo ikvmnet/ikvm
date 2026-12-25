@@ -338,9 +338,24 @@ namespace IKVM.Reflection.Emit
                         Array array = (Array)value;
                         Type elemType = type.GetElementType();
                         WriteInt32(array.Length);
-                        foreach (var val in array)
+
+                        // enumerating an array through the non-generic interface allocates an enumerator and boxes the
+                        // elements of a value type array, which adds up for the byte arrays of the line number tables,
+                        // so a byte array is written in one call and an object array is enumerated directly; the type
+                        // of a byte array is compared exactly, because an sbyte[] also passes "is byte[]"
+                        if (elemType == u.System_Byte && value.GetType() == typeof(byte[]))
                         {
-                            WriteFixedArg(elemType, val);
+                            _bb.WriteBytes((byte[])value);
+                        }
+                        else if (value is object[] objects)
+                        {
+                            foreach (var val in objects)
+                                WriteFixedArg(elemType, val);
+                        }
+                        else
+                        {
+                            foreach (var val in array)
+                                WriteFixedArg(elemType, val);
                         }
                     }
                 }
