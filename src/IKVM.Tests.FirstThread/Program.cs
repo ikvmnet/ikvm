@@ -6,15 +6,16 @@ namespace IKVM.Tests.FirstThread
 {
 
     /// <summary>
-    /// Checks how Java keeps track of the first thread that uses it. Java starts once per process, so the tests can't
-    /// check this in their own process. They run this program instead, which finds IKVM in their output directory.
+    /// Checks how Java keeps track of the first thread that uses it, and of the finalizer thread, which cleans up after
+    /// that one. Java starts once per process, so the tests can't check this in their own process. They run this program
+    /// instead, which finds IKVM in their output directory.
     /// </summary>
     static class Program
     {
 
         static object firstThread;
-        static int activeCount;
-        static bool listed;
+        static int firstActiveCount;
+        static int laterActiveCount;
 
         /// <summary>
         /// Java starts on the thread that first runs or compiles code that uses it, so no Java type may appear here.
@@ -23,15 +24,17 @@ namespace IKVM.Tests.FirstThread
         static int Main()
         {
             Run(UseJava, Timeout.InfiniteTimeSpan);
-            if (activeCount != 1)
-                Console.Error.WriteLine($"Thread.activeCount() returned {activeCount} on the only thread that uses Java.");
+            if (firstActiveCount != 1)
+                Console.Error.WriteLine($"Thread.activeCount() returned {firstActiveCount} on the only thread that uses Java.");
 
             if (WaitForFirstThread() == false)
                 Console.Error.WriteLine("Java still considers the first thread alive after it ended.");
             else if (Run(ListThreads, TimeSpan.FromSeconds(30)) == false)
                 Console.Error.WriteLine("Thread.getAllStackTraces() did not return after the first thread ended.");
+            else if (laterActiveCount != 1)
+                Console.Error.WriteLine($"Thread.activeCount() returned {laterActiveCount} on the only thread that uses Java after the first one ended.");
 
-            return activeCount == 1 && listed ? 0 : 1;
+            return firstActiveCount == 1 && laterActiveCount == 1 ? 0 : 1;
         }
 
         /// <summary>
@@ -53,7 +56,10 @@ namespace IKVM.Tests.FirstThread
         static void UseJava()
         {
             firstThread = java.lang.Thread.currentThread();
-            activeCount = java.lang.Thread.activeCount();
+            firstActiveCount = java.lang.Thread.activeCount();
+
+            // leaves something to clean up when the thread has ended
+            new java.lang.ThreadLocal().set("value");
         }
 
         /// <summary>
@@ -79,7 +85,7 @@ namespace IKVM.Tests.FirstThread
         static void ListThreads()
         {
             java.lang.Thread.getAllStackTraces();
-            listed = true;
+            laterActiveCount = java.lang.Thread.activeCount();
         }
 
     }
