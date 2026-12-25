@@ -1054,50 +1054,9 @@ namespace IKVM.Runtime
         internal abstract RuntimeJavaType BaseTypeWrapper { get; }
 
         /// <summary>
-        /// Gets the type that represents the elements of this type.
+        /// Gets the type of the elements of an array type. The type of <c>null</c> is its own element type.
         /// </summary>
-        internal RuntimeJavaType ElementTypeWrapper
-        {
-            get
-            {
-                Debug.Assert(IsUnloadable == false);
-                Debug.Assert(this == context.VerifierJavaTypeFactory.Null || IsArray);
-
-                if (this == context.VerifierJavaTypeFactory.Null)
-                    return context.VerifierJavaTypeFactory.Null;
-
-                // TODO consider caching the element type
-                switch (name[1])
-                {
-                    case '[':
-                        // NOTE this call to LoadClassByDottedNameFast can never fail and will not trigger a class load
-                        // (because the ultimate element type was already loaded when this type was created)
-                        return ClassLoader.TryLoadClassByName(name.Substring(1));
-                    case 'L':
-                        // NOTE this call to LoadClassByDottedNameFast can never fail and will not trigger a class load
-                        // (because the ultimate element type was already loaded when this type was created)
-                        return ClassLoader.TryLoadClassByName(name.Substring(2, name.Length - 3));
-                    case 'Z':
-                        return context.PrimitiveJavaTypeFactory.BOOLEAN;
-                    case 'B':
-                        return context.PrimitiveJavaTypeFactory.BYTE;
-                    case 'S':
-                        return context.PrimitiveJavaTypeFactory.SHORT;
-                    case 'C':
-                        return context.PrimitiveJavaTypeFactory.CHAR;
-                    case 'I':
-                        return context.PrimitiveJavaTypeFactory.INT;
-                    case 'J':
-                        return context.PrimitiveJavaTypeFactory.LONG;
-                    case 'F':
-                        return context.PrimitiveJavaTypeFactory.FLOAT;
-                    case 'D':
-                        return context.PrimitiveJavaTypeFactory.DOUBLE;
-                    default:
-                        throw new InvalidOperationException(name);
-                }
-            }
-        }
+        internal virtual RuntimeJavaType ElementTypeWrapper => throw new InvalidOperationException(name);
 
         /// <summary>
         /// Gets a type which represents the array type of this type with the specified rank.

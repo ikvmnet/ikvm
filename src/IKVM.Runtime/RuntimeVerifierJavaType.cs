@@ -84,6 +84,9 @@ namespace IKVM.Runtime
             get { return null; }
         }
 
+        /// <inheritdoc />
+        internal override RuntimeJavaType ElementTypeWrapper => this;
+
         internal override RuntimeClassLoader ClassLoader => null;
 
         protected override void LazyPublishMembers()
