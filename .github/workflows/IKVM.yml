@@ -629,7 +629,8 @@ jobs:
         sudo apt-get install -y mono-runtime mono-devel
     - name: Start XVFB (Linux)
       if: runner.os == 'Linux'
-      run: /usr/bin/Xvfb :99 & disown; echo DISPLAY=:99 >> $GITHUB_ENV
+      # By default the server resets when its last client disconnects, which also drops a test that is still connecting.
+      run: /usr/bin/Xvfb :99 -noreset & disown; echo DISPLAY=:99 >> $GITHUB_ENV
     - name: Setup .NET 6.0
       if: matrix.sys != 'win-x86'
       uses: actions/setup-dotnet@v6
