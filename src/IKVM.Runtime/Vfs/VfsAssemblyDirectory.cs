@@ -135,13 +135,15 @@ namespace IKVM.Runtime.Vfs
         /// <returns></returns>
         public override VfsEntry GetEntry(string name)
         {
+            // search for the directory of another context
+            if (Context.GetContextDirectory(name) is VfsDirectory contextDirectory)
+                return contextDirectory;
+
             // search for a directory by MVID
             if (Guid.TryParse(name, out var guid))
             {
-                foreach (var assemblyName in Context.GetAssemblyNames())
-                    if (Context.GetAssembly(assemblyName) is Assembly assembly)
-                        if (assembly.ManifestModule.ModuleVersionId == guid && assembly.IsDynamic == false)
-                            return directories.GetValue(assembly, CreateAssemblyDirectory);
+                if (Context.GetAssembly(guid) is Assembly assembly)
+                    return directories.GetValue(assembly, CreateAssemblyDirectory);
 
                 return null;
             }
