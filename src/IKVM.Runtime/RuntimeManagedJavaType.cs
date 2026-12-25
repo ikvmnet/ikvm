@@ -69,6 +69,7 @@ namespace IKVM.Runtime
         RuntimeJavaType[] innerClasses;
         RuntimeJavaType outerClass;
         RuntimeJavaType[] interfaces;
+        RuntimeClassLoader genericClassLoader;
 
         static Modifiers GetModifiers(Type type)
         {
@@ -318,7 +319,8 @@ namespace IKVM.Runtime
 
         internal override RuntimeJavaType BaseTypeWrapper => baseTypeWrapper ??= Context.ManagedJavaTypeFactory.GetBaseJavaType(type);
 
-        internal override RuntimeClassLoader ClassLoader => type.IsGenericType ? Context.ClassLoaderFactory.GetGenericClassLoader(this) : Context.AssemblyClassLoaderFactory.FromAssembly(type.Assembly);
+        // the class loader of a generic type lives as long as one of its types refers to it
+        internal override RuntimeClassLoader ClassLoader => type.IsGenericType ? genericClassLoader ??= Context.ClassLoaderFactory.GetGenericClassLoader(this) : Context.AssemblyClassLoaderFactory.FromAssembly(type.Assembly);
 
         internal static string GetDelegateInvokeStubName(Type delegateType)
         {

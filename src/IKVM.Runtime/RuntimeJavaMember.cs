@@ -78,7 +78,11 @@ namespace IKVM.Runtime
             /// </summary>
             ~HandleManager()
             {
-                handle.Free();
+                // when a type is unloaded, the finalizers of its objects can still use the member
+                if (handle.Target != null && !Environment.HasShutdownStarted)
+                    GC.ReRegisterForFinalize(this);
+                else
+                    handle.Free();
             }
 
         }
