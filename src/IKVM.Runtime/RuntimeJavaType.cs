@@ -65,6 +65,7 @@ namespace IKVM.Runtime
         TypeFlags flags;
         RuntimeJavaMethod[] methods;
         MethodIndex methodIndex;
+        RuntimeJavaType elementType;
         RuntimeJavaField[] fields;
 #if !IMPORTER && !EXPORTER
         java.lang.Class classObject;
@@ -1066,17 +1067,18 @@ namespace IKVM.Runtime
                 if (this == context.VerifierJavaTypeFactory.Null)
                     return context.VerifierJavaTypeFactory.Null;
 
-                // TODO consider caching the element type
+                // the element type of a reference array is looked up by name, and the verifier asks for it at every
+                // aaload and the compiler at every aaload and aastore, so it is cached
                 switch (name[1])
                 {
                     case '[':
                         // NOTE this call to LoadClassByDottedNameFast can never fail and will not trigger a class load
                         // (because the ultimate element type was already loaded when this type was created)
-                        return ClassLoader.TryLoadClassByName(name.Substring(1));
+                        return elementType ??= ClassLoader.TryLoadClassByName(name.Substring(1));
                     case 'L':
                         // NOTE this call to LoadClassByDottedNameFast can never fail and will not trigger a class load
                         // (because the ultimate element type was already loaded when this type was created)
-                        return ClassLoader.TryLoadClassByName(name.Substring(2, name.Length - 3));
+                        return elementType ??= ClassLoader.TryLoadClassByName(name.Substring(2, name.Length - 3));
                     case 'Z':
                         return context.PrimitiveJavaTypeFactory.BOOLEAN;
                     case 'B':
