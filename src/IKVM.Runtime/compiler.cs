@@ -62,7 +62,7 @@ namespace IKVM.Runtime
         readonly bool debug;
         readonly bool keepAlive;
         readonly bool strictfp;
-        readonly bool emitLineNumbers;
+        readonly ushort[] lineNumbers;
         InstructionFlags[] entryFlags;
         int[] scopeBegin;
         int[] scopeClose;
@@ -130,6 +130,7 @@ namespace IKVM.Runtime
 
             if (m.LineNumberTable.Count > 0)
             {
+                var emitLineNumbers = false;
                 if (classLoader.EmitSymbols)
                 {
                     emitLineNumbers = true;
@@ -166,6 +167,9 @@ namespace IKVM.Runtime
                         }
                     }
                 }
+
+                if (emitLineNumbers)
+                    lineNumbers = GetLineNumbersByPC(m.LineNumberTable);
             }
 
             var locals = localVars.GetAllLocalVars();
@@ -997,17 +1001,11 @@ namespace IKVM.Runtime
                     block.MarkLabel(i);
                 }
 
-                if (emitLineNumbers)
+                if (lineNumbers != null)
                 {
-                    var table = m.LineNumberTable;
-                    for (int j = 0; j < table.Count; j++)
-                    {
-                        if (table[j].StartPc == code[i].PC && table[j].LineNumber != 0)
-                        {
-                            ilGenerator.SetLineNumber(table[j].LineNumber);
-                            break;
-                        }
-                    }
+                    var pc = code[i].PC;
+                    if (pc < lineNumbers.Length && lineNumbers[pc] != 0)
+                        ilGenerator.SetLineNumber(lineNumbers[pc]);
                 }
 
                 if (keepAlive)
@@ -3880,6 +3878,28 @@ namespace IKVM.Runtime
             }
 
             return list.ToArray();
+        }
+
+        /// <summary>
+        /// Builds the line number of each bytecode offset that starts a line, so that emitting an instruction does
+        /// not scan the whole table. An offset takes the first entry in table order with a non-zero line number, and
+        /// offsets that start no line are zero.
+        /// </summary>
+        /// <param name="table">The method's line number table.</param>
+        /// <returns>The line numbers, indexed by bytecode offset up to the last offset in the table.</returns>
+        static ushort[] GetLineNumbersByPC(LineNumberTable table)
+        {
+            var length = 0;
+            for (int i = 0; i < table.Count; i++)
+                length = Math.Max(length, table[i].StartPc + 1);
+
+            // filled from the end, so that the first entry for an offset is the one kept
+            var lines = new ushort[length];
+            for (int i = table.Count - 1; i >= 0; i--)
+                if (table[i].LineNumber != 0)
+                    lines[table[i].StartPc] = table[i].LineNumber;
+
+            return lines;
         }
 
         /// <summary>
