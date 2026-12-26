@@ -9,15 +9,16 @@ using IKVM.Runtime;
 
 using IKVM.CoreLib.Linking;
 using IKVM.CoreLib.Runtime;
-
-using ClassFile = IKVM.CoreLib.Linking.ClassFile<IKVM.Runtime.RuntimeJvmTypeSystem, IKVM.Runtime.RuntimeJavaType, IKVM.Runtime.RuntimeJavaMember, IKVM.Runtime.RuntimeJavaField, IKVM.Runtime.RuntimeJavaMethod>;
-using Instruction = IKVM.CoreLib.Linking.Instruction;
-using Method = IKVM.CoreLib.Linking.Method<IKVM.Runtime.RuntimeJvmTypeSystem, IKVM.Runtime.RuntimeJavaType, IKVM.Runtime.RuntimeJavaMember, IKVM.Runtime.RuntimeJavaField, IKVM.Runtime.RuntimeJavaMethod>;
-using CodeInfo = IKVM.CoreLib.Verification.CodeInfo<IKVM.Runtime.RuntimeJvmTypeSystem, IKVM.Runtime.RuntimeJavaType>;
-using VerificationType = IKVM.CoreLib.Verification.VerificationType<IKVM.Runtime.RuntimeJavaType>;
+using IKVM.CoreLib.Verification;
 
 namespace IKVM.Tests.Runtime
 {
+
+    using ClassFile = ClassFile<RuntimeJvmTypeSystem, RuntimeJavaType, RuntimeJavaMember, RuntimeJavaField, RuntimeJavaMethod>;
+    using CodeInfo = CodeInfo<RuntimeJvmTypeSystem, RuntimeJavaType>;
+    using LocalVarInfo = LocalVarInfo<RuntimeJvmTypeSystem, RuntimeJvmTypeSystem, RuntimeJavaType, RuntimeJavaMember, RuntimeJavaField, RuntimeJavaMethod>;
+    using Method = Method<RuntimeJvmTypeSystem, RuntimeJavaType, RuntimeJavaMember, RuntimeJavaField, RuntimeJavaMethod>;
+    using VerificationType = VerificationType<RuntimeJavaType>;
 
     /// <summary>
     /// Simple <see cref="java.lang.ClassLoader"/> implementation that defines a class from bytes.

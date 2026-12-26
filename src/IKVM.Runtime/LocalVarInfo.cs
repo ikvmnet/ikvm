@@ -29,16 +29,33 @@ using System.Text;
 using IKVM.ByteCode;
 using IKVM.CoreLib.Linking;
 using IKVM.CoreLib.Runtime;
+using IKVM.CoreLib.Verification;
 
 namespace IKVM.Runtime
 {
 
-    readonly struct LocalVarInfo
+    /// <summary>
+    /// The local variables of a method: which one each instruction loads or stores, found by following the stores to the loads
+    /// they reach.
+    /// </summary>
+    /// <typeparam name="TJvmVerifierSystem">The verifier's system, of the method's code info.</typeparam>
+    /// <typeparam name="TJvmLinkerSystem">The linker's system, of the class file that declares the method.</typeparam>
+    /// <typeparam name="TJvmType">The representation of a JVM type.</typeparam>
+    /// <typeparam name="TJvmMember">The common representation of JVM fields and methods.</typeparam>
+    /// <typeparam name="TJvmField">The representation of a JVM field.</typeparam>
+    /// <typeparam name="TJvmMethod">The representation of a JVM method.</typeparam>
+    readonly struct LocalVarInfo<TJvmVerifierSystem, TJvmLinkerSystem, TJvmType, TJvmMember, TJvmField, TJvmMethod>
+        where TJvmVerifierSystem : struct, IJvmVerifierSystem<TJvmType>
+        where TJvmLinkerSystem : struct, IJvmLinkerSystem<TJvmType, TJvmMember, TJvmField, TJvmMethod>
+        where TJvmType : class
+        where TJvmMember : class
+        where TJvmField : class, TJvmMember
+        where TJvmMethod : class, TJvmMember
     {
 
-        readonly LocalVar[/*instructionIndex*/] localVars;
-        readonly LocalVar[/*instructionIndex*/][/*localIndex*/] invokespecialLocalVars;
-        readonly LocalVar[/*index*/] allLocalVars;
+        readonly LocalVar<TJvmType>[/*instructionIndex*/] localVars;
+        readonly LocalVar<TJvmType>[/*instructionIndex*/][/*localIndex*/] invokespecialLocalVars;
+        readonly LocalVar<TJvmType>[/*index*/] allLocalVars;
 
         /// <summary>
         /// Initializes a new instance.
@@ -48,14 +65,14 @@ namespace IKVM.Runtime
         /// <param name="exceptions"></param>
         /// <param name="emitSymbols">Whether debugging symbols are emitted: the locals are then named and merged by the local variable table, and dead stores get one too.</param>
         /// <param name="entryFlags">The reachability of the instructions from the method entry, if the caller has it; it is needed only when symbols are emitted.</param>
-        internal LocalVarInfo(CodeInfo ma, Method method, UntangledExceptionTable exceptions, bool emitSymbols, InstructionFlags[] entryFlags = null)
+        internal LocalVarInfo(CodeInfo<TJvmVerifierSystem, TJvmType> ma, Method<TJvmLinkerSystem, TJvmType, TJvmMember, TJvmField, TJvmMethod> method, UntangledExceptionTable exceptions, bool emitSymbols, InstructionFlags[] entryFlags = null)
         {
             var localStoreReaders = FindLocalVariables(ma, method);
 
             // now that we've done the code flow analysis, we can do a liveness analysis on the local variables
             var instructions = method.Instructions;
-            var localByStoreSite = new Dictionary<long, LocalVar>();
-            var locals = new List<LocalVar>();
+            var localByStoreSite = new Dictionary<long, LocalVar<TJvmType>>();
+            var locals = new List<LocalVar<TJvmType>>();
 
             if (localStoreReaders != null)
                 for (int i = 0; i < localStoreReaders.Length; i++)
@@ -63,7 +80,7 @@ namespace IKVM.Runtime
                         VisitLocalLoads(ma, method, locals, localByStoreSite, localStoreReaders[i], i, emitSymbols);
 
             // most methods merge no locals
-            Dictionary<LocalVar, LocalVar> forwarders = null;
+            Dictionary<LocalVar<TJvmType>, LocalVar<TJvmType>> forwarders = null;
             if (emitSymbols)
             {
                 var flags = entryFlags ?? MethodAnalyzer.ComputePartialReachability(ma, method.Instructions, exceptions, 0, false);
@@ -75,7 +92,7 @@ namespace IKVM.Runtime
                     {
                         if (localByStoreSite.ContainsKey(MakeKey(i, instructions[i].NormalizedArg1)) == false)
                         {
-                            var v = new LocalVar();
+                            var v = new LocalVar<TJvmType>();
                             v.local = instructions[i].NormalizedArg1;
                             v.type = ma.GetStackType(i, 0);
                             FindLvtEntry(v, method, i);
@@ -110,7 +127,7 @@ namespace IKVM.Runtime
                             {
                                 v1.isArg |= v2.isArg;
                                 v1.type = tw;
-                                (forwarders ??= new Dictionary<LocalVar, LocalVar>()).Add(v2, v1);
+                                (forwarders ??= new Dictionary<LocalVar<TJvmType>, LocalVar<TJvmType>>()).Add(v2, v1);
                                 locals.RemoveAt(j);
                                 j--;
                             }
@@ -132,7 +149,7 @@ namespace IKVM.Runtime
                         if (v1.local == v2.local && v1.type == v2.type)
                         {
                             v1.isArg |= v2.isArg;
-                            (forwarders ??= new Dictionary<LocalVar, LocalVar>()).Add(v2, v1);
+                            (forwarders ??= new Dictionary<LocalVar<TJvmType>, LocalVar<TJvmType>>()).Add(v2, v1);
                             locals.RemoveAt(j);
                             j--;
                         }
@@ -142,11 +159,11 @@ namespace IKVM.Runtime
 
             // a constructor call defines locals only when it initializes an object a local holds, so the table and its
             // rows are created when one does
-            LocalVar[][] invokespecials = null;
-            localVars = new LocalVar[instructions.Length];
+            LocalVar<TJvmType>[][] invokespecials = null;
+            localVars = new LocalVar<TJvmType>[instructions.Length];
             for (int i = 0; i < localVars.Length; i++)
             {
-                LocalVar v = null;
+                LocalVar<TJvmType> v = null;
                 var opcode = instructions[i].NormalizedOpCode;
                 if (localStoreReaders != null && localStoreReaders[i] != null)
                 {
@@ -159,18 +176,18 @@ namespace IKVM.Runtime
                 }
                 else if (IsInvokeSpecial(opcode))
                 {
-                    LocalVar[] row = null;
+                    LocalVar<TJvmType>[] row = null;
                     for (int j = 0; j < method.MaxLocals; j++)
                     {
                         if (localByStoreSite.TryGetValue(MakeKey(i, j), out var local))
                         {
-                            row ??= new LocalVar[method.MaxLocals];
+                            row ??= new LocalVar<TJvmType>[method.MaxLocals];
                             row[j] = forwarders != null && forwarders.TryGetValue(local, out var target) ? target : local;
                         }
                     }
 
                     if (row != null)
-                        (invokespecials ??= new LocalVar[instructions.Length][])[i] = row;
+                        (invokespecials ??= new LocalVar<TJvmType>[instructions.Length][])[i] = row;
                 }
                 else if (IsStoreLocal(opcode))
                 {
@@ -191,7 +208,7 @@ namespace IKVM.Runtime
             allLocalVars = locals.ToArray();
         }
 
-        static void FindLvtEntry(LocalVar lv, Method method, int instructionIndex)
+        static void FindLvtEntry(LocalVar<TJvmType> lv, Method<TJvmLinkerSystem, TJvmType, TJvmMember, TJvmField, TJvmMethod> method, int instructionIndex)
         {
             var lvt = method.LocalVariableTable;
             if (lvt.Count > 0)
@@ -215,7 +232,7 @@ namespace IKVM.Runtime
         }
 
         // NOTE for dead stores, this returns null
-        internal LocalVar GetLocalVar(int instructionIndex)
+        internal LocalVar<TJvmType> GetLocalVar(int instructionIndex)
         {
             return localVars[instructionIndex];
         }
@@ -226,18 +243,18 @@ namespace IKVM.Runtime
         /// </summary>
         /// <param name="instructionIndex"></param>
         /// <returns></returns>
-        internal LocalVar[] GetLocalVarsForInvokeSpecial(int instructionIndex)
+        internal LocalVar<TJvmType>[] GetLocalVarsForInvokeSpecial(int instructionIndex)
         {
             return invokespecialLocalVars?[instructionIndex] ?? [];
         }
 
-        internal LocalVar[] GetAllLocalVars()
+        internal LocalVar<TJvmType>[] GetAllLocalVars()
         {
             return allLocalVars;
         }
 
         /// <summary>
-        /// Clears the per-instruction tables once the method is compiled, for the same reason as <see cref="CodeInfo.Release"/>.
+        /// Clears the per-instruction tables once the method is compiled, for the same reason as <see cref="CodeInfo{TJvmVerifierSystem, TJvmType}.Release"/>.
         /// </summary>
         internal void Release()
         {
@@ -408,7 +425,7 @@ namespace IKVM.Runtime
         /// Finds, for every instruction that loads a local variable, the instructions whose stores it may read, in the
         /// order they are found, or -1 for the argument a local starts out as.
         /// </summary>
-        static int[][] FindLocalVariables(CodeInfo codeInfo, Method method)
+        static int[][] FindLocalVariables(CodeInfo<TJvmVerifierSystem, TJvmType> codeInfo, Method<TJvmLinkerSystem, TJvmType, TJvmMember, TJvmField, TJvmMethod> method)
         {
             // without a load no store is ever read, so there is nothing to find; this skips the arrays and sweeps of
             // the analysis for methods such as large static initializers
@@ -453,7 +470,7 @@ namespace IKVM.Runtime
         /// Flows the store sites of the locals through the method, from the instructions whose state is changed until no
         /// state changes any more.
         /// </summary>
-        static void FlowStoreSites(CodeInfo codeInfo, Method method, FindLocalVarState[] state)
+        static void FlowStoreSites(CodeInfo<TJvmVerifierSystem, TJvmType> codeInfo, Method<TJvmLinkerSystem, TJvmType, TJvmMember, TJvmField, TJvmMethod> method, FindLocalVarState[] state)
         {
             var instructions = method.Instructions;
             var exceptions = method.ExceptionTable;
@@ -569,7 +586,7 @@ namespace IKVM.Runtime
         /// <param name="store">The instruction of the store, or -1.</param>
         /// <param name="localIndex"></param>
         /// <returns></returns>
-        static VerificationType GetStoreType(CodeInfo codeInfo, Method method, int store, int localIndex)
+        static VerificationType<TJvmType> GetStoreType(CodeInfo<TJvmVerifierSystem, TJvmType> codeInfo, Method<TJvmLinkerSystem, TJvmType, TJvmMember, TJvmField, TJvmMethod> method, int store, int localIndex)
         {
             // it's a method argument, it has no initial store, but the type is simply the parameter type
             if (store == -1)
@@ -582,13 +599,13 @@ namespace IKVM.Runtime
             return codeInfo.GetStackType(store, 0);
         }
 
-        static void VisitLocalLoads(CodeInfo codeInfo, Method method, List<LocalVar> locals, Dictionary<long, LocalVar> localByStoreSite, int[] storeSites, int instructionIndex, bool debug)
+        static void VisitLocalLoads(CodeInfo<TJvmVerifierSystem, TJvmType> codeInfo, Method<TJvmLinkerSystem, TJvmType, TJvmMember, TJvmField, TJvmMethod> method, List<LocalVar<TJvmType>> locals, Dictionary<long, LocalVar<TJvmType>> localByStoreSite, int[] storeSites, int instructionIndex, bool debug)
         {
             Debug.Assert(IsLoadLocal(method.Instructions[instructionIndex].NormalizedOpCode));
 
-            LocalVar local = null;
+            LocalVar<TJvmType> local = null;
             var localIndex = method.Instructions[instructionIndex].NormalizedArg1;
-            var type = storeSites.Length == 0 ? VerificationType.Null : GetStoreType(codeInfo, method, storeSites[0], localIndex);
+            var type = storeSites.Length == 0 ? VerificationType<TJvmType>.Null : GetStoreType(codeInfo, method, storeSites[0], localIndex);
             var isArg = false;
             foreach (int store in storeSites)
             {
@@ -622,7 +639,7 @@ namespace IKVM.Runtime
 
             if (local == null)
             {
-                local = new LocalVar();
+                local = new LocalVar<TJvmType>();
                 local.local = localIndex;
                 local.type = type.IsThis ? type.WithoutFlags() : type;
                 local.isArg = isArg;
@@ -657,7 +674,7 @@ namespace IKVM.Runtime
             return (((long)(uint)i) << 32) + (uint)j;
         }
 
-        static LocalVar MergeLocals(CodeInfo codeInfo, List<LocalVar> locals, Dictionary<long, LocalVar> localByStoreSite, LocalVar l1, LocalVar l2)
+        static LocalVar<TJvmType> MergeLocals(CodeInfo<TJvmVerifierSystem, TJvmType> codeInfo, List<LocalVar<TJvmType>> locals, Dictionary<long, LocalVar<TJvmType>> localByStoreSite, LocalVar<TJvmType> l1, LocalVar<TJvmType> l2)
         {
             Debug.Assert(l1 != l2);
             Debug.Assert(l1.local == l2.local);
@@ -671,7 +688,7 @@ namespace IKVM.Runtime
                 }
             }
 
-            var temp = new Dictionary<long, LocalVar>(localByStoreSite);
+            var temp = new Dictionary<long, LocalVar<TJvmType>>(localByStoreSite);
             localByStoreSite.Clear();
             foreach (var kv in temp)
                 localByStoreSite[kv.Key] = kv.Value == l2 ? l1 : kv.Value;

@@ -94,7 +94,7 @@ namespace IKVM.Runtime
             if (type.IsUninitialized)
                 return null;
 
-            return type.ToRuntimeJavaType(Context.Context);
+            return ma.ToType(type);
         }
 
         internal ConstantPoolItemMI GetMethodref(int offset)

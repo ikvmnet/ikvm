@@ -584,7 +584,7 @@ namespace IKVM.Runtime.Util.Java.Lang.Invoke
                     }
                     RuntimeJavaType ret = RuntimeJavaType.FromClass(mt.returnType());
                     ret.Finish();
-                    Compiler.MethodHandleMethodWrapper.EmitLinkToCall(context, ilgen, args, ret);
+                    RuntimeMethodHandleJavaMethod.EmitLinkToCall(context, ilgen, args, ret);
                     ret.EmitConvSignatureTypeToStackType(ilgen);
                 }
                 else if (IsMethodHandleInvokeBasic(member))
@@ -1093,7 +1093,7 @@ namespace IKVM.Runtime.Util.Java.Lang.Invoke
             }
             RuntimeJavaType ret = RuntimeJavaType.FromClass(mt.returnType());
             ret.Finish();
-            Compiler.MethodHandleMethodWrapper.EmitInvokeBasic(JVM.Context, ilgen, args, ret, false);
+            RuntimeMethodHandleJavaMethod.EmitInvokeBasic(JVM.Context, ilgen, args, ret, false);
         }
 
         private OpCode arrayLoadOpcode(byte tcode)
