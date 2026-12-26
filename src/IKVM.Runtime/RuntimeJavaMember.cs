@@ -174,7 +174,7 @@ namespace IKVM.Runtime
         bool InPracticeInternalsVisibleTo(RuntimeJavaType caller)
         {
 #if !IMPORTER
-            if (DeclaringType.TypeAsTBD.Assembly.Equals(caller.TypeAsTBD.Assembly))
+            if (ReflectUtil.IsSameAssembly(DeclaringType.TypeAsTBD, caller.TypeAsTBD))
             {
                 // both the caller and the declaring type are in the same assembly
                 // so we know that the internals are visible
