@@ -198,7 +198,8 @@ namespace IKVM.Runtime
 #if EXPORTER == false
 
         /// <summary>
-        /// Gets the type system through which linking and the verifier see the Java types of this instance of the runtime.
+        /// Gets the type system through which linking, the verifier and the compiler see the Java types of this instance of the
+        /// runtime.
         /// </summary>
         public RuntimeJvmTypeSystem TypeSystem => new(this);
 

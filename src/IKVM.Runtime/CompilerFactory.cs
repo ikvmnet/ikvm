@@ -37,7 +37,7 @@ using System.Reflection.Emit;
 namespace IKVM.Runtime
 {
     /// <summary>
-    /// Manages instances of <see cref="Compiler"/>.
+    /// Holds the methods of the runtime that compiled code calls for exceptions, class literals and object lifetime.
     /// </summary>
     class CompilerFactory
     {
