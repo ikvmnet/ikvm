@@ -360,6 +360,28 @@ namespace IKVM.Tools.Importer.Tests
             diagnostics.Should().NotContain(i => i.Id == 101 || i.Id == 135 || i.Id == 146 || i.Id == 147);
         }
 
+        [TestMethod]
+        [DataRow("none")]
+        [DataRow("portable")]
+        public async Task CanImportModule(string debug)
+        {
+            var c = new InMemoryCompiler([new InMemoryCodeUnit("test.Hello", "package test; public class Hello { public static String greet(String n) { return \"Hello, \" + n; } }")]);
+            c.Compile();
+            var j = WriteJar(new() { ["test/Hello.class"] = c.GetClassBytes("test.Hello") });
+
+            var (ret, _) = await ImportWithDiagnosticsAsync(j, "-target:module", $"-debug:{debug}");
+            ret.Should().Be(0);
+
+            // a module has no manifest, so it is not an assembly, but it holds the compiled class
+            var module = Path.ChangeExtension(j, ".dll");
+            using var pe = new PEReader(File.OpenRead(module));
+            var md = pe.GetMetadataReader();
+            md.IsAssembly.Should().BeFalse();
+            md.GetString(md.GetModuleDefinition().Name).Should().Be(Path.GetFileName(module));
+            md.TypeDefinitions.Select(md.GetTypeDefinition).Should().Contain(i => md.GetString(i.Namespace) == "test" && md.GetString(i.Name) == "Hello");
+            File.Exists(Path.ChangeExtension(j, ".pdb")).Should().Be(debug == "portable");
+        }
+
         /// <summary>
         /// Builds an empty public class with the given class file major version.
         /// </summary>
