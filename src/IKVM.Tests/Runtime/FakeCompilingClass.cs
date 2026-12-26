@@ -31,9 +31,15 @@ sealed class FakeCompilingClass : ICompilingClass<TestJavaType, TestJavaMethod>
 
     public void EmitLiveObjectLoad(CodeEmitter il, object value) => throw Unsupported();
 
+    public FieldInfo GetMethodTypeField(MethodTypeConstantHandle handle) => throw Unsupported();
+
+    public FieldInfo GetMethodTypeCacheField(MethodTypeConstantHandle handle) => throw Unsupported();
+
+    public FieldInfo GetMethodHandleCacheField(MethodHandleConstantHandle handle) => throw Unsupported();
+
     #endregion
 
-    #region Helper types, stubs and fields
+    #region Helper types and stubs
 
     public T GetValue<T>(int key) where T : class, new() => throw Unsupported();
 
@@ -41,17 +47,11 @@ sealed class FakeCompilingClass : ICompilingClass<TestJavaType, TestJavaMethod>
 
     public bool EmitLambdaMetafactory(CodeEmitter il, InvokeDynamicConstantHandle handle) => throw Unsupported();
 
-    public TypeBuilder DefineIndyCallSiteType() => throw Unsupported();
+    public IndyCallSiteDefinition DefineIndyCallSite(Type delegateType, TestJavaType returnType, Action<CodeEmitter, IndyCallSiteDefinition> writeStub) => throw Unsupported();
 
-    public TypeBuilder DefineMethodTypeConstantType(MethodTypeConstantHandle handle) => throw Unsupported();
-
-    public MethodBuilder DefineMethodHandleDispatchStub(Type returnType, Type[] parameterTypes) => throw Unsupported();
+    public MethodInfo DefineMethodHandleDispatchStub(TestJavaType returnType, TestJavaType[] args, bool firstArgByRef, Action<CodeEmitter> writeBody) => throw Unsupported();
 
     public FieldBuilder DefineMethodHandleInvokeCacheField(Type fieldType) => throw Unsupported();
-
-    public FieldBuilder DefineDynamicMethodHandleCacheField() => throw Unsupported();
-
-    public FieldBuilder DefineDynamicMethodTypeCacheField() => throw Unsupported();
 
     #endregion
 

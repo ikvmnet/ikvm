@@ -288,13 +288,7 @@ readonly struct FakeCompilerSystem :
 
     public MethodInfo GetDelegateInvokeMethod(Type delegateType) => throw Unsupported();
 
-    public ConstructorInfo GetDelegateConstructor(Type delegateType) => throw Unsupported();
-
     public void EmitCallDelegateInvokeMethod(Type delegateType, CodeEmitter il) => throw Unsupported();
-
-    public CodeEmitterFactory CodeEmitterFactory => _context.Runtime.CodeEmitterFactory;
-
-    public MethodBuilder DefineTypeInitializer(TypeBuilder typeBuilder) => throw Unsupported();
 
     #endregion
 

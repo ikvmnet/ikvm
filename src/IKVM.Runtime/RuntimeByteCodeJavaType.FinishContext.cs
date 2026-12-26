@@ -69,6 +69,7 @@ namespace IKVM.Runtime
             Dictionary<RuntimeJavaField, MethodBuilder> arfuMap;
             Dictionary<MethodKey, MethodInfo> invokespecialstubcache;
             Dictionary<string, MethodInfo> dynamicClassLiteral;
+            Dictionary<ushort, FieldInfo> constantFields;
 #if !IMPORTER
             List<object> liveObjects;
 #endif
@@ -2235,20 +2236,79 @@ namespace IKVM.Runtime
             public bool EmitLambdaMetafactory(CodeEmitter ilgen, InvokeDynamicConstantHandle handle) => LambdaMetafactory.Emit(this, classFile, handle.Slot, classFile.GetInvokeDynamic(handle), ilgen);
 
             /// <inheritdoc />
-            public TypeBuilder DefineIndyCallSiteType()
+            public IndyCallSiteDefinition DefineIndyCallSite(Type delegateType, RuntimeJavaType returnType, Action<CodeEmitter, IndyCallSiteDefinition> writeStub)
             {
+                var typeofOpenIndyCallSite = context.Resolver.ResolveRuntimeType("IKVM.Runtime.IndyCallSite`1").AsReflection();
+                var typeofIndyCallSite = typeofOpenIndyCallSite.MakeGenericType(delegateType);
+                MethodInfo methodCreateBootStrap;
+                MethodInfo methodGetTarget;
+                if (ReflectUtil.ContainsTypeBuilder(typeofIndyCallSite))
+                {
+                    methodCreateBootStrap = TypeBuilder.GetMethod(typeofIndyCallSite, typeofOpenIndyCallSite.GetMethod("CreateBootstrap"));
+                    methodGetTarget = TypeBuilder.GetMethod(typeofIndyCallSite, typeofOpenIndyCallSite.GetMethod("GetTarget"));
+                }
+                else
+                {
+                    methodCreateBootStrap = typeofIndyCallSite.GetMethod("CreateBootstrap");
+                    methodGetTarget = typeofIndyCallSite.GetMethod("GetTarget");
+                }
+
+                var args = Type.EmptyTypes;
+                if (delegateType.IsGenericType)
+                {
+                    // MONOBUG we don't look at the invoke method directly here, because Mono doesn't support GetParameters() on a builder instantiation
+                    args = delegateType.GetGenericArguments();
+                    if (returnType != context.PrimitiveJavaTypeFactory.VOID)
+                        Array.Resize(ref args, args.Length - 1);
+                }
+
                 int id = nestedTypeBuilders == null ? 0 : nestedTypeBuilders.Count;
                 var tb = typeBuilder.DefineNestedType(NestedTypeName.IndyCallSite + id, TypeAttributes.NestedPrivate | TypeAttributes.Abstract | TypeAttributes.Sealed | TypeAttributes.BeforeFieldInit);
                 RegisterNestedTypeBuilder(tb);
-                return tb;
+                var fb = tb.DefineField("value", typeofIndyCallSite, FieldAttributes.Static | FieldAttributes.Assembly);
+                var initializer = ReflectUtil.DefineTypeInitializer(tb);
+                var mb = tb.DefineMethod("BootstrapStub", MethodAttributes.Static | MethodAttributes.PrivateScope, returnType.TypeAsSignatureType, args);
+                var site = new IndyCallSiteDefinition(fb, methodGetTarget, args.Length);
+                var stub = context.CodeEmitterFactory.Create(mb);
+                writeStub(stub, site);
+                stub.DoEmit();
+
+                var ilgen = context.CodeEmitterFactory.Create(initializer);
+                ilgen.Emit(OpCodes.Ldnull);
+                ilgen.Emit(OpCodes.Ldftn, mb);
+                ilgen.Emit(OpCodes.Newobj, context.MethodHandleUtil.GetDelegateConstructor(delegateType));
+                ilgen.Emit(OpCodes.Call, methodCreateBootStrap);
+                ilgen.Emit(OpCodes.Stsfld, fb);
+                ilgen.Emit(OpCodes.Ret);
+                ilgen.DoEmit();
+                return site;
             }
 
             /// <inheritdoc />
-            public TypeBuilder DefineMethodTypeConstantType(MethodTypeConstantHandle handle)
+            public FieldInfo GetMethodTypeField(MethodTypeConstantHandle handle)
             {
+                constantFields ??= new Dictionary<ushort, FieldInfo>();
+                if (!constantFields.TryGetValue(handle.Slot, out var fi))
+                    constantFields[handle.Slot] = fi = DefineMethodTypeConstant(handle);
+
+                return fi;
+            }
+
+            /// <summary>
+            /// Defines the helper type of a method type constant, whose static initializer creates the method type.
+            /// </summary>
+            FieldInfo DefineMethodTypeConstant(MethodTypeConstantHandle handle)
+            {
+                var cpi = classFile.GetConstantPoolConstantMethodType(handle);
                 var tb = typeBuilder.DefineNestedType(NestedTypeName.MethodTypeConstant + handle.Slot, TypeAttributes.NestedPrivate | TypeAttributes.Sealed | TypeAttributes.Abstract | TypeAttributes.BeforeFieldInit);
                 RegisterNestedTypeBuilder(tb);
-                return tb;
+                var fb = tb.DefineField("value", context.JavaBase.TypeOfJavaLangInvokeMethodType.TypeAsSignatureType, FieldAttributes.Assembly | FieldAttributes.Static | FieldAttributes.InitOnly);
+                var ilgen = context.CodeEmitterFactory.Create(ReflectUtil.DefineTypeInitializer(tb));
+                ilgen.Emit(OpCodes.Call, context.ByteCodeHelperMethods.LoadMethodType.MakeGenericMethod(context.MethodHandleUtil.CreateDelegateTypeForLoadConstant(cpi.GetArgTypes(), cpi.GetRetType())));
+                ilgen.Emit(OpCodes.Stsfld, fb);
+                ilgen.Emit(OpCodes.Ret);
+                ilgen.DoEmit();
+                return fb;
             }
 
             // this is used to define intrinsified anonymous classes (in the Unsafe.defineAnonymousClass() sense)
@@ -2266,9 +2326,20 @@ namespace IKVM.Runtime
             }
 
             /// <inheritdoc />
-            public MethodBuilder DefineMethodHandleDispatchStub(Type returnType, Type[] parameterTypes)
+            public MethodInfo DefineMethodHandleDispatchStub(RuntimeJavaType returnType, RuntimeJavaType[] args, bool firstArgByRef, Action<CodeEmitter> writeBody)
             {
-                return DefineHelperMethod("__<>MHC", returnType, parameterTypes);
+                var types = new Type[args.Length];
+                for (int i = 0; i < types.Length; i++)
+                    types[i] = args[i].TypeAsSignatureType;
+
+                if (firstArgByRef)
+                    types[0] = types[0].MakeByRefType();
+
+                var mb = DefineHelperMethod("__<>MHC", returnType.TypeAsSignatureType, types);
+                var ilgen = context.CodeEmitterFactory.Create(mb);
+                writeBody(ilgen);
+                ilgen.DoEmit();
+                return mb;
             }
 
             /// <inheritdoc />
@@ -2278,13 +2349,26 @@ namespace IKVM.Runtime
             }
 
             /// <inheritdoc />
-            public FieldBuilder DefineDynamicMethodHandleCacheField()
+            public FieldInfo GetMethodHandleCacheField(MethodHandleConstantHandle handle)
             {
-                return typeBuilder.DefineField("__<>dynamicMethodHandleCache", context.JavaBase.TypeOfJavaLangInvokeMethodHandle.TypeAsSignatureType, FieldAttributes.Static | FieldAttributes.PrivateScope);
+                constantFields ??= new Dictionary<ushort, FieldInfo>();
+                if (!constantFields.TryGetValue(handle.Slot, out var fi))
+                    constantFields[handle.Slot] = fi = typeBuilder.DefineField("__<>dynamicMethodHandleCache", context.JavaBase.TypeOfJavaLangInvokeMethodHandle.TypeAsSignatureType, FieldAttributes.Static | FieldAttributes.PrivateScope);
+
+                return fi;
             }
 
             /// <inheritdoc />
-            public FieldBuilder DefineDynamicMethodTypeCacheField()
+            public FieldInfo GetMethodTypeCacheField(MethodTypeConstantHandle handle)
+            {
+                constantFields ??= new Dictionary<ushort, FieldInfo>();
+                if (!constantFields.TryGetValue(handle.Slot, out var fi))
+                    constantFields[handle.Slot] = fi = DefineDynamicMethodTypeCacheField();
+
+                return fi;
+            }
+
+            internal FieldBuilder DefineDynamicMethodTypeCacheField()
             {
                 return typeBuilder.DefineField("__<>dynamicMethodTypeCache", context.JavaBase.TypeOfJavaLangInvokeMethodType.TypeAsSignatureType, FieldAttributes.Static | FieldAttributes.PrivateScope);
             }
