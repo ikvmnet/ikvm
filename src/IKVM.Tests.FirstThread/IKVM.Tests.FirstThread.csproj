@@ -9,6 +9,10 @@
         <PlatformTarget Condition=" '$(TargetFramework)' == 'net472' ">x64</PlatformTarget>
     </PropertyGroup>
 
+    <ItemGroup>
+        <ProjectReference Include="..\IKVM.Image.JRE\IKVM.Image.JRE.csproj" />
+    </ItemGroup>
+
     <Import Project="$(MSBuildThisFileDirectory)..\..\IKVM.deps.targets" />
     <Import Project="$(MSBuildThisFileDirectory)..\..\IKVM.refs.targets" />
 

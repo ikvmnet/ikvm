@@ -114,16 +114,14 @@ namespace IKVM.Tests.Java.java.lang
         [TestMethod]
         public async Task CanListThreadsAfterFirstThreadEnds()
         {
-            var path = Path.GetDirectoryName(typeof(ThreadTests).Assembly.Location);
+            // the program is published next to the tests, with its own copy of IKVM
+            var path = Path.Combine(Path.GetDirectoryName(typeof(ThreadTests).Assembly.Location), "IKVM.Tests.FirstThread");
 #if NETFRAMEWORK
             var command = Cli.Wrap(Path.Combine(path, "IKVM.Tests.FirstThread.exe"));
 #else
-            // run it on the same runtime as the tests, and with their deps.json, which it needs to find IKVM, because
-            // its own is left out when the tests are published
+            // its app host is built for the machine that built the tests, so start it with the dotnet that runs them
             var command = Cli.Wrap(Path.Combine(RuntimeEnvironment.GetRuntimeDirectory(), "..", "..", "..", "dotnet")).WithArguments([
                 "exec",
-                "--depsfile", Path.Combine(path, "IKVM.Tests.deps.json"),
-                "--runtimeconfig", Path.Combine(path, "IKVM.Tests.runtimeconfig.json"),
                 Path.Combine(path, "IKVM.Tests.FirstThread.dll")]);
 #endif
 
