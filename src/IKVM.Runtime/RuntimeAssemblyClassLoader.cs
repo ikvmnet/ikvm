@@ -1175,7 +1175,7 @@ namespace IKVM.Runtime
 #else
                 // we're OK if the type being accessed (wrapper) is a dynamic type
                 // or if the dynamic assembly has internal access
-                return GetAssembly(wrapper).Equals(GetTypeWrapperFactory().ModuleBuilder.Assembly)
+                return ReflectUtil.IsSameAssembly(GetAssembly(wrapper), GetTypeWrapperFactory().ModuleBuilder.Assembly)
                     || GetTypeWrapperFactory().HasInternalAccess;
 #endif
             }
