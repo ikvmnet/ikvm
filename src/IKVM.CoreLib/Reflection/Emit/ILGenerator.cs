@@ -1901,20 +1901,18 @@ namespace IKVM.Reflection.Emit
         /// Adds symbol information for a local variable to the current active lexical scope.
         /// </summary>
         /// <param name="strName">The name of the local variable.</param>
-        /// <param name="signature">The signature of the local variable.</param>
         /// <param name="slot">The index of the local variable.</param>
         /// <param name="startOffset">The offset in the IL stream at which the local variable comes into scope.</param>
         /// <param name="endOffset">The offset in the IL stream at which the local variable goes out of scope.</param>
         internal void AddLocalSymInfoToCurrentScope(
             string strName,
-            byte[] signature,
             int slot,
             int startOffset,
             int endOffset)
         {
             var i = GetCurrentActiveScopeIndex();
             _localSymInfos[i] ??= new LocalSymInfo();
-            _localSymInfos[i]!.AddLocalSymInfo(strName, signature, slot, startOffset, endOffset);
+            _localSymInfos[i]!.AddLocalSymInfo(strName, slot, startOffset, endOffset);
         }
 
         /// <summary>
@@ -2011,9 +2009,10 @@ namespace IKVM.Reflection.Emit
         internal int OpenScopeCount;
 
         /// <summary>
-        /// The initial length of the arrays.
+        /// The initial length of the arrays. Smaller than the 16 of <c>System.Reflection.Emit</c>, because the arrays are
+        /// kept until the module is written and most methods open only a few scopes.
         /// </summary>
-        internal const int InitialSize = 16;
+        internal const int InitialSize = 4;
 
         // the local variable symbol information of each scope
         LocalSymInfo?[] _localSymInfos = null!;
@@ -2129,7 +2128,9 @@ namespace IKVM.Reflection.Emit
         // array of documents
         REDocument[] _documents;
 
-        const int InitialSize = 16;
+        // the arrays are kept until the module is written, and the code of a method nearly always comes from a single
+        // document, so unlike System.Reflection.Emit the array starts with room for one
+        const int InitialSize = 1;
         int _lastFound;
 
     }
@@ -2278,7 +2279,8 @@ namespace IKVM.Reflection.Emit
         // how many entries in the arrays are occupied
         int _lineNumberCount;
 
-        const int InitialSize = 16;
+        // the arrays are kept until the module is written, so unlike System.Reflection.Emit they start small
+        const int InitialSize = 4;
 
     }
 

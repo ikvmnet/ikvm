@@ -792,7 +792,7 @@ namespace IKVM.Reflection
         /// </summary>
         /// <param name="module">The module being built, used to obtain tokens for the types.</param>
         /// <param name="bb">The blob builder to write to.</param>
-        /// <param name="flags">The first byte of the signature; for a field signature no count follows.</param>
+        /// <param name="flags">The first byte of the signature.</param>
         /// <param name="paramCount">The number of parameters or locals.</param>
         /// <param name="args">
         /// The types to write; <see langword="null"/> writes <see cref="ELEMENT_TYPE_VOID"/> and marker types write their
@@ -801,9 +801,7 @@ namespace IKVM.Reflection
         internal static void WriteSignatureHelper(ModuleBuilder module, BlobBuilder bb, byte flags, ushort paramCount, List<Type> args)
         {
             bb.WriteByte(flags);
-            if (flags != FIELD)
-                bb.WriteCompressedInteger(paramCount);
-
+            bb.WriteCompressedInteger(paramCount);
             foreach (var type in args)
             {
                 if (type == null)
