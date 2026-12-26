@@ -5,5 +5,12 @@ java/lang/ref/ReferenceEnqueuePending.java                                      
 java/util/HashMap/HashMapCloneLeak.java                                                                                 generic-all
 java/util/logging/ClassLoaderLeakTest.java                                                                              generic-all
 
+# The method that waits for the class loader to go away had it in a local variable before. Until .NET has optimized such
+# a method, its frame can keep the old value alive, so these tests fail or take minutes. They pass without tiered
+# compilation.
+java/io/Serializable/subclassGC/SubclassGC.java                                                                         generic-all
+javax/management/Introspector/ClassLeakTest.java                                                                        generic-all
+javax/management/mxbean/MXBeanLoadingTest1.java                                                                         generic-all
+
 java/net/ipv6tests/UdpTest.java                                                                                         linux-all
 java/net/PortUnreachableException/Test.java                                                                             linux-all

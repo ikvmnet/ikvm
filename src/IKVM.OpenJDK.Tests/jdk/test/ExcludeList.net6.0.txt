@@ -1,0 +1,3 @@
+# The method that waits for the class to go away had it in a local variable before. Until .NET has optimized such a
+# method, its frame can keep the old value alive. The test passes without tiered compilation.
+java/io/Serializable/subclassGC/SubclassGC.java                                                                         generic-all

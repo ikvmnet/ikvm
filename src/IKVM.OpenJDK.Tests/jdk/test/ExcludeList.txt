@@ -1103,7 +1103,6 @@ java/io/Serializable/resolveClass/consTest/run.sh                               
 java/io/Serializable/resolveClass/deserializeButton/run.sh                                                              generic-all
 java/io/Serializable/serialver/classpath/run.sh                                                                         generic-all
 java/io/Serializable/serialver/nested/run.sh                                                                            generic-all
-java/io/Serializable/subclassGC/SubclassGC.java                                                                         generic-all
 java/io/Serializable/superclassDataLoss/run.sh                                                                          generic-all
 java/io/Serializable/unnamedPackageSwitch/run.sh                                                                        generic-all
 java/lang/Character/CheckScript.java                                                                                    generic-all
@@ -1573,11 +1572,9 @@ javax/imageio/stream/DeleteOnExitTest.sh                                        
 javax/imageio/stream/StreamCloserLeak/run_test.sh                                                                       generic-all
 javax/management/ImplementationVersion/ImplVersionTest.java                                                             generic-all
 javax/management/Introspector/AnnotationSecurityTest.java                                                               generic-all
-javax/management/Introspector/ClassLeakTest.java                                                                        generic-all
 javax/management/MBeanInfo/NotificationInfoTest.java                                                                    generic-all
 javax/management/MBeanServer/OldMBeanServerTest.java                                                                    generic-all
 javax/management/monitor/StartStopTest.java                                                                             generic-all
-javax/management/mxbean/LeakTest.java                                                                                   generic-all
 javax/management/notification/BroadcasterSupportDeadlockTest.java                                                       generic-all
 javax/management/remote/mandatory/notif/DeadListenerTest.java                                                           generic-all
 javax/management/remote/mandatory/threads/NoServerTimeoutTest.java                                                      generic-all
@@ -2904,9 +2901,6 @@ java/lang/invoke/CustomizedLambdaFormTest.java                                  
 
 # Shell fails on Windows
 sun/security/tools/keytool/keyalg.sh                                                                                    windows-all
-
-# Class(-Loader) GC not supported
-javax/management/mxbean/MXBeanLoadingTest1.java                                                                         generic-all
 
 # RMI, fails, but works in Debug with attached Debugger
 sun/rmi/server/UnicastServerRef/FilterUSRTest.java                                                                      generic-all
