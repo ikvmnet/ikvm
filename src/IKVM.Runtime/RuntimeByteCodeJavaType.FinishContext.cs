@@ -30,10 +30,9 @@ using IKVM.Attributes;
 using IKVM.ByteCode;
 using IKVM.CoreLib.Runtime;
 using IKVM.ByteCode.Decoding;
+using IKVM.CoreLib.Compiler;
 using IKVM.CoreLib.Linking;
 
-
-using Compiler = IKVM.Runtime.Compiler<IKVM.Runtime.RuntimeJvmTypeSystem, IKVM.Runtime.RuntimeByteCodeJavaType.FinishContext, IKVM.Runtime.RuntimeJvmTypeSystem, IKVM.Runtime.RuntimeJvmTypeSystem, IKVM.Runtime.RuntimeJavaType, IKVM.Runtime.RuntimeJavaMember, IKVM.Runtime.RuntimeJavaField, IKVM.Runtime.RuntimeJavaMethod>;
 
 #if IMPORTER
 using IKVM.Reflection;
@@ -52,10 +51,12 @@ using DynamicOrAotTypeWrapper = IKVM.Runtime.RuntimeByteCodeJavaType;
 namespace IKVM.Runtime
 {
 
+    using Compiler = Compiler<RuntimeJvmTypeSystem, RuntimeByteCodeJavaType.FinishContext, RuntimeJvmTypeSystem, RuntimeJvmTypeSystem, RuntimeJavaType, RuntimeJavaMember, RuntimeJavaField, RuntimeJavaMethod, CodeEmitter, Type, FieldInfo, MethodBase>;
+
     partial class RuntimeByteCodeJavaType
     {
 
-        internal sealed class FinishContext : ICompilingClass<RuntimeJavaType, RuntimeJavaMethod>
+        internal sealed class FinishContext : ICompilingClass<RuntimeJavaType, RuntimeJavaMethod, CodeEmitter, Type, FieldInfo, MethodBase>
         {
 
             readonly RuntimeContext context;
@@ -2231,7 +2232,7 @@ namespace IKVM.Runtime
             public bool EmitLambdaMetafactory(CodeEmitter ilgen, InvokeDynamicConstantHandle handle) => LambdaMetafactory.Emit(this, classFile, handle.Slot, classFile.GetInvokeDynamic(handle), ilgen);
 
             /// <inheritdoc />
-            public IndyCallSiteDefinition DefineIndyCallSite(Type delegateType, RuntimeJavaType returnType, Action<CodeEmitter, IndyCallSiteDefinition> writeStub)
+            public IndyCallSiteDefinition<FieldInfo, MethodBase> DefineIndyCallSite(Type delegateType, RuntimeJavaType returnType, Action<CodeEmitter, IndyCallSiteDefinition<FieldInfo, MethodBase>> writeStub)
             {
                 var typeofOpenIndyCallSite = context.Resolver.ResolveRuntimeType("IKVM.Runtime.IndyCallSite`1");
                 var typeofIndyCallSite = typeofOpenIndyCallSite.MakeGenericType(delegateType);
@@ -2263,7 +2264,7 @@ namespace IKVM.Runtime
                 var fb = tb.DefineField("value", typeofIndyCallSite, FieldAttributes.Static | FieldAttributes.Assembly);
                 var initializer = ReflectUtil.DefineTypeInitializer(tb);
                 var mb = tb.DefineMethod("BootstrapStub", MethodAttributes.Static | MethodAttributes.PrivateScope, returnType.TypeAsSignatureType, args);
-                var site = new IndyCallSiteDefinition(fb, methodGetTarget, args.Length);
+                var site = new IndyCallSiteDefinition<FieldInfo, MethodBase>(fb, methodGetTarget, args.Length);
                 var stub = context.CodeEmitterFactory.Create(mb);
                 writeStub(stub, site);
                 stub.DoEmit();
@@ -2321,7 +2322,7 @@ namespace IKVM.Runtime
             }
 
             /// <inheritdoc />
-            public MethodInfo DefineMethodHandleDispatchStub(RuntimeJavaType returnType, RuntimeJavaType[] args, bool firstArgByRef, Action<CodeEmitter> writeBody)
+            public MethodBase DefineMethodHandleDispatchStub(RuntimeJavaType returnType, RuntimeJavaType[] args, bool firstArgByRef, Action<CodeEmitter> writeBody)
             {
                 var types = new Type[args.Length];
                 for (int i = 0; i < types.Length; i++)
@@ -2338,7 +2339,7 @@ namespace IKVM.Runtime
             }
 
             /// <inheritdoc />
-            public FieldBuilder DefineMethodHandleInvokeCacheField(Type fieldType)
+            public FieldInfo DefineMethodHandleInvokeCacheField(Type fieldType)
             {
                 return typeBuilder.DefineField("__<>invokeCache", fieldType, FieldAttributes.Static | FieldAttributes.PrivateScope);
             }
@@ -2374,7 +2375,7 @@ namespace IKVM.Runtime
             }
 
             /// <inheritdoc />
-            public MethodInfo GetInvokeSpecialStub(RuntimeJavaMethod method)
+            public MethodBase GetInvokeSpecialStub(RuntimeJavaMethod method)
             {
                 invokespecialstubcache ??= new Dictionary<MethodKey, MethodInfo>();
 

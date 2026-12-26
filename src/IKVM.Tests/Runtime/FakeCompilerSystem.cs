@@ -4,6 +4,7 @@ using System.Reflection;
 using System.Reflection.Emit;
 using System.Runtime.CompilerServices;
 
+using IKVM.CoreLib.Compiler;
 using IKVM.CoreLib.Linking;
 using IKVM.CoreLib.Runtime;
 using IKVM.CoreLib.Tests.Linking;
@@ -28,8 +29,8 @@ using MethodVerifier = MethodVerifier<TestJvmTypeSystem, TestJvmTypeSystem, Test
 /// methods with exception handlers.
 /// </remarks>
 readonly struct FakeCompilerSystem :
-    IJvmCompilerSystem<FakeCompilingClass, TestJvmTypeSystem, TestJvmTypeSystem, TestJavaType, TestJavaMember, TestJavaField, TestJavaMethod>,
-    IClrCompilerSystem
+    IJvmCompilerSystem<FakeCompilingClass, TestJvmTypeSystem, TestJvmTypeSystem, TestJavaType, TestJavaMember, TestJavaField, TestJavaMethod, CodeEmitter, Type, FieldInfo, MethodBase>,
+    IClrCompilerSystem<Type, MethodBase>
 {
 
     readonly FakeContext _context;
@@ -269,23 +270,23 @@ readonly struct FakeCompilerSystem :
 
     public TestJavaMethod CreateMethodHandleMethod(FakeCompilingClass compilingClass, string name, string signature, TestJavaType returnType, TestJavaType[] args, bool lambdaFormCompiled) => throw Unsupported();
 
-    public TestJavaMethod CreateStubMethod(TestJavaType declaringType, string name, string signature, TestJavaType returnType, TestJavaType[] args, bool isStatic, MethodInfo stub) => throw Unsupported();
+    public TestJavaMethod CreateStubMethod(TestJavaType declaringType, string name, string signature, TestJavaType returnType, TestJavaType[] args, bool isStatic, MethodBase stub) => throw Unsupported();
 
     #endregion
 
     #region .NET types
 
-    public Types Types => _context.Runtime.Types;
+    public Type GetCoreType(CoreType type) => throw Unsupported();
 
-    public ByteCodeHelperMethods ByteCodeHelperMethods => _context.Runtime.ByteCodeHelperMethods;
+    public MethodBase GetHelperMethod(HelperMethod method) => throw Unsupported();
 
-    public CompilerFactory CompilerFactory => _context.Runtime.CompilerFactory;
+    public MethodBase GetHelperMethod(GenericHelperMethod method, Type typeArgument) => throw Unsupported();
 
-    public IManagedTypeResolver Resolver => _context.Runtime.Resolver;
+    public Type MakeJaggedArrayType(Type elementType, int dimensions) => throw Unsupported();
 
-    public MethodInfo GetDelegateInvokeMethod(Type delegateType) => throw Unsupported();
+    public MethodBase GetDelegateInvokeMethod(Type delegateType) => throw Unsupported();
 
-    public ConstructorInfo[] GetPackedArgsConstructors(Type delegateType) => throw Unsupported();
+    public MethodBase[] GetPackedArgsConstructors(Type delegateType) => throw Unsupported();
 
     #endregion
 

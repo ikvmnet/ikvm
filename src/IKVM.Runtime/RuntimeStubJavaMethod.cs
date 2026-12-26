@@ -40,9 +40,9 @@ namespace IKVM.Runtime;
 sealed class RuntimeStubJavaMethod : RuntimeJavaMethod
 {
 
-    readonly MethodInfo _method;
+    readonly MethodBase _method;
 
-    internal RuntimeStubJavaMethod(RuntimeJavaType declaringType, string name, string signature, RuntimeJavaType returnType, RuntimeJavaType[] args, bool isStatic, MethodInfo method) :
+    internal RuntimeStubJavaMethod(RuntimeJavaType declaringType, string name, string signature, RuntimeJavaType returnType, RuntimeJavaType[] args, bool isStatic, MethodBase method) :
         base(declaringType, name, signature, null, returnType, args, isStatic ? Modifiers.Public | Modifiers.Static : Modifiers.Public, MemberFlags.None)
     {
         _method = method;
