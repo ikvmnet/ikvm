@@ -583,13 +583,13 @@ namespace IKVM.CoreLib.Tests.Jvm
         [TestMethod]
         public void BaloadOnIntArrayFails()
         {
-            Verifying("([I)I", 2, 1, code => code.Aload0().Iconst0().Baload().Ireturn()).Should().Throw<VerifyException>().WithMessage("Byte or boolean array expected *");
+            Verifying("([I)I", 2, 1, code => code.Aload0().Iconst0().Baload().Ireturn()).Should().Throw<VerifyException>().WithMessage("Expecting to find array of bytes on stack *");
         }
 
         [TestMethod]
         public void BastoreOnIntArrayFails()
         {
-            Verifying("([I)V", 3, 1, code => code.Aload0().Iconst0().Iconst0().Bastore().Return()).Should().Throw<VerifyException>().WithMessage("Byte or boolean array expected *");
+            Verifying("([I)V", 3, 1, code => code.Aload0().Iconst0().Iconst0().Bastore().Return()).Should().Throw<VerifyException>().WithMessage("Expecting to find array of bytes on stack *");
         }
 
         [TestMethod]
@@ -885,7 +885,7 @@ namespace IKVM.CoreLib.Tests.Jvm
             VerifyingUnknown((c, code) => code.AconstNull().PutStatic(c.Constants.GetOrAddFieldref("Subject", "o", "Ljava/lang/Object;")).Return())
                 .Should().NotThrow();
             VerifyingUnknown((c, code) => code.Ldc(c.Constants.GetOrAddString("s")).PutStatic(c.Constants.GetOrAddFieldref("Subject", "o", "Ljava/lang/Object;")).Return())
-                .Should().Throw<VerifyException>().WithMessage("Null expected on stack *");
+                .Should().Throw<VerifyException>().WithMessage("Bad type in putfield/putstatic *");
         }
 
         [TestMethod]

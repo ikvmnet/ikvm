@@ -303,7 +303,7 @@ namespace IKVM.CoreLib.Jvm
 
                                         var type = s.PopArrayType();
                                         if (!IsNullOrUnloadable(type) && type.Type != ArrayOf(_typeSystem.TypeOfByte) && type.Type != ArrayOf(_typeSystem.TypeOfBoolean))
-                                            throw new VerifyException("Byte or boolean array expected");
+                                            throw new VerifyException("Expecting to find array of bytes on stack");
 
                                         s.PushInt();
                                         break;
@@ -315,7 +315,7 @@ namespace IKVM.CoreLib.Jvm
 
                                         var type = s.PopArrayType();
                                         if (!IsNullOrUnloadable(type) && type.Type != ArrayOf(_typeSystem.TypeOfByte) && type.Type != ArrayOf(_typeSystem.TypeOfBoolean))
-                                            throw new VerifyException("Byte or boolean array expected");
+                                            throw new VerifyException("Expecting to find array of bytes on stack");
 
                                         break;
                                     }
@@ -479,7 +479,7 @@ namespace IKVM.CoreLib.Jvm
                                             case 'L':
                                             case '[':
                                                 if (!s.PopAnyType().IsNull)
-                                                    throw new VerifyException("Null expected on stack");
+                                                    throw new VerifyException("Bad type in putfield/putstatic");
                                                 break;
                                             default:
                                                 throw new InvalidOperationException();
