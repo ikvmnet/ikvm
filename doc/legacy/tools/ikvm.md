@@ -55,7 +55,6 @@ Command-line arguments passed to the main class.
 | `-Xmethodtrace:<string>` |  Builds method trace into the specified output methods. |
 | `-Xwait` | Keep process hanging around after exit.  |
 | `-Xbreak` | Trigger a user defined breakpoint at startup.  |
-| `-Xnoclassgc` |  Disable class garbage collection.  |
 | `-Xnoglobbing` | Disable argument globbing.  |
 | `-Xverify` |  Enable strict class file verification. |
 | `-Xreference:<path>/<assembly>.dll` | Add a assembly (dll or exe) as reference to the classpath. This equals the C# code `Startup.addBootClassPathAssemby(Assembly.LoadFrom(name));`. |
@@ -76,6 +75,7 @@ The Java HotSpot Virtual Machine is not supported by the `ikvm` tool. But severa
 | `-Xmixed` |  For compatibility with java.exe. This option will be ignored and a warning will be print to the console. |
 | `-Xint` |  For compatibility with java.exe. This option will be ignored and a warning will be print to the console. |
 | `-Xincgc` |  For compatibility with java.exe. This option will be ignored and a warning will be print to the console. |
+| `-Xnoclassgc` |  For compatibility with java.exe. This option will be ignored and a warning will be print to the console. |
 | `-Xbatch` |  For compatibility with java.exe. This option will be ignored and a warning will be print to the console. |
 | `-Xfuture` |  For compatibility with java.exe. This option will be ignored and a warning will be print to the console. |
 | `-Xrs` |  For compatibility with java.exe. This option will be ignored and a warning will be print to the console. |
