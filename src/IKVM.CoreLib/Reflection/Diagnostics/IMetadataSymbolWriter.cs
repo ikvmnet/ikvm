@@ -12,6 +12,12 @@ namespace IKVM.Reflection.Diagnostics
     {
 
         /// <summary>
+        /// Gets whether the PDB is embedded in the image rather than written to a separate file. An embedded PDB is
+        /// stored in an <c>EmbeddedPortablePdb</c> entry of the image's debug directory.
+        /// </summary>
+        bool IsEmbedded { get; }
+
+        /// <summary>
         /// Opens a method in which to place symbolic information, recording the signature of its local variables.
         /// </summary>
         /// <param name="method">The metadata token of the method to open.</param>

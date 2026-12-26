@@ -329,6 +329,26 @@ namespace IKVM.Reflection.Diagnostics
         }
 
         /// <summary>
+        /// Initializes a new instance.
+        /// </summary>
+        /// <param name="module">The module the symbols are written for.</param>
+        /// <param name="embedded"><see langword="true"/> to embed the PDB in the image instead of writing a separate file.</param>
+        /// <exception cref="ArgumentNullException"><paramref name="module"/> is <see langword="null"/>.</exception>
+        public PortablePdbSymbolWriter(ModuleBuilder module, bool embedded) :
+            this(module)
+        {
+            _embedded = embedded;
+        }
+
+        /// <summary>
+        /// Whether the PDB is embedded in the image.
+        /// </summary>
+        readonly bool _embedded;
+
+        /// <inheritdoc />
+        public bool IsEmbedded => _embedded;
+
+        /// <summary>
         /// Not supported.
         /// </summary>
         /// <param name="emitter">The metadata emitter interface.</param>

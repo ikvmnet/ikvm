@@ -299,6 +299,56 @@ namespace IKVM.Tools.Importer.Tests
         }
 
         [TestMethod]
+        [DataRow("embedded")]
+        [DataRow("portable")]
+        public async Task DebugSymbolsAreWritten(string debug)
+        {
+            var c = new InMemoryCompiler([new InMemoryCodeUnit("test.Main", "package test;\npublic class Main {\n    public static int f(int x) {\n        return x + 1;\n    }\n}\n")]);
+            c.Compile();
+            var j = WriteJar(new() { ["test/Main.class"] = c.GetClassBytes("test.Main") });
+
+            var (ret, _) = await ImportWithDiagnosticsAsync(j, $"-debug:{debug}");
+            ret.Should().Be(0);
+
+            var asm = Path.ChangeExtension(j, ".dll");
+            var pdb = Path.ChangeExtension(j, ".pdb");
+            using var pe = new PEReader(File.OpenRead(asm));
+            var entries = pe.ReadDebugDirectory();
+
+            // the code view entry identifies the PDB whether it is embedded or not
+            var codeView = pe.ReadCodeViewDebugDirectoryData(entries.Single(i => i.Type == DebugDirectoryEntryType.CodeView));
+            codeView.Path.TrimEnd('\0').Should().Be(Path.GetFileName(pdb));
+
+            MetadataReaderProvider provider;
+            if (debug == "embedded")
+            {
+                File.Exists(pdb).Should().BeFalse();
+                provider = pe.ReadEmbeddedPortablePdbDebugDirectoryData(entries.Single(i => i.Type == DebugDirectoryEntryType.EmbeddedPortablePdb));
+            }
+            else
+            {
+                entries.Should().NotContain(i => i.Type == DebugDirectoryEntryType.EmbeddedPortablePdb);
+                provider = MetadataReaderProvider.FromPortablePdbStream(File.OpenRead(pdb));
+            }
+
+            using (provider)
+            {
+                var md = provider.GetMetadataReader();
+                new BlobContentId(md.DebugMetadataHeader.Id).Guid.Should().Be(codeView.Guid);
+                md.Documents.Select(i => md.GetString(md.GetDocument(i).Name)).Should().Equal("Main.java");
+
+                // the sequence points of the method carry its source lines
+                var lines = md.MethodDebugInformation
+                    .Select(md.GetMethodDebugInformation)
+                    .Where(i => i.SequencePointsBlob.IsNil == false)
+                    .SelectMany(i => i.GetSequencePoints())
+                    .Where(i => i.IsHidden == false)
+                    .Select(i => i.StartLine);
+                lines.Should().Contain(4);
+            }
+        }
+
+        [TestMethod]
         public async Task StaticInitializerThatCopiesConstantFieldIsKept()
         {
             // javac inlines constants, so it never reads one back like this
