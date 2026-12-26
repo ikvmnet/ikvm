@@ -1,7 +1,6 @@
 ﻿using System;
 
 using IKVM.ByteCode;
-using IKVM.CoreLib.Jvm;
 using IKVM.CoreLib.Runtime;
 
 namespace IKVM.CoreLib.Linking
@@ -11,21 +10,21 @@ namespace IKVM.CoreLib.Linking
     /// Abstracts a class constant pool. We wrap the class file constants from the underlying decoder so we can track
     /// linking status of them, and so we can support constant pool patching and live objects.
     /// </summary>
-    /// <typeparam name="TTypeSystem"></typeparam>
-    /// <typeparam name="TType"></typeparam>
-    /// <typeparam name="TMember"></typeparam>
-    /// <typeparam name="TField"></typeparam>
-    /// <typeparam name="TMethod"></typeparam>
-    internal struct ConstantPool<TTypeSystem, TType, TMember, TField, TMethod>
-        where TTypeSystem : struct, IJvmTypeSystem<TType, TMember, TField, TMethod>
-        where TType : class
-        where TMember : class
-        where TField : class, TMember
-        where TMethod : class, TMember
+    /// <typeparam name="TJvmLinkerSystem"></typeparam>
+    /// <typeparam name="TJvmType"></typeparam>
+    /// <typeparam name="TJvmMember"></typeparam>
+    /// <typeparam name="TJvmField"></typeparam>
+    /// <typeparam name="TJvmMethod"></typeparam>
+    internal struct ConstantPool<TJvmLinkerSystem, TJvmType, TJvmMember, TJvmField, TJvmMethod>
+        where TJvmLinkerSystem : struct, IJvmLinkerSystem<TJvmType, TJvmMember, TJvmField, TJvmMethod>
+        where TJvmType : class
+        where TJvmMember : class
+        where TJvmField : class, TJvmMember
+        where TJvmMethod : class, TJvmMember
     {
 
-        readonly ClassFile<TTypeSystem, TType, TMember, TField, TMethod> _classFile;
-        readonly ConstantPoolItem<TTypeSystem, TType, TMember, TField, TMethod>[] _items;
+        readonly ClassFile<TJvmLinkerSystem, TJvmType, TJvmMember, TJvmField, TJvmMethod> _classFile;
+        readonly ConstantPoolItem<TJvmLinkerSystem, TJvmType, TJvmMember, TJvmField, TJvmMethod>[] _items;
         readonly string[] _utf8items;
 
         /// <summary>
@@ -35,10 +34,10 @@ namespace IKVM.CoreLib.Linking
         /// <param name="decoder">The decoder of the class file, which is not kept.</param>
         /// <exception cref="ArgumentNullException"></exception>
         /// <exception cref="ClassFormatException"></exception>
-        public ConstantPool(ClassFile<TTypeSystem, TType, TMember, TField, TMethod> classFile, ByteCode.Decoding.ClassFile decoder)
+        public ConstantPool(ClassFile<TJvmLinkerSystem, TJvmType, TJvmMember, TJvmField, TJvmMethod> classFile, ByteCode.Decoding.ClassFile decoder)
         {
             _classFile = classFile ?? throw new ArgumentNullException(nameof(classFile));
-            _items = new ConstantPoolItem<TTypeSystem, TType, TMember, TField, TMethod>[decoder.Constants.SlotCount];
+            _items = new ConstantPoolItem<TJvmLinkerSystem, TJvmType, TJvmMember, TJvmField, TJvmMethod>[decoder.Constants.SlotCount];
             _utf8items = new string[decoder.Constants.SlotCount];
 
             Read(decoder);
@@ -56,52 +55,52 @@ namespace IKVM.CoreLib.Linking
                 switch (handle.Kind)
                 {
                     case ConstantKind.Class:
-                        _items[handle.Slot] = new ConstantPoolItemClass<TTypeSystem, TType, TMember, TField, TMethod>(_classFile, decoder.Constants.Read((ClassConstantHandle)handle));
+                        _items[handle.Slot] = new ConstantPoolItemClass<TJvmLinkerSystem, TJvmType, TJvmMember, TJvmField, TJvmMethod>(_classFile, decoder.Constants.Read((ClassConstantHandle)handle));
                         break;
                     case ConstantKind.Double:
-                        _items[handle.Slot] = new ConstantPoolItemDouble<TTypeSystem, TType, TMember, TField, TMethod>(_classFile, decoder.Constants.Read((DoubleConstantHandle)handle));
+                        _items[handle.Slot] = new ConstantPoolItemDouble<TJvmLinkerSystem, TJvmType, TJvmMember, TJvmField, TJvmMethod>(_classFile, decoder.Constants.Read((DoubleConstantHandle)handle));
                         break;
                     case ConstantKind.Fieldref:
-                        _items[handle.Slot] = new ConstantPoolItemFieldref<TTypeSystem, TType, TMember, TField, TMethod>(_classFile, decoder.Constants.Read((FieldrefConstantHandle)handle));
+                        _items[handle.Slot] = new ConstantPoolItemFieldref<TJvmLinkerSystem, TJvmType, TJvmMember, TJvmField, TJvmMethod>(_classFile, decoder.Constants.Read((FieldrefConstantHandle)handle));
                         break;
                     case ConstantKind.Float:
-                        _items[handle.Slot] = new ConstantPoolItemFloat<TTypeSystem, TType, TMember, TField, TMethod>(_classFile, decoder.Constants.Read((FloatConstantHandle)handle));
+                        _items[handle.Slot] = new ConstantPoolItemFloat<TJvmLinkerSystem, TJvmType, TJvmMember, TJvmField, TJvmMethod>(_classFile, decoder.Constants.Read((FloatConstantHandle)handle));
                         break;
                     case ConstantKind.Integer:
-                        _items[handle.Slot] = new ConstantPoolItemInteger<TTypeSystem, TType, TMember, TField, TMethod>(_classFile, decoder.Constants.Read((IntegerConstantHandle)handle));
+                        _items[handle.Slot] = new ConstantPoolItemInteger<TJvmLinkerSystem, TJvmType, TJvmMember, TJvmField, TJvmMethod>(_classFile, decoder.Constants.Read((IntegerConstantHandle)handle));
                         break;
                     case ConstantKind.InterfaceMethodref:
-                        _items[handle.Slot] = new ConstantPoolItemInterfaceMethodref<TTypeSystem, TType, TMember, TField, TMethod>(_classFile, decoder.Constants.Read((InterfaceMethodrefConstantHandle)handle));
+                        _items[handle.Slot] = new ConstantPoolItemInterfaceMethodref<TJvmLinkerSystem, TJvmType, TJvmMember, TJvmField, TJvmMethod>(_classFile, decoder.Constants.Read((InterfaceMethodrefConstantHandle)handle));
                         break;
                     case ConstantKind.Long:
-                        _items[handle.Slot] = new ConstantPoolItemLong<TTypeSystem, TType, TMember, TField, TMethod>(_classFile, decoder.Constants.Read((LongConstantHandle)handle));
+                        _items[handle.Slot] = new ConstantPoolItemLong<TJvmLinkerSystem, TJvmType, TJvmMember, TJvmField, TJvmMethod>(_classFile, decoder.Constants.Read((LongConstantHandle)handle));
                         break;
                     case ConstantKind.Methodref:
-                        _items[handle.Slot] = new ConstantPoolItemMethodref<TTypeSystem, TType, TMember, TField, TMethod>(_classFile, decoder.Constants.Read((MethodrefConstantHandle)handle));
+                        _items[handle.Slot] = new ConstantPoolItemMethodref<TJvmLinkerSystem, TJvmType, TJvmMember, TJvmField, TJvmMethod>(_classFile, decoder.Constants.Read((MethodrefConstantHandle)handle));
                         break;
                     case ConstantKind.NameAndType:
-                        _items[handle.Slot] = new ConstantPoolItemNameAndType<TTypeSystem, TType, TMember, TField, TMethod>(_classFile, decoder.Constants.Read((NameAndTypeConstantHandle)handle));
+                        _items[handle.Slot] = new ConstantPoolItemNameAndType<TJvmLinkerSystem, TJvmType, TJvmMember, TJvmField, TJvmMethod>(_classFile, decoder.Constants.Read((NameAndTypeConstantHandle)handle));
                         break;
                     case ConstantKind.MethodHandle:
                         if (decoder.Version < 51)
                             goto default;
 
-                        _items[handle.Slot] = new ConstantPoolItemMethodHandle<TTypeSystem, TType, TMember, TField, TMethod>(_classFile, decoder.Constants.Read((MethodHandleConstantHandle)handle));
+                        _items[handle.Slot] = new ConstantPoolItemMethodHandle<TJvmLinkerSystem, TJvmType, TJvmMember, TJvmField, TJvmMethod>(_classFile, decoder.Constants.Read((MethodHandleConstantHandle)handle));
                         break;
                     case ConstantKind.MethodType:
                         if (decoder.Version < 51)
                             goto default;
 
-                        _items[handle.Slot] = new ConstantPoolItemMethodType<TTypeSystem, TType, TMember, TField, TMethod>(_classFile, decoder.Constants.Read((MethodTypeConstantHandle)handle));
+                        _items[handle.Slot] = new ConstantPoolItemMethodType<TJvmLinkerSystem, TJvmType, TJvmMember, TJvmField, TJvmMethod>(_classFile, decoder.Constants.Read((MethodTypeConstantHandle)handle));
                         break;
                     case ConstantKind.InvokeDynamic:
                         if (decoder.Version < 51)
                             goto default;
 
-                        _items[handle.Slot] = new ConstantPoolItemInvokeDynamic<TTypeSystem, TType, TMember, TField, TMethod>(_classFile, decoder.Constants.Read((InvokeDynamicConstantHandle)handle));
+                        _items[handle.Slot] = new ConstantPoolItemInvokeDynamic<TJvmLinkerSystem, TJvmType, TJvmMember, TJvmField, TJvmMethod>(_classFile, decoder.Constants.Read((InvokeDynamicConstantHandle)handle));
                         break;
                     case ConstantKind.String:
-                        _items[handle.Slot] = new ConstantPoolItemString<TTypeSystem, TType, TMember, TField, TMethod>(_classFile, decoder.Constants.Read((StringConstantHandle)handle));
+                        _items[handle.Slot] = new ConstantPoolItemString<TJvmLinkerSystem, TJvmType, TJvmMember, TJvmField, TJvmMethod>(_classFile, decoder.Constants.Read((StringConstantHandle)handle));
                         break;
                     case ConstantKind.Utf8:
                         _utf8items[handle.Slot] = decoder.Constants.Read((Utf8ConstantHandle)handle).Value;
@@ -139,38 +138,38 @@ namespace IKVM.CoreLib.Linking
                         switch (_items[i].ConstantType)
                         {
                             case ConstantType.String:
-                                _items[i] = new ConstantPoolItemLiveObject<TTypeSystem, TType, TMember, TField, TMethod>(_classFile, cpp);
+                                _items[i] = new ConstantPoolItemLiveObject<TJvmLinkerSystem, TJvmType, TJvmMember, TJvmField, TJvmMethod>(_classFile, cpp);
                                 break;
                             case ConstantType.Class:
-                                if (cpp is TType clazz)
-                                    _items[i] = new ConstantPoolItemClass<TTypeSystem, TType, TMember, TField, TMethod>(_classFile, _classFile.TypeSystem.GetName(clazz), clazz);
+                                if (cpp is TJvmType clazz)
+                                    _items[i] = new ConstantPoolItemClass<TJvmLinkerSystem, TJvmType, TJvmMember, TJvmField, TJvmMethod>(_classFile, _classFile.TypeSystem.GetName(clazz), clazz);
                                 else if (cpp is string name)
-                                    _items[i] = new ConstantPoolItemClass<TTypeSystem, TType, TMember, TField, TMethod>(_classFile, string.Intern(name.Replace('/', '.')), null);
+                                    _items[i] = new ConstantPoolItemClass<TJvmLinkerSystem, TJvmType, TJvmMember, TJvmField, TJvmMethod>(_classFile, string.Intern(name.Replace('/', '.')), null);
                                 else
                                     throw new ClassFormatException("Illegal class patch at {0} in class file {1}", i, inputClassName);
 
                                 break;
                             case ConstantType.Integer:
                                 if (cpp is int intV)
-                                    ((ConstantPoolItemInteger<TTypeSystem, TType, TMember, TField, TMethod>)_items[i])._value = intV;
+                                    ((ConstantPoolItemInteger<TJvmLinkerSystem, TJvmType, TJvmMember, TJvmField, TJvmMethod>)_items[i])._value = intV;
                                 else
                                     throw new ClassFormatException("Illegal class patch at {0} in class file {1}", i, inputClassName);
                                 break;
                             case ConstantType.Long:
                                 if (cpp is long longV)
-                                    ((ConstantPoolItemLong<TTypeSystem, TType, TMember, TField, TMethod>)_items[i])._value = longV;
+                                    ((ConstantPoolItemLong<TJvmLinkerSystem, TJvmType, TJvmMember, TJvmField, TJvmMethod>)_items[i])._value = longV;
                                 else
                                     throw new ClassFormatException("Illegal class patch at {0} in class file {1}", i, inputClassName);
                                 break;
                             case ConstantType.Float:
                                 if (cpp is float floatV)
-                                    ((ConstantPoolItemFloat<TTypeSystem, TType, TMember, TField, TMethod>)_items[i])._value = floatV;
+                                    ((ConstantPoolItemFloat<TJvmLinkerSystem, TJvmType, TJvmMember, TJvmField, TJvmMethod>)_items[i])._value = floatV;
                                 else
                                     throw new ClassFormatException("Illegal class patch at {0} in class file {1}", i, inputClassName);
                                 break;
                             case ConstantType.Double:
                                 if (cpp is double doubleV)
-                                    ((ConstantPoolItemDouble<TTypeSystem, TType, TMember, TField, TMethod>)_items[i])._value = doubleV;
+                                    ((ConstantPoolItemDouble<TJvmLinkerSystem, TJvmType, TJvmMember, TJvmField, TJvmMethod>)_items[i])._value = doubleV;
                                 else
                                     throw new ClassFormatException("Illegal class patch at {0} in class file {1}", i, inputClassName);
                                 break;
@@ -221,7 +220,7 @@ namespace IKVM.CoreLib.Linking
         /// </summary>
         /// <param name="thisType"></param>
         /// <param name="mode"></param>
-        internal readonly void Link(TType thisType, LoadMode mode)
+        internal readonly void Link(TJvmType thisType, LoadMode mode)
         {
             for (int slot = 1; slot < _items.Length; slot++)
                 _items[slot]?.Link(thisType, mode);
@@ -252,7 +251,7 @@ namespace IKVM.CoreLib.Linking
         /// </summary>
         /// <param name="handle"></param>
         /// <returns></returns>
-        public readonly ConstantPoolItem<TTypeSystem, TType, TMember, TField, TMethod> this[ConstantHandle handle] => _items[handle.Slot];
+        public readonly ConstantPoolItem<TJvmLinkerSystem, TJvmType, TJvmMember, TJvmField, TJvmMethod> this[ConstantHandle handle] => _items[handle.Slot];
 
         /// <summary>
         /// Gets the UTF8 constant value.
@@ -268,7 +267,7 @@ namespace IKVM.CoreLib.Linking
         {
             for (int slot = 1; slot < _items.Length; slot++)
                 if (_items[slot] == null && _utf8items[slot] != null)
-                    _items[slot] = new ConstantPoolItemUtf8<TTypeSystem, TType, TMember, TField, TMethod>(_classFile, _utf8items[slot]);
+                    _items[slot] = new ConstantPoolItemUtf8<TJvmLinkerSystem, TJvmType, TJvmMember, TJvmField, TJvmMethod>(_classFile, _utf8items[slot]);
         }
 
         /// <summary>
@@ -281,7 +280,7 @@ namespace IKVM.CoreLib.Linking
         internal readonly bool HasFieldref(string className, string name, string signature)
         {
             foreach (var item in _items)
-                if (item is ConstantPoolItemFieldref<TTypeSystem, TType, TMember, TField, TMethod> fieldref && fieldref.Class == className && fieldref.Name == name && fieldref.Signature == signature)
+                if (item is ConstantPoolItemFieldref<TJvmLinkerSystem, TJvmType, TJvmMember, TJvmField, TJvmMethod> fieldref && fieldref.Class == className && fieldref.Name == name && fieldref.Signature == signature)
                     return true;
 
             return false;

@@ -24,7 +24,6 @@
 
 using IKVM.ByteCode;
 using IKVM.ByteCode.Decoding;
-using IKVM.CoreLib.Jvm;
 
 namespace IKVM.CoreLib.Linking
 {
@@ -32,12 +31,12 @@ namespace IKVM.CoreLib.Linking
     /// <summary>
     /// Type-model representation of a string constant.
     /// </summary>
-    sealed class ConstantPoolItemString<TTypeSystem, TType, TMember, TField, TMethod> : ConstantPoolItem<TTypeSystem, TType, TMember, TField, TMethod>
-        where TTypeSystem : struct, IJvmTypeSystem<TType, TMember, TField, TMethod>
-        where TType : class
-        where TMember : class
-        where TField : class, TMember
-        where TMethod : class, TMember
+    sealed class ConstantPoolItemString<TJvmLinkerSystem, TJvmType, TJvmMember, TJvmField, TJvmMethod> : ConstantPoolItem<TJvmLinkerSystem, TJvmType, TJvmMember, TJvmField, TJvmMethod>
+        where TJvmLinkerSystem : struct, IJvmLinkerSystem<TJvmType, TJvmMember, TJvmField, TJvmMethod>
+        where TJvmType : class
+        where TJvmMember : class
+        where TJvmField : class, TJvmMember
+        where TJvmMethod : class, TJvmMember
     {
 
         readonly Utf8ConstantHandle _handle;
@@ -48,7 +47,7 @@ namespace IKVM.CoreLib.Linking
         /// </summary>
         /// <param name="classFile"></param>
         /// <param name="data"></param>
-        public ConstantPoolItemString(ClassFile<TTypeSystem, TType, TMember, TField, TMethod> classFile, StringConstantData data) :
+        public ConstantPoolItemString(ClassFile<TJvmLinkerSystem, TJvmType, TJvmMember, TJvmField, TJvmMethod> classFile, StringConstantData data) :
             base(classFile)
         {
             _handle = data.Value;

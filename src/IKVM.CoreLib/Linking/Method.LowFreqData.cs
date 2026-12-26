@@ -25,7 +25,7 @@
 namespace IKVM.CoreLib.Linking
 {
 
-    internal sealed partial class Method<TTypeSystem, TType, TMember, TField, TMethod>
+    internal sealed partial class Method<TJvmLinkerSystem, TJvmType, TJvmMember, TJvmField, TJvmMethod>
     {
 
         sealed class LowFreqData

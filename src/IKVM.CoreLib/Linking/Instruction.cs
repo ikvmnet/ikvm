@@ -25,7 +25,6 @@
 using System;
 
 using IKVM.CoreLib.Runtime;
-using IKVM.CoreLib.Jvm;
 
 namespace IKVM.CoreLib.Linking
 {
@@ -102,12 +101,12 @@ namespace IKVM.CoreLib.Linking
             }
         }
 
-        internal void Read<TTypeSystem, TType, TMember, TField, TMethod>(IKVM.ByteCode.Decoding.Instruction instruction, ClassFile<TTypeSystem, TType, TMember, TField, TMethod> classFile)
-            where TTypeSystem : struct, IJvmTypeSystem<TType, TMember, TField, TMethod>
-            where TType : class
-            where TMember : class
-            where TField : class, TMember
-            where TMethod : class, TMember
+        internal void Read<TJvmLinkerSystem, TJvmType, TJvmMember, TJvmField, TJvmMethod>(IKVM.ByteCode.Decoding.Instruction instruction, ClassFile<TJvmLinkerSystem, TJvmType, TJvmMember, TJvmField, TJvmMethod> classFile)
+            where TJvmLinkerSystem : struct, IJvmLinkerSystem<TJvmType, TJvmMember, TJvmField, TJvmMethod>
+            where TJvmType : class
+            where TJvmMember : class
+            where TJvmField : class, TJvmMember
+            where TJvmMethod : class, TJvmMember
         {
             this.pc = (ushort)instruction.Offset;
 

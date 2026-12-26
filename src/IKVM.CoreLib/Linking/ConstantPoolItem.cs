@@ -24,7 +24,6 @@
 using System;
 
 using IKVM.CoreLib.Runtime;
-using IKVM.CoreLib.Jvm;
 
 namespace IKVM.CoreLib.Linking
 {
@@ -32,29 +31,29 @@ namespace IKVM.CoreLib.Linking
     /// <summary>
     /// Type-model representation of a constant pool item.
     /// </summary>
-    internal abstract class ConstantPoolItem<TTypeSystem, TType, TMember, TField, TMethod>
-        where TTypeSystem : struct, IJvmTypeSystem<TType, TMember, TField, TMethod>
-        where TType : class
-        where TMember : class
-        where TField : class, TMember
-        where TMethod : class, TMember
+    internal abstract class ConstantPoolItem<TJvmLinkerSystem, TJvmType, TJvmMember, TJvmField, TJvmMethod>
+        where TJvmLinkerSystem : struct, IJvmLinkerSystem<TJvmType, TJvmMember, TJvmField, TJvmMethod>
+        where TJvmType : class
+        where TJvmMember : class
+        where TJvmField : class, TJvmMember
+        where TJvmMethod : class, TJvmMember
     {
 
-        readonly ClassFile<TTypeSystem, TType, TMember, TField, TMethod> _classFile;
+        readonly ClassFile<TJvmLinkerSystem, TJvmType, TJvmMember, TJvmField, TJvmMethod> _classFile;
 
         /// <summary>
         /// Initializes a new instance.
         /// </summary>
         /// <param name="classFile"></param>
-        protected ConstantPoolItem(ClassFile<TTypeSystem, TType, TMember, TField, TMethod> classFile)
+        protected ConstantPoolItem(ClassFile<TJvmLinkerSystem, TJvmType, TJvmMember, TJvmField, TJvmMethod> classFile)
         {
             _classFile = classFile ?? throw new ArgumentNullException(nameof(classFile));
         }
 
         /// <summary>
-        /// Gets the <see cref="ClassFile{TTypeSystem, TType, TMember, TField, TMethod}" /> that hosts this instance.
+        /// Gets the <see cref="ClassFile{TJvmLinkerSystem, TJvmType, TJvmMember, TJvmField, TJvmMethod}" /> that hosts this instance.
         /// </summary>
-        public ClassFile<TTypeSystem, TType, TMember, TField, TMethod> ClassFile => _classFile;
+        public ClassFile<TJvmLinkerSystem, TJvmType, TJvmMember, TJvmField, TJvmMethod> ClassFile => _classFile;
 
         /// <summary>
         /// Gets the type of constant represented by this item.
@@ -87,7 +86,7 @@ namespace IKVM.CoreLib.Linking
         /// </summary>
         /// <param name="thisType"></param>
         /// <param name="mode"></param>
-        public virtual void Link(TType thisType, LoadMode mode)
+        public virtual void Link(TJvmType thisType, LoadMode mode)
         {
 
         }

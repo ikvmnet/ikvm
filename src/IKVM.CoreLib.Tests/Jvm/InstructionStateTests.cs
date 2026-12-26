@@ -10,7 +10,7 @@ using Microsoft.VisualStudio.TestTools.UnitTesting;
 namespace IKVM.CoreLib.Tests.Jvm
 {
 
-    using State = IKVM.CoreLib.Jvm.InstructionState<TestJvmTypeSystem, TestJavaType, TestJavaMember, TestJavaField, TestJavaMethod>;
+    using State = IKVM.CoreLib.Jvm.InstructionState<TestJvmTypeSystem, TestJavaType>;
     using VT = IKVM.CoreLib.Jvm.VerificationType<TestJavaType>;
 
     [TestClass]

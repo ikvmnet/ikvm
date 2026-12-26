@@ -25,7 +25,6 @@
 using IKVM.ByteCode;
 using IKVM.ByteCode.Decoding;
 using IKVM.CoreLib.Runtime;
-using IKVM.CoreLib.Jvm;
 
 namespace IKVM.CoreLib.Linking
 {
@@ -33,23 +32,23 @@ namespace IKVM.CoreLib.Linking
     /// <summary>
     /// Type-model representation of a methodhandle constant.
     /// </summary>
-    internal sealed class ConstantPoolItemMethodHandle<TTypeSystem, TType, TMember, TField, TMethod> : ConstantPoolItem<TTypeSystem, TType, TMember, TField, TMethod>
-        where TTypeSystem : struct, IJvmTypeSystem<TType, TMember, TField, TMethod>
-        where TType : class
-        where TMember : class
-        where TField : class, TMember
-        where TMethod : class, TMember
+    internal sealed class ConstantPoolItemMethodHandle<TJvmLinkerSystem, TJvmType, TJvmMember, TJvmField, TJvmMethod> : ConstantPoolItem<TJvmLinkerSystem, TJvmType, TJvmMember, TJvmField, TJvmMethod>
+        where TJvmLinkerSystem : struct, IJvmLinkerSystem<TJvmType, TJvmMember, TJvmField, TJvmMethod>
+        where TJvmType : class
+        where TJvmMember : class
+        where TJvmField : class, TJvmMember
+        where TJvmMethod : class, TJvmMember
     {
 
         readonly MethodHandleConstantData _data;
-        ConstantPoolItemFMI<TTypeSystem, TType, TMember, TField, TMethod>? _cpi;
+        ConstantPoolItemFMI<TJvmLinkerSystem, TJvmType, TJvmMember, TJvmField, TJvmMethod>? _cpi;
 
         /// <summary>
         /// Initializes a new instance.
         /// </summary>
         /// <param name="classFile"></param>
         /// <param name="data"></param>
-        internal ConstantPoolItemMethodHandle(ClassFile<TTypeSystem, TType, TMember, TField, TMethod> classFile, MethodHandleConstantData data) :
+        internal ConstantPoolItemMethodHandle(ClassFile<TJvmLinkerSystem, TJvmType, TJvmMember, TJvmField, TJvmMethod> classFile, MethodHandleConstantData data) :
             base(classFile)
         {
             this._data = data;
@@ -67,18 +66,18 @@ namespace IKVM.CoreLib.Linking
                 case MethodHandleKind.GetStatic:
                 case MethodHandleKind.PutField:
                 case MethodHandleKind.PutStatic:
-                    _cpi = ClassFile.GetConstantPoolItem(_data.Reference) as ConstantPoolItemFieldref<TTypeSystem, TType, TMember, TField, TMethod>;
+                    _cpi = ClassFile.GetConstantPoolItem(_data.Reference) as ConstantPoolItemFieldref<TJvmLinkerSystem, TJvmType, TJvmMember, TJvmField, TJvmMethod>;
                     break;
                 case MethodHandleKind.InvokeSpecial:
                 case MethodHandleKind.InvokeVirtual:
                 case MethodHandleKind.InvokeStatic:
                 case MethodHandleKind.NewInvokeSpecial:
-                    _cpi = ClassFile.GetConstantPoolItem(_data.Reference) as ConstantPoolItemMethodref<TTypeSystem, TType, TMember, TField, TMethod>;
+                    _cpi = ClassFile.GetConstantPoolItem(_data.Reference) as ConstantPoolItemMethodref<TJvmLinkerSystem, TJvmType, TJvmMember, TJvmField, TJvmMethod>;
                     if (_cpi == null && ClassFile.MajorVersion >= 52 && (_data.Kind is MethodHandleKind.InvokeStatic or MethodHandleKind.InvokeSpecial))
                         goto case MethodHandleKind.InvokeInterface;
                     break;
                 case MethodHandleKind.InvokeInterface:
-                    _cpi = ClassFile.GetConstantPoolItem(_data.Reference) as ConstantPoolItemInterfaceMethodref<TTypeSystem, TType, TMember, TField, TMethod>;
+                    _cpi = ClassFile.GetConstantPoolItem(_data.Reference) as ConstantPoolItemInterfaceMethodref<TJvmLinkerSystem, TJvmType, TJvmMember, TJvmField, TJvmMethod>;
                     break;
             }
 
@@ -96,7 +95,7 @@ namespace IKVM.CoreLib.Linking
         }
 
         /// <inheritdoc />
-        public override void Link(TType thisType, LoadMode mode)
+        public override void Link(TJvmType thisType, LoadMode mode)
         {
             _cpi.Link(thisType, mode);
         }
@@ -107,13 +106,13 @@ namespace IKVM.CoreLib.Linking
 
         public string? Signature => _cpi.Signature;
 
-        public ConstantPoolItemFMI<TTypeSystem, TType, TMember, TField, TMethod> MemberConstantPoolItem => _cpi;
+        public ConstantPoolItemFMI<TJvmLinkerSystem, TJvmType, TJvmMember, TJvmField, TJvmMethod> MemberConstantPoolItem => _cpi;
 
         public MethodHandleKind Kind => _data.Kind;
 
-        public TMember? Member => _cpi.GetMember();
+        public TJvmMember? Member => _cpi.GetMember();
 
-        public TType GetClassType()
+        public TJvmType GetClassType()
         {
             return _cpi.GetClassType();
         }

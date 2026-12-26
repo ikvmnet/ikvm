@@ -24,7 +24,6 @@
 
 using IKVM.ByteCode.Decoding;
 using IKVM.CoreLib.Runtime;
-using IKVM.CoreLib.Jvm;
 
 namespace IKVM.CoreLib.Linking
 {
@@ -32,12 +31,12 @@ namespace IKVM.CoreLib.Linking
     /// <summary>
     /// Type-model representation of a methodref constant.
     /// </summary>
-    internal sealed class ConstantPoolItemMethodref<TTypeSystem, TType, TMember, TField, TMethod> : ConstantPoolItemMI<TTypeSystem, TType, TMember, TField, TMethod>
-        where TTypeSystem : struct, IJvmTypeSystem<TType, TMember, TField, TMethod>
-        where TType : class
-        where TMember : class
-        where TField : class, TMember
-        where TMethod : class, TMember
+    internal sealed class ConstantPoolItemMethodref<TJvmLinkerSystem, TJvmType, TJvmMember, TJvmField, TJvmMethod> : ConstantPoolItemMI<TJvmLinkerSystem, TJvmType, TJvmMember, TJvmField, TJvmMethod>
+        where TJvmLinkerSystem : struct, IJvmLinkerSystem<TJvmType, TJvmMember, TJvmField, TJvmMethod>
+        where TJvmType : class
+        where TJvmMember : class
+        where TJvmField : class, TJvmMember
+        where TJvmMethod : class, TJvmMember
     {
 
         /// <summary>
@@ -45,14 +44,14 @@ namespace IKVM.CoreLib.Linking
         /// </summary>
         /// <param name="classFile"></param>
         /// <param name="data"></param>
-        public ConstantPoolItemMethodref(ClassFile<TTypeSystem, TType, TMember, TField, TMethod> classFile, MethodrefConstantData data) :
+        public ConstantPoolItemMethodref(ClassFile<TJvmLinkerSystem, TJvmType, TJvmMember, TJvmField, TJvmMethod> classFile, MethodrefConstantData data) :
             base(classFile, data.Class, data.NameAndType)
         {
 
         }
 
         /// <inheritdoc />
-        public override void Link(TType thisJavaType, LoadMode mode)
+        public override void Link(TJvmType thisJavaType, LoadMode mode)
         {
             base.Link(thisJavaType, mode);
 

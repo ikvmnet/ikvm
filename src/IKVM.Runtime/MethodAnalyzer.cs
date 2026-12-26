@@ -91,7 +91,7 @@ namespace IKVM.Runtime
 
         internal CodeInfo GetCodeInfoAndErrors(UntangledExceptionTable exceptions, out List<string> errors)
         {
-            var codeInfo = new CodeInfo(_classFile.TypeSystem, _state);
+            var codeInfo = GetCodeInfo();
 
             OptimizationPass(codeInfo, _classFile, _classFileMethod, exceptions, _type, _classLoader);
             PatchHardErrorsAndDynamicMemberAccess(_type, _method);

@@ -24,7 +24,6 @@
 
 using IKVM.ByteCode;
 using IKVM.CoreLib.Runtime;
-using IKVM.CoreLib.Jvm;
 
 namespace IKVM.CoreLib.Linking
 {
@@ -32,18 +31,18 @@ namespace IKVM.CoreLib.Linking
     /// <summary>
     /// Type-model representation of a methodref or interfaceref constant.
     /// </summary>
-    internal class ConstantPoolItemMI<TTypeSystem, TType, TMember, TField, TMethod> : ConstantPoolItemFMI<TTypeSystem, TType, TMember, TField, TMethod>
-        where TTypeSystem : struct, IJvmTypeSystem<TType, TMember, TField, TMethod>
-        where TType : class
-        where TMember : class
-        where TField : class, TMember
-        where TMethod : class, TMember
+    internal class ConstantPoolItemMI<TJvmLinkerSystem, TJvmType, TJvmMember, TJvmField, TJvmMethod> : ConstantPoolItemFMI<TJvmLinkerSystem, TJvmType, TJvmMember, TJvmField, TJvmMethod>
+        where TJvmLinkerSystem : struct, IJvmLinkerSystem<TJvmType, TJvmMember, TJvmField, TJvmMethod>
+        where TJvmType : class
+        where TJvmMember : class
+        where TJvmField : class, TJvmMember
+        where TJvmMethod : class, TJvmMember
     {
 
-        TType[]? _argTypeWrappers;
-        TType? _retTypeWrapper;
-        protected TMethod? _method;
-        protected TMethod? _invokespecialMethod;
+        TJvmType[]? _argTypeWrappers;
+        TJvmType? _retTypeWrapper;
+        protected TJvmMethod? _method;
+        protected TJvmMethod? _invokespecialMethod;
 
         /// <summary>
         /// Initializes a new instance.
@@ -51,7 +50,7 @@ namespace IKVM.CoreLib.Linking
         /// <param name="classFile"></param>
         /// <param name="clazz"></param>
         /// <param name="nameAndTypeIndex"></param>
-        public ConstantPoolItemMI(ClassFile<TTypeSystem, TType, TMember, TField, TMethod> classFile, ClassConstantHandle clazz, NameAndTypeConstantHandle nameAndTypeIndex) :
+        public ConstantPoolItemMI(ClassFile<TJvmLinkerSystem, TJvmType, TJvmMember, TJvmField, TJvmMethod> classFile, ClassConstantHandle clazz, NameAndTypeConstantHandle nameAndTypeIndex) :
             base(classFile, clazz, nameAndTypeIndex)
         {
 
@@ -60,10 +59,10 @@ namespace IKVM.CoreLib.Linking
         /// <inheritdoc />
         protected override void Validate(string name, string descriptor, int majorVersion)
         {
-            if (!ClassFile<TTypeSystem, TType, TMember, TField, TMethod>.IsValidMethodDescriptor(descriptor))
+            if (!ClassFile<TJvmLinkerSystem, TJvmType, TJvmMember, TJvmField, TJvmMethod>.IsValidMethodDescriptor(descriptor))
                 throw new ClassFormatException("Method {0} has invalid signature {1}", name, descriptor);
 
-            if (!ClassFile<TTypeSystem, TType, TMember, TField, TMethod>.IsValidMethodName(name, new ClassFormatVersion((ushort)majorVersion, 0)))
+            if (!ClassFile<TJvmLinkerSystem, TJvmType, TJvmMember, TJvmField, TJvmMethod>.IsValidMethodName(name, new ClassFormatVersion((ushort)majorVersion, 0)))
             {
                 if (!ReferenceEquals(name, StringConstants.INIT))
                     throw new ClassFormatException("Invalid method name \"{0}\"", name);
@@ -74,7 +73,7 @@ namespace IKVM.CoreLib.Linking
         }
 
         /// <inheritdoc />
-        public override void Link(TType thisType, LoadMode mode)
+        public override void Link(TJvmType thisType, LoadMode mode)
         {
             base.Link(thisType, mode);
 
@@ -97,28 +96,28 @@ namespace IKVM.CoreLib.Linking
             }
         }
 
-        public TType[]? GetArgTypes()
+        public TJvmType[]? GetArgTypes()
         {
             return _argTypeWrappers;
         }
 
-        public TType? GetRetType()
+        public TJvmType? GetRetType()
         {
             return _retTypeWrapper;
         }
 
-        public TMethod? GetMethod()
+        public TJvmMethod? GetMethod()
         {
             return _method;
         }
 
-        public TMethod? GetMethodForInvokespecial()
+        public TJvmMethod? GetMethodForInvokespecial()
         {
             return _invokespecialMethod ?? _method;
         }
 
         /// <inheritdoc />
-        public override TMember? GetMember()
+        public override TJvmMember? GetMember()
         {
             return _method;
         }

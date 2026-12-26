@@ -23,7 +23,6 @@
 */
 using IKVM.ByteCode;
 using IKVM.CoreLib.Runtime;
-using IKVM.CoreLib.Jvm;
 
 namespace IKVM.CoreLib.Linking
 {
@@ -31,18 +30,18 @@ namespace IKVM.CoreLib.Linking
     /// <summary>
     /// Type-model representation of a field, method or interface reference.
     /// </summary>
-    internal abstract class ConstantPoolItemFMI<TTypeSystem, TType, TMember, TField, TMethod> : ConstantPoolItem<TTypeSystem, TType, TMember, TField, TMethod>
-        where TTypeSystem : struct, IJvmTypeSystem<TType, TMember, TField, TMethod>
-        where TType : class
-        where TMember : class
-        where TField : class, TMember
-        where TMethod : class, TMember
+    internal abstract class ConstantPoolItemFMI<TJvmLinkerSystem, TJvmType, TJvmMember, TJvmField, TJvmMethod> : ConstantPoolItem<TJvmLinkerSystem, TJvmType, TJvmMember, TJvmField, TJvmMethod>
+        where TJvmLinkerSystem : struct, IJvmLinkerSystem<TJvmType, TJvmMember, TJvmField, TJvmMethod>
+        where TJvmType : class
+        where TJvmMember : class
+        where TJvmField : class, TJvmMember
+        where TJvmMethod : class, TJvmMember
     {
 
         readonly ClassConstantHandle _clazzHandle;
         readonly NameAndTypeConstantHandle _nameAndTypeHandle;
 
-        ConstantPoolItemClass<TTypeSystem, TType, TMember, TField, TMethod> _clazz;
+        ConstantPoolItemClass<TJvmLinkerSystem, TJvmType, TJvmMember, TJvmField, TJvmMethod> _clazz;
         string _name;
         string _descriptor;
 
@@ -52,7 +51,7 @@ namespace IKVM.CoreLib.Linking
         /// <param name="classFile"></param>
         /// <param name="clazz"></param>
         /// <param name="nameAndType"></param>
-        public ConstantPoolItemFMI(ClassFile<TTypeSystem, TType, TMember, TField, TMethod> classFile, ClassConstantHandle clazz, NameAndTypeConstantHandle nameAndType) :
+        public ConstantPoolItemFMI(ClassFile<TJvmLinkerSystem, TJvmType, TJvmMember, TJvmField, TJvmMethod> classFile, ClassConstantHandle clazz, NameAndTypeConstantHandle nameAndType) :
             base(classFile)
         {
             _clazzHandle = clazz;
@@ -62,9 +61,9 @@ namespace IKVM.CoreLib.Linking
         /// <inheritdoc />
         public override void Resolve()
         {
-            var name_and_type = (ConstantPoolItemNameAndType<TTypeSystem, TType, TMember, TField, TMethod>)ClassFile.GetConstantPoolItem(_nameAndTypeHandle);
+            var name_and_type = (ConstantPoolItemNameAndType<TJvmLinkerSystem, TJvmType, TJvmMember, TJvmField, TJvmMethod>)ClassFile.GetConstantPoolItem(_nameAndTypeHandle);
 
-            _clazz = (ConstantPoolItemClass<TTypeSystem, TType, TMember, TField, TMethod>)ClassFile.GetConstantPoolItem(_clazzHandle);
+            _clazz = (ConstantPoolItemClass<TJvmLinkerSystem, TJvmType, TJvmMember, TJvmField, TJvmMethod>)ClassFile.GetConstantPoolItem(_clazzHandle);
             // if the constant pool items referred to were strings, GetConstantPoolItem returns null
             if (name_and_type == null || _clazz == null)
                 throw new ClassFormatException("Bad index in constant pool");
@@ -90,7 +89,7 @@ namespace IKVM.CoreLib.Linking
         }
 
         /// <inheritdoc />
-        public override void Link(TType thisType, LoadMode mode)
+        public override void Link(TJvmType thisType, LoadMode mode)
         {
             _clazz.Link(thisType, mode);
         }
@@ -110,9 +109,9 @@ namespace IKVM.CoreLib.Linking
         /// </summary>
         public string Class => _clazz.Name;
 
-        public TType GetClassType() => _clazz.GetClassType();
+        public TJvmType GetClassType() => _clazz.GetClassType();
 
-        public abstract TMember? GetMember();
+        public abstract TJvmMember? GetMember();
 
     }
 

@@ -38,24 +38,31 @@ namespace IKVM.CoreLib.Jvm
     /// Construct an instance, then call <see cref="Verify"/>. A derived type may run further passes over the computed
     /// state, and may run the type flow analysis again with <see cref="AnalyzeTypeFlow"/> after changing the code.
     /// </remarks>
-    internal class MethodVerifier<TTypeSystem, TType, TMember, TField, TMethod>
-        where TTypeSystem : struct, IJvmTypeSystem<TType, TMember, TField, TMethod>
-        where TType : class
-        where TMember : class
-        where TField : class, TMember
-        where TMethod : class, TMember
+    /// <typeparam name="TJvmVerifierSystem">The system that the verifier asks about the types it meets.</typeparam>
+    /// <typeparam name="TJvmLinkerSystem">The linker's system, of the class file that declares the method.</typeparam>
+    /// <typeparam name="TJvmType">The representation of a JVM type.</typeparam>
+    /// <typeparam name="TJvmMember">The common representation of JVM fields and methods.</typeparam>
+    /// <typeparam name="TJvmField">The representation of a JVM field.</typeparam>
+    /// <typeparam name="TJvmMethod">The representation of a JVM method.</typeparam>
+    internal class MethodVerifier<TJvmVerifierSystem, TJvmLinkerSystem, TJvmType, TJvmMember, TJvmField, TJvmMethod>
+        where TJvmVerifierSystem : struct, IJvmVerifierSystem<TJvmType>
+        where TJvmLinkerSystem : struct, IJvmLinkerSystem<TJvmType, TJvmMember, TJvmField, TJvmMethod>
+        where TJvmType : class
+        where TJvmMember : class
+        where TJvmField : class, TJvmMember
+        where TJvmMethod : class, TJvmMember
     {
 
-        protected readonly TTypeSystem _typeSystem;
-        protected readonly TType? _host; // used by Unsafe.defineAnonymousClass() to provide access to private members of the host
-        protected readonly TType _type;
-        protected readonly ClassFile<TTypeSystem, TType, TMember, TField, TMethod> _classFile;
-        protected readonly Method<TTypeSystem, TType, TMember, TField, TMethod> _classFileMethod;
-        protected readonly VerificationType<TType> _thisType;
-        protected readonly InstructionState<TTypeSystem, TType, TMember, TField, TMethod>[] _state;
+        protected readonly TJvmVerifierSystem _typeSystem;
+        protected readonly TJvmType? _host; // used by Unsafe.defineAnonymousClass() to provide access to private members of the host
+        protected readonly TJvmType _type;
+        protected readonly ClassFile<TJvmLinkerSystem, TJvmType, TJvmMember, TJvmField, TJvmMethod> _classFile;
+        protected readonly Method<TJvmLinkerSystem, TJvmType, TJvmMember, TJvmField, TJvmMethod> _classFileMethod;
+        protected readonly VerificationType<TJvmType> _thisType;
+        protected readonly InstructionState<TJvmVerifierSystem, TJvmType>[] _state;
         readonly bool _isMethodKnown;
-        readonly TType? _returnType;
-        VerificationType<TType>[]?[]? _handlerStacks;
+        readonly TJvmType? _returnType;
+        VerificationType<TJvmType>[]?[]? _handlerStacks;
 
         /// <summary>
         /// Initializes a new instance.
@@ -69,7 +76,7 @@ namespace IKVM.CoreLib.Jvm
         /// <param name="returnType">The return type of the method, or <c>null</c> if the method is not known.</param>
         /// <exception cref="VerifyException"></exception>
         /// <exception cref="ClassFormatException"></exception>
-        internal MethodVerifier(TTypeSystem typeSystem, TType? host, TType type, ClassFile<TTypeSystem, TType, TMember, TField, TMethod> classFile, Method<TTypeSystem, TType, TMember, TField, TMethod> classFileMethod, TType[]? argTypes, TType? returnType)
+        internal MethodVerifier(TJvmVerifierSystem typeSystem, TJvmType? host, TJvmType type, ClassFile<TJvmLinkerSystem, TJvmType, TJvmMember, TJvmField, TJvmMethod> classFile, Method<TJvmLinkerSystem, TJvmType, TJvmMember, TJvmField, TJvmMethod> classFileMethod, TJvmType[]? argTypes, TJvmType? returnType)
         {
             if (classFileMethod.VerifyError != null)
                 throw new VerifyException(classFileMethod.VerifyError);
@@ -81,24 +88,24 @@ namespace IKVM.CoreLib.Jvm
             _classFileMethod = classFileMethod;
             _isMethodKnown = returnType != null;
             _returnType = returnType;
-            _state = new InstructionState<TTypeSystem, TType, TMember, TField, TMethod>[classFileMethod.Instructions.Length];
+            _state = new InstructionState<TJvmVerifierSystem, TJvmType>[classFileMethod.Instructions.Length];
 
             // ensure that exception blocks and handlers start and end at instruction boundaries
             if (HasValidExceptionTable(classFileMethod) == false)
                 throw new ClassFormatException($"Illegal exception table (class: {classFile.Name}, method: {classFileMethod.Name}, signature: {classFileMethod.Signature})");
 
             // start by computing the initial state, the stack is empty and the locals contain the arguments
-            _state[0] = new InstructionState<TTypeSystem, TType, TMember, TField, TMethod>(typeSystem, _state, classFileMethod.MaxLocals, classFileMethod.MaxStack);
+            _state[0] = new InstructionState<TJvmVerifierSystem, TJvmType>(typeSystem, _state, classFileMethod.MaxLocals, classFileMethod.MaxStack);
             int firstNonArgLocalIndex = 0;
 
             if (classFileMethod.IsStatic == false)
             {
-                _thisType = VerificationType<TType>.This(type);
+                _thisType = VerificationType<TJvmType>.This(type);
 
                 // this reference. If we're a constructor, the this reference is uninitialized.
                 if (classFileMethod.IsConstructor)
                 {
-                    _state[0].SetLocalType(firstNonArgLocalIndex++, VerificationType<TType>.UninitializedThis);
+                    _state[0].SetLocalType(firstNonArgLocalIndex++, VerificationType<TJvmType>.UninitializedThis);
                     _state[0].SetUninitializedThis(true);
                 }
                 else
@@ -113,7 +120,7 @@ namespace IKVM.CoreLib.Jvm
 
             foreach (var argType in argTypes ?? [])
             {
-                var argVerificationType = InstructionState<TTypeSystem, TType, TMember, TField, TMethod>.GetVerificationType(typeSystem, argType);
+                var argVerificationType = InstructionState<TJvmVerifierSystem, TJvmType>.GetVerificationType(typeSystem, argType);
                 _state[0].SetLocalType(firstNonArgLocalIndex++, argVerificationType);
                 if (argVerificationType.IsCategory2)
                     firstNonArgLocalIndex++;
@@ -125,7 +132,7 @@ namespace IKVM.CoreLib.Jvm
         /// </summary>
         /// <param name="method"></param>
         /// <returns></returns>
-        internal static bool HasValidExceptionTable(Method<TTypeSystem, TType, TMember, TField, TMethod> method)
+        internal static bool HasValidExceptionTable(Method<TJvmLinkerSystem, TJvmType, TJvmMember, TJvmField, TJvmMethod> method)
         {
             foreach (var entry in method.ExceptionTable)
                 if (entry.StartIndex >= entry.EndIndex || entry.StartIndex == -1 || entry.EndIndex == -1 || entry.HandlerIndex <= 0)
@@ -149,9 +156,9 @@ namespace IKVM.CoreLib.Jvm
         /// Gets the verification state the analysis computed.
         /// </summary>
         /// <returns></returns>
-        internal CodeInfo<TTypeSystem, TType, TMember, TField, TMethod> GetCodeInfo()
+        internal CodeInfo<TJvmVerifierSystem, TJvmType> GetCodeInfo()
         {
-            return new CodeInfo<TTypeSystem, TType, TMember, TField, TMethod>(_typeSystem, _state);
+            return new CodeInfo<TJvmVerifierSystem, TJvmType>(_typeSystem, _state);
         }
 
         /// <summary>
@@ -161,20 +168,20 @@ namespace IKVM.CoreLib.Jvm
         /// <param name="cpi">The method being invoked.</param>
         /// <param name="state">The state before the call, with the arguments on the stack.</param>
         /// <returns></returns>
-        protected virtual TType? GetIntrinsicReturnType(ConstantPoolItemMI<TTypeSystem, TType, TMember, TField, TMethod> cpi, ref InstructionState<TTypeSystem, TType, TMember, TField, TMethod> state)
+        protected virtual TJvmType? GetIntrinsicReturnType(ConstantPoolItemMI<TJvmLinkerSystem, TJvmType, TJvmMember, TJvmField, TJvmMethod> cpi, ref InstructionState<TJvmVerifierSystem, TJvmType> state)
         {
             return null;
         }
 
-        TType ArrayOf(TType elementType) => _typeSystem.MakeArrayType(elementType, 1);
+        TJvmType ArrayOf(TJvmType elementType) => _typeSystem.MakeArrayType(elementType, 1);
 
-        bool IsUnloadable(VerificationType<TType> type) => type.IsReference && _typeSystem.IsUnloadable(type.Type);
+        bool IsUnloadable(VerificationType<TJvmType> type) => type.IsReference && _typeSystem.IsUnloadable(type.Type);
 
-        bool IsNullOrUnloadable(VerificationType<TType> type) => type.IsNull || IsUnloadable(type);
+        bool IsNullOrUnloadable(VerificationType<TJvmType> type) => type.IsNull || IsUnloadable(type);
 
-        bool IsCategory2(TType type) => type == _typeSystem.TypeOfLong || type == _typeSystem.TypeOfDouble;
+        bool IsCategory2(TJvmType type) => type == _typeSystem.TypeOfLong || type == _typeSystem.TypeOfDouble;
 
-        bool IsIntOnStack(TType type) => type == _typeSystem.TypeOfInt || type == _typeSystem.TypeOfBoolean || type == _typeSystem.TypeOfByte || type == _typeSystem.TypeOfChar || type == _typeSystem.TypeOfShort;
+        bool IsIntOnStack(TJvmType type) => type == _typeSystem.TypeOfInt || type == _typeSystem.TypeOfBoolean || type == _typeSystem.TypeOfByte || type == _typeSystem.TypeOfChar || type == _typeSystem.TypeOfShort;
 
         /// <summary>
         /// Replaces 'ldc' instructions with 'ldc_nothrow' pseudo instructions.
@@ -263,7 +270,7 @@ namespace IKVM.CoreLib.Jvm
                                         break;
                                     }
                                 case NormalizedOpCode.AconstNull:
-                                    s.PushType(VerificationType<TType>.Null);
+                                    s.PushType(VerificationType<TJvmType>.Null);
                                     break;
                                 case NormalizedOpCode.Aaload:
                                     {
@@ -273,7 +280,7 @@ namespace IKVM.CoreLib.Jvm
                                         {
                                             // if the array is null, we have use null as the element type, because
                                             // otherwise the rest of the code will not verify correctly
-                                            s.PushType(VerificationType<TType>.Null);
+                                            s.PushType(VerificationType<TJvmType>.Null);
                                         }
                                         else if (IsUnloadable(type))
                                         {
@@ -445,8 +452,8 @@ namespace IKVM.CoreLib.Jvm
                                     else
                                     {
                                         var cpi = GetFieldref(inst.Arg1);
-                                        if (cpi.GetField() is { } field && _typeSystem.IsUnloadable(_typeSystem.GetFieldType(field)))
-                                            s.PushType(_typeSystem.GetFieldType(field));
+                                        if (cpi.GetField() is { } field && _typeSystem.IsUnloadable(_classFile.TypeSystem.GetFieldType(field)))
+                                            s.PushType(_classFile.TypeSystem.GetFieldType(field));
                                         else
                                             s.PushType(cpi.GetFieldType()!);
                                     }
@@ -494,8 +501,8 @@ namespace IKVM.CoreLib.Jvm
                                         s.PopObjectType(GetFieldref(inst.Arg1).GetClassType());
 
                                         var cpi = GetFieldref(inst.Arg1);
-                                        if (cpi.GetField() is { } field && _typeSystem.IsUnloadable(_typeSystem.GetFieldType(field)))
-                                            s.PushType(_typeSystem.GetFieldType(field));
+                                        if (cpi.GetField() is { } field && _typeSystem.IsUnloadable(_classFile.TypeSystem.GetFieldType(field)))
+                                            s.PushType(_classFile.TypeSystem.GetFieldType(field));
                                         else
                                             s.PushType(cpi.GetFieldType()!);
 
@@ -592,12 +599,12 @@ namespace IKVM.CoreLib.Jvm
                                                     if (s.GetLocalTypeEx(0) == type)
                                                         s.SetLocalType(0, _thisType);
 
-                                                    s.MarkInitialized(type, VerificationType<TType>.Reference(_type));
+                                                    s.MarkInitialized(type, VerificationType<TJvmType>.Reference(_type));
                                                     s.SetUninitializedThis(false);
                                                 }
                                                 else if (type.IsUninitializedNew)
                                                 {
-                                                    s.MarkInitialized(type, VerificationType<TType>.Reference(type.Type!));
+                                                    s.MarkInitialized(type, VerificationType<TJvmType>.Reference(type.Type!));
                                                 }
                                                 else
                                                 {
@@ -608,9 +615,9 @@ namespace IKVM.CoreLib.Jvm
 
                                         if (retType != _typeSystem.TypeOfVoid)
                                         {
-                                            if (cpi.GetMethod() is { } method && _typeSystem.IsUnloadable(_typeSystem.GetReturnType(method)))
+                                            if (cpi.GetMethod() is { } method && _typeSystem.IsUnloadable(_classFile.TypeSystem.GetReturnType(method)))
                                             {
-                                                s.PushType(_typeSystem.GetReturnType(method));
+                                                s.PushType(_classFile.TypeSystem.GetReturnType(method));
                                             }
                                             else if (retType == _typeSystem.TypeOfDouble)
                                             {
@@ -742,7 +749,7 @@ namespace IKVM.CoreLib.Jvm
                                         if (_typeSystem.GetArrayRank(classType) > 0)
                                             throw new VerifyException("Illegal use of array type");
 
-                                        s.PushType(VerificationType<TType>.Uninitialized(classType, i));
+                                        s.PushType(VerificationType<TJvmType>.Uninitialized(classType, i));
                                         break;
                                     }
                                 case NormalizedOpCode.Multianewarray:
@@ -1220,12 +1227,12 @@ namespace IKVM.CoreLib.Jvm
             return new VerifyException($"{x.Message} (class: {_classFile.Name}, method: {_classFileMethod.Name}, signature: {_classFileMethod.Signature}, offset: {instruction.PC}, instruction: {instruction.NormalizedOpCode})", x);
         }
 
-        void MergeExceptionHandler(int exceptionIndex, ref InstructionState<TTypeSystem, TType, TMember, TField, TMethod> curr)
+        void MergeExceptionHandler(int exceptionIndex, ref InstructionState<TJvmVerifierSystem, TJvmType> curr)
         {
             var entry = _classFileMethod.ExceptionTable[exceptionIndex];
 
             // every instruction the entry covers enters the handler with the same stack, so it is created once and shared
-            _handlerStacks ??= new VerificationType<TType>[]?[_classFileMethod.ExceptionTable.Length];
+            _handlerStacks ??= new VerificationType<TJvmType>[]?[_classFileMethod.ExceptionTable.Length];
             _state[entry.HandlerIndex] += curr.EnterHandler(_handlerStacks[exceptionIndex] ??= CreateHandlerStack(entry));
         }
 
@@ -1235,18 +1242,18 @@ namespace IKVM.CoreLib.Jvm
         /// <param name="entry"></param>
         /// <returns></returns>
         /// <exception cref="VerifyException"></exception>
-        VerificationType<TType>[] CreateHandlerStack(ExceptionTableEntry entry)
+        VerificationType<TJvmType>[] CreateHandlerStack(ExceptionTableEntry entry)
         {
             // TODO if the exception type is unloadable we should consider pushing
             // Throwable as the type and recording a loader constraint
             var exception = entry.CatchType.IsNil
-                ? VerificationType<TType>.FaultBlockException(_typeSystem.TypeOfJavaLangThrowable, entry.HandlerIndex)
-                : InstructionState<TTypeSystem, TType, TMember, TField, TMethod>.GetVerificationType(_typeSystem, GetConstantPoolClassType(entry.CatchType));
+                ? VerificationType<TJvmType>.FaultBlockException(_typeSystem.TypeOfJavaLangThrowable, entry.HandlerIndex)
+                : InstructionState<TJvmVerifierSystem, TJvmType>.GetVerificationType(_typeSystem, GetConstantPoolClassType(entry.CatchType));
 
             if (_classFileMethod.MaxStack == 0)
                 throw new VerifyException("Stack overflow");
 
-            var stack = new VerificationType<TType>[_classFileMethod.MaxStack];
+            var stack = new VerificationType<TJvmType>[_classFileMethod.MaxStack];
             stack[0] = exception;
             return stack;
         }
@@ -1284,14 +1291,14 @@ namespace IKVM.CoreLib.Jvm
 
         void VerifyInvokePassTwo(int index)
         {
-            var stack = new StackState<TTypeSystem, TType, TMember, TField, TMethod>(_state, index);
+            var stack = new StackState<TJvmVerifierSystem, TJvmType>(_state, index);
             var invoke = _classFileMethod.Instructions[index].NormalizedOpCode;
             var cpi = GetMethodref(_classFileMethod.Instructions[index].Arg1);
             if ((invoke == NormalizedOpCode.InvokeStatic || invoke == NormalizedOpCode.InvokeSpecial) && _classFile.MajorVersion >= 52)
             {
                 // invokestatic and invokespecial may be used to invoke interface methods in Java 8
                 // but invokespecial can only invoke methods in the current interface or a directly implemented interface
-                if (invoke == NormalizedOpCode.InvokeSpecial && cpi is ConstantPoolItemInterfaceMethodref<TTypeSystem, TType, TMember, TField, TMethod>)
+                if (invoke == NormalizedOpCode.InvokeSpecial && cpi is ConstantPoolItemInterfaceMethodref<TJvmLinkerSystem, TJvmType, TJvmMember, TJvmField, TJvmMethod>)
                 {
                     if (cpi.GetClassType() == _host)
                     {
@@ -1303,7 +1310,7 @@ namespace IKVM.CoreLib.Jvm
                     }
                 }
             }
-            else if ((cpi is ConstantPoolItemInterfaceMethodref<TTypeSystem, TType, TMember, TField, TMethod>) != (invoke == NormalizedOpCode.InvokeInterface))
+            else if ((cpi is ConstantPoolItemInterfaceMethodref<TJvmLinkerSystem, TJvmType, TJvmMember, TJvmField, TJvmMethod>) != (invoke == NormalizedOpCode.InvokeInterface))
             {
                 throw new VerifyException("Illegal constant pool index");
             }
@@ -1408,7 +1415,7 @@ namespace IKVM.CoreLib.Jvm
 
         void VerifyInvokeDynamic(int index)
         {
-            var stack = new StackState<TTypeSystem, TType, TMember, TField, TMethod>(_state, index);
+            var stack = new StackState<TJvmVerifierSystem, TJvmType>(_state, index);
             var cpi = GetInvokeDynamic(_classFileMethod.Instructions[index].Arg1);
             var args = cpi.GetArgTypes()!;
             for (int j = args.Length - 1; j >= 0; j--)
@@ -1422,7 +1429,7 @@ namespace IKVM.CoreLib.Jvm
         /// <returns></returns>
         /// <exception cref="VerifyException">The slot does not hold a constant of the expected kind.</exception>
         TItem GetConstant<TItem>(int slot)
-            where TItem : ConstantPoolItem<TTypeSystem, TType, TMember, TField, TMethod>
+            where TItem : ConstantPoolItem<TJvmLinkerSystem, TJvmType, TJvmMember, TJvmField, TJvmMethod>
         {
             if (slot >= 0 && slot < _classFile.Constants.SlotCount && _classFile.GetConstantPoolItem(new ConstantHandle(ConstantKind.Unknown, (ushort)slot)) is TItem item)
                 return item;
@@ -1430,17 +1437,17 @@ namespace IKVM.CoreLib.Jvm
             throw new VerifyException("Illegal constant pool index");
         }
 
-        protected ConstantPoolItemInvokeDynamic<TTypeSystem, TType, TMember, TField, TMethod> GetInvokeDynamic(int slot) => GetConstant<ConstantPoolItemInvokeDynamic<TTypeSystem, TType, TMember, TField, TMethod>>(slot);
+        protected ConstantPoolItemInvokeDynamic<TJvmLinkerSystem, TJvmType, TJvmMember, TJvmField, TJvmMethod> GetInvokeDynamic(int slot) => GetConstant<ConstantPoolItemInvokeDynamic<TJvmLinkerSystem, TJvmType, TJvmMember, TJvmField, TJvmMethod>>(slot);
 
-        protected ConstantPoolItemMI<TTypeSystem, TType, TMember, TField, TMethod> GetMethodref(int slot) => GetConstant<ConstantPoolItemMI<TTypeSystem, TType, TMember, TField, TMethod>>(slot);
+        protected ConstantPoolItemMI<TJvmLinkerSystem, TJvmType, TJvmMember, TJvmField, TJvmMethod> GetMethodref(int slot) => GetConstant<ConstantPoolItemMI<TJvmLinkerSystem, TJvmType, TJvmMember, TJvmField, TJvmMethod>>(slot);
 
-        protected ConstantPoolItemFieldref<TTypeSystem, TType, TMember, TField, TMethod> GetFieldref(int slot) => GetConstant<ConstantPoolItemFieldref<TTypeSystem, TType, TMember, TField, TMethod>>(slot);
+        protected ConstantPoolItemFieldref<TJvmLinkerSystem, TJvmType, TJvmMember, TJvmField, TJvmMethod> GetFieldref(int slot) => GetConstant<ConstantPoolItemFieldref<TJvmLinkerSystem, TJvmType, TJvmMember, TJvmField, TJvmMethod>>(slot);
 
         protected ConstantType GetConstantPoolConstantType(int slot)
         {
             try
             {
-                return GetConstant<ConstantPoolItem<TTypeSystem, TType, TMember, TField, TMethod>>(slot).ConstantType;
+                return GetConstant<ConstantPoolItem<TJvmLinkerSystem, TJvmType, TJvmMember, TJvmField, TJvmMethod>>(slot).ConstantType;
             }
             catch (InvalidOperationException)
             {
@@ -1449,9 +1456,9 @@ namespace IKVM.CoreLib.Jvm
             }
         }
 
-        protected TType GetConstantPoolClassType(int slot) => GetConstant<ConstantPoolItemClass<TTypeSystem, TType, TMember, TField, TMethod>>(slot).GetClassType()!;
+        protected TJvmType GetConstantPoolClassType(int slot) => GetConstant<ConstantPoolItemClass<TJvmLinkerSystem, TJvmType, TJvmMember, TJvmField, TJvmMethod>>(slot).GetClassType()!;
 
-        protected TType GetConstantPoolClassType(ClassConstantHandle handle)
+        protected TJvmType GetConstantPoolClassType(ClassConstantHandle handle)
         {
             return GetConstantPoolClassType(handle.Slot);
         }

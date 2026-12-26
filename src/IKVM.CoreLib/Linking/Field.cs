@@ -25,17 +25,16 @@ using System;
 
 using IKVM.ByteCode;
 using IKVM.ByteCode.Decoding;
-using IKVM.CoreLib.Jvm;
 
 namespace IKVM.CoreLib.Linking
 {
 
-    internal sealed class Field<TTypeSystem, TType, TMember, TField, TMethod> : FieldOrMethod<TTypeSystem, TType, TMember, TField, TMethod>
-        where TTypeSystem : struct, IJvmTypeSystem<TType, TMember, TField, TMethod>
-        where TType : class
-        where TMember : class
-        where TField : class, TMember
-        where TMethod : class, TMember
+    internal sealed class Field<TJvmLinkerSystem, TJvmType, TJvmMember, TJvmField, TJvmMethod> : FieldOrMethod<TJvmLinkerSystem, TJvmType, TJvmMember, TJvmField, TJvmMethod>
+        where TJvmLinkerSystem : struct, IJvmLinkerSystem<TJvmType, TJvmMember, TJvmField, TJvmMethod>
+        where TJvmType : class
+        where TJvmMember : class
+        where TJvmField : class, TJvmMember
+        where TJvmMethod : class, TJvmMember
     {
 
         object constantValue;
@@ -47,7 +46,7 @@ namespace IKVM.CoreLib.Linking
         /// <param name="classFile"></param>
         /// <param name="field"></param>
         /// <exception cref="ClassFormatException"></exception>
-        internal Field(ClassFile<TTypeSystem, TType, TMember, TField, TMethod> classFile, ByteCode.Decoding.Field field) :
+        internal Field(ClassFile<TJvmLinkerSystem, TJvmType, TJvmMember, TJvmField, TJvmMethod> classFile, ByteCode.Decoding.Field field) :
             base(classFile, field.AccessFlags, field.Name, field.Descriptor)
         {
             if ((IsPrivate && IsPublic) || (IsPrivate && IsProtected) || (IsPublic && IsProtected) || (IsFinal && IsVolatile) || (classFile.IsInterface && (!IsPublic || !IsStatic || !IsFinal || IsTransient)))
@@ -114,7 +113,7 @@ namespace IKVM.CoreLib.Linking
                             goto default;
 
                         var _runtimeVisibleAnnotation = (RuntimeVisibleAnnotationsAttribute)attribute;
-                        annotations = ClassFile<TTypeSystem, TType, TMember, TField, TMethod>.ReadAnnotations(_runtimeVisibleAnnotation.Annotations, classFile);
+                        annotations = ClassFile<TJvmLinkerSystem, TJvmType, TJvmMember, TJvmField, TJvmMethod>.ReadAnnotations(_runtimeVisibleAnnotation.Annotations, classFile);
                         break;
                     case AttributeName.RuntimeInvisibleAnnotations:
                         if (classFile.MajorVersion < 49)
@@ -122,7 +121,7 @@ namespace IKVM.CoreLib.Linking
 
                         var _runtimeInvisibleAnnotations = (RuntimeInvisibleAnnotationsAttribute)attribute;
 
-                        foreach (object[] annot in ClassFile<TTypeSystem, TType, TMember, TField, TMethod>.ReadAnnotations(_runtimeInvisibleAnnotations.Annotations, classFile))
+                        foreach (object[] annot in ClassFile<TJvmLinkerSystem, TJvmType, TJvmMember, TJvmField, TJvmMethod>.ReadAnnotations(_runtimeInvisibleAnnotations.Annotations, classFile))
                         {
                             if (annot[1].Equals("Likvm/lang/Property;"))
                             {
@@ -141,7 +140,7 @@ namespace IKVM.CoreLib.Linking
                             goto default;
 
                         classFile.Constants.CreateUtf8ConstantPoolItems();
-                        runtimeVisibleTypeAnnotations = ClassFile<TTypeSystem, TType, TMember, TField, TMethod>.ReadTypeAnnotations(attribute);
+                        runtimeVisibleTypeAnnotations = ClassFile<TJvmLinkerSystem, TJvmType, TJvmMember, TJvmField, TJvmMethod>.ReadTypeAnnotations(attribute);
                         break;
                     default:
                         break;
@@ -150,7 +149,7 @@ namespace IKVM.CoreLib.Linking
 
         }
 
-        private void DecodePropertyAnnotation(ClassFile<TTypeSystem, TType, TMember, TField, TMethod> classFile, object[] annot)
+        private void DecodePropertyAnnotation(ClassFile<TJvmLinkerSystem, TJvmType, TJvmMember, TJvmField, TJvmMethod> classFile, object[] annot)
         {
             if (propertyGetterSetter != null)
             {
@@ -191,9 +190,9 @@ namespace IKVM.CoreLib.Linking
             }
         }
 
-        protected override void ValidateSig(ClassFile<TTypeSystem, TType, TMember, TField, TMethod> classFile, string descriptor)
+        protected override void ValidateSig(ClassFile<TJvmLinkerSystem, TJvmType, TJvmMember, TJvmField, TJvmMethod> classFile, string descriptor)
         {
-            if (!ClassFile<TTypeSystem, TType, TMember, TField, TMethod>.IsValidFieldDescriptor(descriptor))
+            if (!ClassFile<TJvmLinkerSystem, TJvmType, TJvmMember, TJvmField, TJvmMethod>.IsValidFieldDescriptor(descriptor))
                 throw new ClassFormatException("{0} (Field \"{1}\" has invalid signature \"{2}\")", classFile.Name, this.Name, descriptor);
         }
 

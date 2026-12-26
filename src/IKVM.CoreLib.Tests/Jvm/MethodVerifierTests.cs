@@ -15,11 +15,11 @@ using IKVM.CoreLib.Tests.Linking;
 using Microsoft.VisualStudio.TestTools.UnitTesting;
 
 using ClassFile = IKVM.CoreLib.Linking.ClassFile<IKVM.CoreLib.Tests.Linking.TestJvmTypeSystem, IKVM.CoreLib.Tests.Linking.TestJavaType, IKVM.CoreLib.Tests.Linking.TestJavaMember, IKVM.CoreLib.Tests.Linking.TestJavaField, IKVM.CoreLib.Tests.Linking.TestJavaMethod>;
-using CodeInfo = IKVM.CoreLib.Jvm.CodeInfo<IKVM.CoreLib.Tests.Linking.TestJvmTypeSystem, IKVM.CoreLib.Tests.Linking.TestJavaType, IKVM.CoreLib.Tests.Linking.TestJavaMember, IKVM.CoreLib.Tests.Linking.TestJavaField, IKVM.CoreLib.Tests.Linking.TestJavaMethod>;
+using CodeInfo = IKVM.CoreLib.Jvm.CodeInfo<IKVM.CoreLib.Tests.Linking.TestJvmTypeSystem, IKVM.CoreLib.Tests.Linking.TestJavaType>;
 using ConstantPoolItemMI = IKVM.CoreLib.Linking.ConstantPoolItemMI<IKVM.CoreLib.Tests.Linking.TestJvmTypeSystem, IKVM.CoreLib.Tests.Linking.TestJavaType, IKVM.CoreLib.Tests.Linking.TestJavaMember, IKVM.CoreLib.Tests.Linking.TestJavaField, IKVM.CoreLib.Tests.Linking.TestJavaMethod>;
-using InstructionState = IKVM.CoreLib.Jvm.InstructionState<IKVM.CoreLib.Tests.Linking.TestJvmTypeSystem, IKVM.CoreLib.Tests.Linking.TestJavaType, IKVM.CoreLib.Tests.Linking.TestJavaMember, IKVM.CoreLib.Tests.Linking.TestJavaField, IKVM.CoreLib.Tests.Linking.TestJavaMethod>;
+using InstructionState = IKVM.CoreLib.Jvm.InstructionState<IKVM.CoreLib.Tests.Linking.TestJvmTypeSystem, IKVM.CoreLib.Tests.Linking.TestJavaType>;
 using Method = IKVM.CoreLib.Linking.Method<IKVM.CoreLib.Tests.Linking.TestJvmTypeSystem, IKVM.CoreLib.Tests.Linking.TestJavaType, IKVM.CoreLib.Tests.Linking.TestJavaMember, IKVM.CoreLib.Tests.Linking.TestJavaField, IKVM.CoreLib.Tests.Linking.TestJavaMethod>;
-using MethodVerifier = IKVM.CoreLib.Jvm.MethodVerifier<IKVM.CoreLib.Tests.Linking.TestJvmTypeSystem, IKVM.CoreLib.Tests.Linking.TestJavaType, IKVM.CoreLib.Tests.Linking.TestJavaMember, IKVM.CoreLib.Tests.Linking.TestJavaField, IKVM.CoreLib.Tests.Linking.TestJavaMethod>;
+using MethodVerifier = IKVM.CoreLib.Jvm.MethodVerifier<IKVM.CoreLib.Tests.Linking.TestJvmTypeSystem, IKVM.CoreLib.Tests.Linking.TestJvmTypeSystem, IKVM.CoreLib.Tests.Linking.TestJavaType, IKVM.CoreLib.Tests.Linking.TestJavaMember, IKVM.CoreLib.Tests.Linking.TestJavaField, IKVM.CoreLib.Tests.Linking.TestJavaMethod>;
 
 namespace IKVM.CoreLib.Tests.Jvm
 {
