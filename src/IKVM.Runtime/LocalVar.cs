@@ -22,15 +22,18 @@
   
 */
 
+using IKVM.CoreLib.Verification;
+
 namespace IKVM.Runtime
 {
 
-    sealed class LocalVar
+    sealed class LocalVar<TJvmType>
+        where TJvmType : class
 	{
 
 		internal bool isArg;
 		internal int local;
-		internal VerificationType type;
+		internal VerificationType<TJvmType> type;
 		internal CodeEmitterLocal builder;
 		// the entry of the local variable table, set only when debugging symbols are emitted
 		internal string name;

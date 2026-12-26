@@ -4,7 +4,6 @@ global using Method = IKVM.CoreLib.Linking.Method<IKVM.Runtime.RuntimeJvmTypeSys
 
 global using ConstantPoolItemClass = IKVM.CoreLib.Linking.ConstantPoolItemClass<IKVM.Runtime.RuntimeJvmTypeSystem, IKVM.Runtime.RuntimeJavaType, IKVM.Runtime.RuntimeJavaMember, IKVM.Runtime.RuntimeJavaField, IKVM.Runtime.RuntimeJavaMethod>;
 global using ConstantPoolItemFieldref = IKVM.CoreLib.Linking.ConstantPoolItemFieldref<IKVM.Runtime.RuntimeJvmTypeSystem, IKVM.Runtime.RuntimeJavaType, IKVM.Runtime.RuntimeJavaMember, IKVM.Runtime.RuntimeJavaField, IKVM.Runtime.RuntimeJavaMethod>;
-global using ConstantPoolItemFMI = IKVM.CoreLib.Linking.ConstantPoolItemFMI<IKVM.Runtime.RuntimeJvmTypeSystem, IKVM.Runtime.RuntimeJavaType, IKVM.Runtime.RuntimeJavaMember, IKVM.Runtime.RuntimeJavaField, IKVM.Runtime.RuntimeJavaMethod>;
 global using ConstantPoolItemInvokeDynamic = IKVM.CoreLib.Linking.ConstantPoolItemInvokeDynamic<IKVM.Runtime.RuntimeJvmTypeSystem, IKVM.Runtime.RuntimeJavaType, IKVM.Runtime.RuntimeJavaMember, IKVM.Runtime.RuntimeJavaField, IKVM.Runtime.RuntimeJavaMethod>;
 global using ConstantPoolItemMethodHandle = IKVM.CoreLib.Linking.ConstantPoolItemMethodHandle<IKVM.Runtime.RuntimeJvmTypeSystem, IKVM.Runtime.RuntimeJavaType, IKVM.Runtime.RuntimeJavaMember, IKVM.Runtime.RuntimeJavaField, IKVM.Runtime.RuntimeJavaMethod>;
 global using ConstantPoolItemMethodType = IKVM.CoreLib.Linking.ConstantPoolItemMethodType<IKVM.Runtime.RuntimeJvmTypeSystem, IKVM.Runtime.RuntimeJavaType, IKVM.Runtime.RuntimeJavaMember, IKVM.Runtime.RuntimeJavaField, IKVM.Runtime.RuntimeJavaMethod>;

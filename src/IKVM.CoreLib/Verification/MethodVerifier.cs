@@ -175,7 +175,7 @@ namespace IKVM.CoreLib.Verification
 
         TJvmType ArrayOf(TJvmType elementType) => _typeSystem.MakeArrayType(elementType, 1);
 
-        bool IsUnloadable(VerificationType<TJvmType> type) => type.IsReference && _typeSystem.IsUnloadable(type.Type);
+        protected bool IsUnloadable(VerificationType<TJvmType> type) => type.IsReference && _typeSystem.IsUnloadable(type.Type);
 
         bool IsNullOrUnloadable(VerificationType<TJvmType> type) => type.IsNull || IsUnloadable(type);
 

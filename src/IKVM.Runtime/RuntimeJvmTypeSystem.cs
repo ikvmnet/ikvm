@@ -11,10 +11,11 @@ namespace IKVM.Runtime
     /// <summary>
     /// Implements what the linker and the verifier ask, over the runtime's Java types:
     /// <see cref="IJvmLinkerSystem{TJvmType, TJvmMember, TJvmField, TJvmMethod}"/> and
-    /// <see cref="IJvmVerifierSystem{TJvmType}"/>. Because one struct implements every subsystem's interface, the runtime
-    /// passes it for each of their type parameters.
+    /// <see cref="IJvmVerifierSystem{TJvmType}"/>. The other part of this struct implements what the compiler asks about
+    /// Java types and about .NET types. Because one struct implements every subsystem's interface, the runtime passes it for
+    /// each of their type parameters.
     /// </summary>
-    readonly struct RuntimeJvmTypeSystem : IJvmLinkerSystem<RuntimeJavaType, RuntimeJavaMember, RuntimeJavaField, RuntimeJavaMethod>, IJvmVerifierSystem<RuntimeJavaType>
+    readonly partial struct RuntimeJvmTypeSystem : IJvmLinkerSystem<RuntimeJavaType, RuntimeJavaMember, RuntimeJavaField, RuntimeJavaMethod>, IJvmVerifierSystem<RuntimeJavaType>
     {
 
         readonly RuntimeContext _context;

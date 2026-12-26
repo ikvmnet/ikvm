@@ -113,6 +113,28 @@ namespace IKVM.CoreLib.Verification
         }
 
         /// <summary>
+        /// Gets the JVM type of a value of the given verification type: the primitive type, the verifier's null type, or the
+        /// type of a reference without its annotations. Returns <c>null</c> for top.
+        /// </summary>
+        /// <param name="type"></param>
+        /// <returns></returns>
+        /// <exception cref="InvalidOperationException">The type is uninitialized, and so has no value yet.</exception>
+        internal TJvmType? ToType(VerificationType<TJvmType> type)
+        {
+            return type.Kind switch
+            {
+                VerificationTypeKind.Top => null,
+                VerificationTypeKind.Int => _typeSystem.TypeOfInt,
+                VerificationTypeKind.Float => _typeSystem.TypeOfFloat,
+                VerificationTypeKind.Long => _typeSystem.TypeOfLong,
+                VerificationTypeKind.Double => _typeSystem.TypeOfDouble,
+                VerificationTypeKind.Null => _typeSystem.TypeOfVerifierNull,
+                VerificationTypeKind.Reference => type.Type,
+                _ => throw new InvalidOperationException($"The verification type {type} has no JVM type."),
+            };
+        }
+
+        /// <summary>
         /// Clears the fault block exception at the start of the handler at the given instruction, because the handler
         /// is not a fault block.
         /// </summary>

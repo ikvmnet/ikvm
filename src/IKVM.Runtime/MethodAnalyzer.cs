@@ -29,6 +29,7 @@ using System.Text;
 using IKVM.ByteCode;
 using IKVM.CoreLib.Linking;
 using IKVM.CoreLib.Runtime;
+using IKVM.CoreLib.Verification;
 
 #if IMPORTER
 using IKVM.Tools.Importer;
@@ -246,7 +247,7 @@ namespace IKVM.Runtime
                                 {
                                     stack.PopInt();
                                     var tw = stack.PopArrayType();
-                                    if (tw.IsUnloadable())
+                                    if (IsUnloadable(tw))
                                         ConditionalPatchNoClassDefFoundError(ref instructions[i], tw.Type);
 
                                     break;
@@ -256,7 +257,7 @@ namespace IKVM.Runtime
                                     stack.PopObjectType();
                                     stack.PopInt();
                                     var tw = stack.PopArrayType();
-                                    if (tw.IsUnloadable())
+                                    if (IsUnloadable(tw))
                                     {
                                         ConditionalPatchNoClassDefFoundError(ref instructions[i], tw.Type);
                                     }
@@ -383,7 +384,9 @@ namespace IKVM.Runtime
             return sb.ToString();
         }
 
-        internal static InstructionFlags[] ComputePartialReachability(CodeInfo codeInfo, Instruction[] instructions, UntangledExceptionTable exceptions, int initialInstructionIndex, bool skipFaultBlocks)
+        internal static InstructionFlags[] ComputePartialReachability<TJvmVerifierSystem, TJvmType>(CodeInfo<TJvmVerifierSystem, TJvmType> codeInfo, Instruction[] instructions, UntangledExceptionTable exceptions, int initialInstructionIndex, bool skipFaultBlocks)
+            where TJvmVerifierSystem : struct, IJvmVerifierSystem<TJvmType>
+            where TJvmType : class
         {
             var flags = new InstructionFlags[instructions.Length];
             flags[initialInstructionIndex] |= InstructionFlags.Reachable;
@@ -391,7 +394,9 @@ namespace IKVM.Runtime
             return flags;
         }
 
-        static void UpdatePartialReachability(InstructionFlags[] flags, CodeInfo codeInfo, Instruction[] instructions, UntangledExceptionTable exceptions, bool skipFaultBlocks)
+        static void UpdatePartialReachability<TJvmVerifierSystem, TJvmType>(InstructionFlags[] flags, CodeInfo<TJvmVerifierSystem, TJvmType> codeInfo, Instruction[] instructions, UntangledExceptionTable exceptions, bool skipFaultBlocks)
+            where TJvmVerifierSystem : struct, IJvmVerifierSystem<TJvmType>
+            where TJvmType : class
         {
             var done = false;
 

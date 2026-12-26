@@ -33,6 +33,8 @@ using IKVM.ByteCode.Decoding;
 using IKVM.CoreLib.Linking;
 
 
+using Compiler = IKVM.Runtime.Compiler<IKVM.Runtime.RuntimeJvmTypeSystem, IKVM.Runtime.RuntimeByteCodeJavaType.FinishContext, IKVM.Runtime.RuntimeJvmTypeSystem, IKVM.Runtime.RuntimeJvmTypeSystem, IKVM.Runtime.RuntimeJavaType, IKVM.Runtime.RuntimeJavaMember, IKVM.Runtime.RuntimeJavaField, IKVM.Runtime.RuntimeJavaMethod>;
+
 #if IMPORTER
 using IKVM.Reflection;
 using IKVM.Reflection.Emit;
@@ -53,7 +55,7 @@ namespace IKVM.Runtime
     partial class RuntimeByteCodeJavaType
     {
 
-        internal sealed class FinishContext
+        internal sealed class FinishContext : ICompilingClass<RuntimeJavaType, RuntimeJavaMethod>
         {
 
             readonly RuntimeContext context;
@@ -104,7 +106,8 @@ namespace IKVM.Runtime
                 get { return wrapper; }
             }
 
-            internal T GetValue<T>(int key)
+            /// <inheritdoc />
+            public T GetValue<T>(int key)
                 where T : class, new()
             {
                 items ??= new List<Item>();
@@ -120,7 +123,8 @@ namespace IKVM.Runtime
                 return val;
             }
 
-            internal void EmitDynamicClassLiteral(CodeEmitter ilgen, RuntimeJavaType tw, bool dynamicCallerID)
+            /// <inheritdoc />
+            public void EmitDynamicClassLiteral(CodeEmitter ilgen, RuntimeJavaType tw, bool dynamicCallerID)
             {
                 Debug.Assert(tw.IsUnloadable);
 
@@ -153,7 +157,8 @@ namespace IKVM.Runtime
                 ilgen.Emit(OpCodes.Call, method);
             }
 
-            internal void EmitHostCallerID(CodeEmitter ilgen)
+            /// <inheritdoc />
+            public void EmitHostCallerID(CodeEmitter ilgen)
             {
 #if IMPORTER || FIRST_PASS
                 throw new InvalidOperationException();
@@ -163,7 +168,8 @@ namespace IKVM.Runtime
 #endif
             }
 
-            internal void EmitCallerID(CodeEmitter ilgen, bool dynamic)
+            /// <inheritdoc />
+            public void EmitCallerID(CodeEmitter ilgen, bool dynamic)
             {
 #if !FIRST_PASS && !IMPORTER
                 if (dynamic)
@@ -2030,7 +2036,7 @@ namespace IKVM.Runtime
                 if (classLoader.EmitSymbols && classFile.SourcePath != null)
                     ilGenerator.DefineSymbolDocument(classLoader.GetTypeWrapperFactory().ModuleBuilder, classFile.SourcePath, SymLanguageType.Java, Guid.Empty, SymDocumentType.Text);
 
-                Compiler.Compile(this, host, wrapper, methods[methodIndex], classFile, m, ilGenerator, classLoader.EmitSymbols, classLoader.EmitStackTraceInfo, out var result);
+                Compiler.Compile(context.TypeSystem, this, host, wrapper, methods[methodIndex], classFile, m, ilGenerator, classLoader.EmitSymbols, classLoader.EmitStackTraceInfo, out var result);
                 switch (result.Error)
                 {
                     case VerifyException x:
@@ -2220,7 +2226,11 @@ namespace IKVM.Runtime
                 return cb;
             }
 
-            internal TypeBuilder DefineIndyCallSiteType()
+            /// <inheritdoc />
+            public bool EmitLambdaMetafactory(CodeEmitter ilgen, InvokeDynamicConstantHandle handle) => LambdaMetafactory.Emit(this, classFile, handle.Slot, classFile.GetInvokeDynamic(handle), ilgen);
+
+            /// <inheritdoc />
+            public TypeBuilder DefineIndyCallSiteType()
             {
                 int id = nestedTypeBuilders == null ? 0 : nestedTypeBuilders.Count;
                 var tb = typeBuilder.DefineNestedType(NestedTypeName.IndyCallSite + id, TypeAttributes.NestedPrivate | TypeAttributes.Abstract | TypeAttributes.Sealed | TypeAttributes.BeforeFieldInit);
@@ -2228,7 +2238,8 @@ namespace IKVM.Runtime
                 return tb;
             }
 
-            internal TypeBuilder DefineMethodTypeConstantType(MethodTypeConstantHandle handle)
+            /// <inheritdoc />
+            public TypeBuilder DefineMethodTypeConstantType(MethodTypeConstantHandle handle)
             {
                 var tb = typeBuilder.DefineNestedType(NestedTypeName.MethodTypeConstant + handle.Slot, TypeAttributes.NestedPrivate | TypeAttributes.Sealed | TypeAttributes.Abstract | TypeAttributes.BeforeFieldInit);
                 RegisterNestedTypeBuilder(tb);
@@ -2249,22 +2260,26 @@ namespace IKVM.Runtime
                 return typeBuilder.DefineMethod(name, MethodAttributes.PrivateScope | MethodAttributes.Static, returnType, parameterTypes);
             }
 
-            internal MethodBuilder DefineMethodHandleDispatchStub(Type returnType, Type[] parameterTypes)
+            /// <inheritdoc />
+            public MethodBuilder DefineMethodHandleDispatchStub(Type returnType, Type[] parameterTypes)
             {
                 return DefineHelperMethod("__<>MHC", returnType, parameterTypes);
             }
 
-            internal FieldBuilder DefineMethodHandleInvokeCacheField(Type fieldType)
+            /// <inheritdoc />
+            public FieldBuilder DefineMethodHandleInvokeCacheField(Type fieldType)
             {
                 return typeBuilder.DefineField("__<>invokeCache", fieldType, FieldAttributes.Static | FieldAttributes.PrivateScope);
             }
 
-            internal FieldBuilder DefineDynamicMethodHandleCacheField()
+            /// <inheritdoc />
+            public FieldBuilder DefineDynamicMethodHandleCacheField()
             {
                 return typeBuilder.DefineField("__<>dynamicMethodHandleCache", context.JavaBase.TypeOfJavaLangInvokeMethodHandle.TypeAsSignatureType, FieldAttributes.Static | FieldAttributes.PrivateScope);
             }
 
-            internal FieldBuilder DefineDynamicMethodTypeCacheField()
+            /// <inheritdoc />
+            public FieldBuilder DefineDynamicMethodTypeCacheField()
             {
                 return typeBuilder.DefineField("__<>dynamicMethodTypeCache", context.JavaBase.TypeOfJavaLangInvokeMethodType.TypeAsSignatureType, FieldAttributes.Static | FieldAttributes.PrivateScope);
             }
@@ -2274,7 +2289,8 @@ namespace IKVM.Runtime
                 return DefineHelperMethod("__<>", returnType, parameterTypes);
             }
 
-            internal MethodInfo GetInvokeSpecialStub(RuntimeJavaMethod method)
+            /// <inheritdoc />
+            public MethodInfo GetInvokeSpecialStub(RuntimeJavaMethod method)
             {
                 invokespecialstubcache ??= new Dictionary<MethodKey, MethodInfo>();
 
@@ -2314,19 +2330,20 @@ namespace IKVM.Runtime
                 return mi;
             }
 
-#if !IMPORTER
-
-            internal void EmitLiveObjectLoad(CodeEmitter ilgen, object value)
+            /// <inheritdoc />
+            public void EmitLiveObjectLoad(CodeEmitter ilgen, object value)
             {
+#if IMPORTER
+                throw new InvalidOperationException();
+#else
                 liveObjects ??= new List<object>();
                 var fi = TypeBuilder.GetField(typeof(IKVM.Runtime.LiveObjectHolder<>).MakeGenericType(typeBuilder), typeof(IKVM.Runtime.LiveObjectHolder<>).GetField("values", BindingFlags.Static | BindingFlags.Public));
                 ilgen.Emit(OpCodes.Ldsfld, fi);
                 ilgen.EmitLdc_I4(liveObjects.Count);
                 ilgen.Emit(OpCodes.Ldelem_Ref);
                 liveObjects.Add(value);
-            }
-
 #endif
+            }
         }
     }
 
