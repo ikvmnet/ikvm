@@ -47,24 +47,21 @@ namespace IKVM.Reflection.Emit
         /// <exception cref="InvalidOperationException">The containing type has been created.</exception>
         public void SetLocalSymInfo(string name, int startOffset, int endOffset)
         {
-            var module = _method.ModuleBuilder;
             if (_method.IsTypeCreated())
                 throw new InvalidOperationException("Unable to change after type has been created.");
 
-            // generate field signature representing type
-            var signature = SignatureHelper.GetFieldSigHelper(module);
-            signature.AddArgument(LocalType);
-            var array = signature.GetSignature();
-
+            // unlike System.Reflection.Emit, no field signature of the type is encoded: a Portable PDB records only
+            // the name and the slot of a local, and the signature would be kept for every named local until the
+            // module is written
             var currentActiveScopeIndex = _method.GetILGenerator().ScopeTree.GetCurrentActiveScopeIndex();
             if (currentActiveScopeIndex == -1)
             {
                 _method.LocalSymInfo ??= new();
-                _method.LocalSymInfo.AddLocalSymInfo(name, array, LocalIndex, startOffset, endOffset);
+                _method.LocalSymInfo.AddLocalSymInfo(name, LocalIndex, startOffset, endOffset);
                 return;
             }
 
-            _method.GetILGenerator().ScopeTree.AddLocalSymInfoToCurrentScope(name, array, LocalIndex, startOffset, endOffset);
+            _method.GetILGenerator().ScopeTree.AddLocalSymInfoToCurrentScope(name, LocalIndex, startOffset, endOffset);
         }
 
     }
