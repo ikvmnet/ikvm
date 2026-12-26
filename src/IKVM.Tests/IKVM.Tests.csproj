@@ -19,6 +19,10 @@
     </ItemGroup>
 
     <ItemGroup>
+        <Compile Include="..\IKVM.CoreLib.Tests\Linking\Test*.cs" LinkBase="Linking" />
+    </ItemGroup>
+
+    <ItemGroup>
         <EmbeddedResource Include="**\*.java" />
         <EmbeddedResource Include="Runtime\Vfs\VfsTestResource.txt" />
         <EmbeddedResource Include="Runtime\CompilerSnapshots\*.il" LogicalName="CompilerSnapshots/%(Filename)%(Extension)" />

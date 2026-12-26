@@ -29,20 +29,28 @@ namespace IKVM.Tests.Runtime
 
         public static void Match(string name, string actual, [CallerFilePath] string callerFilePath = "")
         {
-            actual = Normalize(actual);
-            var fileName = name + FileSuffix;
-
             if (string.Equals(Environment.GetEnvironmentVariable(UpdateVariable), "true", StringComparison.OrdinalIgnoreCase))
             {
                 // the max stack of .NET 6 is not the one to record
                 if (Environment.Version.Major == 6)
                     return;
 
-                var path = Path.Combine(Path.GetDirectoryName(callerFilePath), "CompilerSnapshots", fileName);
+                var path = Path.Combine(Path.GetDirectoryName(callerFilePath), "CompilerSnapshots", name + FileSuffix);
                 Directory.CreateDirectory(Path.GetDirectoryName(path));
-                File.WriteAllText(path, actual);
+                File.WriteAllText(path, Normalize(actual));
                 return;
             }
+
+            MatchRecorded(name, actual);
+        }
+
+        /// <summary>
+        /// Compares text against a snapshot that another test records, so never writes it.
+        /// </summary>
+        public static void MatchRecorded(string name, string actual)
+        {
+            actual = Normalize(actual);
+            var fileName = name + FileSuffix;
 
             using var stream = typeof(SnapshotAssert).Assembly.GetManifestResourceStream("CompilerSnapshots/" + fileName);
             if (stream == null)
