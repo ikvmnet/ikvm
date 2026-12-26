@@ -821,7 +821,20 @@ JNIEXPORT jint JNICALL JNI_OnLoad(JavaVM* vm, void* reserved)
     return JNI_VERSION_1_8;
 }
 
+// tells NativeLibraryTests, with a method of the class loader that goes away
 JNIEXPORT void JNICALL JNI_OnUnload(JavaVM* vm, void* reserved)
 {
+    JNIEnv* env;
+    if ((*vm)->GetEnv(vm, (void**)&env, JNI_VERSION_1_8) != JNI_OK)
+        return;
 
+    jclass testsClass = (*env)->FindClass(env, "ikvm/tests/jni/JniTests");
+    if (testsClass == 0)
+        return;
+
+    jmethodID method = (*env)->GetStaticMethodID(env, testsClass, "onUnload", "()V");
+    if (method == 0)
+        return;
+
+    (*env)->CallStaticVoidMethod(env, testsClass, method);
 }

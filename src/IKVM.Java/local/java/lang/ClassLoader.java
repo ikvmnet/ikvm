@@ -1718,6 +1718,8 @@ public abstract class ClassLoader {
         boolean isBuiltin;
         // Indicates if the native library is loaded
         boolean loaded;
+        // [IKVM] set once the garbage collector has found the native library
+        private boolean finalizing;
         native void load(String name, boolean isBuiltin);
 
         native long find(String name);
@@ -1730,6 +1732,14 @@ public abstract class ClassLoader {
         }
 
         protected void finalize() {
+            // [IKVM] Objects found together with this one can have finalizers that call the native library. The next
+            // time the garbage collector finds this object, all of them have run.
+            if (loaded && !finalizing) {
+                finalizing = true;
+                cli.System.GC.ReRegisterForFinalize(this);
+                return;
+            }
+
             synchronized (loadedLibraryNames) {
                 if (fromClass.getClassLoader() != null && loaded) {
                     /* remove the native library name */

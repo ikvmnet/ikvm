@@ -110,7 +110,7 @@ namespace IKVM.Tests.Runtime
                 c.getMethod("getpid").invoke(null).Should().Be(java.lang.Integer.valueOf(process.Id));
             }
 
-            return new System.WeakReference(c);
+            return Unloading.Track(c);
         }
 
         [TestMethod]
