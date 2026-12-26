@@ -189,8 +189,34 @@ namespace IKVM.Runtime
                 this.interfaces[i] = iface;
             }
 
+#if NETFRAMEWORK && !IMPORTER
+            if (IsCollectible)
+                VerifyCollectible(f);
+#endif
+
             impl = new JavaTypeImpl(host, f, this);
         }
+
+#if NETFRAMEWORK && !IMPORTER
+
+        /// <summary>
+        /// Refuses a class that .NET Framework can't load from an assembly that can be unloaded.
+        /// </summary>
+        /// <param name="f"></param>
+        void VerifyCollectible(ClassFile f)
+        {
+            for (var type = BaseTypeWrapper; type != null; type = type.BaseTypeWrapper)
+                if (type.TypeAsTBD == typeof(ContextBoundObject))
+                    throw new VerifyException("Class " + f.Name + " extends " + type.Name + ", which .NET Framework doesn't support for the classes of a class loader that can be unloaded");
+
+            foreach (var field in f.Fields)
+                if (field.Annotations != null)
+                    foreach (object[] annotation in field.Annotations)
+                        if (annotation[1] is "Lcli/System/ThreadStaticAttribute$Annotation;" or "Lcli/System/ContextStaticAttribute$Annotation;")
+                            throw new VerifyException("Field " + f.Name + "." + field.Name + " is static per thread or context, which .NET Framework doesn't support for the classes of a class loader that can be unloaded");
+        }
+
+#endif
 
         private void VerifyDelegate(ClassFile f)
         {
@@ -362,10 +388,10 @@ namespace IKVM.Runtime
             }
         }
 
-#if NET && !IMPORTER
+#if !IMPORTER
 
-        // classes are compiled into dynamic assemblies that are never unloaded
-        protected override bool GetIsCollectible() => false;
+        /// <inheritdoc />
+        protected override bool GetIsCollectible() => ClassLoader.GetTypeWrapperFactory().IsCollectible;
 
 #endif
 
@@ -662,6 +688,16 @@ namespace IKVM.Runtime
         protected abstract TypeBuilder DefineGhostType(string mangledTypeName, TypeAttributes typeAttribs);
 
 #endif // IMPORTER
+
+        /// <summary>
+        /// Gets whether the class can have P/Invoke methods.
+        /// </summary>
+        bool SupportsPInvoke =>
+#if NETFRAMEWORK && !IMPORTER
+            IsCollectible == false;
+#else
+            true;
+#endif
 
         private bool IsPInvokeMethod(Method m)
         {

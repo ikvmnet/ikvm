@@ -605,7 +605,7 @@ namespace IKVM.Runtime
         {
             ResolveField();
             var ft = FieldTypeWrapper.IsPrimitive ? FieldTypeWrapper.TypeAsSignatureType : typeof(object);
-            var dm = new DynamicMethod($"__<UnsafeVolatileGet>__{DeclaringType.Name.Replace(".", "_")}__{Name}", ft, new[] { typeof(object) }, DeclaringType.TypeAsTBD.Module, true);
+            var dm = DynamicMethodUtil.Create($"__<UnsafeVolatileGet>__{DeclaringType.Name.Replace(".", "_")}__{Name}", DeclaringType.TypeAsTBD, true, ft, new[] { typeof(object) });
             var il = JVM.Context.CodeEmitterFactory.Create(dm);
 
             if (IsStatic == false)

@@ -8,8 +8,11 @@ using Microsoft.VisualStudio.TestTools.UnitTesting;
 
 #if NET
 using System.Reflection;
+using System.Reflection.Emit;
 using System.Runtime.CompilerServices;
 using System.Runtime.Loader;
+
+using IKVM.Runtime;
 #endif
 
 namespace IKVM.Tests.Runtime
@@ -68,6 +71,31 @@ namespace IKVM.Tests.Runtime
 
         public class AttributeSample : Attribute
         {
+
+        }
+
+        public interface InterfaceSample
+        {
+
+            int GetNumber();
+
+        }
+
+        /// <summary>
+        /// Gives the same answer to every call of a proxy.
+        /// </summary>
+        class SampleInvocationHandler : global::java.lang.reflect.InvocationHandler
+        {
+
+            public object Result;
+
+            public int Calls;
+
+            public object invoke(object proxy, global::java.lang.reflect.Method method, object[] args)
+            {
+                Calls++;
+                return Result;
+            }
 
         }
 
@@ -223,6 +251,38 @@ namespace IKVM.Tests.Runtime
             }));
         }
 
+        static ModuleBuilder DefineCollectibleModule(string name)
+        {
+            return AssemblyBuilder.DefineDynamicAssembly(new AssemblyName(name), AssemblyBuilderAccess.RunAndCollect).DefineDynamicModule(name);
+        }
+
+        [MethodImpl(MethodImplOptions.NoInlining)]
+        static WeakReference InvokeMethodOfDerivedClass()
+        {
+            // the assembly that refers to the other one is the older one, as it is with the classes of two class loaders
+            var m = DefineCollectibleModule("Derived");
+            var b = DefineCollectibleModule("Base").DefineType("Base", TypeAttributes.Public).CreateType();
+            var d = m.DefineType("Derived", TypeAttributes.Public, b);
+            var g = d.DefineMethod("GetNumber", MethodAttributes.Public | MethodAttributes.Static, typeof(int), Type.EmptyTypes).GetILGenerator();
+            g.Emit(OpCodes.Ldc_I4_5);
+            g.Emit(OpCodes.Ret);
+
+            var c = GetClass(d.CreateType());
+            c.getSuperclass().Should().BeSameAs(GetClass(b));
+            c.getMethod("GetNumber").invoke(null).Should().Be(global::java.lang.Integer.valueOf(5));
+            return new WeakReference(c);
+        }
+
+        /// <summary>
+        /// The CLR can crash after two assemblies went away together, if the one that refers to the other owns a dynamic method.
+        /// </summary>
+        [TestMethod]
+        public void AssembliesThatReferToEachOtherCanBeUnloadedTogether()
+        {
+            for (int n = 0; n < 5; n++)
+                ShouldBeUnloaded(InvokeMethodOfDerivedClass());
+        }
+
         static byte[] Write(object o)
         {
             var b = new global::java.io.ByteArrayOutputStream();
@@ -260,6 +320,73 @@ namespace IKVM.Tests.Runtime
                 var c = s.readObject();
                 c.GetType().Should().BeSameAs(o.GetType());
                 c.GetType().GetField(nameof(SerializableSample.Number)).GetValue(c).Should().Be(5);
+            }));
+        }
+
+        static InvokeCache<MH<global::java.lang.invoke.MethodHandle, object, object>> invokeCache;
+
+        /// <summary>
+        /// Does what a call of <see cref="global::java.lang.invoke.MethodHandle"/>.invoke is compiled into.
+        /// </summary>
+        static object Invoke(global::java.lang.invoke.MethodHandle handle, object arg)
+        {
+            return ByteCodeHelper.GetDelegateForInvoke<MH<global::java.lang.invoke.MethodHandle, object, object>>(handle, null, ref invokeCache)(handle, arg);
+        }
+
+        /// <summary>
+        /// Every such call remembers what it needs for the first type of a method handle it has seen.
+        /// </summary>
+        [TestMethod]
+        public void AssemblyCanBeUnloadedAfterMethodHandlesWithItsTypesWereInvoked()
+        {
+            for (int n = 0; n < 2; n++)
+            {
+                ShouldBeUnloaded(UseAndUnload(type =>
+                {
+                    var a = Array.CreateInstance(type, 1);
+                    var o = Activator.CreateInstance(type);
+                    var fixedArity = global::java.lang.invoke.MethodHandles.identity(GetClass(a.GetType()));
+                    var variableArity = fixedArity.asVarargsCollector(GetClass(a.GetType()));
+
+                    // the second time, the call knows the type
+                    for (int i = 0; i < 2; i++)
+                    {
+                        Invoke(fixedArity, a).Should().BeSameAs(a);
+                        Invoke(variableArity, o).Should().BeAssignableTo<Array>().Which.GetValue(0).Should().BeSameAs(o);
+                        Invoke(global::java.lang.invoke.MethodHandles.identity(GetClass(type)), o).Should().BeSameAs(o);
+                    }
+                }));
+            }
+        }
+
+        /// <summary>
+        /// The class of a proxy is compiled at run time, and refers to the assembly of the interface.
+        /// </summary>
+        [TestMethod]
+        public void AssemblyCanBeUnloadedAfterItsInterfaceWasImplementedByProxy()
+        {
+            ShouldBeUnloaded(UseAndUnload(type =>
+            {
+                var t = type.Assembly.GetType(typeof(InterfaceSample).FullName, true);
+                var h = new SampleInvocationHandler() { Result = global::java.lang.Integer.valueOf(5) };
+                var p = global::java.lang.reflect.Proxy.newProxyInstance(GetClass(t).getClassLoader(), [GetClass(t)], h);
+                t.GetMethod(nameof(InterfaceSample.GetNumber)).Invoke(p, null).Should().Be(5);
+                h.Calls.Should().Be(1);
+            }));
+        }
+
+        /// <summary>
+        /// The class of such a proxy only has to do with the assembly because of its class loader.
+        /// </summary>
+        [TestMethod]
+        public void AssemblyCanBeUnloadedAfterItsClassLoaderHadProxy()
+        {
+            ShouldBeUnloaded(UseAndUnload(type =>
+            {
+                var h = new SampleInvocationHandler();
+                var p = (global::java.lang.Runnable)global::java.lang.reflect.Proxy.newProxyInstance(GetClass(type).getClassLoader(), [typeof(global::java.lang.Runnable)], h);
+                p.run();
+                h.Calls.Should().Be(1);
             }));
         }
 
@@ -395,6 +522,48 @@ namespace IKVM.Tests.Runtime
             }));
 
             results.Should().Equal(5, true, 5, true);
+        }
+
+        [TestMethod]
+        public void FinalizersCanUseProxiesWhileTheAssemblyIsUnloaded()
+        {
+            new Action(() => new JavaThreadUser())();
+            Collect();
+
+            var results = new List<object>();
+
+            ShouldBeUnloaded(UseAndUnload(type =>
+            {
+                var t = type.Assembly.GetType(typeof(FinalizedSample).FullName, true);
+                var i = type.Assembly.GetType(typeof(InterfaceSample).FullName, true);
+                var h = new SampleInvocationHandler() { Result = global::java.lang.Integer.valueOf(5) };
+                object CreateProxy() => global::java.lang.reflect.Proxy.newProxyInstance(GetClass(t).getClassLoader(), [GetClass(i)], h);
+                object Call(object proxy) => i.GetMethod(nameof(InterfaceSample.GetNumber)).Invoke(proxy, null);
+                var p = CreateProxy();
+                Call(p).Should().Be(5);
+                var o = Activator.CreateInstance(t);
+
+                t.GetField(nameof(FinalizedSample.Instance)).SetValue(null, o);
+                t.GetField(nameof(FinalizedSample.Finalizing)).SetValue(o, new Action<object>(self =>
+                {
+                    try
+                    {
+                        // Java only has weak references to the class of the old proxy, so the new one gets another
+                        results.Add(Call(p));
+                        results.Add(Call(CreateProxy()));
+
+                        // the second time, the finalizers of everything that is unloaded with it have run
+                        if (results.Count == 2)
+                            GC.ReRegisterForFinalize(self);
+                    }
+                    catch (Exception e)
+                    {
+                        results.Add(e.ToString());
+                    }
+                }));
+            }));
+
+            results.Should().Equal(5, 5, 5, 5);
         }
 
 #endif

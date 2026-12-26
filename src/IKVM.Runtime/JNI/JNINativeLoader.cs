@@ -175,11 +175,13 @@ namespace IKVM.Runtime.JNI
                 {
                     // JNI_OnUnload entry point doesn't exist and isn't required
                 }
-
-                // remove record of native library
-                loaded.Remove(p);
-                fromClass.ClassLoader.UnregisterNativeLibrary(p);
-                LibJvm.Instance.JVM_UnloadLibrary(p);
+                finally
+                {
+                    // remove record of native library, even if JNI_OnUnload has thrown a Java exception
+                    loaded.Remove(p);
+                    fromClass.ClassLoader.UnregisterNativeLibrary(p);
+                    LibJvm.Instance.JVM_UnloadLibrary(p);
+                }
             }
         }
 

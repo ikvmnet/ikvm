@@ -44,12 +44,9 @@ namespace IKVM.Java.Externs.java.lang.@ref
         {
 #if FIRST_PASS
             throw new NotImplementedException();
-#elif NETFRAMEWORK
-            // only some dynamic assemblies can be unloaded, and the class loader factory holds on to their types
-            return false;
 #else
             // a class literal knows its type before the class is loaded, which a reference is no reason to do
-            return c.typeWrapper is RuntimeJavaType t ? t.IsCollectible : c.type != null && c.type.IsCollectible;
+            return c.typeWrapper is RuntimeJavaType t ? t.IsCollectible : c.type != null && JVM.Context.DynamicClassLoaderFactory.IsCollectible(c.type);
 #endif
         }
 

@@ -2552,7 +2552,7 @@ namespace IKVM.Runtime
                 var attribs = MethodAttributes.HideBySig;
                 if (m.IsNative)
                 {
-                    if (wrapper.IsPInvokeMethod(m))
+                    if (wrapper.IsPInvokeMethod(m) && wrapper.SupportsPInvoke)
                     {
                         // this doesn't appear to be necessary, but we use the flag in Finish to know
                         // that we shouldn't emit a method body

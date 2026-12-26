@@ -41,12 +41,29 @@ namespace IKVM.Runtime
 
         internal static bool IsSameAssembly(Type type1, Type type2)
         {
-            return type1.Assembly.Equals(type2.Assembly);
+            return IsSameAssembly(type1.Assembly, type2.Assembly);
+        }
+
+        /// <summary>
+        /// Gets whether both objects stand for the same assembly.
+        /// </summary>
+        /// <param name="assembly1"></param>
+        /// <param name="assembly2"></param>
+        /// <returns></returns>
+        internal static bool IsSameAssembly(Assembly assembly1, Assembly assembly2)
+        {
+#if IMPORTER || EXPORTER
+            return assembly1.Equals(assembly2);
+#else
+            // the builder of a dynamic assembly and the assembly of its finished types are different objects,
+            // which are not equal since .NET 8, but both have the same module
+            return assembly1.ManifestModule.Equals(assembly2.ManifestModule);
+#endif
         }
 
         internal static bool IsFromAssembly(Type type, Assembly assembly)
         {
-            return type.Assembly.Equals(assembly);
+            return IsSameAssembly(type.Assembly, assembly);
         }
 
         internal static Assembly GetAssembly(Type type)
@@ -171,6 +188,12 @@ namespace IKVM.Runtime
         /// <returns></returns>
         internal static bool CanOwnDynamicMethod(Type type)
         {
+#if NET && !IMPORTER && !EXPORTER
+            // up to .NET 9, the CLR can crash when it unloads an assembly that owns a dynamic method together with one it refers to
+            if (type != null && type.IsCollectible)
+                return false;
+#endif
+
             return type != null && !type.IsInterface && !type.HasElementType && !type.IsGenericTypeDefinition && !type.IsGenericParameter;
         }
 

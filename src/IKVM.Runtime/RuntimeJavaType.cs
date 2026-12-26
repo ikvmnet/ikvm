@@ -329,8 +329,6 @@ namespace IKVM.Runtime
 #endif
         }
 
-#if NET
-
         /// <summary>
         /// Gets whether the type goes away when its assembly is unloaded. Whatever can live longer than the assembly
         /// must not hold on to such a type or its class.
@@ -350,9 +348,7 @@ namespace IKVM.Runtime
         /// Finds out whether the type goes away when its assembly is unloaded. The answer is remembered.
         /// </summary>
         /// <returns></returns>
-        protected virtual bool GetIsCollectible() => TypeAsTBD.IsCollectible;
-
-#endif
+        protected virtual bool GetIsCollectible() => context.DynamicClassLoaderFactory.IsCollectible(TypeAsTBD);
 
 #endif // !IMPORTER && !EXPORTER
 

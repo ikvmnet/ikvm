@@ -65,6 +65,13 @@ namespace IKVM.Runtime
         /// On .NET Framework only some dynamic assemblies can be unloaded, and a weak table is slower when several threads use it.
         /// </remarks>
         internal readonly Dictionary<Type, RuntimeJavaType> globalTypeToTypeWrapper = new Dictionary<Type, RuntimeJavaType>();
+
+#if !IMPORTER && !EXPORTER
+        /// <summary>
+        /// Maps the types that can be unloaded to existing <see cref="RuntimeJavaType"/> instances.
+        /// </summary>
+        readonly ConditionalWeakTable<Type, RuntimeJavaType> collectibleTypeToTypeWrapper = new ConditionalWeakTable<Type, RuntimeJavaType>();
+#endif
 #else
         /// <summary>
         /// Maps types to existing <see cref="RuntimeJavaType"/> instances. Allows the assemblies of the types to be unloaded.
@@ -215,6 +222,11 @@ namespace IKVM.Runtime
 #endif
                 globalTypeToTypeWrapper.TryGetValue(type, out wrapper);
 
+#if NETFRAMEWORK && !IMPORTER && !EXPORTER
+            if (wrapper == null)
+                collectibleTypeToTypeWrapper.TryGetValue(type, out wrapper);
+#endif
+
             if (wrapper != null)
                 return wrapper;
 
@@ -253,6 +265,12 @@ namespace IKVM.Runtime
                 {
                     var typeToTypeWrapper = globalTypeToTypeWrapper;
                     var tw = new RuntimeAnonymousJavaType(context, type);
+
+#if NETFRAMEWORK
+                    if (tw.IsCollectible)
+                        return collectibleTypeToTypeWrapper.GetValue(type, _ => tw);
+#endif
+
                     lock (typeToTypeWrapper)
                         if (!typeToTypeWrapper.TryGetValue(type, out wrapper))
                             typeToTypeWrapper.Add(type, wrapper = tw);
@@ -271,6 +289,11 @@ namespace IKVM.Runtime
                 // was "loaded" by an assembly classloader
                 wrapper = context.AssemblyClassLoaderFactory.FromAssembly(asm).GetJavaTypeFromAssemblyType(type);
             }
+
+#if NETFRAMEWORK && !IMPORTER && !EXPORTER
+            if (wrapper != null && wrapper.IsCollectible)
+                return collectibleTypeToTypeWrapper.GetValue(type, _ => wrapper);
+#endif
 
             lock (globalTypeToTypeWrapper)
             {
@@ -447,6 +470,14 @@ namespace IKVM.Runtime
         {
 #if !IMPORTER
             RuntimeJavaType.AssertFinished(type);
+#endif
+
+#if NETFRAMEWORK && !IMPORTER && !EXPORTER
+            if (wrapper.IsCollectible)
+            {
+                collectibleTypeToTypeWrapper.Add(type, wrapper);
+                return;
+            }
 #endif
 
             lock (globalTypeToTypeWrapper)

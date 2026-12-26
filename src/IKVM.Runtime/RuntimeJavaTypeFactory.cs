@@ -59,6 +59,11 @@ namespace IKVM.Runtime
 
         internal abstract bool HasInternalAccess { get; }
 
+        /// <summary>
+        /// Gets whether the types are in an assembly that can be unloaded.
+        /// </summary>
+        internal abstract bool IsCollectible { get; }
+
     }
 
 #endif

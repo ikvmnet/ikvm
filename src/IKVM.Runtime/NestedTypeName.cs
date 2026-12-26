@@ -44,6 +44,7 @@ namespace IKVM.Runtime
         internal const string MethodHandleConstant = "__<>MHC";
         internal const string MethodTypeConstant = "__<>MTC";
         internal const string IntrinsifiedAnonymousClass = "__<>Anon";
+        internal const string PInvoke = "__<>PInvoke";
 
     }
 
