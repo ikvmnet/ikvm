@@ -22,17 +22,15 @@
   
 */
 
-using IKVM.CoreLib.Jvm;
-
 namespace IKVM.CoreLib.Linking
 {
 
-    sealed class ConstantPoolItemLiveObject<TTypeSystem, TType, TMember, TField, TMethod> : ConstantPoolItem<TTypeSystem, TType, TMember, TField, TMethod>
-        where TTypeSystem : struct, IJvmTypeSystem<TType, TMember, TField, TMethod>
-        where TType : class
-        where TMember : class
-        where TField : class, TMember
-        where TMethod : class, TMember
+    sealed class ConstantPoolItemLiveObject<TJvmLinkerSystem, TJvmType, TJvmMember, TJvmField, TJvmMethod> : ConstantPoolItem<TJvmLinkerSystem, TJvmType, TJvmMember, TJvmField, TJvmMethod>
+        where TJvmLinkerSystem : struct, IJvmLinkerSystem<TJvmType, TJvmMember, TJvmField, TJvmMethod>
+        where TJvmType : class
+        where TJvmMember : class
+        where TJvmField : class, TJvmMember
+        where TJvmMethod : class, TJvmMember
     {
 
         readonly object _value;
@@ -42,7 +40,7 @@ namespace IKVM.CoreLib.Linking
         /// </summary>
         /// <param name="classFile"></param>
         /// <param name="value"></param>
-        internal ConstantPoolItemLiveObject(ClassFile<TTypeSystem, TType, TMember, TField, TMethod> classFile, object value) :
+        internal ConstantPoolItemLiveObject(ClassFile<TJvmLinkerSystem, TJvmType, TJvmMember, TJvmField, TJvmMethod> classFile, object value) :
             base(classFile)
         {
             _value = value;

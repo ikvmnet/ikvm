@@ -23,7 +23,6 @@
 */
 
 using IKVM.ByteCode.Decoding;
-using IKVM.CoreLib.Jvm;
 
 namespace IKVM.CoreLib.Linking
 {
@@ -31,12 +30,12 @@ namespace IKVM.CoreLib.Linking
     /// <summary>
     /// Type-model representation of a integer constant.
     /// </summary>
-    sealed class ConstantPoolItemInteger<TTypeSystem, TType, TMember, TField, TMethod> : ConstantPoolItem<TTypeSystem, TType, TMember, TField, TMethod>
-        where TTypeSystem : struct, IJvmTypeSystem<TType, TMember, TField, TMethod>
-        where TType : class
-        where TMember : class
-        where TField : class, TMember
-        where TMethod : class, TMember
+    sealed class ConstantPoolItemInteger<TJvmLinkerSystem, TJvmType, TJvmMember, TJvmField, TJvmMethod> : ConstantPoolItem<TJvmLinkerSystem, TJvmType, TJvmMember, TJvmField, TJvmMethod>
+        where TJvmLinkerSystem : struct, IJvmLinkerSystem<TJvmType, TJvmMember, TJvmField, TJvmMethod>
+        where TJvmType : class
+        where TJvmMember : class
+        where TJvmField : class, TJvmMember
+        where TJvmMethod : class, TJvmMember
     {
 
         internal int _value;
@@ -46,7 +45,7 @@ namespace IKVM.CoreLib.Linking
         /// </summary>
         /// <param name="classFile"></param>
         /// <param name="data"></param>
-        internal ConstantPoolItemInteger(ClassFile<TTypeSystem, TType, TMember, TField, TMethod> classFile, IntegerConstantData data) :
+        internal ConstantPoolItemInteger(ClassFile<TJvmLinkerSystem, TJvmType, TJvmMember, TJvmField, TJvmMethod> classFile, IntegerConstantData data) :
             base(classFile)
         {
             _value = data.Value;

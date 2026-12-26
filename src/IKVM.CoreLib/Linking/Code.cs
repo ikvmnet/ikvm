@@ -27,17 +27,16 @@ using System.Collections.Generic;
 
 using IKVM.ByteCode;
 using IKVM.ByteCode.Decoding;
-using IKVM.CoreLib.Jvm;
 
 namespace IKVM.CoreLib.Linking
 {
 
-    struct Code<TTypeSystem, TType, TMember, TField, TMethod>
-        where TTypeSystem : struct, IJvmTypeSystem<TType, TMember, TField, TMethod>
-        where TType : class
-        where TMember : class
-        where TField : class, TMember
-        where TMethod : class, TMember
+    struct Code<TJvmLinkerSystem, TJvmType, TJvmMember, TJvmField, TJvmMethod>
+        where TJvmLinkerSystem : struct, IJvmLinkerSystem<TJvmType, TJvmMember, TJvmField, TJvmMethod>
+        where TJvmType : class
+        where TJvmMember : class
+        where TJvmField : class, TJvmMember
+        where TJvmMethod : class, TJvmMember
     {
 
         internal bool _hasJsr;
@@ -59,7 +58,7 @@ namespace IKVM.CoreLib.Linking
         /// <param name="attribute"></param>
         /// <param name="options"></param>
         /// <exception cref="ClassFormatException"></exception>
-        internal void Read(ClassFile<TTypeSystem, TType, TMember, TField, TMethod> classFile, Method<TTypeSystem, TType, TMember, TField, TMethod> method, CodeAttribute attribute)
+        internal void Read(ClassFile<TJvmLinkerSystem, TJvmType, TJvmMember, TJvmField, TJvmMethod> classFile, Method<TJvmLinkerSystem, TJvmType, TJvmMember, TJvmField, TJvmMethod> method, CodeAttribute attribute)
         {
             _maxStack = attribute.MaxStack;
             _maxLocals = attribute.MaxLocals;
