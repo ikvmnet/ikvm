@@ -44,7 +44,7 @@ namespace IKVM.Runtime.Accessors
         /// <summary>
         /// Gets the field being accessed.
         /// </summary>
-        protected FieldInfo Field => AccessorUtil.LazyGet(ref _field, () => _type.GetField(_name, BindingFlags.Public | BindingFlags.NonPublic | BindingFlags.Instance | BindingFlags.Static)) ?? throw new InvalidOperationException();
+        protected FieldInfo Field => AccessorUtil.LazyGet(ref _field, this, static self => self._type.GetField(self._name, BindingFlags.Public | BindingFlags.NonPublic | BindingFlags.Instance | BindingFlags.Static)) ?? throw new InvalidOperationException();
 
     }
 
@@ -64,7 +64,7 @@ namespace IKVM.Runtime.Accessors
         /// <returns></returns>
         public static FieldAccessor<TField> LazyGet(ref FieldAccessor<TField> location, Type type, string name)
         {
-            return AccessorUtil.LazyGet(ref location, () => new FieldAccessor<TField>(type, name));
+            return AccessorUtil.LazyGet(ref location, (Type: type, Name: name), static s => new FieldAccessor<TField>(s.Type, s.Name));
         }
 
         Func<TField> _getter;
@@ -84,12 +84,12 @@ namespace IKVM.Runtime.Accessors
         /// <summary>
         /// Gets the getter for the field.
         /// </summary>
-        Func<TField> Getter => AccessorUtil.LazyGet(ref _getter, MakeGetter);
+        Func<TField> Getter => AccessorUtil.LazyGet(ref _getter, this, static self => self.MakeGetter());
 
         /// <summary>
         /// Gets the setter for the field.
         /// </summary>
-        Action<TField> Setter => AccessorUtil.LazyGet(ref _setter, MakeSetter);
+        Action<TField> Setter => AccessorUtil.LazyGet(ref _setter, this, static self => self.MakeSetter());
 
         /// <summary>
         /// Creates a new getter.
@@ -182,7 +182,7 @@ namespace IKVM.Runtime.Accessors
         /// <returns></returns>
         public static FieldAccessor<TObject, TField> LazyGet(ref FieldAccessor<TObject, TField> location, Type type, string name)
         {
-            return AccessorUtil.LazyGet(ref location, () => new FieldAccessor<TObject, TField>(type, name));
+            return AccessorUtil.LazyGet(ref location, (Type: type, Name: name), static s => new FieldAccessor<TObject, TField>(s.Type, s.Name));
         }
 
         GetterDelegate _getter;
@@ -204,22 +204,22 @@ namespace IKVM.Runtime.Accessors
         /// <summary>
         /// Gets the getter for the field.
         /// </summary>
-        GetterDelegate Getter => AccessorUtil.LazyGet(ref _getter, MakeGetter);
+        GetterDelegate Getter => AccessorUtil.LazyGet(ref _getter, this, static self => self.MakeGetter());
 
         /// <summary>
         /// Gets the setter for the field.
         /// </summary>
-        SetterDelegate Setter => AccessorUtil.LazyGet(ref _setter, MakeSetter);
+        SetterDelegate Setter => AccessorUtil.LazyGet(ref _setter, this, static self => self.MakeSetter());
 
         /// <summary>
         /// Gets the exchange operation for the field.
         /// </summary>
-        ExchangeDelegate Exchange => AccessorUtil.LazyGet(ref _exchange, MakeExchange);
+        ExchangeDelegate Exchange => AccessorUtil.LazyGet(ref _exchange, this, static self => self.MakeExchange());
 
         /// <summary>
         /// Gets the compare and exchange operation for the field.
         /// </summary>
-        CompareExchangeDelegate CompareExchange => AccessorUtil.LazyGet(ref _compareExchange, MakeCompareExchange);
+        CompareExchangeDelegate CompareExchange => AccessorUtil.LazyGet(ref _compareExchange, this, static self => self.MakeCompareExchange());
 
         /// <summary>
         /// Creates a new getter.

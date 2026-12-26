@@ -21,7 +21,7 @@ namespace IKVM.Runtime.Accessors
         /// <returns></returns>
         public static AccessorCache Get(ref AccessorCache cache, Assembly assembly)
         {
-            return AccessorUtil.LazyGet(ref cache, () => new AccessorCache(assembly));
+            return AccessorUtil.LazyGet(ref cache, assembly, static assembly => new AccessorCache(assembly));
         }
 
         readonly Assembly assembly;
@@ -46,7 +46,7 @@ namespace IKVM.Runtime.Accessors
         public TAccessor Get<TAccessor>(ref TAccessor accessor)
             where TAccessor : Accessor
         {
-            return AccessorUtil.LazyGet(ref accessor, () => (TAccessor)cache.GetOrAdd(typeof(TAccessor), Make));
+            return AccessorUtil.LazyGet(ref accessor, this, static self => (TAccessor)self.cache.GetOrAdd(typeof(TAccessor), self.Make));
         }
 
         /// <summary>
