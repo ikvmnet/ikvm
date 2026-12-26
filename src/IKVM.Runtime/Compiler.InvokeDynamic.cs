@@ -29,12 +29,10 @@ using IKVM.CoreLib.Linking;
 using IKVM.CoreLib.Runtime;
 
 #if IMPORTER
-using IKVM.Reflection;
 using IKVM.Reflection.Emit;
 
 using Type = IKVM.Reflection.Type;
 #else
-using System.Reflection;
 using System.Reflection.Emit;
 #endif
 
@@ -60,7 +58,9 @@ sealed partial class Compiler<TCompilerSystem, TCompilingClass, TJvmVerifierSyst
         }
 
         var delegateType = system.CreateMethodHandleDelegateType(args, cpi.GetRetType());
-        EmitLoadCallSiteTarget(cpi, delegateType);
+        var callSite = compilingClass.DefineIndyCallSite(delegateType, cpi.GetRetType(), (ilgen, site) => EmitBootstrapStub(ilgen, site, cpi, delegateType));
+        ilGenerator.Emit(OpCodes.Ldsfld, callSite.Field);
+        ilGenerator.Emit(OpCodes.Call, callSite.GetTargetMethod);
         for (int i = 0; i < args.Length; i++)
             ilGenerator.Emit(OpCodes.Ldloc, temps[i]);
 
@@ -80,59 +80,12 @@ sealed partial class Compiler<TCompilerSystem, TCompilingClass, TJvmVerifierSyst
     }
 
     /// <summary>
-    /// Defines the call site of an 'invokedynamic' in a helper type, and loads its target.
+    /// Writes the body of a call site's bootstrap stub: it calls the bootstrap method, links the call site to what that
+    /// returns, and calls the call site's target with the stub's own arguments.
     /// </summary>
-    void EmitLoadCallSiteTarget(ConstantPoolItemInvokeDynamic<TJvmLinkerSystem, TJvmType, TJvmMember, TJvmField, TJvmMethod> cpi, Type delegateType)
-    {
-        var typeofOpenIndyCallSite = system.Resolver.ResolveRuntimeType("IKVM.Runtime.IndyCallSite`1");
-        var typeofIndyCallSite = typeofOpenIndyCallSite.MakeGenericType(delegateType);
-        MethodInfo methodCreateBootStrap;
-        MethodInfo methodGetTarget;
-        if (ReflectUtil.ContainsTypeBuilder(typeofIndyCallSite))
-        {
-            methodCreateBootStrap = TypeBuilder.GetMethod(typeofIndyCallSite, typeofOpenIndyCallSite.GetMethod("CreateBootstrap"));
-            methodGetTarget = TypeBuilder.GetMethod(typeofIndyCallSite, typeofOpenIndyCallSite.GetMethod("GetTarget"));
-        }
-        else
-        {
-            methodCreateBootStrap = typeofIndyCallSite.GetMethod("CreateBootstrap");
-            methodGetTarget = typeofIndyCallSite.GetMethod("GetTarget");
-        }
-
-        var tb = compilingClass.DefineIndyCallSiteType();
-        var fb = tb.DefineField("value", typeofIndyCallSite, FieldAttributes.Static | FieldAttributes.Assembly);
-        var ilgen = system.CodeEmitterFactory.Create(system.DefineTypeInitializer(tb));
-        ilgen.Emit(OpCodes.Ldnull);
-        ilgen.Emit(OpCodes.Ldftn, DefineBootstrapStub(cpi, delegateType, tb, fb, methodGetTarget));
-        ilgen.Emit(OpCodes.Newobj, system.GetDelegateConstructor(delegateType));
-        ilgen.Emit(OpCodes.Call, methodCreateBootStrap);
-        ilgen.Emit(OpCodes.Stsfld, fb);
-        ilgen.Emit(OpCodes.Ret);
-        ilgen.DoEmit();
-
-        ilGenerator.Emit(OpCodes.Ldsfld, fb);
-        ilGenerator.Emit(OpCodes.Call, methodGetTarget);
-    }
-
-    /// <summary>
-    /// Defines the method that links the call site when it is first called: it calls the bootstrap method, links the
-    /// call site to what that returns, and calls the call site's target with its own arguments.
-    /// </summary>
-    MethodBuilder DefineBootstrapStub(ConstantPoolItemInvokeDynamic<TJvmLinkerSystem, TJvmType, TJvmMember, TJvmField, TJvmMethod> cpi, Type delegateType, TypeBuilder tb, FieldBuilder fb, MethodInfo methodGetTarget)
+    void EmitBootstrapStub(CodeEmitter ilgen, IndyCallSiteDefinition site, ConstantPoolItemInvokeDynamic<TJvmLinkerSystem, TJvmType, TJvmMember, TJvmField, TJvmMethod> cpi, Type delegateType)
     {
         var typeofCallSite = system.TypeAsSignatureType(system.LoadClassCritical("java.lang.invoke.CallSite"));
-        var args = Type.EmptyTypes;
-
-        if (delegateType.IsGenericType)
-        {
-            // MONOBUG we don't look at the invoke method directly here, because Mono doesn't support GetParameters() on a builder instantiation
-            args = delegateType.GetGenericArguments();
-            if (cpi.GetRetType() != system.TypeOfVoid)
-                Array.Resize(ref args, args.Length - 1);
-        }
-
-        var mb = tb.DefineMethod("BootstrapStub", MethodAttributes.Static | MethodAttributes.PrivateScope, system.TypeAsSignatureType(cpi.GetRetType()), args);
-        var ilgen = system.CodeEmitterFactory.Create(mb);
         var cs = ilgen.DeclareLocal(typeofCallSite);
         var ex = ilgen.DeclareLocal(system.Types.Exception);
         var ok = ilgen.DeclareLocal(system.Types.Boolean);
@@ -156,7 +109,7 @@ sealed partial class Compiler<TCompilerSystem, TCompilingClass, TJvmVerifierSyst
         ilgen.EmitLeave(label);
         ilgen.EndExceptionBlock();
         ilgen.MarkLabel(label);
-        ilgen.Emit(OpCodes.Ldsflda, fb);
+        ilgen.Emit(OpCodes.Ldsflda, site.Field);
         ilgen.Emit(OpCodes.Ldloc, cs);
         ilgen.Emit(OpCodes.Ldloc, ex);
 
@@ -171,15 +124,13 @@ sealed partial class Compiler<TCompilerSystem, TCompilingClass, TJvmVerifierSyst
             ilgen.Emit(OpCodes.Call, system.ByteCodeHelperMethods.LinkIndyCallSite.MakeGenericMethod(delegateType));
         }
 
-        ilgen.Emit(OpCodes.Ldsfld, fb);
-        ilgen.Emit(OpCodes.Call, methodGetTarget);
+        ilgen.Emit(OpCodes.Ldsfld, site.Field);
+        ilgen.Emit(OpCodes.Call, site.GetTargetMethod);
 
-        for (int i = 0; i < args.Length; i++)
+        for (int i = 0; i < site.StubParameterCount; i++)
             ilgen.EmitLdarg(i);
         ilgen.Emit(OpCodes.Callvirt, system.GetDelegateInvokeMethod(delegateType));
         ilgen.Emit(OpCodes.Ret);
-        ilgen.DoEmit();
-        return mb;
     }
 
     /// <summary>
@@ -401,26 +352,13 @@ sealed partial class Compiler<TCompilerSystem, TCompilingClass, TJvmVerifierSyst
     }
 
     /// <summary>
-    /// The field that caches a method handle constant for all methods of the class.
-    /// </summary>
-    sealed class MethodHandleConstant
-    {
-
-        internal FieldBuilder Field;
-
-    }
-
-    /// <summary>
     /// Loads a method handle constant, a 'java.lang.invoke.MethodHandle'. The code resolves the constant when it is
     /// first used.
     /// </summary>
     void EmitLoadMethodHandle(CodeEmitter ilgen, MethodHandleConstantHandle handle)
     {
-        var constant = compilingClass.GetValue<MethodHandleConstant>(handle.Slot);
-        constant.Field ??= compilingClass.DefineDynamicMethodHandleCacheField();
-
         var mh = classFile.GetConstantPoolConstantMethodHandle(handle);
-        ilgen.Emit(OpCodes.Ldsflda, constant.Field);
+        ilgen.Emit(OpCodes.Ldsflda, compilingClass.GetMethodHandleCacheField(handle));
         ilgen.EmitLdc_I4((int)mh.Kind);
         ilgen.Emit(OpCodes.Ldstr, mh.Class);
         ilgen.Emit(OpCodes.Ldstr, mh.Name);
@@ -430,61 +368,23 @@ sealed partial class Compiler<TCompilerSystem, TCompilingClass, TJvmVerifierSyst
     }
 
     /// <summary>
-    /// The field that holds a method type constant for all methods of the class.
-    /// </summary>
-    sealed class MethodTypeConstant
-    {
-
-        internal FieldBuilder Field;
-
-        /// <summary>
-        /// Whether the method type is resolved when it is first used, because it names a class that could not be loaded.
-        /// </summary>
-        internal bool IsDynamic;
-
-    }
-
-    /// <summary>
     /// Loads a method type constant, a 'java.lang.invoke.MethodType'. If it names a type that could not be loaded, the
     /// code resolves the constant when it is first used.
     /// </summary>
     void EmitLoadMethodType(CodeEmitter ilgen, MethodTypeConstantHandle handle)
     {
-        var constant = compilingClass.GetValue<MethodTypeConstant>(handle.Slot);
         var cpi = classFile.GetConstantPoolConstantMethodType(handle);
-        if (constant.Field == null)
+        if (HasUnloadable(cpi.GetArgTypes(), cpi.GetRetType()))
         {
-            constant.IsDynamic = HasUnloadable(cpi.GetArgTypes(), cpi.GetRetType());
-            constant.Field = constant.IsDynamic ? compilingClass.DefineDynamicMethodTypeCacheField() : DefineMethodTypeConstant(handle, cpi);
-        }
-
-        if (constant.IsDynamic)
-        {
-            ilgen.Emit(OpCodes.Ldsflda, constant.Field);
+            ilgen.Emit(OpCodes.Ldsflda, compilingClass.GetMethodTypeCacheField(handle));
             ilgen.Emit(OpCodes.Ldstr, cpi.Signature);
             compilingClass.EmitCallerID(ilgen, m.IsLambdaFormCompiled);
             ilgen.Emit(OpCodes.Call, system.ByteCodeHelperMethods.DynamicLoadMethodType);
         }
         else
         {
-            ilgen.Emit(OpCodes.Ldsfld, constant.Field);
+            ilgen.Emit(OpCodes.Ldsfld, compilingClass.GetMethodTypeField(handle));
         }
-    }
-
-    /// <summary>
-    /// Defines the helper type that holds a method type constant, and loads it in its static initializer.
-    /// </summary>
-    FieldBuilder DefineMethodTypeConstant(MethodTypeConstantHandle handle, ConstantPoolItemMethodType<TJvmLinkerSystem, TJvmType, TJvmMember, TJvmField, TJvmMethod> cpi)
-    {
-        var tb = compilingClass.DefineMethodTypeConstantType(handle);
-        var field = tb.DefineField("value", system.TypeAsSignatureType(system.TypeOfJavaLangInvokeMethodType), FieldAttributes.Assembly | FieldAttributes.Static | FieldAttributes.InitOnly);
-        var ilgen = system.CodeEmitterFactory.Create(system.DefineTypeInitializer(tb));
-        var delegateType = system.CreateDelegateTypeForLoadConstant(cpi.GetArgTypes(), cpi.GetRetType());
-        ilgen.Emit(OpCodes.Call, system.ByteCodeHelperMethods.LoadMethodType.MakeGenericMethod(delegateType));
-        ilgen.Emit(OpCodes.Stsfld, field);
-        ilgen.Emit(OpCodes.Ret);
-        ilgen.DoEmit();
-        return field;
     }
 
 }

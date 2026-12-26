@@ -255,44 +255,36 @@ sealed partial class Compiler<TCompilerSystem, TCompilingClass, TJvmVerifierSyst
         var delegateType = system.CreateMethodHandleDelegateType(args, ret);
         var fb = compilingClass.DefineMethodHandleInvokeCacheField(delegateType);
 
-        var types = new Type[args.Length];
-        for (int i = 0; i < types.Length; i++)
-            types[i] = system.TypeAsSignatureType(args[i]);
-
-        if (ghostTarget)
-            types[0] = types[0].MakeByRefType();
-
-        var mb = compilingClass.DefineMethodHandleDispatchStub(system.TypeAsSignatureType(ret), types);
-        var ilgen = system.CodeEmitterFactory.Create(mb);
-        ilgen.Emit(OpCodes.Ldsfld, fb);
-        var label = ilgen.DefineLabel();
-        ilgen.EmitBrtrue(label);
-        ilgen.EmitLdc_I4((int)kind);
-        ilgen.Emit(OpCodes.Ldstr, cpi.Class);
-        ilgen.Emit(OpCodes.Ldstr, cpi.Name);
-        ilgen.Emit(OpCodes.Ldstr, cpi.Signature);
-        if (privileged)
-            compilingClass.EmitHostCallerID(ilgen);
-        else
-            compilingClass.EmitCallerID(ilgen, m.IsLambdaFormCompiled);
-
-        ilgen.Emit(OpCodes.Call, system.ByteCodeHelperMethods.DynamicBinderMemberLookup.MakeGenericMethod(delegateType));
-        ilgen.Emit(OpCodes.Volatile);
-        ilgen.Emit(OpCodes.Stsfld, fb);
-        ilgen.MarkLabel(label);
-        ilgen.Emit(OpCodes.Ldsfld, fb);
-
-        for (int i = 0; i < args.Length; i++)
+        return compilingClass.DefineMethodHandleDispatchStub(ret, args, ghostTarget, ilgen =>
         {
-            ilgen.EmitLdarg(i);
-            if (i == 0 && ghostTarget)
-                ilgen.Emit(OpCodes.Ldobj, system.TypeAsSignatureType(args[0]));
-        }
+            ilgen.Emit(OpCodes.Ldsfld, fb);
+            var label = ilgen.DefineLabel();
+            ilgen.EmitBrtrue(label);
+            ilgen.EmitLdc_I4((int)kind);
+            ilgen.Emit(OpCodes.Ldstr, cpi.Class);
+            ilgen.Emit(OpCodes.Ldstr, cpi.Name);
+            ilgen.Emit(OpCodes.Ldstr, cpi.Signature);
+            if (privileged)
+                compilingClass.EmitHostCallerID(ilgen);
+            else
+                compilingClass.EmitCallerID(ilgen, m.IsLambdaFormCompiled);
 
-        EmitCallDelegateInvokeMethod(ilgen, delegateType);
-        ilgen.Emit(OpCodes.Ret);
-        ilgen.DoEmit();
-        return mb;
+            ilgen.Emit(OpCodes.Call, system.ByteCodeHelperMethods.DynamicBinderMemberLookup.MakeGenericMethod(delegateType));
+            ilgen.Emit(OpCodes.Volatile);
+            ilgen.Emit(OpCodes.Stsfld, fb);
+            ilgen.MarkLabel(label);
+            ilgen.Emit(OpCodes.Ldsfld, fb);
+
+            for (int i = 0; i < args.Length; i++)
+            {
+                ilgen.EmitLdarg(i);
+                if (i == 0 && ghostTarget)
+                    ilgen.Emit(OpCodes.Ldobj, system.TypeAsSignatureType(args[0]));
+            }
+
+            EmitCallDelegateInvokeMethod(ilgen, delegateType);
+            ilgen.Emit(OpCodes.Ret);
+        });
     }
 
 }

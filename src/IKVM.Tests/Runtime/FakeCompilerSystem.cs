@@ -394,15 +394,6 @@ readonly struct FakeCompilerSystem :
     /// <inheritdoc />
     public ConstructorInfo[] GetPackedArgsConstructors(Type delegateType) => throw Unsupported();
 
-    /// <inheritdoc />
-    public ConstructorInfo GetDelegateConstructor(Type delegateType) => throw Unsupported();
-
-    /// <inheritdoc />
-    public CodeEmitterFactory CodeEmitterFactory => _context.Runtime.CodeEmitterFactory;
-
-    /// <inheritdoc />
-    public MethodBuilder DefineTypeInitializer(TypeBuilder typeBuilder) => throw Unsupported();
-
     #endregion
 
 }
