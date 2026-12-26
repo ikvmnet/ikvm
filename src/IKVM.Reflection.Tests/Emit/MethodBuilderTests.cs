@@ -58,7 +58,20 @@ namespace IKVM.Reflection.Tests.Emit
             md.GetString(md.GetModuleReference(import.Module).Name).Should().Be("user32.dll");
         }
 
-    
+        /// <summary>
+        /// Checks that a method gives out no generator once its type is created, which takes the body from the generator.
+        /// </summary>
+        [Fact]
+        public void GetILGeneratorFailsOnceTypeIsCreated()
+        {
+            using var u = TestUniverse.Create(Fixture.HostTargetFramework);
+            var type = u.DefineAssembly().DefineDynamicModule("Test", "Test.dll", false).DefineType("Type", TypeAttributes.Public);
+            var method = type.DefineMethod("Method", MethodAttributes.Public | MethodAttributes.Static, null, Type.EmptyTypes);
+            method.GetILGenerator().Emit(OpCodes.Ret);
+            type.CreateType();
+
+            method.Invoking(m => m.GetILGenerator()).Should().Throw<System.InvalidOperationException>();
+        }
 
         /// <summary>
         /// A builder's parameter reports a decimal default recorded with <c>DecimalConstantAttribute</c>, as the same
