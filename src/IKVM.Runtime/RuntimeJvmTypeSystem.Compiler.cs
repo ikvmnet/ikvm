@@ -5,12 +5,10 @@ using IKVM.CoreLib.Linking;
 
 #if IMPORTER
 using IKVM.Reflection;
-using IKVM.Reflection.Emit;
 
 using Type = IKVM.Reflection.Type;
 #else
 using System.Reflection;
-using System.Reflection.Emit;
 #endif
 
 namespace IKVM.Runtime;
@@ -222,15 +220,6 @@ readonly partial struct RuntimeJvmTypeSystem :
 
     /// <inheritdoc />
     public ConstructorInfo[] GetPackedArgsConstructors(Type delegateType) => _context.MethodHandleUtil.GetPackedArgsConstructors(delegateType);
-
-    /// <inheritdoc />
-    public ConstructorInfo GetDelegateConstructor(Type delegateType) => _context.MethodHandleUtil.GetDelegateConstructor(delegateType);
-
-    /// <inheritdoc />
-    public CodeEmitterFactory CodeEmitterFactory => _context.CodeEmitterFactory;
-
-    /// <inheritdoc />
-    public MethodBuilder DefineTypeInitializer(TypeBuilder typeBuilder) => ReflectUtil.DefineTypeInitializer(typeBuilder);
 
     #endregion
 

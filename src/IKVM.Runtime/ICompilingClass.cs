@@ -61,9 +61,26 @@ internal interface ICompilingClass<TJvmType, TJvmMethod>
     /// </summary>
     void EmitLiveObjectLoad(CodeEmitter il, object value);
 
+    /// <summary>
+    /// Gets the static field that holds a method type constant, a 'java.lang.invoke.MethodType'. It is in a helper type, whose
+    /// static initializer creates the method type.
+    /// </summary>
+    FieldInfo GetMethodTypeField(MethodTypeConstantHandle handle);
+
+    /// <summary>
+    /// Gets the static field that caches a method type constant that is resolved at run time, because it names a type that
+    /// could not be loaded.
+    /// </summary>
+    FieldInfo GetMethodTypeCacheField(MethodTypeConstantHandle handle);
+
+    /// <summary>
+    /// Gets the static field that caches a method handle constant, which is resolved at run time.
+    /// </summary>
+    FieldInfo GetMethodHandleCacheField(MethodHandleConstantHandle handle);
+
     #endregion
 
-    #region Helper types, stubs and fields
+    #region Helper types and stubs
 
     /// <summary>
     /// Gets the value of type <typeparamref name="T"/> stored under <paramref name="key"/> for the class, creating it if
@@ -85,36 +102,27 @@ internal interface ICompilingClass<TJvmType, TJvmMethod>
     bool EmitLambdaMetafactory(CodeEmitter il, InvokeDynamicConstantHandle handle);
 
     /// <summary>
-    /// Defines a type to hold the call site of an 'invokedynamic'.
+    /// Defines the helper type of an 'invokedynamic' call site: the static field that holds the call site, the static
+    /// initializer that creates it, and the bootstrap stub, which links the call site when it is first called.
     /// </summary>
-    TypeBuilder DefineIndyCallSiteType();
+    /// <param name="delegateType">The delegate type of the call site's target.</param>
+    /// <param name="returnType">The return type of the call site.</param>
+    /// <param name="writeStub">Writes the body of the bootstrap stub.</param>
+    IndyCallSiteDefinition DefineIndyCallSite(Type delegateType, TJvmType returnType, Action<CodeEmitter, IndyCallSiteDefinition> writeStub);
 
     /// <summary>
-    /// Defines a type to hold a method type constant.
+    /// Defines a static method through which the class uses a member that is bound at run time: it calls a method, or reads or
+    /// writes a field.
     /// </summary>
-    TypeBuilder DefineMethodTypeConstantType(MethodTypeConstantHandle handle);
-
-    /// <summary>
-    /// Defines a method that dispatches a dynamically bound call.
-    /// </summary>
-    MethodBuilder DefineMethodHandleDispatchStub(Type returnType, Type[] parameterTypes);
+    /// <param name="firstArgByRef">Whether the first argument, a ghost, is passed by reference.</param>
+    /// <param name="writeBody">Writes the body of the method.</param>
+    MethodInfo DefineMethodHandleDispatchStub(TJvmType returnType, TJvmType[] args, bool firstArgByRef, Action<CodeEmitter> writeBody);
 
     /// <summary>
     /// Defines a static field for the delegate, of type <paramref name="fieldType"/>, through which a stub uses a member that is
     /// bound at run time.
     /// </summary>
     FieldBuilder DefineMethodHandleInvokeCacheField(Type fieldType);
-
-    /// <summary>
-    /// Defines a static field that caches a method handle constant, which is resolved at run time.
-    /// </summary>
-    FieldBuilder DefineDynamicMethodHandleCacheField();
-
-    /// <summary>
-    /// Defines a static field that caches a method type constant that is resolved at run time, because it names a type that
-    /// could not be loaded.
-    /// </summary>
-    FieldBuilder DefineDynamicMethodTypeCacheField();
 
     #endregion
 

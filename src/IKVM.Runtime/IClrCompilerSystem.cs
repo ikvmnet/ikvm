@@ -2,12 +2,10 @@
 
 #if IMPORTER
 using IKVM.Reflection;
-using IKVM.Reflection.Emit;
 
 using Type = IKVM.Reflection.Type;
 #else
 using System.Reflection;
-using System.Reflection.Emit;
 #endif
 
 namespace IKVM.Runtime;
@@ -57,20 +55,5 @@ internal interface IClrCompilerSystem
     /// <c>IKVM.Runtime.MHA</c>, a struct that holds eight of them, and the last of these can be another one.
     /// </remarks>
     ConstructorInfo[] GetPackedArgsConstructors(Type delegateType);
-
-    /// <summary>
-    /// Gets the constructor of a delegate type.
-    /// </summary>
-    ConstructorInfo GetDelegateConstructor(Type delegateType);
-
-    /// <summary>
-    /// Gets the factory of code emitters for the helper methods the compiler defines.
-    /// </summary>
-    CodeEmitterFactory CodeEmitterFactory { get; }
-
-    /// <summary>
-    /// Defines the static initializer of <paramref name="typeBuilder"/>.
-    /// </summary>
-    MethodBuilder DefineTypeInitializer(TypeBuilder typeBuilder);
 
 }
