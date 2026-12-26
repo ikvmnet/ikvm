@@ -1,5 +1,7 @@
-﻿using System.Buffers;
+﻿using System;
+using System.Buffers;
 using System.IO;
+using System.Runtime.CompilerServices;
 
 using FluentAssertions;
 
@@ -7,6 +9,7 @@ using IKVM.ByteCode;
 using IKVM.ByteCode.Buffers;
 using IKVM.ByteCode.Encoding;
 using IKVM.CoreLib.Linking;
+using IKVM.CoreLib.Runtime;
 
 using Microsoft.VisualStudio.TestTools.UnitTesting;
 
@@ -49,7 +52,8 @@ namespace IKVM.CoreLib.Tests.Linking
         [TestMethod]
         public void CanLoadClassFile()
         {
-            new ClassFile(new TestJvmTypeSystem(false), IKVM.ByteCode.Decoding.ClassFile.Read(Path.Combine("Linking", "classes", "classfiletests", "ClassFileTests0.class")), "classfiletests.ClassFileTests0", ClassFileParseOptions.None, []);
+            using var decoder = IKVM.ByteCode.Decoding.ClassFile.Read(Path.Combine("Linking", "classes", "classfiletests", "ClassFileTests0.class"));
+            new ClassFile(new TestJvmTypeSystem(false), decoder, "classfiletests.ClassFileTests0", ClassFileParseOptions.None, []);
         }
 
         [TestMethod]
@@ -74,7 +78,8 @@ namespace IKVM.CoreLib.Tests.Linking
             var buffer = new BlobBuilder();
             builder.Serialize(buffer);
 
-            using var classFile = new ClassFile(new TestJvmTypeSystem(false), IKVM.ByteCode.Decoding.ClassFile.Read(buffer.ToArray()), "InstructionPoolTest", ClassFileParseOptions.None, []);
+            using var decoder = IKVM.ByteCode.Decoding.ClassFile.Read(buffer.ToArray());
+            var classFile = new ClassFile(new TestJvmTypeSystem(false), decoder, "InstructionPoolTest", ClassFileParseOptions.None, []);
             var instructions = classFile.Methods[0].Instructions;
 
             // three instructions and the terminating nop, none of which have operands
@@ -117,6 +122,45 @@ namespace IKVM.CoreLib.Tests.Linking
 
             ClassFile.GetClassName(buffer, 4, bytes.Length, out var isstub).Should().Be("pkg.Subject");
             isstub.Should().Be(expected);
+        }
+
+        [TestMethod]
+        public void ClassFileDoesNotKeepItsDecoder()
+        {
+            var (classFile, decoder) = Create();
+            GC.Collect();
+            decoder.IsAlive.Should().BeFalse();
+            GC.KeepAlive(classFile);
+
+            [MethodImpl(MethodImplOptions.NoInlining)]
+            static (ClassFile, WeakReference) Create()
+            {
+                using var decoder = IKVM.ByteCode.Decoding.ClassFile.Read(BuildSubject("text"));
+                return (new ClassFile(new TestJvmTypeSystem(false), decoder, "pkg.Subject", ClassFileParseOptions.None, []), new WeakReference(decoder));
+            }
+        }
+
+        [TestMethod]
+        public void ClassFileIsCompleteWithoutItsDecoder()
+        {
+            var type = new TestJavaType("pkg.Subject", TestTypes.Object);
+            ClassFile classFile;
+            using (var decoder = IKVM.ByteCode.Decoding.ClassFile.Read(BuildSubject("text")))
+                classFile = new ClassFile(new TestJvmTypeSystem(false, type), decoder, "pkg.Subject", ClassFileParseOptions.None, []);
+
+            classFile.Name.Should().Be("pkg.Subject");
+            classFile.SuperClass.Name.Should().Be("java.lang.Object");
+            classFile.MajorVersion.Should().Be(49);
+            classFile.Link(type, LoadMode.Link);
+
+            // the slots after a long and a double are empty
+            var values = classFile.GetConstantPool();
+            foreach (var value in new object[] { 0x0102030405060708, 1.5 })
+            {
+                var slot = Array.IndexOf(values, value);
+                slot.Should().BePositive();
+                values[slot + 1].Should().BeNull();
+            }
         }
 
     }

@@ -253,9 +253,8 @@ namespace IKVM.CoreLib.Linking
                         if (classFile.MajorVersion < 52)
                             goto default;
 
-                        var runtimeVisibleTypeAnnotationsAttribute = (RuntimeVisibleTypeAnnotationsAttribute)attribute;
                         classFile.Constants.CreateUtf8ConstantPoolItems();
-                        runtimeVisibleTypeAnnotations = runtimeVisibleTypeAnnotationsAttribute.TypeAnnotations;
+                        runtimeVisibleTypeAnnotations = ClassFile<TTypeSystem, TType, TMember, TField, TMethod>.ReadTypeAnnotations(attribute);
                         break;
                     default:
                         break;

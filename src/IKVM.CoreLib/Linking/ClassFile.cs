@@ -23,8 +23,8 @@
 */
 
 using System;
+using System.Buffers;
 using System.Collections.Generic;
-using System.Linq;
 
 using IKVM.ByteCode;
 using IKVM.ByteCode.Decoding;
@@ -34,13 +34,23 @@ using IKVM.CoreLib.Jvm;
 namespace IKVM.CoreLib.Linking
 {
 
-    sealed partial class ClassFile<TTypeSystem, TType, TMember, TField, TMethod> : IDisposable
+    sealed partial class ClassFile<TTypeSystem, TType, TMember, TField, TMethod>
         where TTypeSystem : struct, IJvmTypeSystem<TType, TMember, TField, TMethod>
         where TType : class
         where TMember : class
         where TField : class, TMember
         where TMethod : class, TMember
     {
+
+        /// <summary>
+        /// Reads type annotations from a copy of the attribute, because the table keeps slices of the memory it is read from,
+        /// which would keep the bytes of the whole class file alive.
+        /// </summary>
+        internal static TypeAnnotationTable ReadTypeAnnotations(IKVM.ByteCode.Decoding.Attribute attribute)
+        {
+            var copy = new IKVM.ByteCode.Decoding.Attribute(attribute.Name, new ReadOnlySequence<byte>(attribute.Data.ToArray()));
+            return ((RuntimeVisibleTypeAnnotationsAttribute)copy).TypeAnnotations;
+        }
 
         /// <summary>
         /// Reads a <see cref="AccessFlag"/> value into a <see cref="ClassFileAccessFlags"/> value.
@@ -398,7 +408,9 @@ namespace IKVM.CoreLib.Linking
         }
 
         readonly TTypeSystem _typeSystem;
-        readonly ByteCode.Decoding.ClassFile _decoder;
+        readonly ClassFormatVersion _version;
+        readonly ClassConstantHandle _this;
+        readonly ClassConstantHandle _super;
         readonly ClassFileParseOptions _options;
         readonly ConstantPool<TTypeSystem, TType, TMember, TField, TMethod> _constants;
 
@@ -421,15 +433,20 @@ namespace IKVM.CoreLib.Linking
         /// Initializes a new instance.
         /// </summary>
         /// <param name="typeSystem"></param>
-        /// <param name="decoder"></param>
+        /// <param name="decoder">The class file to read. It is not kept, so it can be disposed of afterwards.</param>
         /// <param name="inputClassName"></param>
         /// <param name="options"></param>
         /// <param name="constantPoolPatches"></param>
         /// <exception cref="ArgumentNullException"></exception>
         internal ClassFile(TTypeSystem typeSystem, ByteCode.Decoding.ClassFile decoder, string inputClassName, ClassFileParseOptions options, object[] constantPoolPatches)
         {
+            if (decoder is null)
+                throw new ArgumentNullException(nameof(decoder));
+
             _typeSystem = typeSystem;
-            _decoder = decoder ?? throw new ArgumentNullException(nameof(decoder));
+            _version = decoder.Version;
+            _this = decoder.This;
+            _super = decoder.Super;
             _options = options;
 
             try
@@ -438,7 +455,7 @@ namespace IKVM.CoreLib.Linking
                     throw new UnsupportedClassVersionException(decoder.Version, inputClassName);
 
                 // load the constants
-                _constants = new ConstantPool<TTypeSystem, TType, TMember, TField, TMethod>(this);
+                _constants = new ConstantPool<TTypeSystem, TType, TMember, TField, TMethod>(this, decoder);
                 _constants.Patch(inputClassName, constantPoolPatches);
                 _constants.Resolve(inputClassName);
 
@@ -632,9 +649,8 @@ namespace IKVM.CoreLib.Linking
                             if (decoder.Version < 52)
                                 goto default;
 
-                            var _runtimeVisibleTypeAnnotations = (RuntimeVisibleTypeAnnotationsAttribute)attribute;
                             _constants.CreateUtf8ConstantPoolItems();
-                            this._runtimeVisibleTypeAnnotations = _runtimeVisibleTypeAnnotations.TypeAnnotations;
+                            _runtimeVisibleTypeAnnotations = ReadTypeAnnotations(attribute);
                             break;
                         case "IKVM.NET.Assembly":
                             if (attribute.Data.Length != 2)
@@ -652,7 +668,7 @@ namespace IKVM.CoreLib.Linking
                 }
 
                 // validate the invokedynamic entries to point into the bootstrapMethods array
-                foreach (var handle in _decoder.Constants)
+                foreach (var handle in decoder.Constants)
                     if (_constants[handle] != null && _constants[handle] is ConstantPoolItemInvokeDynamic<TTypeSystem, TType, TMember, TField, TMethod> cpi)
                         if (cpi.BootstrapMethod >= _bootstrapMethods.Count)
                             throw new ClassFormatException("Short length on BootstrapMethods in class file");
@@ -675,11 +691,6 @@ namespace IKVM.CoreLib.Linking
         /// Gets the type system this class file is linked against.
         /// </summary>
         internal TTypeSystem TypeSystem => _typeSystem;
-
-        /// <summary>
-        /// Gets the underlying byte code decoder.
-        /// </summary>
-        internal IKVM.ByteCode.Decoding.ClassFile Decoder => _decoder;
 
         /// <summary>
         /// Gets the parse options.
@@ -869,12 +880,12 @@ namespace IKVM.CoreLib.Linking
         /// <summary>
         /// Gets the major version of the class.
         /// </summary>
-        public int MajorVersion => _decoder.Version.Major;
+        public int MajorVersion => _version.Major;
 
         /// <summary>
         /// Gets the minor version of the class.
         /// </summary>
-        public int MinorVersion => _decoder.Version.Minor;
+        public int MinorVersion => _version.Minor;
 
         /// <summary>
         /// Initiates linkage of this class file to the specified java type instance.
@@ -884,10 +895,9 @@ namespace IKVM.CoreLib.Linking
         public void Link(TType thisType, LoadMode mode)
         {
             // this is not just an optimization, it's required for anonymous classes to be able to refer to themselves
-            ((ConstantPoolItemClass<TTypeSystem, TType, TMember, TField, TMethod>)_constants[_decoder.This]).LinkSelf(thisType);
+            ((ConstantPoolItemClass<TTypeSystem, TType, TMember, TField, TMethod>)_constants[_this]).LinkSelf(thisType);
 
-            foreach (var handle in _decoder.Constants)
-                _constants[handle]?.Link(thisType, mode);
+            _constants.Link(thisType, mode);
         }
 
         /// <summary>
@@ -935,7 +945,7 @@ namespace IKVM.CoreLib.Linking
         /// </summary>
         /// <param name="fld"></param>
         /// <returns></returns>
-        internal bool IsReferenced(Field<TTypeSystem, TType, TMember, TField, TMethod> fld) => _constants.OfType<ConstantPoolItemFieldref<TTypeSystem, TType, TMember, TField, TMethod>>().Any(i => i.Class == Name && i.Name == fld.Name && i.Signature == fld.Signature);
+        internal bool IsReferenced(Field<TTypeSystem, TType, TMember, TField, TMethod> fld) => _constants.HasFieldref(Name, fld.Name, fld.Signature);
 
         /// <summary>
         /// Gets the field ref constant for the given handle.
@@ -1055,7 +1065,7 @@ namespace IKVM.CoreLib.Linking
             var s = _constants.GetUtf8(handle);
             if (s == null)
             {
-                if (_decoder.This.IsNil)
+                if (_this.IsNil)
                     throw new ClassFormatException("Bad constant pool index #{0}", handle);
                 else
                     throw new ClassFormatException("{0} (Bad constant pool index #{1})", Name, handle);
@@ -1132,12 +1142,12 @@ namespace IKVM.CoreLib.Linking
         /// <summary>
         /// Gets the name of the class.
         /// </summary>
-        internal string Name => GetConstantPoolClass(_decoder.This);
+        internal string Name => GetConstantPoolClass(_this);
 
         /// <summary>
         /// Gets the constant pool item that represents the super class.
         /// </summary>
-        internal ConstantPoolItemClass<TTypeSystem, TType, TMember, TField, TMethod> SuperClass => (ConstantPoolItemClass<TTypeSystem, TType, TMember, TField, TMethod>)_constants[_decoder.Super];
+        internal ConstantPoolItemClass<TTypeSystem, TType, TMember, TField, TMethod> SuperClass => (ConstantPoolItemClass<TTypeSystem, TType, TMember, TField, TMethod>)_constants[_super];
 
         /// <summary>
         /// Gets the fields of the class.
@@ -1176,13 +1186,7 @@ namespace IKVM.CoreLib.Linking
         /// <returns></returns>
         internal object?[] GetConstantPool()
         {
-            var cp = new object?[Constants.SlotCount];
-
-            foreach (var handle in Decoder.Constants)
-                if (Constants[handle] != null)
-                    cp[handle.Slot] = Constants[handle].GetRuntimeValue();
-
-            return cp;
+            return _constants.GetRuntimeValues();
         }
 
         internal string? IKVMAssemblyAttribute => _ikvmAssembly;
@@ -1346,12 +1350,6 @@ namespace IKVM.CoreLib.Linking
                     return true;
 
             return false;
-        }
-
-        /// <inheritdoc />
-        public void Dispose()
-        {
-            _decoder.Dispose();
         }
 
     }

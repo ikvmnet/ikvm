@@ -1580,15 +1580,11 @@ namespace IKVM.Java.Externs.sun.misc
 
                 var tw = RuntimeJavaType.FromClass(hostClass);
                 var cl = tw.ClassLoader;
-                var decoder = ReadClass(data);
+                using var decoder = ReadClass(data);
 
                 // HotSpot parses anonymous classes without a name, so the error does not name the class
                 if (IKVM.CoreLib.Linking.UnsupportedClassVersionException.IsSupported(decoder.Version) == false)
-                {
-                    var version = decoder.Version;
-                    decoder.Dispose();
-                    throw new IKVM.CoreLib.Linking.UnsupportedClassVersionException(version);
-                }
+                    throw new IKVM.CoreLib.Linking.UnsupportedClassVersionException(decoder.Version);
 
                 var cf = new ClassFile(new RuntimeJvmTypeSystem(JVM.Context), decoder, "<Unknown>", cl.ClassFileParseOptions, cpPatches ?? []);
 

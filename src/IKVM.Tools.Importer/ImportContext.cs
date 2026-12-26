@@ -954,50 +954,42 @@ namespace IKVM.Tools.Importer
 
         static bool EmitStubWarning(RuntimeContext context, StaticCompiler compiler, ImportState options, IDiagnosticHandler diagnostics, byte[] buf)
         {
-            ClassFile cf = null;
+            ClassFile cf;
 
             try
             {
-                try
-                {
-                    cf = new ClassFile(new RuntimeJvmTypeSystem(context), IKVM.ByteCode.Decoding.ClassFile.Read(buf), "<unknown>", ClassFileParseOptions.StaticImport, []);
-                }
-                catch (ClassFormatException)
-                {
-                    return false;
-                }
-                catch (ByteCodeException)
-                {
-                    return false;
-                }
-
-                if (cf.IKVMAssemblyAttribute == null)
-                {
-                    return false;
-                }
-
-                if (cf.IKVMAssemblyAttribute.StartsWith("[["))
-                {
-                    var r = new Regex(@"\[([^\[\]]+)\]");
-                    var mc = r.Matches(cf.IKVMAssemblyAttribute);
-                    foreach (Match m in mc)
-                    {
-                        options.legacyStubReferences[m.Groups[1].Value] = null;
-                        diagnostics.StubsAreDeprecated(m.Groups[1].Value);
-                    }
-                }
-                else
-                {
-                    options.legacyStubReferences[cf.IKVMAssemblyAttribute] = null;
-                    diagnostics.StubsAreDeprecated(cf.IKVMAssemblyAttribute);
-                }
-
-                return true;
+                using var decoder = IKVM.ByteCode.Decoding.ClassFile.Read(buf);
+                cf = new ClassFile(new RuntimeJvmTypeSystem(context), decoder, "<unknown>", ClassFileParseOptions.StaticImport, []);
             }
-            finally
+            catch (ClassFormatException)
             {
-                cf?.Dispose();
+                return false;
             }
+            catch (ByteCodeException)
+            {
+                return false;
+            }
+
+            if (cf.IKVMAssemblyAttribute == null)
+                return false;
+
+            if (cf.IKVMAssemblyAttribute.StartsWith("[["))
+            {
+                var r = new Regex(@"\[([^\[\]]+)\]");
+                var mc = r.Matches(cf.IKVMAssemblyAttribute);
+                foreach (Match m in mc)
+                {
+                    options.legacyStubReferences[m.Groups[1].Value] = null;
+                    diagnostics.StubsAreDeprecated(m.Groups[1].Value);
+                }
+            }
+            else
+            {
+                options.legacyStubReferences[cf.IKVMAssemblyAttribute] = null;
+                diagnostics.StubsAreDeprecated(cf.IKVMAssemblyAttribute);
+            }
+
+            return true;
         }
 
         static bool IsExcludedOrStubLegacy(RuntimeContext context, StaticCompiler compiler, ImportState options, IDiagnosticHandler diagnostics, ZipArchiveEntry ze, byte[] data)
@@ -1223,7 +1215,8 @@ namespace IKVM.Tools.Importer
             try
             {
                 using var file = File.OpenRead(filename);
-                var cf = new ClassFile(new RuntimeJvmTypeSystem(context), IKVM.ByteCode.Decoding.ClassFile.Read(file), null, ClassFileParseOptions.StaticImport, []);
+                using var decoder = IKVM.ByteCode.Decoding.ClassFile.Read(file);
+                var cf = new ClassFile(new RuntimeJvmTypeSystem(context), decoder, null, ClassFileParseOptions.StaticImport, []);
                 ArrayAppend(ref annotations, cf.Annotations);
             }
             catch (Exception x)

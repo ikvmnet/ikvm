@@ -1,9 +1,8 @@
 ﻿using System;
-using System.Collections;
-using System.Collections.Generic;
 
 using IKVM.ByteCode;
 using IKVM.CoreLib.Jvm;
+using IKVM.CoreLib.Runtime;
 
 namespace IKVM.CoreLib.Linking
 {
@@ -17,7 +16,7 @@ namespace IKVM.CoreLib.Linking
     /// <typeparam name="TMember"></typeparam>
     /// <typeparam name="TField"></typeparam>
     /// <typeparam name="TMethod"></typeparam>
-    internal struct ConstantPool<TTypeSystem, TType, TMember, TField, TMethod> : IEnumerable<ConstantPoolItem<TTypeSystem, TType, TMember, TField, TMethod>>
+    internal struct ConstantPool<TTypeSystem, TType, TMember, TField, TMethod>
         where TTypeSystem : struct, IJvmTypeSystem<TType, TMember, TField, TMethod>
         where TType : class
         where TMember : class
@@ -33,77 +32,79 @@ namespace IKVM.CoreLib.Linking
         /// Initializes a new instance.
         /// </summary>
         /// <param name="classFile"></param>
+        /// <param name="decoder">The decoder of the class file, which is not kept.</param>
         /// <exception cref="ArgumentNullException"></exception>
         /// <exception cref="ClassFormatException"></exception>
-        public ConstantPool(ClassFile<TTypeSystem, TType, TMember, TField, TMethod> classFile)
+        public ConstantPool(ClassFile<TTypeSystem, TType, TMember, TField, TMethod> classFile, ByteCode.Decoding.ClassFile decoder)
         {
             _classFile = classFile ?? throw new ArgumentNullException(nameof(classFile));
-            _items = new ConstantPoolItem<TTypeSystem, TType, TMember, TField, TMethod>[_classFile.Decoder.Constants.SlotCount];
-            _utf8items = new string[_classFile.Decoder.Constants.SlotCount];
+            _items = new ConstantPoolItem<TTypeSystem, TType, TMember, TField, TMethod>[decoder.Constants.SlotCount];
+            _utf8items = new string[decoder.Constants.SlotCount];
 
-            Read();
+            Read(decoder);
         }
 
         /// <summary>
         /// Reads the constants in.
         /// </summary>
+        /// <param name="decoder"></param>
         /// <exception cref="ClassFormatException"></exception>
-        readonly void Read()
+        readonly void Read(ByteCode.Decoding.ClassFile decoder)
         {
-            foreach (var handle in _classFile.Decoder.Constants)
+            foreach (var handle in decoder.Constants)
             {
                 switch (handle.Kind)
                 {
                     case ConstantKind.Class:
-                        _items[handle.Slot] = new ConstantPoolItemClass<TTypeSystem, TType, TMember, TField, TMethod>(_classFile, _classFile.Decoder.Constants.Read((ClassConstantHandle)handle));
+                        _items[handle.Slot] = new ConstantPoolItemClass<TTypeSystem, TType, TMember, TField, TMethod>(_classFile, decoder.Constants.Read((ClassConstantHandle)handle));
                         break;
                     case ConstantKind.Double:
-                        _items[handle.Slot] = new ConstantPoolItemDouble<TTypeSystem, TType, TMember, TField, TMethod>(_classFile, _classFile.Decoder.Constants.Read((DoubleConstantHandle)handle));
+                        _items[handle.Slot] = new ConstantPoolItemDouble<TTypeSystem, TType, TMember, TField, TMethod>(_classFile, decoder.Constants.Read((DoubleConstantHandle)handle));
                         break;
                     case ConstantKind.Fieldref:
-                        _items[handle.Slot] = new ConstantPoolItemFieldref<TTypeSystem, TType, TMember, TField, TMethod>(_classFile, _classFile.Decoder.Constants.Read((FieldrefConstantHandle)handle));
+                        _items[handle.Slot] = new ConstantPoolItemFieldref<TTypeSystem, TType, TMember, TField, TMethod>(_classFile, decoder.Constants.Read((FieldrefConstantHandle)handle));
                         break;
                     case ConstantKind.Float:
-                        _items[handle.Slot] = new ConstantPoolItemFloat<TTypeSystem, TType, TMember, TField, TMethod>(_classFile, _classFile.Decoder.Constants.Read((FloatConstantHandle)handle));
+                        _items[handle.Slot] = new ConstantPoolItemFloat<TTypeSystem, TType, TMember, TField, TMethod>(_classFile, decoder.Constants.Read((FloatConstantHandle)handle));
                         break;
                     case ConstantKind.Integer:
-                        _items[handle.Slot] = new ConstantPoolItemInteger<TTypeSystem, TType, TMember, TField, TMethod>(_classFile, _classFile.Decoder.Constants.Read((IntegerConstantHandle)handle));
+                        _items[handle.Slot] = new ConstantPoolItemInteger<TTypeSystem, TType, TMember, TField, TMethod>(_classFile, decoder.Constants.Read((IntegerConstantHandle)handle));
                         break;
                     case ConstantKind.InterfaceMethodref:
-                        _items[handle.Slot] = new ConstantPoolItemInterfaceMethodref<TTypeSystem, TType, TMember, TField, TMethod>(_classFile, _classFile.Decoder.Constants.Read((InterfaceMethodrefConstantHandle)handle));
+                        _items[handle.Slot] = new ConstantPoolItemInterfaceMethodref<TTypeSystem, TType, TMember, TField, TMethod>(_classFile, decoder.Constants.Read((InterfaceMethodrefConstantHandle)handle));
                         break;
                     case ConstantKind.Long:
-                        _items[handle.Slot] = new ConstantPoolItemLong<TTypeSystem, TType, TMember, TField, TMethod>(_classFile, _classFile.Decoder.Constants.Read((LongConstantHandle)handle));
+                        _items[handle.Slot] = new ConstantPoolItemLong<TTypeSystem, TType, TMember, TField, TMethod>(_classFile, decoder.Constants.Read((LongConstantHandle)handle));
                         break;
                     case ConstantKind.Methodref:
-                        _items[handle.Slot] = new ConstantPoolItemMethodref<TTypeSystem, TType, TMember, TField, TMethod>(_classFile, _classFile.Decoder.Constants.Read((MethodrefConstantHandle)handle));
+                        _items[handle.Slot] = new ConstantPoolItemMethodref<TTypeSystem, TType, TMember, TField, TMethod>(_classFile, decoder.Constants.Read((MethodrefConstantHandle)handle));
                         break;
                     case ConstantKind.NameAndType:
-                        _items[handle.Slot] = new ConstantPoolItemNameAndType<TTypeSystem, TType, TMember, TField, TMethod>(_classFile, _classFile.Decoder.Constants.Read((NameAndTypeConstantHandle)handle));
+                        _items[handle.Slot] = new ConstantPoolItemNameAndType<TTypeSystem, TType, TMember, TField, TMethod>(_classFile, decoder.Constants.Read((NameAndTypeConstantHandle)handle));
                         break;
                     case ConstantKind.MethodHandle:
-                        if (_classFile.Decoder.Version < 51)
+                        if (decoder.Version < 51)
                             goto default;
 
-                        _items[handle.Slot] = new ConstantPoolItemMethodHandle<TTypeSystem, TType, TMember, TField, TMethod>(_classFile, _classFile.Decoder.Constants.Read((MethodHandleConstantHandle)handle));
+                        _items[handle.Slot] = new ConstantPoolItemMethodHandle<TTypeSystem, TType, TMember, TField, TMethod>(_classFile, decoder.Constants.Read((MethodHandleConstantHandle)handle));
                         break;
                     case ConstantKind.MethodType:
-                        if (_classFile.Decoder.Version < 51)
+                        if (decoder.Version < 51)
                             goto default;
 
-                        _items[handle.Slot] = new ConstantPoolItemMethodType<TTypeSystem, TType, TMember, TField, TMethod>(_classFile, _classFile.Decoder.Constants.Read((MethodTypeConstantHandle)handle));
+                        _items[handle.Slot] = new ConstantPoolItemMethodType<TTypeSystem, TType, TMember, TField, TMethod>(_classFile, decoder.Constants.Read((MethodTypeConstantHandle)handle));
                         break;
                     case ConstantKind.InvokeDynamic:
-                        if (_classFile.Decoder.Version < 51)
+                        if (decoder.Version < 51)
                             goto default;
 
-                        _items[handle.Slot] = new ConstantPoolItemInvokeDynamic<TTypeSystem, TType, TMember, TField, TMethod>(_classFile, _classFile.Decoder.Constants.Read((InvokeDynamicConstantHandle)handle));
+                        _items[handle.Slot] = new ConstantPoolItemInvokeDynamic<TTypeSystem, TType, TMember, TField, TMethod>(_classFile, decoder.Constants.Read((InvokeDynamicConstantHandle)handle));
                         break;
                     case ConstantKind.String:
-                        _items[handle.Slot] = new ConstantPoolItemString<TTypeSystem, TType, TMember, TField, TMethod>(_classFile, _classFile.Decoder.Constants.Read((StringConstantHandle)handle));
+                        _items[handle.Slot] = new ConstantPoolItemString<TTypeSystem, TType, TMember, TField, TMethod>(_classFile, decoder.Constants.Read((StringConstantHandle)handle));
                         break;
                     case ConstantKind.Utf8:
-                        _utf8items[handle.Slot] = _classFile.Decoder.Constants.Read((Utf8ConstantHandle)handle).Value;
+                        _utf8items[handle.Slot] = decoder.Constants.Read((Utf8ConstantHandle)handle).Value;
                         break;
                     default:
                         throw new ClassFormatException("Unknown constant type.");
@@ -189,13 +190,14 @@ namespace IKVM.CoreLib.Linking
         /// <exception cref="ClassFormatException"></exception>
         public readonly void Resolve(string inputClassName)
         {
-            foreach (var handle in _classFile.Decoder.Constants)
+            // slot 0, the slot after a long or double, and UTF-8 constants hold no item
+            for (int slot = 1; slot < _items.Length; slot++)
             {
-                if (_items[handle.Slot] != null)
+                if (_items[slot] != null)
                 {
                     try
                     {
-                        _items[handle.Slot].Resolve();
+                        _items[slot].Resolve();
                     }
                     catch (ClassFormatException e)
                     {
@@ -204,30 +206,46 @@ namespace IKVM.CoreLib.Linking
                     }
                     catch (IndexOutOfRangeException)
                     {
-                        throw new ClassFormatException("{0} (Invalid constant pool item #{1})", inputClassName, handle.Slot);
+                        throw new ClassFormatException("{0} (Invalid constant pool item #{1})", inputClassName, slot);
                     }
                     catch (InvalidCastException)
                     {
-                        throw new ClassFormatException("{0} (Invalid constant pool item #{1})", inputClassName, handle.Slot);
+                        throw new ClassFormatException("{0} (Invalid constant pool item #{1})", inputClassName, slot);
                     }
                 }
             }
         }
 
         /// <summary>
-        /// Gets the class file that owns this constant pool.
+        /// Links each of the constants to the given type.
         /// </summary>
-        public readonly ClassFile<TTypeSystem, TType, TMember, TField, TMethod> ClassFile => _classFile;
+        /// <param name="thisType"></param>
+        /// <param name="mode"></param>
+        internal readonly void Link(TType thisType, LoadMode mode)
+        {
+            for (int slot = 1; slot < _items.Length; slot++)
+                _items[slot]?.Link(thisType, mode);
+        }
 
         /// <summary>
-        /// Gets the total count of constants.
+        /// Gets the runtime values of the constants, indexed by slot.
         /// </summary>
-        public readonly int Count => _classFile.Decoder.Constants.Count;
+        /// <returns></returns>
+        internal readonly object?[] GetRuntimeValues()
+        {
+            var cp = new object?[_items.Length];
+
+            for (int slot = 1; slot < _items.Length; slot++)
+                if (_items[slot] != null)
+                    cp[slot] = _items[slot].GetRuntimeValue();
+
+            return cp;
+        }
 
         /// <summary>
         /// Gets the total count of constant slots.
         /// </summary>
-        public readonly int SlotCount => _classFile.Decoder.Constants.SlotCount;
+        public readonly int SlotCount => _items.Length;
 
         /// <summary>
         /// Gets the constant pool item associated with the given handle.
@@ -248,25 +266,25 @@ namespace IKVM.CoreLib.Linking
         /// </summary>
         internal readonly void CreateUtf8ConstantPoolItems()
         {
-            foreach (var handle in _classFile.Decoder.Constants)
-                if (_items[handle.Slot] == null && _utf8items[handle.Slot] != null)
-                    _items[handle.Slot] = new ConstantPoolItemUtf8<TTypeSystem, TType, TMember, TField, TMethod>(_classFile, _utf8items[handle.Slot]);
+            for (int slot = 1; slot < _items.Length; slot++)
+                if (_items[slot] == null && _utf8items[slot] != null)
+                    _items[slot] = new ConstantPoolItemUtf8<TTypeSystem, TType, TMember, TField, TMethod>(_classFile, _utf8items[slot]);
         }
 
         /// <summary>
-        /// Gets an enumerator over the constant items.
+        /// Returns whether a Fieldref constant refers to the given field.
         /// </summary>
+        /// <param name="className"></param>
+        /// <param name="name"></param>
+        /// <param name="signature"></param>
         /// <returns></returns>
-        public readonly IEnumerator<ConstantPoolItem<TTypeSystem, TType, TMember, TField, TMethod>> GetEnumerator()
+        internal readonly bool HasFieldref(string className, string name, string signature)
         {
-            foreach (var handle in _classFile.Decoder.Constants)
-                yield return this[handle];
-        }
+            foreach (var item in _items)
+                if (item is ConstantPoolItemFieldref<TTypeSystem, TType, TMember, TField, TMethod> fieldref && fieldref.Class == className && fieldref.Name == name && fieldref.Signature == signature)
+                    return true;
 
-        /// <inheritdoc />
-        readonly IEnumerator IEnumerable.GetEnumerator()
-        {
-            return _items.GetEnumerator();
+            return false;
         }
 
     }
