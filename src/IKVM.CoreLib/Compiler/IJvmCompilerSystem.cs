@@ -1,19 +1,10 @@
-﻿using System;
-using System.Collections.Generic;
+﻿using System.Collections.Generic;
 
 using IKVM.CoreLib.Linking;
 using IKVM.CoreLib.Runtime;
 using IKVM.CoreLib.Verification;
 
-#if IMPORTER
-using IKVM.Reflection;
-
-using Type = IKVM.Reflection.Type;
-#else
-using System.Reflection;
-#endif
-
-namespace IKVM.Runtime;
+namespace IKVM.CoreLib.Compiler;
 
 /// <summary>
 /// What the bytecode compiler asks about Java types, fields and methods, whose representations are opaque handles: what they
@@ -21,7 +12,7 @@ namespace IKVM.Runtime;
 /// </summary>
 /// <remarks>
 /// <para>
-/// <see cref="IClrCompilerSystem"/> is the same for .NET types. See
+/// <see cref="IClrCompilerSystem{TCodeEmitter, TClrType, TClrMethod}"/> is the same for .NET types. See
 /// <see cref="IJvmLinkerSystem{TJvmType, TJvmMember, TJvmField, TJvmMethod}"/> for how the system interfaces relate and how to
 /// implement one.
 /// </para>
@@ -45,7 +36,11 @@ namespace IKVM.Runtime;
 /// <typeparam name="TJvmMember">The common representation of JVM fields and methods.</typeparam>
 /// <typeparam name="TJvmField">The representation of a JVM field.</typeparam>
 /// <typeparam name="TJvmMethod">The representation of a JVM method.</typeparam>
-internal interface IJvmCompilerSystem<TCompilingClass, TJvmVerifierSystem, TJvmLinkerSystem, TJvmType, TJvmMember, TJvmField, TJvmMethod>
+/// <typeparam name="TCodeEmitter">The code emitter that code is written to.</typeparam>
+/// <typeparam name="TClrType">The representation of a .NET type.</typeparam>
+/// <typeparam name="TClrField">The representation of a .NET field.</typeparam>
+/// <typeparam name="TClrMethod">The representation of a .NET method or constructor.</typeparam>
+internal interface IJvmCompilerSystem<TCompilingClass, TJvmVerifierSystem, TJvmLinkerSystem, TJvmType, TJvmMember, TJvmField, TJvmMethod, TCodeEmitter, TClrType, TClrField, TClrMethod>
     where TCompilingClass : class
     where TJvmVerifierSystem : struct, IJvmVerifierSystem<TJvmType>
     where TJvmLinkerSystem : struct, IJvmLinkerSystem<TJvmType, TJvmMember, TJvmField, TJvmMethod>
@@ -53,6 +48,10 @@ internal interface IJvmCompilerSystem<TCompilingClass, TJvmVerifierSystem, TJvmL
     where TJvmMember : class
     where TJvmField : class, TJvmMember
     where TJvmMethod : class, TJvmMember
+    where TCodeEmitter : class
+    where TClrType : notnull
+    where TClrField : class
+    where TClrMethod : class
 {
 
     #region Well-known types
@@ -254,7 +253,7 @@ internal interface IJvmCompilerSystem<TCompilingClass, TJvmVerifierSystem, TJvmL
     /// Gets the method of the type with the given name and signature, or <c>null</c>, among the inherited methods as well
     /// if <paramref name="inherit"/> is set.
     /// </summary>
-    TJvmMethod GetMethod(TJvmType type, string name, string signature, bool inherit);
+    TJvmMethod? GetMethod(TJvmType type, string name, string signature, bool inherit);
 
     #endregion
 
@@ -264,48 +263,48 @@ internal interface IJvmCompilerSystem<TCompilingClass, TJvmVerifierSystem, TJvmL
     /// Gets the .NET type of the type itself, which an unloadable type does not have. The members below adjust it for
     /// signatures, locals and the stack, arrays, and catch clauses.
     /// </summary>
-    Type GetClrType(TJvmType type);
+    TClrType GetClrType(TJvmType type);
 
     /// <summary>
     /// Gets the .NET type used for the type in signatures.
     /// </summary>
-    Type TypeAsSignatureType(TJvmType type);
+    TClrType TypeAsSignatureType(TJvmType type);
 
     /// <summary>
     /// Gets the .NET type used for the type in locals and on the stack.
     /// </summary>
-    Type TypeAsLocalOrStackType(TJvmType type);
+    TClrType TypeAsLocalOrStackType(TJvmType type);
 
     /// <summary>
     /// Gets the .NET type that stands for the type in an array: as the element type, or for an array type, as the array
     /// itself. A ghost interface and an unloadable type are 'object' there.
     /// </summary>
-    Type TypeAsArrayType(TJvmType type);
+    TClrType TypeAsArrayType(TJvmType type);
 
     /// <summary>
     /// Gets the .NET type that types derived from the type extend.
     /// </summary>
-    Type TypeAsBaseType(TJvmType type);
+    TClrType TypeAsBaseType(TJvmType type);
 
     /// <summary>
     /// Gets the .NET type used to catch the type.
     /// </summary>
-    Type TypeAsExceptionType(TJvmType type);
+    TClrType TypeAsExceptionType(TJvmType type);
 
     /// <summary>
     /// Gets the field of the value type of a ghost interface that holds the reference.
     /// </summary>
-    FieldInfo GetGhostRefField(TJvmType type);
+    TClrField GetGhostRefField(TJvmType type);
 
     /// <summary>
     /// Gets the delegate type for a method handle with the given signature.
     /// </summary>
-    Type CreateMethodHandleDelegateType(TJvmType[] args, TJvmType returnType);
+    TClrType CreateMethodHandleDelegateType(TJvmType[] args, TJvmType returnType);
 
     /// <summary>
     /// Gets the delegate type that represents a method type constant with the given signature.
     /// </summary>
-    Type CreateDelegateTypeForLoadConstant(TJvmType[] args, TJvmType returnType);
+    TClrType CreateDelegateTypeForLoadConstant(TJvmType[] args, TJvmType returnType);
 
     #endregion
 
@@ -315,53 +314,53 @@ internal interface IJvmCompilerSystem<TCompilingClass, TJvmVerifierSystem, TJvmL
     /// Converts the value on the stack, of <paramref name="stackType"/>, to the signature type of <paramref name="type"/>.
     /// </summary>
     /// <param name="stackType">The type of the value, or <c>null</c> if it is not known. An interface is checked at run time then.</param>
-    void EmitConvStackTypeToSignatureType(TJvmType type, CodeEmitter il, TJvmType stackType);
+    void EmitConvStackTypeToSignatureType(TJvmType type, TCodeEmitter il, TJvmType? stackType);
 
     /// <summary>
     /// Converts the value on the stack from the signature type of <paramref name="type"/> to its stack type.
     /// </summary>
-    void EmitConvSignatureTypeToStackType(TJvmType type, CodeEmitter il);
+    void EmitConvSignatureTypeToStackType(TJvmType type, TCodeEmitter il);
 
     /// <summary>
     /// Casts the value on the stack to the type.
     /// </summary>
-    void EmitCheckcast(TJvmType type, CodeEmitter il);
+    void EmitCheckcast(TJvmType type, TCodeEmitter il);
 
     /// <summary>
     /// Casts the reference on the stack to the type, except that a failed cast throws an 'IncompatibleClassChangeError'.
     /// </summary>
-    void EmitAssertType(TJvmType type, CodeEmitter il);
+    void EmitAssertType(TJvmType type, TCodeEmitter il);
 
     /// <summary>
     /// Tests whether the value on the stack is an instance of the type.
     /// </summary>
-    void EmitInstanceOf(TJvmType type, CodeEmitter il);
+    void EmitInstanceOf(TJvmType type, TCodeEmitter il);
 
     /// <summary>
     /// Boxes the value on the stack, a value of the type.
     /// </summary>
-    void EmitBox(TJvmType type, CodeEmitter il);
+    void EmitBox(TJvmType type, TCodeEmitter il);
 
     /// <summary>
     /// Unboxes the value on the stack to a value of the type.
     /// </summary>
-    void EmitUnbox(TJvmType type, CodeEmitter il);
+    void EmitUnbox(TJvmType type, TCodeEmitter il);
 
     /// <summary>
     /// Loads the 'java.lang.Class' of the type.
     /// </summary>
-    void EmitClassLiteral(TJvmType type, CodeEmitter il);
+    void EmitClassLiteral(TJvmType type, TCodeEmitter il);
 
     /// <summary>
     /// Runs the static initializer of the type.
     /// </summary>
-    void EmitRunClassConstructor(TJvmType type, CodeEmitter il);
+    void EmitRunClassConstructor(TJvmType type, TCodeEmitter il);
 
     /// <summary>
     /// Throws a new instance of the type, an exception class.
     /// </summary>
     /// <param name="message">The argument of the constructor, or <c>null</c> to call the one without arguments.</param>
-    void EmitThrow(TJvmType type, CodeEmitter il, string message = null);
+    void EmitThrow(TJvmType type, TCodeEmitter il, string? message = null);
 
     #endregion
 
@@ -414,12 +413,12 @@ internal interface IJvmCompilerSystem<TCompilingClass, TJvmVerifierSystem, TJvmL
     /// <summary>
     /// Emits a load of the field.
     /// </summary>
-    void EmitGet(TJvmField field, CodeEmitter il);
+    void EmitGet(TJvmField field, TCodeEmitter il);
 
     /// <summary>
     /// Emits a store to the field.
     /// </summary>
-    void EmitSet(TJvmField field, CodeEmitter il);
+    void EmitSet(TJvmField field, TCodeEmitter il);
 
     #endregion
 
@@ -471,7 +470,7 @@ internal interface IJvmCompilerSystem<TCompilingClass, TJvmVerifierSystem, TJvmL
     /// <c>null</c> if there are none. Each replaces the calls to the method with its declaring type, name and signature, and
     /// has to be linked before it is called.
     /// </summary>
-    TJvmMethod[] GetReplacedMethods(TJvmMethod method);
+    TJvmMethod[]? GetReplacedMethods(TJvmMethod method);
 
     /// <summary>
     /// Verifies and analyzes method <paramref name="m"/> of <paramref name="type"/>, and rewrites its instructions for the
@@ -489,7 +488,7 @@ internal interface IJvmCompilerSystem<TCompilingClass, TJvmVerifierSystem, TJvmL
     /// <param name="hardErrors">The messages that the <see cref="NormalizedOpCode.StaticError"/> instructions refer to, or <c>null</c> if there are none.</param>
     /// <exception cref="VerifyException">The method does not verify.</exception>
     /// <exception cref="ClassFormatException">The method is malformed.</exception>
-    CodeInfo<TJvmVerifierSystem, TJvmType> AnalyzeMethod(TJvmType host, TJvmType type, TJvmMethod method, ClassFile<TJvmLinkerSystem, TJvmType, TJvmMember, TJvmField, TJvmMethod> classFile, Method<TJvmLinkerSystem, TJvmType, TJvmMember, TJvmField, TJvmMethod> m, out UntangledExceptionTable exceptions, out List<string> hardErrors);
+    CodeInfo<TJvmVerifierSystem, TJvmType> AnalyzeMethod(TJvmType? host, TJvmType type, TJvmMethod method, ClassFile<TJvmLinkerSystem, TJvmType, TJvmMember, TJvmField, TJvmMethod> classFile, Method<TJvmLinkerSystem, TJvmType, TJvmMember, TJvmField, TJvmMethod> m, out UntangledExceptionTable exceptions, out List<string>? hardErrors);
 
     /// <summary>
     /// Emits inline code for the call to <paramref name="method"/> at <paramref name="opcodeIndex"/>, if there is any.
@@ -503,22 +502,22 @@ internal interface IJvmCompilerSystem<TCompilingClass, TJvmVerifierSystem, TJvmL
     /// <param name="code">The instructions the compiler is emitting, of which an intrinsic may patch upcoming ones.</param>
     /// <param name="flags">The flags of the instructions. An intrinsic does not combine instructions across a branch target.</param>
     /// <returns><c>true</c> if code was emitted in place of the call.</returns>
-    bool EmitIntrinsic(TJvmMethod method, TCompilingClass compilingClass, CodeEmitter il, CodeInfo<TJvmVerifierSystem, TJvmType> codeInfo, int opcodeIndex, TJvmMethod caller, ClassFile<TJvmLinkerSystem, TJvmType, TJvmMember, TJvmField, TJvmMethod> classFile, PassInstructions code, InstructionFlags[] flags);
+    bool EmitIntrinsic(TJvmMethod method, TCompilingClass compilingClass, TCodeEmitter il, CodeInfo<TJvmVerifierSystem, TJvmType> codeInfo, int opcodeIndex, TJvmMethod caller, ClassFile<TJvmLinkerSystem, TJvmType, TJvmMember, TJvmField, TJvmMethod> classFile, PassInstructions code, InstructionFlags[] flags);
 
     /// <summary>
     /// Emits a non-virtual call to the method.
     /// </summary>
-    void EmitCall(TJvmMethod method, CodeEmitter il);
+    void EmitCall(TJvmMethod method, TCodeEmitter il);
 
     /// <summary>
     /// Emits a virtual call to the method.
     /// </summary>
-    void EmitCallvirt(TJvmMethod method, CodeEmitter il);
+    void EmitCallvirt(TJvmMethod method, TCodeEmitter il);
 
     /// <summary>
     /// Emits the construction of an object with the method, a constructor.
     /// </summary>
-    void EmitNewobj(TJvmMethod method, CodeEmitter il);
+    void EmitNewobj(TJvmMethod method, TCodeEmitter il);
 
     /// <summary>
     /// Creates the method through which a signature polymorphic method of 'java.lang.invoke.MethodHandle' is called.
@@ -528,7 +527,7 @@ internal interface IJvmCompilerSystem<TCompilingClass, TJvmVerifierSystem, TJvmL
     /// <summary>
     /// Creates a method of <paramref name="declaringType"/> every call to which calls <paramref name="stub"/>.
     /// </summary>
-    TJvmMethod CreateStubMethod(TJvmType declaringType, string name, string signature, TJvmType returnType, TJvmType[] args, bool isStatic, MethodInfo stub);
+    TJvmMethod CreateStubMethod(TJvmType declaringType, string name, string signature, TJvmType returnType, TJvmType[] args, bool isStatic, TClrMethod stub);
 
     #endregion
 

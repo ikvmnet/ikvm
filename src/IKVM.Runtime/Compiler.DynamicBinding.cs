@@ -24,23 +24,20 @@
 using System;
 
 using IKVM.ByteCode;
+using IKVM.CoreLib.Compiler;
 using IKVM.CoreLib.Linking;
 
 #if IMPORTER
-using IKVM.Reflection;
-using IKVM.Reflection.Emit;
-
-using Type = IKVM.Reflection.Type;
+using OpCodes = IKVM.Reflection.Emit.OpCodes;
 #else
-using System.Reflection;
-using System.Reflection.Emit;
+using OpCodes = System.Reflection.Emit.OpCodes;
 #endif
 
 namespace IKVM.Runtime;
 
 // the fields and methods that are bound when they are first used: those of a class that could not be loaded, those that
 // only the class's host may use, and those that can only be called dynamically
-sealed partial class Compiler<TCompilerSystem, TCompilingClass, TJvmVerifierSystem, TJvmLinkerSystem, TJvmType, TJvmMember, TJvmField, TJvmMethod>
+sealed partial class Compiler<TCompilerSystem, TCompilingClass, TJvmVerifierSystem, TJvmLinkerSystem, TJvmType, TJvmMember, TJvmField, TJvmMethod, TCodeEmitter, TClrType, TClrField, TClrMethod>
 {
 
     /// <summary>
@@ -49,7 +46,7 @@ sealed partial class Compiler<TCompilerSystem, TCompilingClass, TJvmVerifierSyst
     sealed class DynamicFieldStub
     {
 
-        internal MethodInfo Method;
+        internal TClrMethod Method;
 
     }
 
@@ -95,13 +92,14 @@ sealed partial class Compiler<TCompilerSystem, TCompilingClass, TJvmVerifierSyst
 
         var stub = compilingClass.GetValue<DynamicFieldStub>(instr.Arg1 | ((byte)kind << 24));
         stub.Method ??= DefineDynamicFieldStub(kind, cpi);
+
         ilGenerator.Emit(OpCodes.Call, stub.Method);
 
         if (kind == MethodHandleKind.GetField || kind == MethodHandleKind.GetStatic)
             system.EmitConvSignatureTypeToStackType(fieldType, ilGenerator);
     }
 
-    MethodInfo DefineDynamicFieldStub(MethodHandleKind kind, ConstantPoolItemFieldref<TJvmLinkerSystem, TJvmType, TJvmMember, TJvmField, TJvmMethod> cpi)
+    TClrMethod DefineDynamicFieldStub(MethodHandleKind kind, ConstantPoolItemFieldref<TJvmLinkerSystem, TJvmType, TJvmMember, TJvmField, TJvmMethod> cpi)
     {
         TJvmType ret;
         TJvmType[] args;
@@ -218,7 +216,7 @@ sealed partial class Compiler<TCompilerSystem, TCompilingClass, TJvmVerifierSyst
     /// Defines a stub that looks the member up when it is first called, and calls it through a delegate from then on.
     /// </summary>
     /// <param name="privileged">Whether the member is looked up with the rights of the class's host.</param>
-    MethodInfo DefineDynamicStub(MethodHandleKind kind, ConstantPoolItemFMI<TJvmLinkerSystem, TJvmType, TJvmMember, TJvmField, TJvmMethod> cpi, TJvmType ret, TJvmType[] args, bool privileged)
+    TClrMethod DefineDynamicStub(MethodHandleKind kind, ConstantPoolItemFMI<TJvmLinkerSystem, TJvmType, TJvmMember, TJvmField, TJvmMethod> cpi, TJvmType ret, TJvmType[] args, bool privileged)
     {
         var ghostTarget = (kind == MethodHandleKind.InvokeSpecial || kind == MethodHandleKind.InvokeVirtual || kind == MethodHandleKind.InvokeInterface) && system.IsGhost(args[0]);
         var delegateType = system.CreateMethodHandleDelegateType(args, ret);
@@ -238,7 +236,7 @@ sealed partial class Compiler<TCompilerSystem, TCompilingClass, TJvmVerifierSyst
             else
                 compilingClass.EmitCallerID(ilgen, m.IsLambdaFormCompiled);
 
-            ilgen.Emit(OpCodes.Call, system.ByteCodeHelperMethods.DynamicBinderMemberLookup.MakeGenericMethod(delegateType));
+            ilgen.Emit(OpCodes.Call, system.GetHelperMethod(GenericHelperMethod.DynamicBinderMemberLookup, delegateType));
             ilgen.Emit(OpCodes.Volatile);
             ilgen.Emit(OpCodes.Stsfld, fb);
             ilgen.MarkLabel(label);

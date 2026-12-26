@@ -13,7 +13,7 @@ using Microsoft.VisualStudio.TestTools.UnitTesting;
 namespace IKVM.Tests.Runtime;
 
 using ClassFile = ClassFile<TestJvmTypeSystem, TestJavaType, TestJavaMember, TestJavaField, TestJavaMethod>;
-using Compiler = Compiler<FakeCompilerSystem, FakeCompilingClass, TestJvmTypeSystem, TestJvmTypeSystem, TestJavaType, TestJavaMember, TestJavaField, TestJavaMethod>;
+using Compiler = Compiler<FakeCompilerSystem, FakeCompilingClass, TestJvmTypeSystem, TestJvmTypeSystem, TestJavaType, TestJavaMember, TestJavaField, TestJavaMethod, CodeEmitter, System.Type, FieldInfo, MethodBase>;
 
 /// <summary>
 /// Compiles methods against <see cref="FakeCompilerSystem"/>, and compares their IL with the snapshots that
@@ -46,7 +46,7 @@ public class CompilerListingTests
         context.ClrTypes.Add(type, typeBuilder);
 
         var system = new FakeCompilerSystem(context);
-        var methodBuilder = typeBuilder.DefineMethod(name, MethodAttributes.Assembly | MethodAttributes.Static, system.TypeAsSignatureType(method.ReturnType), method.Parameters.Select(system.TypeAsSignatureType).ToArray());
+        var methodBuilder = typeBuilder.DefineMethod(name, MethodAttributes.Assembly | MethodAttributes.Static, system.TypeAsSignatureType(method.ReturnType), method.Parameters.Select(i => system.TypeAsSignatureType(i)).ToArray());
         var il = context.Runtime.CodeEmitterFactory.Create(methodBuilder);
         Compiler.Compile(system, new FakeCompilingClass(), null, type, method, classFile, m, il, false, true, out _);
         il.DoEmit();

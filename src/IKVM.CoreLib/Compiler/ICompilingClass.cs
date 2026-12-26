@@ -2,17 +2,7 @@
 
 using IKVM.ByteCode;
 
-#if IMPORTER
-using IKVM.Reflection;
-using IKVM.Reflection.Emit;
-
-using Type = IKVM.Reflection.Type;
-#else
-using System.Reflection;
-using System.Reflection.Emit;
-#endif
-
-namespace IKVM.Runtime;
+namespace IKVM.CoreLib.Compiler;
 
 /// <summary>
 /// The .NET class that is being written for a Java class. The code of a method goes into the code emitter, and what the
@@ -32,9 +22,17 @@ namespace IKVM.Runtime;
 /// </remarks>
 /// <typeparam name="TJvmType">The representation of a JVM type.</typeparam>
 /// <typeparam name="TJvmMethod">The representation of a JVM method.</typeparam>
-internal interface ICompilingClass<TJvmType, TJvmMethod>
+/// <typeparam name="TCodeEmitter">The code emitter that code is written to.</typeparam>
+/// <typeparam name="TClrType">The representation of a .NET type.</typeparam>
+/// <typeparam name="TClrField">The representation of a .NET field.</typeparam>
+/// <typeparam name="TClrMethod">The representation of a .NET method or constructor.</typeparam>
+internal interface ICompilingClass<TJvmType, TJvmMethod, TCodeEmitter, TClrType, TClrField, TClrMethod>
     where TJvmType : class
     where TJvmMethod : class
+    where TCodeEmitter : class
+    where TClrType : notnull
+    where TClrField : class
+    where TClrMethod : class
 {
 
     #region Values that the class holds
@@ -43,40 +41,40 @@ internal interface ICompilingClass<TJvmType, TJvmMethod>
     /// Loads the caller identity of the class.
     /// </summary>
     /// <param name="dynamic">Whether to find the caller at run time instead, as the methods of compiled lambda forms do.</param>
-    void EmitCallerID(CodeEmitter il, bool dynamic);
+    void EmitCallerID(TCodeEmitter il, bool dynamic);
 
     /// <summary>
     /// Loads the caller identity of the host class.
     /// </summary>
-    void EmitHostCallerID(CodeEmitter il);
+    void EmitHostCallerID(TCodeEmitter il);
 
     /// <summary>
     /// Loads the 'java.lang.Class' of <paramref name="type"/>, an unloadable type, loading it at run time.
     /// </summary>
     /// <param name="dynamicCallerID">Whether to find the caller at run time, as the methods of compiled lambda forms do.</param>
-    void EmitDynamicClassLiteral(CodeEmitter il, TJvmType type, bool dynamicCallerID);
+    void EmitDynamicClassLiteral(TCodeEmitter il, TJvmType type, bool dynamicCallerID);
 
     /// <summary>
     /// Loads a live object that was injected into the constant pool.
     /// </summary>
-    void EmitLiveObjectLoad(CodeEmitter il, object value);
+    void EmitLiveObjectLoad(TCodeEmitter il, object value);
 
     /// <summary>
     /// Gets the static field that holds a method type constant, a 'java.lang.invoke.MethodType'. It is in a helper type, whose
     /// static initializer creates the method type.
     /// </summary>
-    FieldInfo GetMethodTypeField(MethodTypeConstantHandle handle);
+    TClrField GetMethodTypeField(MethodTypeConstantHandle handle);
 
     /// <summary>
     /// Gets the static field that caches a method type constant that is resolved at run time, because it names a type that
     /// could not be loaded.
     /// </summary>
-    FieldInfo GetMethodTypeCacheField(MethodTypeConstantHandle handle);
+    TClrField GetMethodTypeCacheField(MethodTypeConstantHandle handle);
 
     /// <summary>
     /// Gets the static field that caches a method handle constant, which is resolved at run time.
     /// </summary>
-    FieldInfo GetMethodHandleCacheField(MethodHandleConstantHandle handle);
+    TClrField GetMethodHandleCacheField(MethodHandleConstantHandle handle);
 
     #endregion
 
@@ -91,14 +89,14 @@ internal interface ICompilingClass<TJvmType, TJvmMethod>
     /// <summary>
     /// Gets the stub through which the class calls <paramref name="method"/> non-virtually.
     /// </summary>
-    MethodInfo GetInvokeSpecialStub(TJvmMethod method);
+    TClrMethod GetInvokeSpecialStub(TJvmMethod method);
 
     /// <summary>
     /// Emits the 'invokedynamic' whose constant is <paramref name="handle"/>, if 'java.lang.invoke.LambdaMetafactory' would
     /// link it.
     /// </summary>
     /// <returns><c>true</c> if code was emitted for the instruction.</returns>
-    bool EmitLambdaMetafactory(CodeEmitter il, InvokeDynamicConstantHandle handle);
+    bool EmitLambdaMetafactory(TCodeEmitter il, InvokeDynamicConstantHandle handle);
 
     /// <summary>
     /// Defines the helper type of an 'invokedynamic' call site: the static field that holds the call site, the static
@@ -107,7 +105,7 @@ internal interface ICompilingClass<TJvmType, TJvmMethod>
     /// <param name="delegateType">The delegate type of the call site's target.</param>
     /// <param name="returnType">The return type of the call site.</param>
     /// <param name="writeStub">Writes the body of the bootstrap stub.</param>
-    IndyCallSiteDefinition DefineIndyCallSite(Type delegateType, TJvmType returnType, Action<CodeEmitter, IndyCallSiteDefinition> writeStub);
+    IndyCallSiteDefinition<TClrField, TClrMethod> DefineIndyCallSite(TClrType delegateType, TJvmType returnType, Action<TCodeEmitter, IndyCallSiteDefinition<TClrField, TClrMethod>> writeStub);
 
     /// <summary>
     /// Defines a static method through which the class uses a member that is bound at run time: it calls a method, or reads or
@@ -115,13 +113,13 @@ internal interface ICompilingClass<TJvmType, TJvmMethod>
     /// </summary>
     /// <param name="firstArgByRef">Whether the first argument, a ghost, is passed by reference.</param>
     /// <param name="writeBody">Writes the body of the method.</param>
-    MethodInfo DefineMethodHandleDispatchStub(TJvmType returnType, TJvmType[] args, bool firstArgByRef, Action<CodeEmitter> writeBody);
+    TClrMethod DefineMethodHandleDispatchStub(TJvmType returnType, TJvmType[] args, bool firstArgByRef, Action<TCodeEmitter> writeBody);
 
     /// <summary>
     /// Defines a static field for the delegate, of type <paramref name="fieldType"/>, through which a stub uses a member that is
     /// bound at run time.
     /// </summary>
-    FieldBuilder DefineMethodHandleInvokeCacheField(Type fieldType);
+    TClrField DefineMethodHandleInvokeCacheField(TClrType fieldType);
 
     #endregion
 

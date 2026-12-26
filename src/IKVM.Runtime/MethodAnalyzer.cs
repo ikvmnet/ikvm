@@ -27,6 +27,7 @@ using System.Diagnostics;
 using System.Text;
 
 using IKVM.ByteCode;
+using IKVM.CoreLib.Compiler;
 using IKVM.CoreLib.Linking;
 using IKVM.CoreLib.Runtime;
 using IKVM.CoreLib.Verification;

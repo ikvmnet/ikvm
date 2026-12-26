@@ -25,9 +25,14 @@ using System;
 
 using IKVM.CoreLib.Linking;
 
-namespace IKVM.Runtime
+namespace IKVM.CoreLib.Compiler
 {
 
+    /// <summary>
+    /// The exception table of a method in the form that the CLR allows: two try blocks are nested or apart, and no branch from
+    /// outside and no handler leads into the middle of one. The entries are ordered by their start, with an enclosing block
+    /// before the ones in it.
+    /// </summary>
     struct UntangledExceptionTable
     {
 
@@ -72,6 +77,10 @@ namespace IKVM.Runtime
             get { return exceptions.Length; }
         }
 
+        /// <summary>
+        /// Marks the handler of an entry as a finally block, which also runs when the try block ends normally.
+        /// </summary>
+        /// <param name="index"></param>
         internal void SetFinally(int index)
         {
             exceptions[index] = new ExceptionTableEntry(exceptions[index].StartIndex, exceptions[index].EndIndex, exceptions[index].HandlerIndex, exceptions[index].CatchType, exceptions[index].Ordinal, true);

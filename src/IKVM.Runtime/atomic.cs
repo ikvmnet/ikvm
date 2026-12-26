@@ -24,6 +24,7 @@
 
 using System;
 
+using IKVM.CoreLib.Compiler;
 using IKVM.CoreLib.Linking;
 
 #if IMPORTER

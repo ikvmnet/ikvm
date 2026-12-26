@@ -1,8 +1,8 @@
 ﻿using System;
 using System.Collections.Generic;
 
+using IKVM.CoreLib.Compiler;
 using IKVM.CoreLib.Linking;
-using IKVM.CoreLib.Symbols;
 
 #if IMPORTER
 using IKVM.Reflection;
@@ -19,8 +19,8 @@ namespace IKVM.Runtime;
 /// being written is a <see cref="RuntimeByteCodeJavaType.FinishContext"/>.
 /// </summary>
 readonly partial struct RuntimeJvmTypeSystem :
-    IJvmCompilerSystem<RuntimeByteCodeJavaType.FinishContext, RuntimeJvmTypeSystem, RuntimeJvmTypeSystem, RuntimeJavaType, RuntimeJavaMember, RuntimeJavaField, RuntimeJavaMethod>,
-    IClrCompilerSystem
+    IJvmCompilerSystem<RuntimeByteCodeJavaType.FinishContext, RuntimeJvmTypeSystem, RuntimeJvmTypeSystem, RuntimeJavaType, RuntimeJavaMember, RuntimeJavaField, RuntimeJavaMethod, CodeEmitter, Type, FieldInfo, MethodBase>,
+    IClrCompilerSystem<CodeEmitter, Type, MethodBase>
 {
 
     #region Java types and their members
@@ -198,29 +198,74 @@ readonly partial struct RuntimeJvmTypeSystem :
     public RuntimeJavaMethod CreateMethodHandleMethod(RuntimeByteCodeJavaType.FinishContext compilingClass, string name, string signature, RuntimeJavaType returnType, RuntimeJavaType[] args, bool lambdaFormCompiled) => new RuntimeMethodHandleJavaMethod(compilingClass, name, signature, returnType, args, lambdaFormCompiled);
 
     /// <inheritdoc />
-    public RuntimeJavaMethod CreateStubMethod(RuntimeJavaType declaringType, string name, string signature, RuntimeJavaType returnType, RuntimeJavaType[] args, bool isStatic, MethodInfo stub) => new RuntimeStubJavaMethod(declaringType, name, signature, returnType, args, isStatic, stub);
+    public RuntimeJavaMethod CreateStubMethod(RuntimeJavaType declaringType, string name, string signature, RuntimeJavaType returnType, RuntimeJavaType[] args, bool isStatic, MethodBase stub) => new RuntimeStubJavaMethod(declaringType, name, signature, returnType, args, isStatic, stub);
 
     #endregion
 
     #region .NET types
 
     /// <inheritdoc />
-    public Types Types => _context.Types;
+    public Type GetCoreType(CoreType type) => type switch
+    {
+        CoreType.Object => _context.Types.Object,
+        CoreType.Exception => _context.Types.Exception,
+        CoreType.Array => _context.Types.Array,
+        CoreType.Int32 => _context.Types.Int32,
+        CoreType.Boolean => _context.Types.Boolean,
+        _ => throw new ArgumentOutOfRangeException(nameof(type)),
+    };
 
     /// <inheritdoc />
-    public ByteCodeHelperMethods ByteCodeHelperMethods => _context.ByteCodeHelperMethods;
+    public MethodBase GetHelperMethod(HelperMethod method) => method switch
+    {
+        HelperMethod.DynamicLoadMethodType => _context.ByteCodeHelperMethods.DynamicLoadMethodType,
+        HelperMethod.DynamicLoadMethodHandle => _context.ByteCodeHelperMethods.DynamicLoadMethodHandle,
+        HelperMethod.DynamicMapException => _context.ByteCodeHelperMethods.DynamicMapException,
+        HelperMethod.DynamicNewCheckOnly => _context.ByteCodeHelperMethods.DynamicNewCheckOnly,
+        HelperMethod.DynamicMultianewarray => _context.ByteCodeHelperMethods.DynamicMultianewarray,
+        HelperMethod.DynamicNewarray => _context.ByteCodeHelperMethods.DynamicNewarray,
+        HelperMethod.DynamicAaload => _context.ByteCodeHelperMethods.DynamicAaload,
+        HelperMethod.DynamicAastore => _context.ByteCodeHelperMethods.DynamicAastore,
+        HelperMethod.DynamicCast => _context.ByteCodeHelperMethods.DynamicCast,
+        HelperMethod.DynamicInstanceOf => _context.ByteCodeHelperMethods.DynamicInstanceOf,
+        HelperMethod.Multianewarray => _context.ByteCodeHelperMethods.multianewarray,
+        HelperMethod.MultianewarrayGhost => _context.ByteCodeHelperMethods.multianewarray_ghost,
+        HelperMethod.F2i => _context.ByteCodeHelperMethods.f2i,
+        HelperMethod.D2i => _context.ByteCodeHelperMethods.d2i,
+        HelperMethod.F2l => _context.ByteCodeHelperMethods.f2l,
+        HelperMethod.D2l => _context.ByteCodeHelperMethods.d2l,
+        HelperMethod.KeepAlive => _context.CompilerFactory.KeepAliveMethod,
+        HelperMethod.SuppressFillInStackTrace => _context.CompilerFactory.SuppressFillInStackTraceMethod,
+        HelperMethod.FixateException => _context.CompilerFactory.FixateExceptionMethod,
+        HelperMethod.UnmapException => _context.CompilerFactory.UnmapExceptionMethod,
+        HelperMethod.ObjectGetType => _context.CompilerFactory.GetTypeMethod,
+        HelperMethod.ArrayClone => RuntimeArrayJavaType.GetCloneMethod(_context),
+        HelperMethod.ArrayGetLength => _context.Types.Array.GetMethod("get_Length"),
+        _ => throw new ArgumentOutOfRangeException(nameof(method)),
+    };
 
     /// <inheritdoc />
-    public CompilerFactory CompilerFactory => _context.CompilerFactory;
+    public MethodBase GetHelperMethod(GenericHelperMethod method, Type typeArgument)
+    {
+        var definition = method switch
+        {
+            GenericHelperMethod.MapException => _context.ByteCodeHelperMethods.MapException,
+            GenericHelperMethod.AnewarrayGhost => _context.ByteCodeHelperMethods.anewarray_ghost,
+            GenericHelperMethod.LoadMethodType => _context.ByteCodeHelperMethods.LoadMethodType,
+            GenericHelperMethod.LinkIndyCallSite => _context.ByteCodeHelperMethods.LinkIndyCallSite,
+            GenericHelperMethod.DynamicLinkIndyCallSite => _context.ByteCodeHelperMethods.DynamicLinkIndyCallSite,
+            GenericHelperMethod.DynamicBinderMemberLookup => _context.ByteCodeHelperMethods.DynamicBinderMemberLookup,
+            _ => throw new ArgumentOutOfRangeException(nameof(method)),
+        };
+
+        return definition.MakeGenericMethod(typeArgument);
+    }
 
     /// <inheritdoc />
-    public ISymbolResolver Resolver => _context.Resolver;
+    public Type MakeJaggedArrayType(Type elementType, int dimensions) => RuntimeArrayJavaType.MakeArrayType(elementType, dimensions);
 
     /// <inheritdoc />
-    public MethodInfo ArrayCloneMethod => RuntimeArrayJavaType.GetCloneMethod(_context);
-
-    /// <inheritdoc />
-    public MethodInfo GetDelegateInvokeMethod(Type delegateType) => _context.MethodHandleUtil.GetDelegateInvokeMethod(delegateType);
+    public MethodBase GetDelegateInvokeMethod(Type delegateType) => _context.MethodHandleUtil.GetDelegateInvokeMethod(delegateType);
 
     /// <inheritdoc />
     public void EmitCallDelegateInvokeMethod(Type delegateType, CodeEmitter il) => _context.MethodHandleUtil.EmitCallDelegateInvokeMethod(il, delegateType);

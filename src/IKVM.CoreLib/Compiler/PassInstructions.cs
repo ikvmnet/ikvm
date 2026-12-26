@@ -1,6 +1,6 @@
 ﻿using IKVM.CoreLib.Linking;
 
-namespace IKVM.Runtime;
+namespace IKVM.CoreLib.Compiler;
 
 /// <summary>
 /// The instructions of a method as one pass of the compiler sees them: the method's own, until the pass patches one.
