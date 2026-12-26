@@ -25,7 +25,6 @@
 using IKVM.ByteCode;
 using IKVM.ByteCode.Decoding;
 using IKVM.CoreLib.Runtime;
-using IKVM.CoreLib.Jvm;
 
 namespace IKVM.CoreLib.Linking
 {
@@ -33,23 +32,23 @@ namespace IKVM.CoreLib.Linking
     /// <summary>
     /// Type-model representation of a fieldRef constant.
     /// </summary>
-    internal sealed class ConstantPoolItemFieldref<TTypeSystem, TType, TMember, TField, TMethod> : ConstantPoolItemFMI<TTypeSystem, TType, TMember, TField, TMethod>
-        where TTypeSystem : struct, IJvmTypeSystem<TType, TMember, TField, TMethod>
-        where TType : class
-        where TMember : class
-        where TField : class, TMember
-        where TMethod : class, TMember
+    internal sealed class ConstantPoolItemFieldref<TJvmLinkerSystem, TJvmType, TJvmMember, TJvmField, TJvmMethod> : ConstantPoolItemFMI<TJvmLinkerSystem, TJvmType, TJvmMember, TJvmField, TJvmMethod>
+        where TJvmLinkerSystem : struct, IJvmLinkerSystem<TJvmType, TJvmMember, TJvmField, TJvmMethod>
+        where TJvmType : class
+        where TJvmMember : class
+        where TJvmField : class, TJvmMember
+        where TJvmMethod : class, TJvmMember
     {
 
-        TField? _field;
-        TType? _fieldJavaType;
+        TJvmField? _field;
+        TJvmType? _fieldJavaType;
 
         /// <summary>
         /// Initializes a new instance.
         /// </summary>
         /// <param name="classFile"></param>
         /// <param name="data"></param>
-        public ConstantPoolItemFieldref(ClassFile<TTypeSystem, TType, TMember, TField, TMethod> classFile, FieldrefConstantData data) :
+        public ConstantPoolItemFieldref(ClassFile<TJvmLinkerSystem, TJvmType, TJvmMember, TJvmField, TJvmMethod> classFile, FieldrefConstantData data) :
             base(classFile, data.Class, data.NameAndType)
         {
 
@@ -57,14 +56,14 @@ namespace IKVM.CoreLib.Linking
 
         protected override void Validate(string name, string descriptor, int majorVersion)
         {
-            if (!ClassFile<TTypeSystem, TType, TMember, TField, TMethod>.IsValidFieldDescriptor(descriptor))
+            if (!ClassFile<TJvmLinkerSystem, TJvmType, TJvmMember, TJvmField, TJvmMethod>.IsValidFieldDescriptor(descriptor))
                 throw new ClassFormatException("Invalid field signature \"{0}\"", descriptor);
-            if (!ClassFile<TTypeSystem, TType, TMember, TField, TMethod>.IsValidFieldName(name, new ClassFormatVersion((ushort)majorVersion, 0)))
+            if (!ClassFile<TJvmLinkerSystem, TJvmType, TJvmMember, TJvmField, TJvmMethod>.IsValidFieldName(name, new ClassFormatVersion((ushort)majorVersion, 0)))
                 throw new ClassFormatException("Invalid field name \"{0}\"", name);
         }
 
         /// <inheritdoc />
-        public override void Link(TType thisType, LoadMode mode)
+        public override void Link(TJvmType thisType, LoadMode mode)
         {
             base.Link(thisType, mode);
 
@@ -78,7 +77,7 @@ namespace IKVM.CoreLib.Linking
 
             var ts = ClassFile.TypeSystem;
 
-            TField? fw = null;
+            TJvmField? fw = null;
             if (ts.IsUnloadable(wrapper) == false)
             {
                 fw = ts.GetField(wrapper, Name, Signature);
@@ -102,7 +101,7 @@ namespace IKVM.CoreLib.Linking
         /// Gets the type of the linked field.
         /// </summary>
         /// <returns></returns>
-        public TType? GetFieldType()
+        public TJvmType? GetFieldType()
         {
             return _fieldJavaType;
         }
@@ -111,13 +110,13 @@ namespace IKVM.CoreLib.Linking
         /// Gets the linked field.
         /// </summary>
         /// <returns></returns>
-        public TField? GetField()
+        public TJvmField? GetField()
         {
             return _field;
         }
 
         /// <inheritdoc />
-        public override TMember? GetMember()
+        public override TJvmMember? GetMember()
         {
             return _field;
         }

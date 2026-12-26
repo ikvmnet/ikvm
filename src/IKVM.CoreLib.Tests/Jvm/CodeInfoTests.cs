@@ -8,9 +8,9 @@ using Microsoft.VisualStudio.TestTools.UnitTesting;
 namespace IKVM.CoreLib.Tests.Jvm
 {
 
-    using CodeInfo = IKVM.CoreLib.Jvm.CodeInfo<TestJvmTypeSystem, TestJavaType, TestJavaMember, TestJavaField, TestJavaMethod>;
-    using State = IKVM.CoreLib.Jvm.InstructionState<TestJvmTypeSystem, TestJavaType, TestJavaMember, TestJavaField, TestJavaMethod>;
-    using StackState = IKVM.CoreLib.Jvm.StackState<TestJvmTypeSystem, TestJavaType, TestJavaMember, TestJavaField, TestJavaMethod>;
+    using CodeInfo = IKVM.CoreLib.Jvm.CodeInfo<TestJvmTypeSystem, TestJavaType>;
+    using State = IKVM.CoreLib.Jvm.InstructionState<TestJvmTypeSystem, TestJavaType>;
+    using StackState = IKVM.CoreLib.Jvm.StackState<TestJvmTypeSystem, TestJavaType>;
     using VT = IKVM.CoreLib.Jvm.VerificationType<TestJavaType>;
 
     [TestClass]

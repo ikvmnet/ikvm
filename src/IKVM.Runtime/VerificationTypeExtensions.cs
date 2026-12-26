@@ -6,7 +6,7 @@ namespace IKVM.Runtime
 {
 
     /// <summary>
-    /// Helpers for <see cref="VerificationType{TType}"/> over <see cref="RuntimeJavaType"/>.
+    /// Helpers for <see cref="VerificationType{TJvmType}"/> over <see cref="RuntimeJavaType"/>.
     /// </summary>
     static class VerificationTypeExtensions
     {

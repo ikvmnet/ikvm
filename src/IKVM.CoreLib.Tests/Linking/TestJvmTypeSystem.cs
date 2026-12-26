@@ -9,7 +9,7 @@ using IKVM.CoreLib.Runtime;
 namespace IKVM.CoreLib.Tests.Linking
 {
 
-    readonly struct TestJvmTypeSystem : IJvmTypeSystem<TestJavaType, TestJavaMember, TestJavaField, TestJavaMethod>
+    readonly struct TestJvmTypeSystem : IJvmLinkerSystem<TestJavaType, TestJavaMember, TestJavaField, TestJavaMethod>, IJvmVerifierSystem<TestJavaType>
     {
 
         readonly bool _importer;
