@@ -11,6 +11,8 @@ using System.Reflection;
 using System.Reflection.Emit;
 using System.Runtime.CompilerServices;
 using System.Runtime.Loader;
+
+using IKVM.Runtime;
 #endif
 
 namespace IKVM.Tests.Runtime
@@ -294,6 +296,42 @@ namespace IKVM.Tests.Runtime
                 c.GetType().Should().BeSameAs(o.GetType());
                 c.GetType().GetField(nameof(SerializableSample.Number)).GetValue(c).Should().Be(5);
             }));
+        }
+
+        static InvokeCache<MH<global::java.lang.invoke.MethodHandle, object, object>> invokeCache;
+
+        /// <summary>
+        /// Does what a call of <see cref="global::java.lang.invoke.MethodHandle"/>.invoke is compiled into.
+        /// </summary>
+        static object Invoke(global::java.lang.invoke.MethodHandle handle, object arg)
+        {
+            return ByteCodeHelper.GetDelegateForInvoke<MH<global::java.lang.invoke.MethodHandle, object, object>>(handle, null, ref invokeCache)(handle, arg);
+        }
+
+        /// <summary>
+        /// Every such call remembers what it needs for the first type of a method handle it has seen.
+        /// </summary>
+        [TestMethod]
+        public void AssemblyCanBeUnloadedAfterMethodHandlesWithItsTypesWereInvoked()
+        {
+            for (int n = 0; n < 2; n++)
+            {
+                ShouldBeUnloaded(UseAndUnload(type =>
+                {
+                    var a = Array.CreateInstance(type, 1);
+                    var o = Activator.CreateInstance(type);
+                    var fixedArity = global::java.lang.invoke.MethodHandles.identity(GetClass(a.GetType()));
+                    var variableArity = fixedArity.asVarargsCollector(GetClass(a.GetType()));
+
+                    // the second time, the call knows the type
+                    for (int i = 0; i < 2; i++)
+                    {
+                        Invoke(fixedArity, a).Should().BeSameAs(a);
+                        Invoke(variableArity, o).Should().BeAssignableTo<Array>().Which.GetValue(0).Should().BeSameAs(o);
+                        Invoke(global::java.lang.invoke.MethodHandles.identity(GetClass(type)), o).Should().BeSameAs(o);
+                    }
+                }));
+            }
         }
 
         [TestMethod]

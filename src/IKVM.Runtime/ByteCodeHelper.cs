@@ -1375,6 +1375,9 @@ namespace IKVM.Runtime
             if (cache.Type == methodHandle_.type() && (del = (methodHandle_.isVarargsCollector() ? cache.varArg : cache.fixedArg)) != null)
                 return del;
 
+            if (cache.TryGetWeak(methodHandle_.type(), methodHandle_.isVarargsCollector(), out del))
+                return del;
+
             del = methodHandle_.form.vmentry.vmtarget as T;
             if (del == null)
             {
@@ -1388,7 +1391,11 @@ namespace IKVM.Runtime
 
                 adapter = adapter.asType(JVM.Context.MethodHandleUtil.GetDelegateMethodType(typeof(T)));
                 del = GetDelegateForInvokeExact<T>(adapter);
-                if (cache.TrySetType(methodHandle_.type()))
+                if (IsCollectible(methodHandle_.type()))
+                {
+                    cache.SetWeak(methodHandle_.type(), methodHandle_.isVarargsCollector(), del);
+                }
+                else if (cache.TrySetType(methodHandle_.type()))
                 {
                     if (methodHandle_.isVarargsCollector())
                         cache.varArg = del;
@@ -1400,6 +1407,24 @@ namespace IKVM.Runtime
             return del;
 #endif
         }
+
+#if !FIRST_PASS
+
+        /// <summary>
+        /// Gets whether the type has a class that goes away when its assembly is unloaded.
+        /// </summary>
+        /// <param name="type"></param>
+        /// <returns></returns>
+        static bool IsCollectible(global::java.lang.invoke.MethodType type)
+        {
+            for (int i = 0; i < type.parameterCount(); i++)
+                if (global::IKVM.Java.Externs.java.lang.@ref.Reference.isCollectible(type.parameterType(i)))
+                    return true;
+
+            return global::IKVM.Java.Externs.java.lang.@ref.Reference.isCollectible(type.returnType());
+        }
+
+#endif
 
         public static T GetDelegateForInvokeBasic<T>(global::java.lang.invoke.MethodHandle h)
             where T : class, Delegate
@@ -1567,14 +1592,34 @@ namespace IKVM.Runtime
 
     }
 
+    /// <summary>
+    /// Remembers the delegates a call site needs for the method handles it calls.
+    /// </summary>
+    /// <typeparam name="T"></typeparam>
     public struct InvokeCache<T>
         where T : class
     {
+
+        /// <summary>
+        /// The delegates for a type with classes that can be unloaded.
+        /// </summary>
+        sealed class WeakEntry(global::java.lang.invoke.MethodType type)
+        {
+
+            internal readonly global::java.lang.invoke.MethodType Type = type;
+            internal T FixedArg;
+            internal T VarArg;
+
+        }
 
         internal T fixedArg;
         internal T varArg;
 
         global::java.lang.invoke.MethodType type;
+
+        // the call site can outlive classes that can be unloaded, so these entries only live as long as their types
+        ConditionalWeakTable<global::java.lang.invoke.MethodType, WeakEntry> weakEntries;
+        WeakReference<WeakEntry> firstWeakEntry;
 
         internal global::java.lang.invoke.MethodType Type => type;
 
@@ -1582,6 +1627,39 @@ namespace IKVM.Runtime
         {
             Interlocked.CompareExchange(ref type, newType, null);
             return type == newType;
+        }
+
+        internal bool TryGetWeak(global::java.lang.invoke.MethodType type, bool isVarArg, out T del)
+        {
+            del = null;
+
+            // most call sites never see such a type
+            var entries = weakEntries;
+            var first = firstWeakEntry;
+            if (entries == null || first == null)
+                return false;
+
+            if (first.TryGetTarget(out var entry) == false || entry.Type != type)
+                if (entries.TryGetValue(type, out entry) == false)
+                    return false;
+
+            del = isVarArg ? entry.VarArg : entry.FixedArg;
+            return del != null;
+        }
+
+        internal void SetWeak(global::java.lang.invoke.MethodType type, bool isVarArg, T del)
+        {
+            if (weakEntries == null)
+                Interlocked.CompareExchange(ref weakEntries, new(), null);
+
+            var entry = weakEntries.GetValue(type, static type => new WeakEntry(type));
+            if (isVarArg)
+                entry.VarArg = del;
+            else
+                entry.FixedArg = del;
+
+            if (firstWeakEntry == null || firstWeakEntry.TryGetTarget(out _) == false)
+                firstWeakEntry = new WeakReference<WeakEntry>(entry);
         }
 
     }
