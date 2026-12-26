@@ -50,7 +50,7 @@ namespace IKVM.Tests.Runtime
             var c = l.loadClass(ClassName);
             c.getClassLoader().Should().BeSameAs(l);
             c.getMethod(name).invoke(null).ToString().Should().Be(expected);
-            return [new WeakReference(l), new WeakReference(c)];
+            return [Unloading.Track(l), Unloading.Track(c)];
         }
 
         /// <summary>
