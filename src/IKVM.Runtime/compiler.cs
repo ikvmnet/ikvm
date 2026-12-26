@@ -33,11 +33,9 @@ using IKVM.CoreLib.Verification;
 using IKVM.ByteCode.Decoding;
 
 #if IMPORTER
-using IKVM.Reflection.Emit;
-
-using Type = IKVM.Reflection.Type;
+using OpCodes = IKVM.Reflection.Emit.OpCodes;
 #else
-using System.Reflection.Emit;
+using OpCodes = System.Reflection.Emit.OpCodes;
 #endif
 
 namespace IKVM.Runtime
@@ -54,17 +52,25 @@ namespace IKVM.Runtime
     /// <typeparam name="TJvmMember">The common representation of JVM fields and methods.</typeparam>
     /// <typeparam name="TJvmField">The representation of a JVM field.</typeparam>
     /// <typeparam name="TJvmMethod">The representation of a JVM method.</typeparam>
-    sealed partial class Compiler<TCompilerSystem, TCompilingClass, TJvmVerifierSystem, TJvmLinkerSystem, TJvmType, TJvmMember, TJvmField, TJvmMethod>
+    /// <typeparam name="TCodeEmitter">The code emitter that code is written to.</typeparam>
+    /// <typeparam name="TClrType">The representation of a .NET type.</typeparam>
+    /// <typeparam name="TClrField">The representation of a .NET field.</typeparam>
+    /// <typeparam name="TClrMethod">The representation of a .NET method or constructor.</typeparam>
+    sealed partial class Compiler<TCompilerSystem, TCompilingClass, TJvmVerifierSystem, TJvmLinkerSystem, TJvmType, TJvmMember, TJvmField, TJvmMethod, TCodeEmitter, TClrType, TClrField, TClrMethod>
         where TCompilerSystem : struct,
-            IJvmCompilerSystem<TCompilingClass, TJvmVerifierSystem, TJvmLinkerSystem, TJvmType, TJvmMember, TJvmField, TJvmMethod>,
-            IClrCompilerSystem
-        where TCompilingClass : class, ICompilingClass<TJvmType, TJvmMethod>
+            IJvmCompilerSystem<TCompilingClass, TJvmVerifierSystem, TJvmLinkerSystem, TJvmType, TJvmMember, TJvmField, TJvmMethod, TCodeEmitter, TClrType, TClrField, TClrMethod>,
+            IClrCompilerSystem<TClrType, TClrMethod>
+        where TCompilingClass : class, ICompilingClass<TJvmType, TJvmMethod, TCodeEmitter, TClrType, TClrField, TClrMethod>
         where TJvmVerifierSystem : struct, IJvmVerifierSystem<TJvmType>
         where TJvmLinkerSystem : struct, IJvmLinkerSystem<TJvmType, TJvmMember, TJvmField, TJvmMethod>
         where TJvmType : class
         where TJvmMember : class
         where TJvmField : class, TJvmMember
         where TJvmMethod : class, TJvmMember
+        where TCodeEmitter : CodeEmitter<TClrType, TClrField, TClrMethod>
+        where TClrType : notnull
+        where TClrField : class
+        where TClrMethod : class
     {
 
         readonly TCompilerSystem system;
@@ -73,7 +79,7 @@ namespace IKVM.Runtime
         readonly TJvmMethod mw;
         readonly ClassFile<TJvmLinkerSystem, TJvmType, TJvmMember, TJvmField, TJvmMethod> classFile;
         readonly Method<TJvmLinkerSystem, TJvmType, TJvmMember, TJvmField, TJvmMethod> m;
-        readonly CodeEmitter ilGenerator;
+        readonly TCodeEmitter ilGenerator;
         readonly CodeInfo<TJvmVerifierSystem, TJvmType> ma;
         readonly UntangledExceptionTable exceptions;
         readonly List<string> harderrors;
@@ -101,7 +107,7 @@ namespace IKVM.Runtime
         /// <param name="ilGenerator"></param>
         /// <param name="emitSymbols"></param>
         /// <param name="emitStackTraceInfo"></param>
-        Compiler(TCompilerSystem system, TCompilingClass compilingClass, TJvmType host, TJvmType clazz, TJvmMethod mw, ClassFile<TJvmLinkerSystem, TJvmType, TJvmMember, TJvmField, TJvmMethod> classFile, Method<TJvmLinkerSystem, TJvmType, TJvmMember, TJvmField, TJvmMethod> m, CodeEmitter ilGenerator, bool emitSymbols, bool emitStackTraceInfo)
+        Compiler(TCompilerSystem system, TCompilingClass compilingClass, TJvmType host, TJvmType clazz, TJvmMethod mw, ClassFile<TJvmLinkerSystem, TJvmType, TJvmMember, TJvmField, TJvmMethod> classFile, Method<TJvmLinkerSystem, TJvmType, TJvmMember, TJvmField, TJvmMethod> m, TCodeEmitter ilGenerator, bool emitSymbols, bool emitStackTraceInfo)
         {
             this.system = system;
             this.compilingClass = compilingClass;
@@ -207,7 +213,7 @@ namespace IKVM.Runtime
                         tw = args[arg - 1];
                     }
 
-                    if (!system.IsUnloadable(tw) && (ma.ToType(v.type) != tw || system.TypeAsLocalOrStackType(tw) != system.TypeAsSignatureType(tw)))
+                    if (!system.IsUnloadable(tw) && (ma.ToType(v.type) != tw || !ilGenerator.IsSameType(system.TypeAsLocalOrStackType(tw), system.TypeAsSignatureType(tw))))
                     {
                         v.builder = ilGenerator.DeclareLocal(GetLocalBuilderType(v.type));
                         if (debug && v.name != null)
@@ -338,7 +344,7 @@ namespace IKVM.Runtime
                 this.local = local;
             }
 
-            internal void EmitRet(CodeEmitter ilgen)
+            internal void EmitRet(TCodeEmitter ilgen)
             {
                 ilgen.MarkLabel(stub);
                 if (local != null)
@@ -359,7 +365,7 @@ namespace IKVM.Runtime
             internal readonly int TargetIndex;
             internal DupHelper dh;
 
-            internal BranchCookie(Compiler<TCompilerSystem, TCompilingClass, TJvmVerifierSystem, TJvmLinkerSystem, TJvmType, TJvmMember, TJvmField, TJvmMethod> compiler, int stackHeight, int targetIndex)
+            internal BranchCookie(Compiler<TCompilerSystem, TCompilingClass, TJvmVerifierSystem, TJvmLinkerSystem, TJvmType, TJvmMember, TJvmField, TJvmMethod, TCodeEmitter, TClrType, TClrField, TClrMethod> compiler, int stackHeight, int targetIndex)
             {
                 this.Stub = compiler.ilGenerator.DefineLabel();
                 this.TargetIndex = targetIndex;
@@ -392,7 +398,7 @@ namespace IKVM.Runtime
                 Other
             }
 
-            readonly Compiler<TCompilerSystem, TCompilingClass, TJvmVerifierSystem, TJvmLinkerSystem, TJvmType, TJvmMember, TJvmField, TJvmMethod> _compiler;
+            readonly Compiler<TCompilerSystem, TCompilingClass, TJvmVerifierSystem, TJvmLinkerSystem, TJvmType, TJvmMember, TJvmField, TJvmMethod, TCodeEmitter, TClrType, TClrField, TClrMethod> _compiler;
             readonly StackType[] _types;
             readonly CodeEmitterLocal[] _locals;
 
@@ -401,7 +407,7 @@ namespace IKVM.Runtime
             /// </summary>
             /// <param name="compiler"></param>
             /// <param name="count"></param>
-            internal DupHelper(Compiler<TCompilerSystem, TCompilingClass, TJvmVerifierSystem, TJvmLinkerSystem, TJvmType, TJvmMember, TJvmField, TJvmMethod> compiler, int count)
+            internal DupHelper(Compiler<TCompilerSystem, TCompilingClass, TJvmVerifierSystem, TJvmLinkerSystem, TJvmType, TJvmMember, TJvmField, TJvmMethod, TCodeEmitter, TClrType, TClrField, TClrMethod> compiler, int count)
             {
                 _compiler = compiler ?? throw new ArgumentNullException(nameof(compiler));
                 _types = new StackType[count];
@@ -507,7 +513,7 @@ namespace IKVM.Runtime
         /// <param name="emitSymbols">Whether the code gets debugging symbols. They have line numbers only if the source file is set on <paramref name="ilGenerator"/> already.</param>
         /// <param name="emitStackTraceInfo">Whether the code gets line numbers for stack traces.</param>
         /// <param name="result">What there is to report about the method, such as why it is invalid.</param>
-        internal static void Compile(TCompilerSystem system, TCompilingClass compilingClass, TJvmType host, TJvmType clazz, TJvmMethod mw, ClassFile<TJvmLinkerSystem, TJvmType, TJvmMember, TJvmField, TJvmMethod> classFile, Method<TJvmLinkerSystem, TJvmType, TJvmMember, TJvmField, TJvmMethod> m, CodeEmitter ilGenerator, bool emitSymbols, bool emitStackTraceInfo, out CompileResult result)
+        internal static void Compile(TCompilerSystem system, TCompilingClass compilingClass, TJvmType host, TJvmType clazz, TJvmMethod mw, ClassFile<TJvmLinkerSystem, TJvmType, TJvmMember, TJvmField, TJvmMethod> classFile, Method<TJvmLinkerSystem, TJvmType, TJvmMember, TJvmField, TJvmMethod> m, TCodeEmitter ilGenerator, bool emitSymbols, bool emitStackTraceInfo, out CompileResult result)
         {
             result = default;
 
@@ -537,13 +543,13 @@ namespace IKVM.Runtime
                 }
             }
 
-            Compiler<TCompilerSystem, TCompilingClass, TJvmVerifierSystem, TJvmLinkerSystem, TJvmType, TJvmMember, TJvmField, TJvmMethod> c;
+            Compiler<TCompilerSystem, TCompilingClass, TJvmVerifierSystem, TJvmLinkerSystem, TJvmType, TJvmMember, TJvmField, TJvmMethod, TCodeEmitter, TClrType, TClrField, TClrMethod> c;
             try
             {
                 Profiler.Enter("new Compiler");
                 try
                 {
-                    c = new Compiler<TCompilerSystem, TCompilingClass, TJvmVerifierSystem, TJvmLinkerSystem, TJvmType, TJvmMember, TJvmField, TJvmMethod>(system, compilingClass, host, clazz, mw, classFile, m, ilGenerator, emitSymbols, emitStackTraceInfo);
+                    c = new Compiler<TCompilerSystem, TCompilingClass, TJvmVerifierSystem, TJvmLinkerSystem, TJvmType, TJvmMember, TJvmField, TJvmMethod, TCodeEmitter, TClrType, TClrField, TClrMethod>(system, compilingClass, host, clazz, mw, classFile, m, ilGenerator, emitSymbols, emitStackTraceInfo);
                 }
                 finally
                 {
@@ -573,7 +579,7 @@ namespace IKVM.Runtime
                 {
                     system.EmitClassLiteral(clazz, ilGenerator);
                     ilGenerator.Emit(OpCodes.Dup);
-                    CodeEmitterLocal monitor = ilGenerator.DeclareLocal(system.Types.Object);
+                    CodeEmitterLocal monitor = ilGenerator.DeclareLocal(system.GetCoreType(CoreType.Object));
                     ilGenerator.Emit(OpCodes.Stloc, monitor);
                     ilGenerator.EmitMonitorEnter();
                     ilGenerator.BeginExceptionBlock();
@@ -606,8 +612,8 @@ namespace IKVM.Runtime
         sealed class Block
         {
 
-            readonly Compiler<TCompilerSystem, TCompilingClass, TJvmVerifierSystem, TJvmLinkerSystem, TJvmType, TJvmMember, TJvmField, TJvmMethod> compiler;
-            readonly CodeEmitter ilgen;
+            readonly Compiler<TCompilerSystem, TCompilingClass, TJvmVerifierSystem, TJvmLinkerSystem, TJvmType, TJvmMember, TJvmField, TJvmMethod, TCodeEmitter, TClrType, TClrField, TClrMethod> compiler;
+            readonly TCodeEmitter ilgen;
             readonly int beginIndex;
             readonly int endIndex;
             readonly int exceptionIndex;
@@ -615,7 +621,7 @@ namespace IKVM.Runtime
             readonly bool nested;
             readonly object[] labels;
 
-            internal Block(Compiler<TCompilerSystem, TCompilingClass, TJvmVerifierSystem, TJvmLinkerSystem, TJvmType, TJvmMember, TJvmField, TJvmMethod> compiler, int beginIndex, int endIndex, int exceptionIndex, List<object> exits, bool nested)
+            internal Block(Compiler<TCompilerSystem, TCompilingClass, TJvmVerifierSystem, TJvmLinkerSystem, TJvmType, TJvmMember, TJvmField, TJvmMethod, TCodeEmitter, TClrType, TClrField, TClrMethod> compiler, int beginIndex, int endIndex, int exceptionIndex, List<object> exits, bool nested)
             {
                 this.compiler = compiler;
                 this.ilgen = compiler.ilGenerator;
@@ -896,7 +902,7 @@ namespace IKVM.Runtime
                         if (mapSafe)
                             ilGenerator.BeginCatchBlock(excType);
                         else
-                            ilGenerator.BeginCatchBlock(system.Types.Exception);
+                            ilGenerator.BeginCatchBlock(system.GetCoreType(CoreType.Exception));
 
                         var bc = new BranchCookie(this, 1, exc.HandlerIndex);
                         prevBlock.AddExitHack(bc);
@@ -912,12 +918,12 @@ namespace IKVM.Runtime
                         else if (mapSafe)
                         {
                             ilGenerator.EmitLdc_I4(mapFlags | 1);
-                            ilGenerator.Emit(OpCodes.Call, system.ByteCodeHelperMethods.MapException.MakeGenericMethod(excType));
+                            ilGenerator.Emit(OpCodes.Call, system.GetHelperMethod(GenericHelperMethod.MapException, excType));
                         }
                         else if (exceptionTypeWrapper == system.TypeOfJavaLangThrowable)
                         {
                             ilGenerator.EmitLdc_I4(mapFlags);
-                            ilGenerator.Emit(OpCodes.Call, system.ByteCodeHelperMethods.MapException.MakeGenericMethod(system.Types.Exception));
+                            ilGenerator.Emit(OpCodes.Call, system.GetHelperMethod(GenericHelperMethod.MapException, system.GetCoreType(CoreType.Exception)));
                         }
                         else
                         {
@@ -926,11 +932,11 @@ namespace IKVM.Runtime
                             {
                                 Profiler.Count("EmitDynamicExceptionHandler");
                                 EmitDynamicClassLiteral(exceptionTypeWrapper);
-                                ilGenerator.Emit(OpCodes.Call, system.ByteCodeHelperMethods.DynamicMapException);
+                                ilGenerator.Emit(OpCodes.Call, system.GetHelperMethod(HelperMethod.DynamicMapException));
                             }
                             else
                             {
-                                ilGenerator.Emit(OpCodes.Call, system.ByteCodeHelperMethods.MapException.MakeGenericMethod(excType));
+                                ilGenerator.Emit(OpCodes.Call, system.GetHelperMethod(GenericHelperMethod.MapException, excType));
                             }
                             if (!unusedException)
                             {
@@ -1044,14 +1050,14 @@ namespace IKVM.Runtime
                     {
                         case OpCodeFlowControl.Return:
                             ilGenerator.Emit(OpCodes.Ldarg_0);
-                            ilGenerator.Emit(OpCodes.Call, system.CompilerFactory.KeepAliveMethod);
+                            ilGenerator.Emit(OpCodes.Call, system.GetHelperMethod(HelperMethod.KeepAlive));
                             break;
                         case OpCodeFlowControl.Branch:
                         case OpCodeFlowControl.ConditionalBranch:
                             if (instr.TargetIndex <= i)
                             {
                                 ilGenerator.Emit(OpCodes.Ldarg_0);
-                                ilGenerator.Emit(OpCodes.Call, system.CompilerFactory.KeepAliveMethod);
+                                ilGenerator.Emit(OpCodes.Call, system.GetHelperMethod(HelperMethod.KeepAlive));
                             }
                             break;
                         case OpCodeFlowControl.Throw:
@@ -1059,7 +1065,7 @@ namespace IKVM.Runtime
                             if (!ma.GetLocalType(i, 0).IsUninitializedThis)
                             {
                                 ilGenerator.Emit(OpCodes.Ldarg_0);
-                                ilGenerator.Emit(OpCodes.Call, system.CompilerFactory.KeepAliveMethod);
+                                ilGenerator.Emit(OpCodes.Call, system.GetHelperMethod(HelperMethod.KeepAlive));
                             }
                             break;
                     }
@@ -1329,7 +1335,7 @@ namespace IKVM.Runtime
                                         if (code[i + 1].NormalizedOpCode == NormalizedOpCode.Athrow)
                                         {
                                             if (system.GetDeclaringType(system.GetMethod(thisType, "fillInStackTrace", "()Ljava.lang.Throwable;", true)) == system.TypeOfJavaLangThrowable)
-                                                ilGenerator.Emit(OpCodes.Call, system.CompilerFactory.SuppressFillInStackTraceMethod);
+                                                ilGenerator.Emit(OpCodes.Call, system.GetHelperMethod(HelperMethod.SuppressFillInStackTrace));
                                             if ((flags[i + 1] & InstructionFlags.BranchTarget) == 0)
                                                 code.PatchOpCode(i + 1, NormalizedOpCode.AthrowNoUnmap);
                                         }
@@ -1339,7 +1345,7 @@ namespace IKVM.Runtime
                                     if (!system.IsUnloadable(thisType) && system.IsSubTypeOf(thisType, system.TypeOfCliSystemException))
                                     {
                                         // we call Throwable.__<fixate>() to disable remapping the exception
-                                        ilGenerator.Emit(OpCodes.Call, system.CompilerFactory.FixateExceptionMethod);
+                                        ilGenerator.Emit(OpCodes.Call, system.GetHelperMethod(HelperMethod.FixateException));
                                     }
 
                                     if (nontrivial)
@@ -1636,7 +1642,7 @@ namespace IKVM.Runtime
                                 // this is here to make sure we throw the exception in the right location (before
                                 // evaluating the constructor arguments)
                                 EmitDynamicClassLiteral(wrapper);
-                                ilGenerator.Emit(OpCodes.Call, system.ByteCodeHelperMethods.DynamicNewCheckOnly);
+                                ilGenerator.Emit(OpCodes.Call, system.GetHelperMethod(HelperMethod.DynamicNewCheckOnly));
                             }
                             else if (wrapper != clazz && RequiresExplicitClassInit(wrapper, i + 1, flags))
                             {
@@ -1649,10 +1655,10 @@ namespace IKVM.Runtime
                         }
                     case NormalizedOpCode.Multianewarray:
                         {
-                            var localArray = ilGenerator.UnsafeAllocTempLocal(system.Resolver.ResolveCoreType(typeof(int).FullName).MakeArrayType());
-                            var localInt = ilGenerator.UnsafeAllocTempLocal(system.Types.Int32);
+                            var localArray = ilGenerator.UnsafeAllocTempLocal(system.MakeJaggedArrayType(system.GetCoreType(CoreType.Int32), 1));
+                            var localInt = ilGenerator.UnsafeAllocTempLocal(system.GetCoreType(CoreType.Int32));
                             ilGenerator.EmitLdc_I4(instr.Arg2);
-                            ilGenerator.Emit(OpCodes.Newarr, system.Types.Int32);
+                            ilGenerator.Emit(OpCodes.Newarr, system.GetCoreType(CoreType.Int32));
                             ilGenerator.Emit(OpCodes.Stloc, localArray);
                             for (int j = 1; j <= instr.Arg2; j++)
                             {
@@ -1668,7 +1674,7 @@ namespace IKVM.Runtime
                                 Profiler.Count("EmitDynamicMultianewarray");
                                 ilGenerator.Emit(OpCodes.Ldloc, localArray);
                                 EmitDynamicClassLiteral(wrapper);
-                                ilGenerator.Emit(OpCodes.Call, system.ByteCodeHelperMethods.DynamicMultianewarray);
+                                ilGenerator.Emit(OpCodes.Call, system.GetHelperMethod(HelperMethod.DynamicMultianewarray));
                             }
                             else if (system.IsGhost(wrapper) || system.IsGhostArray(wrapper))
                             {
@@ -1676,17 +1682,17 @@ namespace IKVM.Runtime
                                 while (system.IsArray(tw))
                                     tw = system.GetElementType(tw);
 
-                                ilGenerator.Emit(OpCodes.Ldtoken, RuntimeArrayJavaType.MakeArrayType(system.GetClrType(tw), system.GetArrayRank(wrapper)));
+                                ilGenerator.Emit(OpCodes.Ldtoken, system.MakeJaggedArrayType(system.GetClrType(tw), system.GetArrayRank(wrapper)));
                                 ilGenerator.Emit(OpCodes.Ldloc, localArray);
-                                ilGenerator.Emit(OpCodes.Call, system.ByteCodeHelperMethods.multianewarray_ghost);
+                                ilGenerator.Emit(OpCodes.Call, system.GetHelperMethod(HelperMethod.MultianewarrayGhost));
                                 ilGenerator.Emit(OpCodes.Castclass, system.TypeAsArrayType(wrapper));
                             }
                             else
                             {
-                                Type type = system.TypeAsArrayType(wrapper);
+                                var type = system.TypeAsArrayType(wrapper);
                                 ilGenerator.Emit(OpCodes.Ldtoken, type);
                                 ilGenerator.Emit(OpCodes.Ldloc, localArray);
-                                ilGenerator.Emit(OpCodes.Call, system.ByteCodeHelperMethods.multianewarray);
+                                ilGenerator.Emit(OpCodes.Call, system.GetHelperMethod(HelperMethod.Multianewarray));
                                 ilGenerator.Emit(OpCodes.Castclass, type);
                             }
                             break;
@@ -1698,7 +1704,7 @@ namespace IKVM.Runtime
                             {
                                 Profiler.Count("EmitDynamicNewarray");
                                 EmitDynamicClassLiteral(wrapper);
-                                ilGenerator.Emit(OpCodes.Call, system.ByteCodeHelperMethods.DynamicNewarray);
+                                ilGenerator.Emit(OpCodes.Call, system.GetHelperMethod(HelperMethod.DynamicNewarray));
                             }
                             else if (system.IsGhost(wrapper) || system.IsGhostArray(wrapper))
                             {
@@ -1716,8 +1722,8 @@ namespace IKVM.Runtime
                                 while (system.IsArray(tw))
                                     tw = system.GetElementType(tw);
 
-                                ilGenerator.Emit(OpCodes.Ldtoken, RuntimeArrayJavaType.MakeArrayType(system.GetClrType(tw), system.GetArrayRank(wrapper) + 1));
-                                ilGenerator.Emit(OpCodes.Call, system.ByteCodeHelperMethods.anewarray_ghost.MakeGenericMethod(system.TypeAsArrayType(wrapper)));
+                                ilGenerator.Emit(OpCodes.Ldtoken, system.MakeJaggedArrayType(system.GetClrType(tw), system.GetArrayRank(wrapper) + 1));
+                                ilGenerator.Emit(OpCodes.Call, system.GetHelperMethod(GenericHelperMethod.AnewarrayGhost, system.TypeAsArrayType(wrapper)));
                             }
                             else
                             {
@@ -1784,7 +1790,7 @@ namespace IKVM.Runtime
                             if (system.IsUnloadable(tw))
                             {
                                 Profiler.Count("EmitDynamicAaload");
-                                ilGenerator.Emit(OpCodes.Call, system.ByteCodeHelperMethods.DynamicAaload);
+                                ilGenerator.Emit(OpCodes.Call, system.GetHelperMethod(HelperMethod.DynamicAaload));
                             }
                             else
                             {
@@ -1855,7 +1861,7 @@ namespace IKVM.Runtime
                             if (system.IsUnloadable(tw))
                             {
                                 Profiler.Count("EmitDynamicAastore");
-                                ilGenerator.Emit(OpCodes.Call, system.ByteCodeHelperMethods.DynamicAastore);
+                                ilGenerator.Emit(OpCodes.Call, system.GetHelperMethod(HelperMethod.DynamicAastore));
                             }
                             else
                             {
@@ -1863,7 +1869,7 @@ namespace IKVM.Runtime
                                 if (system.IsNonPrimitiveValueType(elem))
                                 {
                                     var t = system.GetClrType(elem);
-                                    var local = ilGenerator.UnsafeAllocTempLocal(system.Types.Object);
+                                    var local = ilGenerator.UnsafeAllocTempLocal(system.GetCoreType(CoreType.Object));
                                     ilGenerator.Emit(OpCodes.Stloc, local);
                                     ilGenerator.Emit(OpCodes.Ldelema, t);
                                     ilGenerator.Emit(OpCodes.Ldloc, local);
@@ -1884,8 +1890,8 @@ namespace IKVM.Runtime
                     case NormalizedOpCode.Arraylength:
                         if (IsUnloadable(ma.GetRawStackType(i, 0)))
                         {
-                            ilGenerator.Emit(OpCodes.Castclass, system.Types.Array);
-                            ilGenerator.Emit(OpCodes.Callvirt, system.Types.Array.GetMethod("get_Length"));
+                            ilGenerator.Emit(OpCodes.Castclass, system.GetCoreType(CoreType.Array));
+                            ilGenerator.Emit(OpCodes.Callvirt, system.GetHelperMethod(HelperMethod.ArrayGetLength));
                         }
                         else
                         {
@@ -2326,7 +2332,7 @@ namespace IKVM.Runtime
                     case NormalizedOpCode.AthrowNoUnmap:
                         if (IsUnloadable(ma.GetRawStackType(i, 0)))
                         {
-                            ilGenerator.Emit(OpCodes.Castclass, system.Types.Exception);
+                            ilGenerator.Emit(OpCodes.Castclass, system.GetCoreType(CoreType.Exception));
                         }
                         ilGenerator.Emit(OpCodes.Throw);
                         break;
@@ -2339,9 +2345,9 @@ namespace IKVM.Runtime
                         {
                             if (IsUnloadable(ma.GetRawStackType(i, 0)))
                             {
-                                ilGenerator.Emit(OpCodes.Castclass, system.Types.Exception);
+                                ilGenerator.Emit(OpCodes.Castclass, system.GetCoreType(CoreType.Exception));
                             }
-                            ilGenerator.Emit(OpCodes.Call, system.CompilerFactory.UnmapExceptionMethod);
+                            ilGenerator.Emit(OpCodes.Call, system.GetHelperMethod(HelperMethod.UnmapException));
                             ilGenerator.Emit(OpCodes.Throw);
                         }
                         break;
@@ -2396,16 +2402,16 @@ namespace IKVM.Runtime
                         ilGenerator.Emit(OpCodes.Conv_I4);
                         break;
                     case NormalizedOpCode.F2i:
-                        ilGenerator.Emit(OpCodes.Call, system.ByteCodeHelperMethods.f2i);
+                        ilGenerator.Emit(OpCodes.Call, system.GetHelperMethod(HelperMethod.F2i));
                         break;
                     case NormalizedOpCode.D2i:
-                        ilGenerator.Emit(OpCodes.Call, system.ByteCodeHelperMethods.d2i);
+                        ilGenerator.Emit(OpCodes.Call, system.GetHelperMethod(HelperMethod.D2i));
                         break;
                     case NormalizedOpCode.F2l:
-                        ilGenerator.Emit(OpCodes.Call, system.ByteCodeHelperMethods.f2l);
+                        ilGenerator.Emit(OpCodes.Call, system.GetHelperMethod(HelperMethod.F2l));
                         break;
                     case NormalizedOpCode.D2l:
-                        ilGenerator.Emit(OpCodes.Call, system.ByteCodeHelperMethods.d2l);
+                        ilGenerator.Emit(OpCodes.Call, system.GetHelperMethod(HelperMethod.D2l));
                         break;
                     case NormalizedOpCode.I2l:
                         ilGenerator.Emit(OpCodes.Conv_I8);
@@ -2424,7 +2430,7 @@ namespace IKVM.Runtime
                         ilGenerator.Emit(OpCodes.Nop);
                         break;
                     case NormalizedOpCode.IntrinsicGettype:
-                        ilGenerator.Emit(OpCodes.Callvirt, system.CompilerFactory.GetTypeMethod);
+                        ilGenerator.Emit(OpCodes.Callvirt, system.GetHelperMethod(HelperMethod.ObjectGetType));
                         break;
                     case NormalizedOpCode.StaticError:
                         {
@@ -2494,7 +2500,7 @@ namespace IKVM.Runtime
             }
         }
 
-        void EmitLoadConstant(CodeEmitter ilgen, ConstantHandle constant)
+        void EmitLoadConstant(TCodeEmitter ilgen, ConstantHandle constant)
         {
             switch (classFile.GetConstantPoolConstantType(constant))
             {
@@ -2540,7 +2546,7 @@ namespace IKVM.Runtime
             ilGenerator.Emit(OpCodes.Dup);
             ilGenerator.EmitBrfalse(ok);
             EmitDynamicClassLiteral(tw);
-            ilGenerator.Emit(OpCodes.Call, system.ByteCodeHelperMethods.DynamicCast);
+            ilGenerator.Emit(OpCodes.Call, system.GetHelperMethod(HelperMethod.DynamicCast));
             ilGenerator.MarkLabel(ok);
         }
 
@@ -2556,7 +2562,7 @@ namespace IKVM.Runtime
             ilGenerator.EmitBr(end);
             ilGenerator.MarkLabel(notnull);
             EmitDynamicClassLiteral(tw);
-            ilGenerator.Emit(OpCodes.Call, system.ByteCodeHelperMethods.DynamicInstanceOf);
+            ilGenerator.Emit(OpCodes.Call, system.GetHelperMethod(HelperMethod.DynamicInstanceOf));
             ilGenerator.MarkLabel(end);
         }
 
@@ -2565,7 +2571,7 @@ namespace IKVM.Runtime
             compilingClass.EmitDynamicClassLiteral(ilGenerator, tw, m.IsLambdaFormCompiled);
         }
 
-        void EmitLoadClass(CodeEmitter ilgen, TJvmType tw)
+        void EmitLoadClass(TCodeEmitter ilgen, TJvmType tw)
         {
             if (system.IsUnloadable(tw))
             {
@@ -2736,7 +2742,7 @@ namespace IKVM.Runtime
                                 ilGenerator.EmitNullCheck();
                             }
 
-                            var ghost = ilGenerator.AllocTempLocal(system.Types.Object);
+                            var ghost = ilGenerator.AllocTempLocal(system.GetCoreType(CoreType.Object));
                             ilGenerator.Emit(OpCodes.Stloc, ghost);
                             var local = ilGenerator.AllocTempLocal(system.TypeAsSignatureType(args[i]));
                             ilGenerator.Emit(OpCodes.Ldloca, local);
@@ -2955,15 +2961,15 @@ namespace IKVM.Runtime
             return ma.ToType(ma.GetStackType(instructionIndex, pos));
         }
 
-        Type GetLocalBuilderType(VerificationType<TJvmType> type)
+        TClrType GetLocalBuilderType(VerificationType<TJvmType> type)
         {
             return GetLocalBuilderType(ma.ToType(type));
         }
 
-        Type GetLocalBuilderType(TJvmType tw)
+        TClrType GetLocalBuilderType(TJvmType tw)
         {
             if (system.IsUnloadable(tw))
-                return system.Types.Object;
+                return system.GetCoreType(CoreType.Object);
             else if (system.IsAccessibleFrom(tw, clazz))
                 return system.TypeAsLocalOrStackType(tw);
             else

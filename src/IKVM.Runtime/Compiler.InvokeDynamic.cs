@@ -25,21 +25,20 @@ using System;
 
 using IKVM.ByteCode;
 using IKVM.ByteCode.Decoding;
+using IKVM.CoreLib.Compiler;
 using IKVM.CoreLib.Linking;
 using IKVM.CoreLib.Runtime;
 
 #if IMPORTER
-using IKVM.Reflection.Emit;
-
-using Type = IKVM.Reflection.Type;
+using OpCodes = IKVM.Reflection.Emit.OpCodes;
 #else
-using System.Reflection.Emit;
+using OpCodes = System.Reflection.Emit.OpCodes;
 #endif
 
 namespace IKVM.Runtime;
 
 // 'invokedynamic', and the method handle and method type constants
-sealed partial class Compiler<TCompilerSystem, TCompilingClass, TJvmVerifierSystem, TJvmLinkerSystem, TJvmType, TJvmMember, TJvmField, TJvmMethod>
+sealed partial class Compiler<TCompilerSystem, TCompilingClass, TJvmVerifierSystem, TJvmLinkerSystem, TJvmType, TJvmMember, TJvmField, TJvmMethod, TCodeEmitter, TClrType, TClrField, TClrMethod>
 {
 
     /// <summary>
@@ -71,7 +70,7 @@ sealed partial class Compiler<TCompilerSystem, TCompilingClass, TJvmVerifierSyst
     /// Emits a call to the 'Invoke' method of a delegate type, after packing the arguments that the delegate type takes in a
     /// container. The arguments must not be packed already, as those of a bootstrap stub are.
     /// </summary>
-    void EmitCallDelegateInvokeMethod(CodeEmitter ilgen, Type delegateType)
+    void EmitCallDelegateInvokeMethod(TCodeEmitter ilgen, TClrType delegateType)
     {
         foreach (var constructor in system.GetPackedArgsConstructors(delegateType))
             ilgen.Emit(OpCodes.Newobj, constructor);
@@ -83,12 +82,12 @@ sealed partial class Compiler<TCompilerSystem, TCompilingClass, TJvmVerifierSyst
     /// Writes the body of a call site's bootstrap stub: it calls the bootstrap method, links the call site to what that
     /// returns, and calls the call site's target with the stub's own arguments.
     /// </summary>
-    void EmitBootstrapStub(CodeEmitter ilgen, IndyCallSiteDefinition site, ConstantPoolItemInvokeDynamic<TJvmLinkerSystem, TJvmType, TJvmMember, TJvmField, TJvmMethod> cpi, Type delegateType)
+    void EmitBootstrapStub(TCodeEmitter ilgen, IndyCallSiteDefinition<TClrField, TClrMethod> site, ConstantPoolItemInvokeDynamic<TJvmLinkerSystem, TJvmType, TJvmMember, TJvmField, TJvmMethod> cpi, TClrType delegateType)
     {
         var typeofCallSite = system.TypeAsSignatureType(system.LoadClassCritical("java.lang.invoke.CallSite"));
         var cs = ilgen.DeclareLocal(typeofCallSite);
-        var ex = ilgen.DeclareLocal(system.Types.Exception);
-        var ok = ilgen.DeclareLocal(system.Types.Boolean);
+        var ex = ilgen.DeclareLocal(system.GetCoreType(CoreType.Exception));
+        var ok = ilgen.DeclareLocal(system.GetCoreType(CoreType.Boolean));
         var label = ilgen.DefineLabel();
         ilgen.BeginExceptionBlock();
 
@@ -99,7 +98,7 @@ sealed partial class Compiler<TCompilerSystem, TCompilingClass, TJvmVerifierSyst
         }
 
         ilgen.EmitLeave(label);
-        ilgen.BeginCatchBlock(system.Types.Exception);
+        ilgen.BeginCatchBlock(system.GetCoreType(CoreType.Exception));
         ilgen.Emit(OpCodes.Stloc, ex);
         ilgen.Emit(OpCodes.Ldloc, ok);
         var label2 = ilgen.DefineLabel();
@@ -117,11 +116,11 @@ sealed partial class Compiler<TCompilerSystem, TCompilingClass, TJvmVerifierSyst
         {
             ilgen.Emit(OpCodes.Ldstr, cpi.Signature);
             compilingClass.EmitCallerID(ilgen, m.IsLambdaFormHidden);
-            ilgen.Emit(OpCodes.Call, system.ByteCodeHelperMethods.DynamicLinkIndyCallSite.MakeGenericMethod(delegateType));
+            ilgen.Emit(OpCodes.Call, system.GetHelperMethod(GenericHelperMethod.DynamicLinkIndyCallSite, delegateType));
         }
         else
         {
-            ilgen.Emit(OpCodes.Call, system.ByteCodeHelperMethods.LinkIndyCallSite.MakeGenericMethod(delegateType));
+            ilgen.Emit(OpCodes.Call, system.GetHelperMethod(GenericHelperMethod.LinkIndyCallSite, delegateType));
         }
 
         ilgen.Emit(OpCodes.Ldsfld, site.Field);
@@ -140,7 +139,7 @@ sealed partial class Compiler<TCompilerSystem, TCompilingClass, TJvmVerifierSyst
     /// <param name="cpi">The constant of the call site.</param>
     /// <param name="ok">A 'bool' local that the code sets to true when an exception from then on has to be wrapped in a 'BootstrapMethodError', which the call site throws each time. Before that, an exception is thrown as it is.</param>
     /// <returns><c>true</c> if the code leaves the result of the bootstrap method on the stack, or <c>false</c> if it throws an exception instead, because the method can't be called.</returns>
-    bool EmitCallBootstrapMethod(ConstantPoolItemInvokeDynamic<TJvmLinkerSystem, TJvmType, TJvmMember, TJvmField, TJvmMethod> cpi, CodeEmitter ilgen, CodeEmitterLocal ok)
+    bool EmitCallBootstrapMethod(ConstantPoolItemInvokeDynamic<TJvmLinkerSystem, TJvmType, TJvmMember, TJvmField, TJvmMethod> cpi, TCodeEmitter ilgen, CodeEmitterLocal ok)
     {
         var methodLookup = system.GetMethod(system.LoadClassCritical("java.lang.invoke.MethodHandles"), "lookup", "()Ljava.lang.invoke.MethodHandles$Lookup;", false);
         system.EnsureLinked(methodLookup, LoadMode.Link);
@@ -225,11 +224,11 @@ sealed partial class Compiler<TCompilerSystem, TCompilingClass, TJvmVerifierSyst
             ilgen.Emit(OpCodes.Ldloca, ilgen.DeclareLocal(system.TypeAsSignatureType(system.TypeOfJavaLangInvokeMethodType)));
             ilgen.Emit(OpCodes.Ldstr, cpi.Signature);
             compilingClass.EmitCallerID(ilgen, m.IsLambdaFormCompiled);
-            ilgen.Emit(OpCodes.Call, system.ByteCodeHelperMethods.DynamicLoadMethodType);
+            ilgen.Emit(OpCodes.Call, system.GetHelperMethod(HelperMethod.DynamicLoadMethodType));
         }
         else
         {
-            ilgen.Emit(OpCodes.Call, system.ByteCodeHelperMethods.LoadMethodType.MakeGenericMethod(system.CreateDelegateTypeForLoadConstant(cpi.GetArgTypes(), cpi.GetRetType())));
+            ilgen.Emit(OpCodes.Call, system.GetHelperMethod(GenericHelperMethod.LoadMethodType, system.CreateDelegateTypeForLoadConstant(cpi.GetArgTypes(), cpi.GetRetType())));
         }
 
         system.EmitConvStackTypeToSignatureType(parameters[2], ilgen, system.TypeOfJavaLangInvokeMethodType);
@@ -268,7 +267,7 @@ sealed partial class Compiler<TCompilerSystem, TCompilingClass, TJvmVerifierSyst
     /// <param name="index">The index of the static argument.</param>
     /// <param name="targetType">The type of the parameter, or the element type of the array in which the arguments are passed.</param>
     /// <param name="wrapException">The local that <see cref="EmitCallBootstrapMethod"/> calls 'ok'. The code sets it while it converts the argument, because an exception from the conversion has to be wrapped, but not one from loading the constant.</param>
-    void EmitExtraArg(CodeEmitter ilgen, BootstrapMethod bootstrapMethod, int index, TJvmType targetType, CodeEmitterLocal wrapException)
+    void EmitExtraArg(TCodeEmitter ilgen, BootstrapMethod bootstrapMethod, int index, TJvmType targetType, CodeEmitterLocal wrapException)
     {
         var constant = bootstrapMethod.Arguments[index];
         EmitLoadConstant(ilgen, constant);
@@ -355,7 +354,7 @@ sealed partial class Compiler<TCompilerSystem, TCompilingClass, TJvmVerifierSyst
     /// Loads a method handle constant, a 'java.lang.invoke.MethodHandle'. The code resolves the constant when it is
     /// first used.
     /// </summary>
-    void EmitLoadMethodHandle(CodeEmitter ilgen, MethodHandleConstantHandle handle)
+    void EmitLoadMethodHandle(TCodeEmitter ilgen, MethodHandleConstantHandle handle)
     {
         var mh = classFile.GetConstantPoolConstantMethodHandle(handle);
         ilgen.Emit(OpCodes.Ldsflda, compilingClass.GetMethodHandleCacheField(handle));
@@ -364,14 +363,14 @@ sealed partial class Compiler<TCompilerSystem, TCompilingClass, TJvmVerifierSyst
         ilgen.Emit(OpCodes.Ldstr, mh.Name);
         ilgen.Emit(OpCodes.Ldstr, mh.Signature);
         compilingClass.EmitCallerID(ilgen, m.IsLambdaFormCompiled);
-        ilgen.Emit(OpCodes.Call, system.ByteCodeHelperMethods.DynamicLoadMethodHandle);
+        ilgen.Emit(OpCodes.Call, system.GetHelperMethod(HelperMethod.DynamicLoadMethodHandle));
     }
 
     /// <summary>
     /// Loads a method type constant, a 'java.lang.invoke.MethodType'. If it names a type that could not be loaded, the
     /// code resolves the constant when it is first used.
     /// </summary>
-    void EmitLoadMethodType(CodeEmitter ilgen, MethodTypeConstantHandle handle)
+    void EmitLoadMethodType(TCodeEmitter ilgen, MethodTypeConstantHandle handle)
     {
         var cpi = classFile.GetConstantPoolConstantMethodType(handle);
         if (HasUnloadable(cpi.GetArgTypes(), cpi.GetRetType()))
@@ -379,7 +378,7 @@ sealed partial class Compiler<TCompilerSystem, TCompilingClass, TJvmVerifierSyst
             ilgen.Emit(OpCodes.Ldsflda, compilingClass.GetMethodTypeCacheField(handle));
             ilgen.Emit(OpCodes.Ldstr, cpi.Signature);
             compilingClass.EmitCallerID(ilgen, m.IsLambdaFormCompiled);
-            ilgen.Emit(OpCodes.Call, system.ByteCodeHelperMethods.DynamicLoadMethodType);
+            ilgen.Emit(OpCodes.Call, system.GetHelperMethod(HelperMethod.DynamicLoadMethodType));
         }
         else
         {

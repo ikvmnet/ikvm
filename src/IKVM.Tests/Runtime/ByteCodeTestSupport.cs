@@ -5,6 +5,7 @@ using System.Linq;
 using IKVM.ByteCode;
 using IKVM.ByteCode.Buffers;
 using IKVM.ByteCode.Encoding;
+using IKVM.CoreLib.Compiler;
 using IKVM.Runtime;
 
 using IKVM.CoreLib.Linking;

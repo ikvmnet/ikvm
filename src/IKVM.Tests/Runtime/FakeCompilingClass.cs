@@ -1,9 +1,9 @@
 ﻿using System;
 using System.Reflection;
-using System.Reflection.Emit;
 using System.Runtime.CompilerServices;
 
 using IKVM.ByteCode;
+using IKVM.CoreLib.Compiler;
 using IKVM.CoreLib.Tests.Linking;
 using IKVM.Runtime;
 
@@ -16,7 +16,7 @@ namespace IKVM.Tests.Runtime;
 /// No test compiles code yet that needs anything outside of its method, so every member throws
 /// <see cref="NotSupportedException"/> with its name, which shows what to add.
 /// </remarks>
-sealed class FakeCompilingClass : ICompilingClass<TestJavaType, TestJavaMethod>
+sealed class FakeCompilingClass : ICompilingClass<TestJavaType, TestJavaMethod, CodeEmitter, Type, FieldInfo, MethodBase>
 {
 
     /// <summary>
@@ -56,19 +56,19 @@ sealed class FakeCompilingClass : ICompilingClass<TestJavaType, TestJavaMethod>
     public T GetValue<T>(int key) where T : class, new() => throw Unsupported();
 
     /// <inheritdoc />
-    public MethodInfo GetInvokeSpecialStub(TestJavaMethod method) => throw Unsupported();
+    public MethodBase GetInvokeSpecialStub(TestJavaMethod method) => throw Unsupported();
 
     /// <inheritdoc />
     public bool EmitLambdaMetafactory(CodeEmitter il, InvokeDynamicConstantHandle handle) => throw Unsupported();
 
     /// <inheritdoc />
-    public IndyCallSiteDefinition DefineIndyCallSite(Type delegateType, TestJavaType returnType, Action<CodeEmitter, IndyCallSiteDefinition> writeStub) => throw Unsupported();
+    public IndyCallSiteDefinition<FieldInfo, MethodBase> DefineIndyCallSite(Type delegateType, TestJavaType returnType, Action<CodeEmitter, IndyCallSiteDefinition<FieldInfo, MethodBase>> writeStub) => throw Unsupported();
 
     /// <inheritdoc />
-    public MethodInfo DefineMethodHandleDispatchStub(TestJavaType returnType, TestJavaType[] args, bool firstArgByRef, Action<CodeEmitter> writeBody) => throw Unsupported();
+    public MethodBase DefineMethodHandleDispatchStub(TestJavaType returnType, TestJavaType[] args, bool firstArgByRef, Action<CodeEmitter> writeBody) => throw Unsupported();
 
     /// <inheritdoc />
-    public FieldBuilder DefineMethodHandleInvokeCacheField(Type fieldType) => throw Unsupported();
+    public FieldInfo DefineMethodHandleInvokeCacheField(Type fieldType) => throw Unsupported();
 
     #endregion
 

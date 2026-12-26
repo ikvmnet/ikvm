@@ -23,6 +23,7 @@
 */
 
 using IKVM.ByteCode;
+using IKVM.CoreLib.Compiler;
 using IKVM.CoreLib.Linking;
 
 namespace IKVM.Runtime
