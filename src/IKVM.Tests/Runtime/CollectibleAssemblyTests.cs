@@ -74,6 +74,31 @@ namespace IKVM.Tests.Runtime
 
         }
 
+        public interface InterfaceSample
+        {
+
+            int GetNumber();
+
+        }
+
+        /// <summary>
+        /// Gives the same answer to every call of a proxy.
+        /// </summary>
+        class SampleInvocationHandler : global::java.lang.reflect.InvocationHandler
+        {
+
+            public object Result;
+
+            public int Calls;
+
+            public object invoke(object proxy, global::java.lang.reflect.Method method, object[] args)
+            {
+                Calls++;
+                return Result;
+            }
+
+        }
+
         /// <summary>
         /// Reads objects whose classes are in the specified assembly or in the class library.
         /// </summary>
@@ -334,6 +359,37 @@ namespace IKVM.Tests.Runtime
             }
         }
 
+        /// <summary>
+        /// The class of a proxy is compiled at run time, and refers to the assembly of the interface.
+        /// </summary>
+        [TestMethod]
+        public void AssemblyCanBeUnloadedAfterItsInterfaceWasImplementedByProxy()
+        {
+            ShouldBeUnloaded(UseAndUnload(type =>
+            {
+                var t = type.Assembly.GetType(typeof(InterfaceSample).FullName, true);
+                var h = new SampleInvocationHandler() { Result = global::java.lang.Integer.valueOf(5) };
+                var p = global::java.lang.reflect.Proxy.newProxyInstance(GetClass(t).getClassLoader(), [GetClass(t)], h);
+                t.GetMethod(nameof(InterfaceSample.GetNumber)).Invoke(p, null).Should().Be(5);
+                h.Calls.Should().Be(1);
+            }));
+        }
+
+        /// <summary>
+        /// The class of such a proxy only has to do with the assembly because of its class loader.
+        /// </summary>
+        [TestMethod]
+        public void AssemblyCanBeUnloadedAfterItsClassLoaderHadProxy()
+        {
+            ShouldBeUnloaded(UseAndUnload(type =>
+            {
+                var h = new SampleInvocationHandler();
+                var p = (global::java.lang.Runnable)global::java.lang.reflect.Proxy.newProxyInstance(GetClass(type).getClassLoader(), [typeof(global::java.lang.Runnable)], h);
+                p.run();
+                h.Calls.Should().Be(1);
+            }));
+        }
+
         [TestMethod]
         public void ReferencesToClassesStayAsLongAsTheAssembly()
         {
@@ -466,6 +522,48 @@ namespace IKVM.Tests.Runtime
             }));
 
             results.Should().Equal(5, true, 5, true);
+        }
+
+        [TestMethod]
+        public void FinalizersCanUseProxiesWhileTheAssemblyIsUnloaded()
+        {
+            new Action(() => new JavaThreadUser())();
+            Collect();
+
+            var results = new List<object>();
+
+            ShouldBeUnloaded(UseAndUnload(type =>
+            {
+                var t = type.Assembly.GetType(typeof(FinalizedSample).FullName, true);
+                var i = type.Assembly.GetType(typeof(InterfaceSample).FullName, true);
+                var h = new SampleInvocationHandler() { Result = global::java.lang.Integer.valueOf(5) };
+                object CreateProxy() => global::java.lang.reflect.Proxy.newProxyInstance(GetClass(t).getClassLoader(), [GetClass(i)], h);
+                object Call(object proxy) => i.GetMethod(nameof(InterfaceSample.GetNumber)).Invoke(proxy, null);
+                var p = CreateProxy();
+                Call(p).Should().Be(5);
+                var o = Activator.CreateInstance(t);
+
+                t.GetField(nameof(FinalizedSample.Instance)).SetValue(null, o);
+                t.GetField(nameof(FinalizedSample.Finalizing)).SetValue(o, new Action<object>(self =>
+                {
+                    try
+                    {
+                        // Java only has weak references to the class of the old proxy, so the new one gets another
+                        results.Add(Call(p));
+                        results.Add(Call(CreateProxy()));
+
+                        // the second time, the finalizers of everything that is unloaded with it have run
+                        if (results.Count == 2)
+                            GC.ReRegisterForFinalize(self);
+                    }
+                    catch (Exception e)
+                    {
+                        results.Add(e.ToString());
+                    }
+                }));
+            }));
+
+            results.Should().Equal(5, 5, 5, 5);
         }
 
 #endif

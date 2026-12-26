@@ -27,6 +27,21 @@ namespace IKVM.Tests.Runtime
             this.prefix = prefix ?? throw new ArgumentNullException(nameof(prefix));
         }
 
+        /// <summary>
+        /// Defines a class in the system class loader, as if it came from the class path. It stays for good.
+        /// </summary>
+        /// <param name="compiler"></param>
+        /// <param name="name"></param>
+        /// <returns></returns>
+        public static java.lang.Class DefineInSystemClassLoader(InMemoryCompiler compiler, string name)
+        {
+            var f = ((java.lang.Class)typeof(sun.misc.Unsafe)).getDeclaredField("theUnsafe");
+            f.setAccessible(true);
+
+            var b = compiler.GetClassBytes(name);
+            return ((sun.misc.Unsafe)f.get(null)).defineClass(name, b, 0, b.Length, getSystemClassLoader(), null);
+        }
+
         protected override java.lang.Class findClass(string name)
         {
             if (name.StartsWith(prefix, StringComparison.Ordinal) == false)

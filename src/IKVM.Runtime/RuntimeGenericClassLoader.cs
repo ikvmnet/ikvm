@@ -54,6 +54,13 @@ namespace IKVM.Runtime
         /// </summary>
         internal int Id => id;
 
+#if !IMPORTER && !EXPORTER
+
+        /// <inheritdoc />
+        internal override bool NeedsCollectibleAssembly => Array.Exists(delegates, loader => loader.NeedsCollectibleAssembly);
+
+#endif
+
         internal bool Matches(RuntimeClassLoader[] key)
         {
             if (key.Length == delegates.Length)

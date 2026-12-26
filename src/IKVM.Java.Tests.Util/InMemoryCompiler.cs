@@ -244,6 +244,20 @@ namespace IKVM.Java.Tests.Util
         }
 
         /// <summary>
+        /// Writes the compiled classes to a directory.
+        /// </summary>
+        /// <param name="path"></param>
+        public void WriteClasses(string path)
+        {
+            foreach (var i in streams)
+            {
+                var f = Path.Combine(path, i.Key.Replace('.', Path.DirectorySeparatorChar) + ".class");
+                Directory.CreateDirectory(Path.GetDirectoryName(f));
+                System.IO.File.WriteAllBytes(f, i.Value.toByteArray());
+            }
+        }
+
+        /// <summary>
         /// Writes the compiled classes to a JAR.
         /// </summary>
         /// <param name="path"></param>

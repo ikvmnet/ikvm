@@ -43,6 +43,7 @@ namespace IKVM.Runtime
         internal const string InvokeCache = "__<>InvokeCache";
         internal const string MethodTypeConstant = "__<>MTC";
         internal const string IntrinsifiedAnonymousClass = "__<>Anon";
+        internal const string PInvoke = "__<>PInvoke";
 
     }
 
