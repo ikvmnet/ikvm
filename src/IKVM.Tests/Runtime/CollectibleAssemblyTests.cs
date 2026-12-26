@@ -8,6 +8,7 @@ using Microsoft.VisualStudio.TestTools.UnitTesting;
 
 #if NET
 using System.Reflection;
+using System.Reflection.Emit;
 using System.Runtime.CompilerServices;
 using System.Runtime.Loader;
 #endif
@@ -221,6 +222,38 @@ namespace IKVM.Tests.Runtime
                 GetClassFile(typeof(List<>).MakeGenericType(type)).getPort().Should().NotBe(gone.getPort()).And.NotBe(kept.getPort());
                 gone.Invoking(u => u.openStream()).Should().Throw<global::java.io.FileNotFoundException>();
             }));
+        }
+
+        static ModuleBuilder DefineCollectibleModule(string name)
+        {
+            return AssemblyBuilder.DefineDynamicAssembly(new AssemblyName(name), AssemblyBuilderAccess.RunAndCollect).DefineDynamicModule(name);
+        }
+
+        [MethodImpl(MethodImplOptions.NoInlining)]
+        static WeakReference InvokeMethodOfDerivedClass()
+        {
+            // the assembly that refers to the other one is the older one, as it is with the classes of two class loaders
+            var m = DefineCollectibleModule("Derived");
+            var b = DefineCollectibleModule("Base").DefineType("Base", TypeAttributes.Public).CreateType();
+            var d = m.DefineType("Derived", TypeAttributes.Public, b);
+            var g = d.DefineMethod("GetNumber", MethodAttributes.Public | MethodAttributes.Static, typeof(int), Type.EmptyTypes).GetILGenerator();
+            g.Emit(OpCodes.Ldc_I4_5);
+            g.Emit(OpCodes.Ret);
+
+            var c = GetClass(d.CreateType());
+            c.getSuperclass().Should().BeSameAs(GetClass(b));
+            c.getMethod("GetNumber").invoke(null).Should().Be(global::java.lang.Integer.valueOf(5));
+            return new WeakReference(c);
+        }
+
+        /// <summary>
+        /// The CLR can crash after two assemblies went away together, if the one that refers to the other owns a dynamic method.
+        /// </summary>
+        [TestMethod]
+        public void AssembliesThatReferToEachOtherCanBeUnloadedTogether()
+        {
+            for (int n = 0; n < 5; n++)
+                ShouldBeUnloaded(InvokeMethodOfDerivedClass());
         }
 
         static byte[] Write(object o)
