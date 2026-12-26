@@ -188,6 +188,12 @@ namespace IKVM.Runtime
         /// <returns></returns>
         internal static bool CanOwnDynamicMethod(Type type)
         {
+#if NET && !IMPORTER && !EXPORTER
+            // up to .NET 9, the CLR can crash when it unloads an assembly that owns a dynamic method together with one it refers to
+            if (type != null && type.IsCollectible)
+                return false;
+#endif
+
             return type != null && !type.IsInterface && !type.HasElementType && !type.IsGenericTypeDefinition && !type.IsGenericParameter;
         }
 
