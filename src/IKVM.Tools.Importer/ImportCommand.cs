@@ -5,6 +5,7 @@ using System.Collections.Generic;
 using System.CommandLine;
 using System.CommandLine.Parsing;
 using System.IO;
+using System.Linq;
 
 using IKVM.CoreLib.Diagnostics;
 
@@ -207,8 +208,11 @@ namespace IKVM.Tools.Importer
 
             Add(WarnAsErrorOption = new Option<Diagnostic[]>(
                 aliases: ["-warnaserror"],
-                description: "Report all warnings as errors.",
-                parseArgument: ParseDiagnosticArray));
+                description: "Report all warnings as errors, or only the specified warnings.",
+                parseArgument: ParseOptionalDiagnosticArray)
+            {
+                Arity = ArgumentArity.ZeroOrMore
+            });
 
             if (root)
                 Add(RuntimeOption = new Option<FileInfo?>(
@@ -318,6 +322,71 @@ namespace IKVM.Tools.Importer
             }
 
             return l.ToArray();
+        }
+
+        /// <summary>
+        /// Parses an option that can be given alone or with a list of diagnostics. Only the tokens that follow the option
+        /// and look like lists of diagnostic IDs are its value: the rest, such as input files, are given back.
+        /// </summary>
+        /// <param name="result"></param>
+        /// <returns></returns>
+        Diagnostic[] ParseOptionalDiagnosticArray(ArgumentResult result)
+        {
+            var count = 0;
+            while (count < result.Tokens.Count && IsDiagnosticList(result.Tokens[count].Value))
+                count++;
+
+            // a token that isn't a list is given back, but at least one token has to be taken
+            if (count == 0 && result.Tokens.Count > 0)
+            {
+                result.ErrorMessage = $"Option '-warnaserror' expects a list of diagnostic IDs, not '{result.Tokens[0].Value}'. To report all warnings as errors, don't put the option right before an input file.";
+                return [];
+            }
+
+            if (count < result.Tokens.Count)
+                result.OnlyTake(count);
+
+            var l = new List<Diagnostic>();
+            for (int i = 0; i < count; i++)
+                foreach (var j in result.Tokens[i].Value.Split(LIST_SEPARATOR, StringSplitOptions.RemoveEmptyEntries))
+                    if (ParseDiagnosticId(j) is int id && Diagnostic.GetById(id) is { } diagnostic)
+                        l.Add(diagnostic);
+
+            return l.ToArray();
+        }
+
+        /// <summary>
+        /// Returns whether the value is a list of diagnostic IDs, such as "IKVM0101,0102". MSBuild passes the IDs of other
+        /// tools as well, such as ",NU1605", so any letters followed by digits count, and those IDs are ignored.
+        /// </summary>
+        /// <param name="value"></param>
+        /// <returns></returns>
+        static bool IsDiagnosticList(string value)
+        {
+            foreach (var i in value.Split(LIST_SEPARATOR, StringSplitOptions.RemoveEmptyEntries))
+            {
+                var start = i.Length;
+                while (start > 0 && i[start - 1] is >= '0' and <= '9')
+                    start--;
+
+                if (start == i.Length || i.Take(start).Any(c => c is not (>= 'A' and <= 'Z' or >= 'a' and <= 'z')))
+                    return false;
+            }
+
+            return true;
+        }
+
+        /// <summary>
+        /// Parses a diagnostic ID, with or without the IKVM prefix.
+        /// </summary>
+        /// <param name="value"></param>
+        /// <returns></returns>
+        static int? ParseDiagnosticId(string value)
+        {
+            if (value.StartsWith("IKVM", StringComparison.OrdinalIgnoreCase))
+                value = value["IKVM".Length..];
+
+            return value.Length > 0 && value.All(c => c is >= '0' and <= '9') && int.TryParse(value, out var id) ? id : null;
         }
 
         /// <summary>

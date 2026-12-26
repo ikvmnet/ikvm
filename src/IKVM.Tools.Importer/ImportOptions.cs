@@ -151,7 +151,7 @@ namespace IKVM.Tools.Importer
         public Diagnostic[]? NoWarn { get; set; }
 
         /// <summary>
-        /// List of warning Diagnostic types that should be elevated to an error.
+        /// List of warning Diagnostic types that should be elevated to an error. An empty list elevates all warnings.
         /// </summary>
         public Diagnostic[]? WarnAsError { get; set; }
 

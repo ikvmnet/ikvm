@@ -156,8 +156,15 @@ namespace IKVM.Tools.Importer
             if (context.ParseResult.GetValueForOption(command.NoWarnOption) is Diagnostic[] _nowarn)
                 options.NoWarn = options.NoWarn != null ? AppendArray(options.NoWarn, _nowarn) : _nowarn;
 
-            if (context.ParseResult.GetValueForOption(command.WarnAsErrorOption) is Diagnostic[] _warnaserror)
-                options.WarnAsError = options.WarnAsError != null ? AppendArray(options.WarnAsError, _warnaserror) : _warnaserror;
+            // the option alone reports all warnings as errors, which an empty array stands for; a list only adds the IKVM
+            // warnings in it, and one with none of them, such as MSBuild's ",NU1605", changes nothing
+            if (context.ParseResult.FindResultFor(command.WarnAsErrorOption) is { } _warnaserrorResult)
+            {
+                if (_warnaserrorResult.Tokens.Count == 0)
+                    options.WarnAsError = [];
+                else if (options.WarnAsError is not { Length: 0 } && context.ParseResult.GetValueForOption(command.WarnAsErrorOption) is { Length: > 0 } _warnaserror)
+                    options.WarnAsError = options.WarnAsError != null ? AppendArray(options.WarnAsError, _warnaserror) : _warnaserror;
+            }
 
             if (command.RuntimeOption != null)
                 if (context.ParseResult.GetValueForOption(command.RuntimeOption) is FileInfo _runtime)

@@ -360,6 +360,110 @@ namespace IKVM.Tools.Importer.Tests
             diagnostics.Should().NotContain(i => i.Id == 101 || i.Id == 135 || i.Id == 146 || i.Id == 147);
         }
 
+        [TestMethod]
+        [DataRow("-warnaserror")]
+        [DataRow("-warnaserror:IKVM0101")]
+        [DataRow("-warnaserror:0105,0101")]
+        [DataRow("-warnaserror IKVM0101")]
+        [DataRow("-warnaserror ,NU1605,IKVM0101")]
+        public async Task WarnAsErrorReportsWarningAsError(string options)
+        {
+            var j = WriteJarWithTruncatedClass();
+
+            var (ret, _) = await ImportWithDiagnosticsAsync(j, options.Split([' '], StringSplitOptions.RemoveEmptyEntries));
+            ret.Should().Be(1);
+            ReadDiagnosticLevels(j).Should().ContainSingle(i => i.Id == 101).Which.Level.Should().Be("error");
+            File.Exists(Path.ChangeExtension(j, ".dll")).Should().BeFalse();
+        }
+
+        [TestMethod]
+        [DataRow("")]
+        [DataRow("-warnaserror:IKVM0105")]
+        [DataRow("-warnaserror ,NU1605")]
+        [DataRow("-nowarn:IKVM0101 -warnaserror")]
+        public async Task WarnAsErrorLeavesOtherWarningsAlone(string options)
+        {
+            var j = WriteJarWithTruncatedClass();
+
+            var (ret, _) = await ImportWithDiagnosticsAsync(j, options.Split([' '], StringSplitOptions.RemoveEmptyEntries));
+            ret.Should().Be(0);
+            ReadDiagnosticLevels(j).Should().NotContain(i => i.Level == "error");
+            File.Exists(Path.ChangeExtension(j, ".dll")).Should().BeTrue();
+        }
+
+        [TestMethod]
+        public async Task WarnAsErrorListGivesBackInputFile()
+        {
+            var j = WriteJar(new() { ["test/A.class"] = BuildClass(52, "test/A") });
+            var truncated = WriteJarWithTruncatedClass();
+
+            // the second jar is an input, so its class is compiled and fails
+            var (ret, _) = await ImportWithDiagnosticsAsync(j, "-warnaserror", "IKVM0101", truncated);
+            ret.Should().Be(1);
+            ReadDiagnosticLevels(j).Should().ContainSingle(i => i.Id == 101).Which.Level.Should().Be("error");
+        }
+
+        [TestMethod]
+        public async Task WarnAsErrorDoesNotTakeInputFile()
+        {
+            var j = WriteJar(new() { ["test/A.class"] = BuildClass(52, "test/A") });
+            var truncated = WriteJarWithTruncatedClass();
+
+            // the command line is refused before anything is logged
+            File.WriteAllText(Path.ChangeExtension(j, ".log"), "");
+
+            // the jar used to be taken as the value of the option and left out of the assembly without a word
+            var (ret, _) = await ImportWithDiagnosticsAsync(j, "-warnaserror", truncated);
+            ret.Should().Be(1);
+            File.Exists(Path.ChangeExtension(j, ".dll")).Should().BeFalse();
+        }
+
+        [TestMethod]
+        public async Task ReportedErrorFailsImport()
+        {
+            var j = WriteJar(new() { ["test/A.class"] = BuildClass(52, "test/A") });
+            var missing = Path.Combine(Path.GetTempPath(), Guid.NewGuid().ToString("n") + ".jar");
+
+            // a missing input is reported as an error, and the import goes on with the other inputs
+            var (ret, _) = await ImportWithDiagnosticsAsync(j, missing);
+            ret.Should().Be(1);
+            ReadDiagnosticLevels(j).Should().ContainSingle(i => i.Id == 4005).Which.Level.Should().Be("error");
+            File.Exists(Path.ChangeExtension(j, ".dll")).Should().BeFalse();
+        }
+
+        /// <summary>
+        /// Writes a jar with a class that compiles and a truncated class, which is reported as warning IKVM0101.
+        /// </summary>
+        /// <returns></returns>
+        static string WriteJarWithTruncatedClass()
+        {
+            return WriteJar(new()
+            {
+                ["test/A.class"] = BuildClass(52, "test/A"),
+                ["test/Truncated.class"] = BuildClass(52, "test/Truncated").Take(20).ToArray(),
+            });
+        }
+
+        /// <summary>
+        /// Reads the ID and level of the diagnostics that <see cref="ImportWithDiagnosticsAsync"/> logged for the jar.
+        /// </summary>
+        /// <param name="jar"></param>
+        /// <returns></returns>
+        static List<(int Id, string Level)> ReadDiagnosticLevels(string jar)
+        {
+            var diagnostics = new List<(int Id, string Level)>();
+            foreach (var line in File.ReadAllLines(Path.ChangeExtension(jar, ".log")))
+            {
+                if (string.IsNullOrWhiteSpace(line))
+                    continue;
+
+                using var json = JsonDocument.Parse(line);
+                diagnostics.Add((json.RootElement.GetProperty("id").GetInt32(), json.RootElement.GetProperty("level").GetString()));
+            }
+
+            return diagnostics;
+        }
+
         /// <summary>
         /// Builds an empty public class with the given class file major version.
         /// </summary>
