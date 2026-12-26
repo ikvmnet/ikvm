@@ -246,6 +246,10 @@ namespace IKVM.Java.Externs.sun.reflect
             [IKVM.Attributes.HideFromJava]
             public object newInstance(object[] args)
             {
+                // run clinit first, because the error of a class that can't be initialized must not be wrapped
+                if (mw.DeclaringType.HasStaticInitializer)
+                    mw.DeclaringType.RunClassInit();
+
                 args = ConvertArgs(mw.DeclaringType.ClassLoader, mw.GetParameters(), args);
                 try
                 {
@@ -839,6 +843,10 @@ namespace IKVM.Java.Externs.sun.reflect
                     var dm = DynamicMethodUtil.Create($"__<FastConstructorAccessor>__{mw.DeclaringType.Name.Replace(".", "_")}__{mw.Name}", mw.DeclaringType.TypeAsTBD, np, typeof(object), new[] { typeof(object[]) });
                     var il = JVM.Context.CodeEmitterFactory.Create(dm);
 
+                    // run clinit outside of the exception block that wraps the exceptions of the constructor, because the
+                    // error of a class that can't be initialized must not be wrapped
+                    mw.DeclaringType.EmitRunClassConstructor(il);
+
                     // labels
                     var postLabel = il.DefineLabel();
 
@@ -1042,10 +1050,12 @@ namespace IKVM.Java.Externs.sun.reflect
         sealed class ActivatorConstructorAccessor : global::sun.reflect.ConstructorAccessor
         {
 
+            private readonly RuntimeJavaType tw;
             private readonly Type type;
 
             internal ActivatorConstructorAccessor(RuntimeJavaMethod mw)
             {
+                this.tw = mw.DeclaringType;
                 this.type = mw.DeclaringType.TypeAsBaseType;
             }
 
@@ -1060,6 +1070,11 @@ namespace IKVM.Java.Externs.sun.reflect
                 }
                 catch (TargetInvocationException x)
                 {
+                    // Activator also wraps the error of a class that can't be initialized, but Java code has to see that one
+                    // as it is. If the class is what failed, this throws its error again.
+                    if (tw.HasStaticInitializer)
+                        tw.RunClassInit();
+
                     throw new global::java.lang.reflect.InvocationTargetException(global::ikvm.runtime.Util.mapException(x.InnerException));
                 }
             }
