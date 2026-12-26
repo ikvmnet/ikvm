@@ -27,14 +27,15 @@ namespace IKVM.Tests.Runtime
         {
             using var stream = new MemoryStream();
             JVM.Context.StubGenerator.Write(stream, RuntimeJavaType.FromClass(clazz), true, true, true, true, false);
-            return new ClassFile(new RuntimeJvmTypeSystem(JVM.Context), IKVM.ByteCode.Decoding.ClassFile.Read(stream.ToArray()), clazz.getName(), ClassFileParseOptions.None, []);
+            using var decoder = IKVM.ByteCode.Decoding.ClassFile.Read(stream.ToArray());
+            return new ClassFile(new RuntimeJvmTypeSystem(JVM.Context), decoder, clazz.getName(), ClassFileParseOptions.None, []);
         }
 
         [TestMethod]
         public void ShouldEncodeClassAnnotationDefaultAsJavaDescriptor()
         {
             // the importer stores the default of XmlElement.type() as an assembly qualified .NET name
-            using var classFile = Stub(typeof(global::javax.xml.bind.annotation.XmlElement));
+            var classFile = Stub(typeof(global::javax.xml.bind.annotation.XmlElement));
             var value = (object[])classFile.Methods.First(i => i.Name == "type").AnnotationDefault;
             value.Should().Equal(AnnotationDefaultAttribute.TAG_CLASS, "Ljavax/xml/bind/annotation/XmlElement$DEFAULT;");
         }
@@ -43,7 +44,7 @@ namespace IKVM.Tests.Runtime
         public void ShouldEncodeClassAnnotationValueAsJavaDescriptor()
         {
             // Addressing is annotated with @WebServiceFeatureAnnotation(id = AddressingFeature.ID, bean = AddressingFeature.class)
-            using var classFile = Stub(typeof(global::javax.xml.ws.soap.Addressing));
+            var classFile = Stub(typeof(global::javax.xml.ws.soap.Addressing));
             var annotation = classFile.Annotations.Cast<object[]>().First(i => (string)i[1] == "Ljavax/xml/ws/spi/WebServiceFeatureAnnotation;");
 
             var index = System.Array.IndexOf(annotation, "bean", 2);

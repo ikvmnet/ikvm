@@ -73,7 +73,8 @@ namespace IKVM.CoreLib.Tests.Jvm
             {
                 var buffer = new BlobBuilder();
                 _builder.Serialize(buffer);
-                var classFile = new ClassFile(typeSystem, IKVM.ByteCode.Decoding.ClassFile.Read(buffer.ToArray()), "Subject", ClassFileParseOptions.None, []);
+                using var decoder = IKVM.ByteCode.Decoding.ClassFile.Read(buffer.ToArray());
+                var classFile = new ClassFile(typeSystem, decoder, "Subject", ClassFileParseOptions.None, []);
                 classFile.Link(Subject, LoadMode.Link);
                 return classFile;
             }
