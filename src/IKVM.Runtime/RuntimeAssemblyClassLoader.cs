@@ -583,6 +583,30 @@ namespace IKVM.Runtime
 
         internal Assembly MainAssembly => assemblyLoader.Assembly;
 
+#if !IMPORTER && !EXPORTER
+
+        /// <inheritdoc />
+        internal override bool NeedsCollectibleAssembly
+        {
+            get
+            {
+#if NET
+                if (MainAssembly.IsCollectible)
+                    return true;
+#endif
+
+#if FIRST_PASS
+                return false;
+#else
+                // a custom class loader can find classes of other class loaders, except for the one that only adds the class path
+                var type = GetCustomClassLoaderType();
+                return type != null && type != typeof(ikvm.runtime.ClassPathAssemblyClassLoader);
+#endif
+            }
+        }
+
+#endif
+
         internal Assembly GetAssembly(RuntimeJavaType wrapper)
         {
             Debug.Assert(wrapper.ClassLoader == this);

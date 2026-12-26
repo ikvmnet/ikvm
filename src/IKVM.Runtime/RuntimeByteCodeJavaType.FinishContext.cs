@@ -368,6 +368,14 @@ namespace IKVM.Runtime
                                 continue;
                             }
 
+#if NETFRAMEWORK && !IMPORTER
+                            if (IsPInvokeForwarder(m, methods[i]))
+                            {
+                                EmitPInvokeForwarder(m, methods[i], mb);
+                                continue;
+                            }
+#endif
+
                             Profiler.Enter("JavaTypeImpl.Finish.Native");
                             try
                             {
@@ -667,20 +675,13 @@ namespace IKVM.Runtime
                     if (mb == null)
                         continue;
 
-                    if (m.Annotations != null)
-                    {
-                        ParameterBuilder returnParameter = null;
-                        foreach (object[] def in m.Annotations)
-                        {
-                            var annotation = Annotation.Load(wrapper, def);
-                            if (annotation != null)
-                            {
-                                annotation.Apply(wrapper.ClassLoader, mb, def);
-                                annotation.ApplyReturnValue(wrapper.ClassLoader, mb, ref returnParameter, def);
-                            }
-                        }
-                    }
+#if NETFRAMEWORK && !IMPORTER
+                    // the attributes are on the method that does the P/Invoke
+                    if (IsPInvokeForwarder(m, methods[i]))
+                        continue;
+#endif
 
+                    ApplyMethodAnnotations(m, mb);
                     AddMethodParameterInfo(m, methods[i], mb, out var parameterNames);
 
 #if IMPORTER
@@ -995,6 +996,67 @@ namespace IKVM.Runtime
                 return true;
             }
 #endif
+
+#if NETFRAMEWORK && !IMPORTER
+
+            static int pinvokeCount;
+
+            /// <summary>
+            /// Gets whether the method is a P/Invoke method that the class itself can't have.
+            /// </summary>
+            /// <param name="m"></param>
+            /// <param name="mw"></param>
+            /// <returns></returns>
+            bool IsPInvokeForwarder(Method m, RuntimeJavaMethod mw)
+            {
+                // types that can be unloaded can't be marshaled either
+                static bool IsSupported(RuntimeJavaType type) => type.IsUnloadable || type.IsCollectible == false;
+                return m.IsNative && m.IsStatic && wrapper.SupportsPInvoke == false && wrapper.IsPInvokeMethod(m) && IsSupported(mw.ReturnType) && Array.TrueForAll(mw.GetParameters(), IsSupported);
+            }
+
+            /// <summary>
+            /// Implements a P/Invoke method with a call to one in an assembly that stays loaded.
+            /// </summary>
+            /// <param name="m"></param>
+            /// <param name="mw"></param>
+            /// <param name="mb"></param>
+            void EmitPInvokeForwarder(Method m, RuntimeJavaMethod mw, MethodBuilder mb)
+            {
+                var factory = context.ClassLoaderFactory.GetBootstrapClassLoader().GetTypeWrapperFactory();
+                var name = NestedTypeName.PInvoke + System.Threading.Interlocked.Increment(ref pinvokeCount);
+                var tb = factory.ModuleBuilder.DefineType(name, TypeAttributes.Public | TypeAttributes.Abstract | TypeAttributes.Sealed);
+                var target = tb.DefineMethod(m.Name, MethodAttributes.Public | MethodAttributes.Static | MethodAttributes.PinvokeImpl, mw.ReturnTypeForDefineMethod, mw.GetParametersForDefineMethod());
+                ApplyMethodAnnotations(m, target);
+                AddMethodParameterInfo(m, mw, target, out _);
+                tb.CreateType();
+
+                var ilgen = context.CodeEmitterFactory.Create(mb);
+                for (int i = 0; i < mw.GetParameters().Length; i++)
+                    ilgen.EmitLdarg(i);
+
+                ilgen.Emit(OpCodes.Call, target);
+                ilgen.Emit(OpCodes.Ret);
+                ilgen.DoEmit();
+            }
+
+#endif
+
+            void ApplyMethodAnnotations(Method m, MethodBuilder mb)
+            {
+                if (m.Annotations != null)
+                {
+                    ParameterBuilder returnParameter = null;
+                    foreach (object[] def in m.Annotations)
+                    {
+                        var annotation = Annotation.Load(wrapper, def);
+                        if (annotation != null)
+                        {
+                            annotation.Apply(wrapper.ClassLoader, mb, def);
+                            annotation.ApplyReturnValue(wrapper.ClassLoader, mb, ref returnParameter, def);
+                        }
+                    }
+                }
+            }
 
             void AddMethodParameterInfo(Method m, RuntimeJavaMethod mw, MethodBuilder mb, out string[] parameterNames)
             {

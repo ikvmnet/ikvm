@@ -183,6 +183,13 @@ namespace IKVM.Runtime
             }
 #endif
 
+#if !IMPORTER && !EXPORTER
+            // classes compiled at run time are in assemblies that are friends, unless they belong to the internals of another assembly
+            if (DeclaringType.IsDynamic && !DeclaringType.ClassLoader.GetTypeWrapperFactory().HasInternalAccess &&
+                caller.IsDynamic && !caller.ClassLoader.GetTypeWrapperFactory().HasInternalAccess)
+                return true;
+#endif
+
             return DeclaringType.InternalsVisibleTo(caller);
         }
 

@@ -179,7 +179,7 @@ namespace IKVM.Runtime
             return ultimateElementTypeWrapper;
         }
 
-#if NET && !IMPORTER && !EXPORTER
+#if !IMPORTER && !EXPORTER
 
         // the .NET type can be an array of objects that says nothing about the element type
         protected override bool GetIsCollectible() => ultimateElementTypeWrapper.IsCollectible;

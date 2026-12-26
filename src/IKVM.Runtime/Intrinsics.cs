@@ -436,6 +436,12 @@ namespace IKVM.Runtime
         /// <returns></returns>
         bool ThreadLocal_new(EmitIntrinsicContext eic)
         {
+#if NETFRAMEWORK && !IMPORTER && !EXPORTER
+            // .NET Framework doesn't support thread static fields in an assembly that can be unloaded
+            if (eic.Caller.DeclaringType.IsCollectible)
+                return false;
+#endif
+
             // it is only valid to replace a ThreadLocal instantiation by our ThreadStatic based version, if we can prove that the instantiation only happens once
             // (which is the case when we're in <clinit> and there aren't any branches that lead to the current position)
             if (eic.Caller.IsClassInitializer == false)

@@ -1,0 +1,176 @@
+using System.Diagnostics;
+using System.IO;
+using System.Runtime.CompilerServices;
+using System.Runtime.InteropServices;
+
+using FluentAssertions;
+
+using IKVM.Java.Tests.Util;
+
+using Microsoft.VisualStudio.TestTools.UnitTesting;
+
+namespace IKVM.Tests.Runtime
+{
+
+    /// <summary>
+    /// Tests what the classes of a class loader that can be unloaded can use of .NET.
+    /// </summary>
+    [TestClass]
+    public class DotNetInteropTests
+    {
+
+        /// <summary>
+        /// The Java compiler doesn't know the types of .NET, so it gets these. The class loader finds the real ones.
+        /// </summary>
+        static readonly InMemoryCodeUnit[] standIns = [
+            new("cli.System.Runtime.InteropServices.DllImportAttribute", """
+                package cli.System.Runtime.InteropServices;
+
+                public class DllImportAttribute {
+
+                    @java.lang.annotation.Retention(java.lang.annotation.RetentionPolicy.RUNTIME)
+                    public @interface Annotation {
+                        String value();
+                        String EntryPoint() default "";
+                        CharSet.__Enum CharSet() default CharSet.__Enum.Ansi;
+                        boolean SetLastError() default false;
+                    }
+
+                }
+                """),
+            new("cli.System.Runtime.InteropServices.CharSet", """
+                package cli.System.Runtime.InteropServices;
+
+                public class CharSet {
+
+                    public enum __Enum { None, Ansi, Unicode, Auto }
+
+                }
+                """),
+            new("cli.System.ThreadStaticAttribute", """
+                package cli.System;
+
+                public class ThreadStaticAttribute {
+
+                    @java.lang.annotation.Retention(java.lang.annotation.RetentionPolicy.RUNTIME)
+                    public @interface Annotation { }
+
+                }
+                """),
+            new("cli.System.ContextBoundObject", """
+                package cli.System;
+
+                public abstract class ContextBoundObject { }
+                """),
+        ];
+
+        static java.lang.Class Load(string name, string source)
+        {
+            var c = new InMemoryCompiler([new InMemoryCodeUnit(name, source), .. standIns]);
+            c.Compile();
+            return new CompiledClassLoader(java.lang.ClassLoader.getSystemClassLoader(), c, name).loadClass(name);
+        }
+
+        [MethodImpl(MethodImplOptions.NoInlining)]
+        static System.WeakReference CallNativeFunctions()
+        {
+            var c = Load("Imports", """
+                import cli.System.Runtime.InteropServices.*;
+
+                public class Imports {
+
+                    @DllImportAttribute.Annotation("kernel32.dll")
+                    public static native int GetCurrentProcessId();
+
+                    @DllImportAttribute.Annotation(value = "kernel32.dll", EntryPoint = "lstrlenW", CharSet = CharSet.__Enum.Unicode)
+                    public static native int getLength(String text);
+
+                    @DllImportAttribute.Annotation(value = "kernel32.dll", CharSet = CharSet.__Enum.Unicode, SetLastError = true)
+                    public static native int GetFileAttributes(String path);
+
+                    @DllImportAttribute.Annotation("libc")
+                    public static native int getpid();
+
+                }
+                """);
+
+            using var process = Process.GetCurrentProcess();
+            if (RuntimeInformation.IsOSPlatform(OSPlatform.Windows))
+            {
+                c.getMethod("GetCurrentProcessId").invoke(null).Should().Be(java.lang.Integer.valueOf(process.Id));
+                c.getMethod("getLength", typeof(string)).invoke(null, "h\u00e9llo").Should().Be(java.lang.Integer.valueOf(5));
+
+                var f = c.getMethod("GetFileAttributes", typeof(string));
+                f.invoke(null, Path.GetTempPath()).Should().NotBe(java.lang.Integer.valueOf(-1));
+                f.invoke(null, Path.Combine(Path.GetTempPath(), Path.GetRandomFileName())).Should().Be(java.lang.Integer.valueOf(-1));
+                Marshal.GetLastWin32Error().Should().Be(2);
+            }
+            else
+            {
+                c.getMethod("getpid").invoke(null).Should().Be(java.lang.Integer.valueOf(process.Id));
+            }
+
+            return new System.WeakReference(c);
+        }
+
+        [TestMethod]
+        public void CanCallNativeFunctions()
+        {
+            Unloading.ShouldGoAway(CallNativeFunctions());
+        }
+
+        [TestMethod]
+        public void CanHaveThreadStaticField()
+        {
+            const string name = "ThreadStatics";
+            const string source = """
+                public class ThreadStatics {
+
+                    @cli.System.ThreadStaticAttribute.Annotation
+                    static int value;
+
+                    public static Object use() throws Exception {
+                        value = 5;
+                        int[] other = { -1 };
+                        Thread thread = new Thread(() -> other[0] = value);
+                        thread.start();
+                        thread.join();
+                        return other[0] + " " + value;
+                    }
+
+                }
+                """;
+
+#if NETFRAMEWORK
+            // .NET Framework doesn't support them in an assembly that can be unloaded
+            FluentActions.Invoking(() => Load(name, source)).Should().Throw<java.lang.VerifyError>().WithMessage("Field ThreadStatics.value *");
+#else
+            Load(name, source).getMethod("use").invoke(null).Should().Be("0 5");
+#endif
+        }
+
+        [TestMethod]
+        public void CanExtendContextBoundObject()
+        {
+            const string name = "ContextBound";
+            const string source = """
+                public class ContextBound extends cli.System.ContextBoundObject {
+
+                    int value = 5;
+
+                    public static Object use() { return new ContextBound().value; }
+
+                }
+                """;
+
+#if NETFRAMEWORK
+            // .NET Framework doesn't support them in an assembly that can be unloaded
+            FluentActions.Invoking(() => Load(name, source)).Should().Throw<java.lang.VerifyError>().WithMessage("Class ContextBound *");
+#else
+            Load(name, source).getMethod("use").invoke(null).Should().Be(java.lang.Integer.valueOf(5));
+#endif
+        }
+
+    }
+
+}

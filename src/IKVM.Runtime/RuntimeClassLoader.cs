@@ -101,6 +101,27 @@ namespace IKVM.Runtime
         /// </summary>
         public virtual IDiagnosticHandler Diagnostics => Context.Diagnostics;
 
+#if !IMPORTER && !EXPORTER
+
+        /// <summary>
+        /// Gets whether the classes that are compiled at run time for this class loader have to be in an assembly that
+        /// can be unloaded.
+        /// </summary>
+        /// <remarks>
+        /// As in HotSpot, the classes of the built-in class loaders stay for good, and the classes of any other class
+        /// loader go away with it. That also covers class loaders which happen to stay, because .NET only lets an
+        /// assembly refer to one that can be unloaded if it can be unloaded itself. A class loader that finds classes
+        /// of others may need such references, and the built-in ones never do.
+        /// </remarks>
+        internal virtual bool NeedsCollectibleAssembly =>
+#if FIRST_PASS
+            false;
+#else
+            javaClassLoader is not (sun.misc.Launcher.AppClassLoader or sun.misc.Launcher.ExtClassLoader);
+#endif
+
+#endif
+
 #if IMPORTER || EXPORTER
 
         internal void SetRemappedType(Type type, RuntimeJavaType tw)

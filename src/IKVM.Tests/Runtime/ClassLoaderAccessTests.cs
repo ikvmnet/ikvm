@@ -88,6 +88,160 @@ namespace IKVM.Tests.Runtime
             c.getMethod(name).invoke(null).ToString().Should().Be("hidden");
         }
 
+        const string MissingSource = """
+            package p;
+
+            public class Missing {
+
+            }
+            """;
+
+        const string ParentSource = """
+            package p;
+
+            public class Parent {
+
+                public interface Interface {
+
+                    Missing abstractMethod(Missing m);
+
+                    default Missing defaultMethod(Missing m) { return abstractMethod(m); }
+
+                }
+
+                public Missing field;
+
+                public Missing[] array;
+
+                protected Missing method(Missing m) { return m; }
+
+                public boolean call() { return method(null) == null; }
+
+                public static Missing staticMethod(Missing m, Missing[] a) { return m; }
+
+            }
+            """;
+
+        const string ChildSource = """
+            package q;
+
+            import p.Missing;
+            import p.Parent;
+
+            public class Child extends Parent implements Parent.Interface {
+
+                boolean called;
+
+                protected Missing method(Missing m) {
+                    called = true;
+                    return super.method(m);
+                }
+
+                public Missing abstractMethod(Missing m) {
+                    called = true;
+                    return m;
+                }
+
+            }
+            """;
+
+        const string UserSource = """
+            package q;
+
+            import p.Parent;
+
+            public class User {
+
+                public static boolean field() { return new Child().field == null; }
+
+                public static boolean array() { return new Child().array == null; }
+
+                public static boolean staticMethod() { return Child.staticMethod(null, null) == null; }
+
+                public static boolean method() {
+                    Child c = new Child();
+                    return c.call() && c.called;
+                }
+
+                public static boolean abstractMethod() {
+                    Child c = new Child();
+                    return ((Parent.Interface)c).abstractMethod(null) == null && c.called;
+                }
+
+                public static boolean defaultMethod() {
+                    Child c = new Child();
+                    return c.defaultMethod(null) == null && c.called;
+                }
+
+            }
+            """;
+
+        /// <summary>
+        /// Compiles the classes that use the class Missing. The package of the parent class can have another name.
+        /// </summary>
+        /// <param name="package"></param>
+        /// <returns></returns>
+        static InMemoryCompiler CompileWithMissing(string package)
+        {
+            var c = new InMemoryCompiler([
+                new InMemoryCodeUnit(package + ".Missing", MissingSource.Replace("package p;", "package " + package + ";")),
+                new InMemoryCodeUnit(package + ".Parent", ParentSource.Replace("package p;", "package " + package + ";")),
+                new InMemoryCodeUnit("q.Child", ChildSource.Replace("import p.", "import " + package + ".")),
+                new InMemoryCodeUnit("q.User", UserSource.Replace("import p.", "import " + package + ".")),
+            ]);
+
+            c.Compile();
+            return c;
+        }
+
+        static readonly Lazy<InMemoryCompiler> compilerWithMissing = new(() => CompileWithMissing("p"));
+
+        static readonly Lazy<InMemoryCompiler> compilerWithMissingInSystemClassLoader = new(() =>
+        {
+            var c = CompileWithMissing("system");
+            CompiledClassLoader.DefineInSystemClassLoader(c, "system.Parent$Interface");
+            CompiledClassLoader.DefineInSystemClassLoader(c, "system.Parent");
+            return c;
+        });
+
+        /// <summary>
+        /// A member can be used although a class in its signature doesn't exist, as long as nobody needs that class.
+        /// </summary>
+        /// <param name="name"></param>
+        [TestMethod]
+        [DataRow("field")]
+        [DataRow("array")]
+        [DataRow("staticMethod")]
+        [DataRow("method")]
+        [DataRow("abstractMethod")]
+        [DataRow("defaultMethod")]
+        public void CanUseMemberWithMissingTypeInSignature(string name)
+        {
+            var parent = new CompiledClassLoader(java.lang.ClassLoader.getSystemClassLoader(), compilerWithMissing.Value, "p.Parent");
+            var child = new CompiledClassLoader(parent, compilerWithMissing.Value, "q.");
+            child.loadClass("q.Child").getSuperclass().getClassLoader().Should().BeSameAs(parent);
+            child.loadClass("q.User").getMethod(name).invoke(null).Should().Be(java.lang.Boolean.TRUE);
+        }
+
+        /// <summary>
+        /// The class that has the member is in an assembly that can't refer to the one with the class that uses it.
+        /// </summary>
+        /// <param name="name"></param>
+        [TestMethod]
+        [DataRow("field")]
+        [DataRow("array")]
+        [DataRow("staticMethod")]
+        [DataRow("method")]
+        [DataRow("abstractMethod")]
+        [DataRow("defaultMethod")]
+        public void CanUseMemberOfSystemClassLoaderWithMissingTypeInSignature(string name)
+        {
+            var parent = java.lang.ClassLoader.getSystemClassLoader();
+            var child = new CompiledClassLoader(parent, compilerWithMissingInSystemClassLoader.Value, "q.");
+            child.loadClass("q.Child").getSuperclass().getClassLoader().Should().BeSameAs(parent);
+            child.loadClass("q.User").getMethod(name).invoke(null).Should().Be(java.lang.Boolean.TRUE);
+        }
+
     }
 
 }

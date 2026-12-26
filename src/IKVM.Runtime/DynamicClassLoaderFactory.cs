@@ -31,6 +31,7 @@ using IKVM.CoreLib.Exceptions;
 using IKVM.Tools.Importer;
 #else
 using System.Reflection;
+using System.Reflection.Emit;
 #endif
 
 namespace IKVM.Runtime
@@ -43,8 +44,22 @@ namespace IKVM.Runtime
     {
 
         readonly RuntimeContext context;
-        internal readonly ConcurrentDictionary<string, RuntimeJavaType> dynamicTypes = new();
+
+        /// <summary>
+        /// Names in the assemblies that stay for good. An assembly that can be unloaded has its own, which go away with it.
+        /// </summary>
+        readonly ConcurrentDictionary<string, RuntimeJavaType> dynamicTypes = new();
+
         DynamicClassLoader instance;
+
+#if IMPORTER == false
+
+        /// <summary>
+        /// Finds the class loader for an assembly that can be unloaded. Its entry lives as long as the assembly.
+        /// </summary>
+        readonly ConditionalWeakTable<Assembly, DynamicClassLoader> collectibleClassLoaders = new();
+
+#endif
 
         /// <summary>
         /// Initializes a new instance.
@@ -74,6 +89,9 @@ namespace IKVM.Runtime
         /// <returns></returns>
         Assembly OnTypeResolve(object sender, ResolveEventArgs args)
         {
+            if (args.RequestingAssembly != null && collectibleClassLoaders.TryGetValue(args.RequestingAssembly, out var loader))
+                return Resolve(loader.DynamicTypes, args.Name);
+
             return Resolve(dynamicTypes, args.Name);
         }
 
@@ -113,8 +131,10 @@ namespace IKVM.Runtime
         {
 #if IMPORTER
             // importer uses only one class loader, and we can just return a single dynamic class loader
-            return new DynamicClassLoader(context, loader.Diagnostics, ((ImportClassLoader)loader).CreateModuleBuilder(), false);
+            return new DynamicClassLoader(context, loader.Diagnostics, ((ImportClassLoader)loader).CreateModuleBuilder(), false, false, dynamicTypes);
 #else
+            var collectible = loader.NeedsCollectibleAssembly && CanUnloadAssemblies;
+
             // each assembly class loader gets its own dynamic class loader
             if (loader is RuntimeAssemblyClassLoader acl)
             {
@@ -127,24 +147,64 @@ namespace IKVM.Runtime
 #if NETFRAMEWORK
                         n.KeyPair = DynamicClassLoader.ForgedKeyPair.Instance;
 #endif
-                        return new DynamicClassLoader(context, loader.Diagnostics, DynamicClassLoader.CreateModuleBuilder(context, n), true);
+                        return Create(loader, DynamicClassLoader.CreateModuleBuilder(context, n, collectible), true, collectible);
                     }
                 }
             }
 
-            return instance ??= new DynamicClassLoader(context, loader.Diagnostics, DynamicClassLoader.CreateModuleBuilder(context), false);
+            // an assembly is unloaded as a whole, so a class loader that can go away doesn't share its assembly with others
+            if (collectible)
+                return Create(loader, DynamicClassLoader.CreateModuleBuilder(context, true), false, true);
+
+            return instance ??= Create(loader, DynamicClassLoader.CreateModuleBuilder(context, false), false, false);
 #endif
         }
 
+#if IMPORTER == false
+
         /// <summary>
-        /// Reserves the given type name.
+        /// Gets whether .NET lets us make assemblies that can be unloaded.
         /// </summary>
-        /// <param name="name"></param>
-        /// <returns></returns>
-        public bool ReserveName(string name)
+        static bool CanUnloadAssemblies =>
+#if NETFRAMEWORK
+            AppDomain.CurrentDomain.IsFullyTrusted;
+#else
+            true;
+#endif
+
+        DynamicClassLoader Create(RuntimeClassLoader loader, ModuleBuilder moduleBuilder, bool hasInternalAccess, bool isCollectible)
         {
-            return dynamicTypes.TryAdd(name, null);
+            if (isCollectible == false)
+                return new DynamicClassLoader(context, loader.Diagnostics, moduleBuilder, hasInternalAccess, false, dynamicTypes);
+
+            // the CLR doesn't ask for types with the builder, but with the assembly behind it
+            var instance = new DynamicClassLoader(context, loader.Diagnostics, moduleBuilder, hasInternalAccess, true, new() { ["<Module>"] = null });
+            collectibleClassLoaders.Add(moduleBuilder.Assembly.ManifestModule.Assembly, instance);
+            return instance;
         }
+
+        /// <summary>
+        /// Gets whether the type goes away when an assembly is unloaded.
+        /// </summary>
+        /// <param name="type"></param>
+        /// <returns></returns>
+        internal bool IsCollectible(Type type)
+        {
+#if NETFRAMEWORK
+            // .NET Framework doesn't tell, but we know the assemblies that can be unloaded because of us
+            while (type.HasElementType)
+                type = type.GetElementType();
+
+            if (type.IsGenericType && !type.IsGenericTypeDefinition && Array.Exists(type.GetGenericArguments(), IsCollectible))
+                return true;
+
+            return collectibleClassLoaders.TryGetValue(type.Assembly.ManifestModule.Assembly, out _);
+#else
+            return type.IsCollectible;
+#endif
+        }
+
+#endif
 
         /// <summary>
         /// Associated the given Java type with the given type name, ensuring the actual stored name is unique.

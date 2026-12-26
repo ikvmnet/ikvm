@@ -338,11 +338,7 @@ namespace IKVM.Runtime.Util.Java.Lang.Invoke
                 get { throw new InvalidOperationException(); }
             }
 
-#if NET
-
             protected override bool GetIsCollectible() => false;
-
-#endif
 
             internal override RuntimeJavaType BaseTypeWrapper
             {

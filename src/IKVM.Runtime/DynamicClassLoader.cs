@@ -22,8 +22,10 @@
   
 */
 using System;
+using System.Collections.Concurrent;
 using System.Collections.Generic;
 using System.Runtime.Serialization;
+using System.Threading;
 
 using IKVM.CoreLib.Diagnostics;
 
@@ -51,13 +53,24 @@ namespace IKVM.Runtime
     {
 
 #if !IMPORTER
+
+        /// <summary>
+        /// Name of the assemblies that aren't made for the internals of a certain assembly. They are friends of each other,
+        /// so that what the classes in them can use doesn't depend on which of them it is in.
+        /// </summary>
+        const string DefaultAssemblyName = "ikvm_dynamic_assembly";
+
         static AssemblyBuilder jniProxyAssemblyBuilder;
+        static int assemblyCount;
+
 #endif
 
         readonly RuntimeContext context;
         readonly IDiagnosticHandler diagnostics;
         readonly ModuleBuilder moduleBuilder;
         readonly bool hasInternalAccess;
+        readonly bool isCollectible;
+        readonly ConcurrentDictionary<string, RuntimeJavaType> dynamicTypes;
 
 #if IMPORTER
         TypeBuilder proxiesContainer;
@@ -75,13 +88,22 @@ namespace IKVM.Runtime
         /// <param name="diagnostics"></param>
         /// <param name="moduleBuilder"></param>
         /// <param name="hasInternalAccess"></param>
-        internal DynamicClassLoader(RuntimeContext context, IDiagnosticHandler diagnostics, ModuleBuilder moduleBuilder, bool hasInternalAccess)
+        /// <param name="isCollectible"></param>
+        /// <param name="dynamicTypes">Names in use, with the types that have to be finished when the CLR asks for them.</param>
+        internal DynamicClassLoader(RuntimeContext context, IDiagnosticHandler diagnostics, ModuleBuilder moduleBuilder, bool hasInternalAccess, bool isCollectible, ConcurrentDictionary<string, RuntimeJavaType> dynamicTypes)
         {
             this.context = context ?? throw new ArgumentNullException(nameof(context));
             this.diagnostics = diagnostics ?? throw new ArgumentNullException(nameof(diagnostics));
             this.moduleBuilder = moduleBuilder;
             this.hasInternalAccess = hasInternalAccess;
+            this.isCollectible = isCollectible;
+            this.dynamicTypes = dynamicTypes ?? throw new ArgumentNullException(nameof(dynamicTypes));
         }
+
+        /// <summary>
+        /// Gets the names in use, with the types that have to be finished when the CLR asks for them.
+        /// </summary>
+        internal ConcurrentDictionary<string, RuntimeJavaType> DynamicTypes => dynamicTypes;
 
         /// <summary>
         /// Attempts to preallocate a mangled type name.
@@ -90,7 +112,7 @@ namespace IKVM.Runtime
         /// <returns></returns>
         internal override bool ReserveName(string name)
         {
-            return context.DynamicClassLoaderFactory.ReserveName(name);
+            return dynamicTypes.TryAdd(name, null);
         }
 
         /// <summary>
@@ -100,7 +122,7 @@ namespace IKVM.Runtime
         /// <returns></returns>
         internal override string AllocMangledName(RuntimeByteCodeJavaType javaType)
         {
-            return DynamicClassLoaderFactory.TypeNameMangleImpl(context.DynamicClassLoaderFactory.dynamicTypes, javaType.Name, javaType);
+            return DynamicClassLoaderFactory.TypeNameMangleImpl(dynamicTypes, javaType.Name, javaType);
         }
 
         internal sealed override RuntimeJavaType DefineClassImpl(Dictionary<string, RuntimeJavaType> types, RuntimeJavaType host, ClassFile f, RuntimeClassLoader classLoader, ProtectionDomain protectionDomain)
@@ -250,6 +272,8 @@ namespace IKVM.Runtime
             get { return hasInternalAccess; }
         }
 
+        internal override bool IsCollectible => isCollectible;
+
         internal void FinishAll()
         {
             var done = new Dictionary<RuntimeJavaType, RuntimeJavaType>();
@@ -258,7 +282,7 @@ namespace IKVM.Runtime
             while (more)
             {
                 more = false;
-                var l = context.DynamicClassLoaderFactory.dynamicTypes.ToArray();
+                var l = dynamicTypes.ToArray();
                 foreach (var i in l)
                 {
                     var tw = i.Value;
@@ -367,19 +391,19 @@ namespace IKVM.Runtime
 
 #endif
 
-        public static ModuleBuilder CreateModuleBuilder(RuntimeContext context)
+        public static ModuleBuilder CreateModuleBuilder(RuntimeContext context, bool collectible)
         {
-            AssemblyName name = new AssemblyName();
-            name.Name = "ikvm_dynamic_assembly__" + (uint)Environment.TickCount;
-            return CreateModuleBuilder(context, name);
+            return CreateModuleBuilder(context, new AssemblyName(DefaultAssemblyName), collectible);
         }
 
-        public static ModuleBuilder CreateModuleBuilder(RuntimeContext context, AssemblyName name)
+        public static ModuleBuilder CreateModuleBuilder(RuntimeContext context, AssemblyName name, bool collectible)
         {
-            var now = DateTime.Now;
-            name.Version = new Version(now.Year, (now.Month * 100) + now.Day, (now.Hour * 100) + now.Minute, (now.Second * 1000) + now.Millisecond);
+            // assemblies can have the same name, so each needs a version of its own for others to refer to it
+            var number = Interlocked.Increment(ref assemblyCount);
+            name.Version = new Version(1, 0, number >> 15, number & 0x7FFF);
+
             var attribs = new List<CustomAttributeBuilder>();
-            AssemblyBuilderAccess access = AssemblyBuilderAccess.Run;
+            AssemblyBuilderAccess access = collectible ? AssemblyBuilderAccess.RunAndCollect : AssemblyBuilderAccess.Run;
 
 #if NETFRAMEWORK
             if (!AppDomain.CurrentDomain.IsFullyTrusted)
@@ -388,6 +412,9 @@ namespace IKVM.Runtime
 
             var assemblyBuilder = DefineDynamicAssembly(name, access, attribs);
             context.AttributeHelper.SetRuntimeCompatibilityAttribute(assemblyBuilder);
+
+            if (name.Name == DefaultAssemblyName)
+                context.AttributeHelper.SetInternalsVisibleToAttribute(assemblyBuilder, DefaultAssemblyName);
 
             // determine debugging mode
             var debugMode = System.Diagnostics.DebuggableAttribute.DebuggingModes.Default | System.Diagnostics.DebuggableAttribute.DebuggingModes.IgnoreSymbolStoreSequencePoints;
