@@ -109,6 +109,7 @@ namespace IKVM.Runtime
             BeginScope,
             EndScope,
             DeclareLocal,
+            LocalSymInfo,
             ReleaseTempLocal,
             SequencePoint,
             LineNumber,
@@ -271,6 +272,10 @@ namespace IKVM.Runtime
                     break;
                 case CodeType.DeclareLocal:
                     sink.DeclareLocal((CodeEmitterLocal<TClrType>)data);
+                    break;
+                case CodeType.LocalSymInfo:
+                    var (local, name) = ((CodeEmitterLocal, string))data;
+                    sink.SetLocalSymInfo((CodeEmitterLocal<TClrType>)local, name);
                     break;
                 case CodeType.ReleaseTempLocal:
                     break;
@@ -997,6 +1002,17 @@ namespace IKVM.Runtime
             var local = new CodeEmitterLocal<TClrType>(localType);
             EmitPseudoOpCode(CodeType.DeclareLocal, local);
             return local;
+        }
+
+        /// <summary>
+        /// Gives a local, which has to be declared by now, its name in the debugging symbols. The name holds in the innermost
+        /// open scope, or in the whole method if no scope was begun yet. Other scopes can name the same local again.
+        /// </summary>
+        /// <param name="local"></param>
+        /// <param name="name"></param>
+        internal void SetLocalSymInfo(CodeEmitterLocal local, string name)
+        {
+            EmitPseudoOpCode(CodeType.LocalSymInfo, (local, name));
         }
 
         internal void Emit(OpCode opcode)

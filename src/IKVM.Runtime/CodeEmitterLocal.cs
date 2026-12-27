@@ -38,19 +38,9 @@ namespace IKVM.Runtime
 	{
 
 		/// <summary>
-		/// Gets the name of the local in the debugging symbols, or <c>null</c>.
-		/// </summary>
-		internal string Name { get; private set; }
-
-		/// <summary>
 		/// Gets or sets the local of the <see cref="ILGenerator"/> that the code is written to, once it is declared there.
 		/// </summary>
 		internal LocalBuilder Builder { get; set; }
-
-		internal void SetLocalSymInfo(string name)
-		{
-			Name = name;
-		}
 
     }
 

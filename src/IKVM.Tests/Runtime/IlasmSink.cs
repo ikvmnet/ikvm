@@ -37,6 +37,8 @@ struct IlasmSink : ICodeSink<FakeClrType, FakeClrField, FakeClrMethod>
         return sink.GetText(method, il.GetLineNumberTable());
     }
 
+    const string EndOfScope = "// end scope";
+
     readonly List<(int Depth, string Text, int Instruction)> _lines = new();
     readonly Dictionary<CodeEmitterLabel, string> _labels = new();
     readonly HashSet<CodeEmitterLabel> _marked = new();
@@ -110,9 +112,21 @@ struct IlasmSink : ICodeSink<FakeClrType, FakeClrField, FakeClrMethod>
 
     public void DeclareLocal(CodeEmitterLocal<FakeClrType> local)
     {
-        // the name in the debugging symbols, if it has one, and a number that tells locals of the same name apart
-        _locals[local] = (local.Name ?? "V") + "_" + _localDeclarations.Count;
+        // not its name in the debugging symbols, because scopes give it that, and each can give it another one
+        _locals[local] = "V_" + _localDeclarations.Count;
         _localDeclarations.Add(local.LocalType + " " + _locals[local]);
+    }
+
+    public void SetLocalSymInfo(CodeEmitterLocal<FakeClrType> local, string name)
+    {
+        if (_locals.TryGetValue(local, out var declared) == false)
+            throw new InvalidOperationException($"{name} names a local that is not declared.");
+
+        // an ILGenerator without an open scope names a local in the whole method, but not once there was a scope
+        if (_scopes == 0 && _lines.Any(i => i.Text == EndOfScope))
+            throw new InvalidOperationException($"{name} names a local after the last scope.");
+
+        Add("// " + declared + " is " + name);
     }
 
     public void MarkLabel(CodeEmitterLabel label)
@@ -135,7 +149,7 @@ struct IlasmSink : ICodeSink<FakeClrType, FakeClrField, FakeClrMethod>
         if (--_scopes < 0)
             throw new InvalidOperationException("A scope ends that did not begin.");
 
-        Add("// end scope");
+        Add(EndOfScope);
     }
 
     public void MarkSequencePoint(int line) => Add("// sequence point at line " + line);

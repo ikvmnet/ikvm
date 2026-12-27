@@ -3,6 +3,7 @@ using System.Collections.Generic;
 using System.Reflection.Emit;
 using System.Runtime.CompilerServices;
 
+using IKVM.ByteCode;
 using IKVM.CoreLib.Compiler;
 using IKVM.CoreLib.Linking;
 using IKVM.CoreLib.Runtime;
@@ -24,8 +25,9 @@ using MethodVerifier = MethodVerifier<TestJvmTypeSystem, TestJvmTypeSystem, Test
 /// <remarks>
 /// It answers what the tests ask so far. Every other member throws <see cref="NotSupportedException"/> with its name, so
 /// that a test that reaches one shows what to add. It only verifies a method before it is compiled, where the runtime
-/// also removes assertions, patches the use of missing members and rewrites fault and finally blocks, so it refuses
-/// methods with exception handlers.
+/// also inlines subroutines, removes assertions, patches the use of missing members, untangles the exception table and
+/// rewrites fault and finally blocks. So it refuses an exception table with more than one entry, and a handler that branches
+/// or doesn't rethrow the exception.
 /// </remarks>
 readonly struct FakeCompilerSystem :
     IJvmCompilerSystem<FakeCompilingClass, TestJvmTypeSystem, TestJvmTypeSystem, TestJavaType, TestJavaMember, TestJavaField, TestJavaMethod, FakeCodeEmitter, FakeClrType, FakeClrField, FakeClrMethod>,
@@ -187,7 +189,7 @@ readonly struct FakeCompilerSystem :
 
     public void EmitUnbox(TestJavaType type, FakeCodeEmitter il) => throw Unsupported();
 
-    public void EmitClassLiteral(TestJavaType type, FakeCodeEmitter il) => throw Unsupported();
+    public void EmitClassLiteral(TestJavaType type, FakeCodeEmitter il) => il.Emit(OpCodes.Call, FakeClrMethod.Static(_context.ClrTypes[TypeOfJavaLangClass], FakeClrType.Class("IKVM.Runtime.ClassLiteral`1").MakeGenericType(GetClrType(type)), "get_Value"));
 
     public void EmitRunClassConstructor(TestJavaType type, FakeCodeEmitter il) => throw Unsupported();
 
@@ -260,14 +262,33 @@ readonly struct FakeCompilerSystem :
 
     public CodeInfo AnalyzeMethod(TestJavaType host, TestJavaType type, TestJavaMethod method, ClassFile classFile, Method m, out UntangledExceptionTable exceptions, out List<string> hardErrors)
     {
-        if (m.ExceptionTable.Length != 0)
-            throw Unsupported();
-
         var verifier = new MethodVerifier(_context.Jvm, host, type, classFile, m, method.Parameters, method.ReturnType);
         verifier.Verify();
-        exceptions = new UntangledExceptionTable([]);
+        var codeInfo = verifier.GetCodeInfo();
+
+        if (m.ExceptionTable.Length > 1 || (m.ExceptionTable.Length == 1 && IsFaultBlock(codeInfo, m, m.ExceptionTable[0]) == false))
+            throw Unsupported();
+
+        exceptions = new UntangledExceptionTable(m.ExceptionTable);
         hardErrors = null;
-        return verifier.GetCodeInfo();
+        return codeInfo;
+    }
+
+    /// <summary>
+    /// Gets whether the handler of an exception table entry follows its try block and runs straight to the instruction that
+    /// rethrows the exception. Any other handler can be one that the runtime makes a catch block.
+    /// </summary>
+    static bool IsFaultBlock(CodeInfo codeInfo, Method m, ExceptionTableEntry entry)
+    {
+        // the verifier has no state for a handler that nothing leads to
+        if (entry.HandlerIndex < entry.EndIndex || codeInfo.HasState(entry.HandlerIndex) == false)
+            return false;
+
+        var i = entry.HandlerIndex;
+        while (OpCodeMetaData.GetFlowKind(m.Instructions[i].NormalizedOpCode) == OpCodeFlowControl.Next)
+            i++;
+
+        return m.Instructions[i].NormalizedOpCode == NormalizedOpCode.Athrow && codeInfo.GetRawStackType(i, 0).IsFaultBlockException;
     }
 
     public bool EmitIntrinsic(TestJavaMethod method, FakeCompilingClass compilingClass, FakeCodeEmitter il, CodeInfo codeInfo, int opcodeIndex, TestJavaMethod caller, ClassFile classFile, PassInstructions code, InstructionFlags[] flags) => throw Unsupported();

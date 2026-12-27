@@ -89,8 +89,7 @@ namespace IKVM.Runtime
         readonly bool strictfp;
         readonly ushort[] lineNumbers;
         InstructionFlags[] entryFlags;
-        int[] scopeBegin;
-        int[] scopeClose;
+        LocalVarScopes<TJvmType, TClrType, TClrField, TClrMethod> scopes;
 
         readonly TJvmMethod[] replacedMethodWrappers;
 
@@ -216,9 +215,6 @@ namespace IKVM.Runtime
                     if (!system.IsUnloadable(tw) && (ma.ToType(v.type) != tw || !ilGenerator.IsSameType(system.TypeAsLocalOrStackType(tw), system.TypeAsSignatureType(tw))))
                     {
                         v.builder = ilGenerator.DeclareLocal(GetLocalBuilderType(v.type));
-                        if (debug && v.name != null)
-                            v.builder.SetLocalSymInfo(v.name);
-
                         v.isArg = false;
                         ilGenerator.EmitLdarg(arg);
                         system.EmitConvSignatureTypeToStackType(tw, ilGenerator);
@@ -287,53 +283,23 @@ namespace IKVM.Runtime
 
         void SetupLocalVariableScopes()
         {
-            var lvt = m.LocalVariableTable;
-            if (lvt.Count > 0)
+            var ranges = new List<LocalVarRange<TJvmType>>();
+            foreach (var range in localVars.GetRanges())
             {
-                scopeBegin = new int[m.Instructions.Length];
-                scopeClose = new int[m.Instructions.Length];
+                // the parameter has the name already
+                if (range.Local.isArg)
+                    continue;
 
-                // FXBUG make sure we always have an outer scope
-                // (otherwise LocalBuilder.SetLocalSymInfo() might throw an IndexOutOfRangeException)
-                // fix for bug 2881954.
-                scopeBegin[0]++;
-                scopeClose[m.Instructions.Length - 1]++;
-
-                for (int i = 0; i < lvt.Count; i++)
-                {
-                    int startIndex = SafeFindPcIndex(lvt[i].StartPc);
-                    int endIndex = SafeFindPcIndex(lvt[i].StartPc + lvt[i].Length);
-                    if (startIndex != -1 && endIndex != -1 && startIndex < endIndex)
-                    {
-                        // 'this' and the arguments are in scope in the whole method, which the outer scope covers already
-                        if (startIndex == 0 && endIndex == m.Instructions.Length - 1)
-                            continue;
-
-                        if (startIndex > 0)
-                        {
-                            // NOTE javac (correctly) sets start_pc of the LVT entry to the instruction
-                            // following the store that first initializes the local, so we have to
-                            // detect that case and adjust our local scope (because we'll be creating
-                            // the local when we encounter the first store).
-                            var v = localVars.GetLocalVar(startIndex - 1);
-                            if (v != null && v.local == lvt[i].Slot)
-                                startIndex--;
-                        }
-
-                        scopeBegin[startIndex]++;
-                        scopeClose[endIndex]++;
-                    }
-                }
+                // while no scope is open, a local is named in the whole method, which is where most of the arguments that were
+                // copied to a local are in scope; a scope can name a local only once, so another variable gets its own scope
+                if (range.Local.builder != null && range.Name == range.Local.name && range.StartIndex == 0 && range.EndIndex == m.Instructions.Length - 1)
+                    ilGenerator.SetLocalSymInfo(range.Local.builder, range.Name);
+                else
+                    ranges.Add(range);
             }
-        }
 
-        int SafeFindPcIndex(int pc)
-        {
-            for (int i = 0; i < m.Instructions.Length; i++)
-                if (m.Instructions[i].PC >= pc)
-                    return i;
-
-            return -1;
+            if (ranges.Count > 0)
+                scopes = new LocalVarScopes<TJvmType, TClrType, TClrField, TClrMethod>(ilGenerator, ranges);
         }
 
         sealed class ReturnCookie
@@ -584,6 +550,7 @@ namespace IKVM.Runtime
                     ilGenerator.BeginExceptionBlock();
                     var b = new Block(c, 0, int.MaxValue, -1, new List<object>(), true);
                     c.Compile(b, 0);
+                    c.scopes?.Close();
                     b.Leave();
                     ilGenerator.BeginFinallyBlock();
                     ilGenerator.Emit(OpCodes.Ldloc, monitor);
@@ -596,6 +563,7 @@ namespace IKVM.Runtime
                 {
                     var b = new Block(c, 0, int.MaxValue, -1, null, false);
                     c.Compile(b, 0);
+                    c.scopes?.Close();
                     b.Leave();
                 }
             }
@@ -843,17 +811,10 @@ namespace IKVM.Runtime
             {
                 var instr = code[i];
 
-                if (scopeBegin != null)
-                {
-                    for (int j = scopeClose[i]; j > 0; j--)
-                        ilGenerator.EndScope();
-                    for (int j = scopeBegin[i]; j > 0; j--)
-                        ilGenerator.BeginScope();
-                }
-
                 // if we've left the current exception block, do the exit processing
                 while (block.EndIndex == i)
                 {
+                    scopes?.Leave(i);
                     block.Leave();
 
                     var exc = exceptions[block.ExceptionIndex];
@@ -878,6 +839,7 @@ namespace IKVM.Runtime
 
                         var b = new Block(this, 0, block.EndIndex, -1, null, false);
                         Compile(b, handlerIndex);
+                        scopes?.Leave(i);
                         b.Leave();
                         ilGenerator.EndExceptionBlock();
                     }
@@ -969,6 +931,8 @@ namespace IKVM.Runtime
                 // skip any unreachable instructions
                 if ((flags[i] & InstructionFlags.Reachable) == 0)
                     continue;
+
+                scopes?.Enter(i);
 
                 // if there was a forward branch to this instruction, it is forward reachable
                 instructionIsForwardReachable |= block.HasLabel(i);
@@ -2880,13 +2844,7 @@ namespace IKVM.Runtime
             }
             else
             {
-                if (v.builder == null)
-                {
-                    v.builder = ilGenerator.DeclareLocal(GetLocalBuilderType(v.type));
-                    if (debug && v.name != null)
-                        v.builder.SetLocalSymInfo(v.name);
-                }
-
+                v.builder ??= ilGenerator.DeclareLocal(GetLocalBuilderType(v.type));
                 ilGenerator.Emit(OpCodes.Ldloc, v.builder);
             }
 
@@ -2936,13 +2894,7 @@ namespace IKVM.Runtime
             }
             else
             {
-                if (v.builder == null)
-                {
-                    v.builder = ilGenerator.DeclareLocal(GetLocalBuilderType(v.type));
-                    if (debug && v.name != null)
-                        v.builder.SetLocalSymInfo(v.name);
-                }
-
+                v.builder ??= ilGenerator.DeclareLocal(GetLocalBuilderType(v.type));
                 ilGenerator.Emit(OpCodes.Stloc, v.builder);
             }
 
