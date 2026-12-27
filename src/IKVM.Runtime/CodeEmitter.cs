@@ -40,65 +40,6 @@ using System.Reflection.Emit;
 namespace IKVM.Runtime
 {
 
-    class CodeEmitterFactory
-    {
-
-        readonly RuntimeContext context;
-
-        MethodInfo objectToString;
-        MethodInfo verboseCastFailure;
-        MethodInfo monitorEnter;
-        MethodInfo monitorExit;
-        MethodInfo memoryBarrier;
-
-        /// <summary>
-        /// Initializes a new instance.
-        /// </summary>
-        /// <param name="context"></param>
-        public CodeEmitterFactory(RuntimeContext context)
-        {
-            this.context = context ?? throw new ArgumentNullException(nameof(context));
-        }
-
-        public MethodInfo ObjectToStringMethod => objectToString ??= context.Types.Object.GetMethod("ToString", BindingFlags.Public | BindingFlags.Instance, null, [], null);
-
-        // read once, because the method is wanted for every checkcast and is usually null, which the field cannot cache
-        readonly bool verboseCast = JVM.SafeGetEnvironmentVariable("IKVM_VERBOSE_CAST") != null;
-
-        public MethodInfo VerboseCastFailureMethod => verboseCast ? verboseCastFailure ??= context.ByteCodeHelperMethods.VerboseCastFailure : null;
-
-        public MethodInfo MonitorEnterMethod => monitorEnter ??= context.Resolver.ResolveCoreType(typeof(System.Threading.Monitor).FullName).GetMethod("Enter", BindingFlags.Public | BindingFlags.Static, null, [context.Types.Object], null);
-
-        public MethodInfo MonitorExitMethod => monitorExit ??= context.Resolver.ResolveCoreType(typeof(System.Threading.Monitor).FullName).GetMethod("Exit", BindingFlags.Public | BindingFlags.Static, null, [context.Types.Object], null);
-
-        public MethodInfo MemoryBarrierMethod => memoryBarrier ??= context.Resolver.ResolveCoreType(typeof(System.Threading.Thread).FullName).GetMethod("MemoryBarrier", []);
-
-        /// <summary>
-        /// Creates a new instance.
-        /// </summary>
-        /// <param name="mb"></param>
-        /// <returns></returns>
-        public CodeEmitter Create(MethodBuilder mb)
-        {
-            return new CodeEmitter(context, mb.GetILGenerator());
-        }
-
-#if IMPORTER == false
-
-        /// <summary>
-        /// Creates a new instance.
-        /// </summary>
-        /// <param name="dm"></param>
-        /// <returns></returns>
-        public CodeEmitter Create(DynamicMethod dm)
-        {
-            return new CodeEmitter(context, dm.GetILGenerator());
-        }
-
-#endif
-
-    }
-
     sealed class CodeEmitter
     {
 
