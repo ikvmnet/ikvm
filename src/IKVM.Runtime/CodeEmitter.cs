@@ -73,8 +73,6 @@ namespace IKVM.Runtime
 
         public MethodInfo MemoryBarrierMethod => memoryBarrier ??= context.Resolver.ResolveCoreType(typeof(System.Threading.Thread).FullName).GetMethod("MemoryBarrier", []).AsReflection();
 
-        public bool ExperimentalOptimizations = JVM.SafeGetEnvironmentVariable("IKVM_EXPERIMENTAL_OPTIMIZATIONS") != null;
-
         /// <summary>
         /// Creates a new instance.
         /// </summary>
@@ -82,7 +80,7 @@ namespace IKVM.Runtime
         /// <returns></returns>
         public CodeEmitter Create(MethodBuilder mb)
         {
-            return new CodeEmitter(context, mb.GetILGenerator(), mb.DeclaringType);
+            return new CodeEmitter(context, mb.GetILGenerator());
         }
 
 #if IMPORTER == false
@@ -94,7 +92,7 @@ namespace IKVM.Runtime
         /// <returns></returns>
         public CodeEmitter Create(DynamicMethod dm)
         {
-            return new CodeEmitter(context, dm.GetILGenerator(), null);
+            return new CodeEmitter(context, dm.GetILGenerator());
         }
 
 #endif
@@ -119,13 +117,10 @@ namespace IKVM.Runtime
         static List<OpCodeWrapper> cachedCode;
 
         ILGenerator ilgen_real;
-        bool inFinally;
-        Stack<bool> exceptionStack;
         IKVM.Attributes.LineNumberTableAttribute.LineNumberWriter linenums;
         CodeEmitterLocal[] tempLocals; // allocated when first used
         ISymbolDocumentWriter symbols;
         List<OpCodeWrapper> code = TakeCachedCode();
-        readonly Type declaringType;
 
         /// <summary>
         /// Takes the instruction list cached on this thread, or creates one.
@@ -158,7 +153,6 @@ namespace IKVM.Runtime
         enum CodeType : short
         {
 
-            Unreachable,
             OpCode,
             BeginScope,
             EndScope,
@@ -180,17 +174,10 @@ namespace IKVM.Runtime
 
         }
 
-        enum CodeTypeFlags : short
-        {
-            None = 0,
-            EndFaultOrFinally = 1,
-        }
-
         struct OpCodeWrapper
         {
 
             internal readonly CodeType pseudo;
-            readonly CodeTypeFlags flags;
             internal readonly OpCode opcode;
             readonly object data;
 
@@ -202,22 +189,8 @@ namespace IKVM.Runtime
             internal OpCodeWrapper(CodeType pseudo, object data)
             {
                 this.pseudo = pseudo;
-                this.flags = CodeTypeFlags.None;
                 this.opcode = OpCodes.Nop;
                 this.data = data;
-            }
-
-            /// <summary>
-            /// Initializes a new instance.
-            /// </summary>
-            /// <param name="pseudo"></param>
-            /// <param name="flags"></param>
-            internal OpCodeWrapper(CodeType pseudo, CodeTypeFlags flags)
-            {
-                this.pseudo = pseudo;
-                this.flags = flags;
-                this.opcode = OpCodes.Nop;
-                this.data = null;
             }
 
             /// <summary>
@@ -228,12 +201,9 @@ namespace IKVM.Runtime
             internal OpCodeWrapper(OpCode opcode, object data)
             {
                 this.pseudo = CodeType.OpCode;
-                this.flags = CodeTypeFlags.None;
                 this.opcode = opcode;
                 this.data = data;
             }
-
-            internal bool Match(OpCodeWrapper other) => other.pseudo == pseudo && other.opcode == opcode && (other.data == data || (data != null && data.Equals(other.data)));
 
             internal bool HasLabel => data is CodeEmitterLabel;
 
@@ -243,13 +213,9 @@ namespace IKVM.Runtime
 
             internal CodeEmitterLabel[] Labels => (CodeEmitterLabel[])data;
 
-            internal bool HasLocal => data is CodeEmitterLocal;
-
             internal CodeEmitterLocal Local => (CodeEmitterLocal)data;
 
             internal bool MatchLocal(OpCodeWrapper other) => data == other.data;
-
-            internal bool HasValueByte => data is byte;
 
             internal byte ValueByte => (byte)data;
 
@@ -260,10 +226,6 @@ namespace IKVM.Runtime
             internal long ValueInt64 => (long)data;
 
             internal Type Type => (Type)data;
-
-            internal FieldInfo FieldInfo => (FieldInfo)data;
-
-            internal MethodBase MethodBase => (MethodBase)data;
 
             internal void RealEmit(int ilOffset, CodeEmitter codeEmitter, ref int lineNumber)
             {
@@ -332,12 +294,10 @@ namespace IKVM.Runtime
         /// </summary>
         /// <param name="context"></param>
         /// <param name="ilgen"></param>
-        /// <param name="declaringType"></param>
-        public CodeEmitter(RuntimeContext context, ILGenerator ilgen, Type declaringType)
+        public CodeEmitter(RuntimeContext context, ILGenerator ilgen)
         {
             this.context = context;
             this.ilgen_real = ilgen;
-            this.declaringType = declaringType;
         }
 
         /// <summary>
@@ -359,8 +319,6 @@ namespace IKVM.Runtime
         {
             switch (type)
             {
-                case CodeType.Unreachable:
-                    break;
                 case CodeType.BeginScope:
                     ilgen_real.BeginScope();
                     break;
@@ -508,186 +466,6 @@ namespace IKVM.Runtime
             else
             {
                 throw new InvalidOperationException();
-            }
-        }
-
-        void RemoveJumpNext()
-        {
-            for (int i = 1; i < code.Count; i++)
-            {
-                if (code[i].pseudo == CodeType.Label)
-                {
-                    if (code[i - 1].opcode == OpCodes.Br
-                        && code[i - 1].MatchLabel(code[i]))
-                    {
-                        code.RemoveAt(i - 1);
-                        i--;
-                    }
-                    else if (i >= 2
-                        && code[i - 1].pseudo == CodeType.LineNumber
-                        && code[i - 2].opcode == OpCodes.Br
-                        && code[i - 2].MatchLabel(code[i]))
-                    {
-                        code.RemoveAt(i - 2);
-                        i--;
-                    }
-                }
-            }
-        }
-
-        void AnnihilateStoreReleaseTempLocals()
-        {
-            for (int i = 1; i < code.Count; i++)
-            {
-                if (code[i].opcode == OpCodes.Stloc)
-                {
-                    if (code[i + 1].pseudo == CodeType.ReleaseTempLocal && code[i].Local == code[i + 1].Local)
-                    {
-                        code[i] = new OpCodeWrapper(OpCodes.Pop, null);
-                    }
-                    else if (code[i + 1].opcode == OpCodes.Ldloc && code[i + 1].Local == code[i].Local && code[i + 2].pseudo == CodeType.ReleaseTempLocal && code[i + 2].Local == code[i].Local)
-                    {
-                        code.RemoveRange(i, 2);
-                    }
-                }
-            }
-        }
-
-        void AnnihilatePops()
-        {
-            for (int i = 1; i < code.Count; i++)
-            {
-                if (code[i].opcode == OpCodes.Pop)
-                {
-                    // search backwards for a candidate push to annihilate
-                    int stack = 0;
-                    for (int j = i - 1; j >= 0; j--)
-                    {
-                        if (IsSideEffectFreePush(j))
-                        {
-                            if (stack == 0)
-                            {
-                                code.RemoveAt(i);
-                                code.RemoveAt(j);
-                                i -= 2;
-                                break;
-                            }
-                            stack++;
-                        }
-                        else if (code[j].opcode == OpCodes.Stloc)
-                        {
-                            stack--;
-                        }
-                        else if (code[j].opcode == OpCodes.Shl || code[j].opcode == OpCodes.And || code[j].opcode == OpCodes.Add || code[j].opcode == OpCodes.Sub)
-                        {
-                            if (stack == 0)
-                                break;
-
-                            stack--;
-                        }
-                        else if (code[j].opcode == OpCodes.Conv_Ovf_I4
-                            || code[j].opcode == OpCodes.Conv_I8
-                            || code[j].opcode == OpCodes.Ldlen)
-                        {
-                            if (stack == 0)
-                            {
-                                break;
-                            }
-                            // no stack effect
-                        }
-                        else
-                        {
-                            break;
-                        }
-                    }
-                }
-            }
-        }
-
-        /// <summary>
-        /// Returns <c>true</c> if the instruction at the given index leaves no side-effects.
-        /// </summary>
-        /// <param name="index"></param>
-        /// <returns></returns>
-        bool IsSideEffectFreePush(int index)
-        {
-            if (code[index].opcode == OpCodes.Ldstr)
-            {
-                return true;
-            }
-            else if (code[index].opcode == OpCodes.Ldnull)
-            {
-                return true;
-            }
-            else if (code[index].opcode == OpCodes.Ldsfld)
-            {
-                var field = code[index].FieldInfo;
-                if (field != null)
-                {
-                    // Here we are considering BeforeFieldInit to mean that we really don't care about
-                    // when the type is initialized (which is what we mean in the rest of the IKVM code as well)
-                    // but it is good to point it out here because strictly speaking we're violating the
-                    // BeforeFieldInit contract here by considering dummy loads not to be field accesses.
-                    if ((field.DeclaringType.Attributes & TypeAttributes.BeforeFieldInit) != 0)
-                    {
-                        return true;
-                    }
-                    // If we're accessing a field in the current type, it can't trigger the static initializer
-                    // (unless beforefieldinit is set, but see above for that scenario)
-                    if (field.DeclaringType == declaringType)
-                    {
-                        return true;
-                    }
-                }
-                return false;
-            }
-            else if (code[index].opcode == OpCodes.Ldc_I4)
-            {
-                return true;
-            }
-            else if (code[index].opcode == OpCodes.Ldc_I8)
-            {
-                return true;
-            }
-            else if (code[index].opcode == OpCodes.Ldc_R4)
-            {
-                return true;
-            }
-            else if (code[index].opcode == OpCodes.Ldc_R8)
-            {
-                return true;
-            }
-            else if (code[index].opcode == OpCodes.Ldloc)
-            {
-                return true;
-            }
-            else if (code[index].opcode == OpCodes.Ldarg)
-            {
-                return true;
-            }
-            else if (code[index].opcode == OpCodes.Ldarg_S)
-            {
-                return true;
-            }
-            else if (code[index].opcode == OpCodes.Ldarg_0)
-            {
-                return true;
-            }
-            else if (code[index].opcode == OpCodes.Ldarg_1)
-            {
-                return true;
-            }
-            else if (code[index].opcode == OpCodes.Ldarg_2)
-            {
-                return true;
-            }
-            else if (code[index].opcode == OpCodes.Ldarg_3)
-            {
-                return true;
-            }
-            else
-            {
-                return false;
             }
         }
 
@@ -998,234 +776,6 @@ namespace IKVM.Runtime
             }
         }
 
-        private void ChaseBranches()
-        {
-            /*
-			 * Here we do a couple of different optimizations to unconditional branches:
-			 *  - a branch to a ret or endfinally will be replaced
-			 *    by the ret or endfinally instruction (because that is always at least as efficient)
-			 *  - a branch to a branch will remove the indirection
-			 *  - a leave to a branch or leave will remove the indirection
-			 */
-            SetLabelIndexes();
-            for (int i = 0; i < code.Count; i++)
-            {
-                if (code[i].opcode == OpCodes.Br)
-                {
-                    int target = code[i].Label.Temp + 1;
-                    if (code[target].pseudo == CodeType.LineNumber)
-                    {
-                        // line number info on endfinally or ret is probably useless anyway
-                        target++;
-                    }
-                    if (code[target].opcode == OpCodes.Endfinally || code[target].opcode == OpCodes.Ret)
-                    {
-                        code[i] = code[target];
-                    }
-                    else
-                    {
-                        CodeEmitterLabel label = null;
-                        while (code[target].opcode == OpCodes.Br && target != i)
-                        {
-                            label = code[target].Label;
-                            target = code[target].Label.Temp + 1;
-                        }
-                        if (label != null)
-                        {
-                            code[i] = new OpCodeWrapper(OpCodes.Br, label);
-                        }
-                    }
-                }
-                else if (code[i].opcode == OpCodes.Leave)
-                {
-                    int target = code[i].Label.Temp + 1;
-                    CodeEmitterLabel label = null;
-                    while ((code[target].opcode == OpCodes.Br || code[target].opcode == OpCodes.Leave) && target != i)
-                    {
-                        label = code[target].Label;
-                        target = code[target].Label.Temp + 1;
-                    }
-                    if (label != null)
-                    {
-                        code[i] = new OpCodeWrapper(OpCodes.Leave, label);
-                    }
-                }
-            }
-        }
-
-        private void RemoveSingletonBranches()
-        {
-            /*
-			 * Here we try to remove unconditional branches that jump to a label with ref count of one
-			 * and where the code is not otherwise used.
-			 */
-            SetLabelRefCounts();
-            // now increment label refcounts for labels that are also reachable via the preceding instruction
-            bool reachable = true;
-            for (int i = 0; i < code.Count; i++)
-            {
-                if (reachable)
-                {
-                    switch (code[i].pseudo)
-                    {
-                        case CodeType.Label:
-                            code[i].Label.Temp++;
-                            break;
-                        case CodeType.BeginCatchBlock:
-                        case CodeType.BeginFaultBlock:
-                        case CodeType.BeginFinallyBlock:
-                        case CodeType.EndExceptionBlock:
-                            throw new InvalidOperationException();
-                        case CodeType.OpCode:
-                            switch (code[i].opcode.FlowControl)
-                            {
-                                case FlowControl.Branch:
-                                case FlowControl.Return:
-                                case FlowControl.Throw:
-                                    reachable = false;
-                                    break;
-                            }
-                            break;
-                    }
-                }
-                else
-                {
-                    switch (code[i].pseudo)
-                    {
-                        case CodeType.Label:
-                            reachable = code[i].Label.Temp > 0;
-                            break;
-                        case CodeType.BeginCatchBlock:
-                        case CodeType.BeginFaultBlock:
-                        case CodeType.BeginFinallyBlock:
-                            reachable = true;
-                            break;
-                    }
-                }
-            }
-
-            // now remove the unconditional branches to labels with a refcount of one
-            for (int i = 0; i < code.Count; i++)
-            {
-                if (code[i].opcode == OpCodes.Br && code[i].Label.Temp == 1)
-                {
-                    int target = FindLabel(code[i].Label) + 1;
-                    for (int j = target; j < code.Count; j++)
-                    {
-                        switch (code[j].pseudo)
-                        {
-                            case CodeType.OpCode:
-                                if (code[j].HasLocal && FindLocal(code[j].Local) > i)
-                                {
-                                    // we cannot local variable usage before the declaration
-                                    goto breakOuter;
-                                }
-                                switch (code[j].opcode.FlowControl)
-                                {
-                                    case FlowControl.Branch:
-                                    case FlowControl.Return:
-                                    case FlowControl.Throw:
-                                        // we've found a viable sequence of opcode to move to the branch location
-                                        List<OpCodeWrapper> range = code.GetRange(target, j - target + 1);
-                                        if (target < i)
-                                        {
-                                            code.RemoveAt(i);
-                                            code.InsertRange(i, range);
-                                            code.RemoveRange(target - 1, range.Count + 1);
-                                            i -= range.Count + 1;
-                                        }
-                                        else
-                                        {
-                                            code.RemoveRange(target - 1, range.Count + 1);
-                                            code.RemoveAt(i);
-                                            code.InsertRange(i, range);
-                                        }
-                                        goto breakOuter;
-                                }
-                                break;
-                            case CodeType.Label:
-                            case CodeType.BeginExceptionBlock:
-                            case CodeType.DeclareLocal:
-                                goto breakOuter;
-                        }
-                    }
-                breakOuter:;
-                }
-            }
-        }
-
-        private int FindLabel(CodeEmitterLabel label)
-        {
-            for (int i = 0; i < code.Count; i++)
-            {
-                if (code[i].pseudo == CodeType.Label && code[i].Label == label)
-                {
-                    return i;
-                }
-            }
-            throw new InvalidOperationException();
-        }
-
-        private int FindLocal(CodeEmitterLocal local)
-        {
-            for (int i = 0; i < code.Count; i++)
-            {
-                if (code[i].pseudo == CodeType.DeclareLocal && code[i].Local == local)
-                {
-                    return i;
-                }
-            }
-            // if the local variable isn't declared, it is a temporary that is allocated on demand
-            // (so we can move their usage freely)
-            return 0;
-        }
-
-        private void SortPseudoOpCodes()
-        {
-            for (int i = 0; i < code.Count - 1; i++)
-            {
-                switch (code[i].pseudo)
-                {
-                    case CodeType.ReleaseTempLocal:
-                        for (int j = i - 1; ; j--)
-                        {
-                            if (j == -1)
-                            {
-                                code.RemoveAt(i);
-                                break;
-                            }
-                            if (code[j].HasLocal && code[j].Local == code[i].Local)
-                            {
-                                MoveInstruction(i, j + 1);
-                                break;
-                            }
-                        }
-                        break;
-                }
-            }
-        }
-
-        private void MoveInstruction(int i, int j)
-        {
-            if (i == j - 1 || i == j + 1)
-            {
-                OpCodeWrapper temp = code[i];
-                code[i] = code[j];
-                code[j] = temp;
-            }
-            else if (i < j)
-            {
-                code.Insert(j, code[i]);
-                code.RemoveAt(i);
-            }
-            else if (i > j)
-            {
-                OpCodeWrapper temp = code[i];
-                code.RemoveAt(i);
-                code.Insert(j, temp);
-            }
-        }
-
         private void ClearLabelTemp()
         {
             for (int i = 0; i < code.Count; i++)
@@ -1233,17 +783,6 @@ namespace IKVM.Runtime
                 if (code[i].pseudo == CodeType.Label)
                 {
                     code[i].Label.Temp = 0;
-                }
-            }
-        }
-
-        private void SetLabelIndexes()
-        {
-            for (int i = 0; i < code.Count; i++)
-            {
-                if (code[i].pseudo == CodeType.Label)
-                {
-                    code[i].Label.Temp = i;
                 }
             }
         }
@@ -1266,510 +805,6 @@ namespace IKVM.Runtime
                             label.Temp++;
                         }
                     }
-                }
-            }
-        }
-
-        private void RemoveUnusedLabels()
-        {
-            SetLabelRefCounts();
-            for (int i = 0; i < code.Count; i++)
-            {
-                while (code[i].pseudo == CodeType.Label && code[i].Label.Temp == 0)
-                {
-                    code.RemoveAt(i);
-                }
-            }
-        }
-
-        private void RemoveDeadCode()
-        {
-            ClearLabelTemp();
-            const int ReachableFlag = 1;
-            const int ProcessedFlag = 2;
-            bool reachable = true;
-            bool done = false;
-            while (!done)
-            {
-                done = true;
-                for (int i = 0; i < code.Count; i++)
-                {
-                    if (reachable)
-                    {
-                        if (code[i].pseudo == CodeType.Label)
-                        {
-                            if (code[i].Label.Temp == ProcessedFlag)
-                            {
-                                done = false;
-                            }
-                            code[i].Label.Temp |= ReachableFlag;
-                        }
-                        else if (code[i].pseudo == CodeType.OpCode)
-                        {
-                            if (code[i].HasLabel)
-                            {
-                                if (code[i].Label.Temp == ProcessedFlag)
-                                {
-                                    done = false;
-                                }
-                                code[i].Label.Temp |= ReachableFlag;
-                            }
-                            else if (code[i].opcode == OpCodes.Switch)
-                            {
-                                foreach (CodeEmitterLabel label in code[i].Labels)
-                                {
-                                    if (label.Temp == ProcessedFlag)
-                                    {
-                                        done = false;
-                                    }
-                                    label.Temp |= ReachableFlag;
-                                }
-                            }
-                            switch (code[i].opcode.FlowControl)
-                            {
-                                case FlowControl.Cond_Branch:
-                                    if (!code[i].HasLabel && code[i].opcode != OpCodes.Switch)
-                                    {
-                                        throw new NotSupportedException();
-                                    }
-                                    break;
-                                case FlowControl.Branch:
-                                case FlowControl.Return:
-                                case FlowControl.Throw:
-                                    reachable = false;
-                                    break;
-                            }
-                        }
-                    }
-                    else if (code[i].pseudo == CodeType.BeginCatchBlock)
-                    {
-                        reachable = true;
-                    }
-                    else if (code[i].pseudo == CodeType.BeginFaultBlock)
-                    {
-                        reachable = true;
-                    }
-                    else if (code[i].pseudo == CodeType.BeginFinallyBlock)
-                    {
-                        reachable = true;
-                    }
-                    else if (code[i].pseudo == CodeType.Label && (code[i].Label.Temp & ReachableFlag) != 0)
-                    {
-                        reachable = true;
-                    }
-                    if (code[i].pseudo == CodeType.Label)
-                    {
-                        code[i].Label.Temp |= ProcessedFlag;
-                    }
-                }
-            }
-            reachable = true;
-            int firstUnreachable = -1;
-            for (int i = 0; i < code.Count; i++)
-            {
-                if (reachable)
-                {
-                    if (code[i].pseudo == CodeType.OpCode)
-                    {
-                        switch (code[i].opcode.FlowControl)
-                        {
-                            case FlowControl.Branch:
-                            case FlowControl.Return:
-                            case FlowControl.Throw:
-                                reachable = false;
-                                firstUnreachable = i + 1;
-                                break;
-                        }
-                    }
-                }
-                else
-                {
-                    switch (code[i].pseudo)
-                    {
-                        case CodeType.OpCode:
-                            break;
-                        case CodeType.Label:
-                            if ((code[i].Label.Temp & ReachableFlag) != 0)
-                            {
-                                goto case CodeType.BeginCatchBlock;
-                            }
-                            break;
-                        case CodeType.BeginCatchBlock:
-                        case CodeType.BeginFaultBlock:
-                        case CodeType.BeginFinallyBlock:
-                            code.RemoveRange(firstUnreachable, i - firstUnreachable);
-                            i = firstUnreachable;
-                            firstUnreachable = -1;
-                            reachable = true;
-                            break;
-                        default:
-                            code.RemoveRange(firstUnreachable, i - firstUnreachable);
-                            i = firstUnreachable;
-                            firstUnreachable++;
-                            break;
-                    }
-                }
-            }
-            if (!reachable)
-            {
-                code.RemoveRange(firstUnreachable, code.Count - firstUnreachable);
-            }
-
-            // TODO can't we incorporate this in the above code?
-            // remove exception blocks with empty try blocks
-            // (which can happen if the try block is unreachable)
-            for (int i = 0; i < code.Count; i++)
-            {
-            restart:
-                if (code[i].pseudo == CodeType.BeginExceptionBlock)
-                {
-                    for (int k = 0; ; k++)
-                    {
-                        switch (code[i + k].pseudo)
-                        {
-                            case CodeType.BeginCatchBlock:
-                            case CodeType.BeginFaultBlock:
-                            case CodeType.BeginFinallyBlock:
-                                int depth = 0;
-                                for (int j = i + 1; ; j++)
-                                {
-                                    switch (code[j].pseudo)
-                                    {
-                                        case CodeType.BeginExceptionBlock:
-                                            depth++;
-                                            break;
-                                        case CodeType.EndExceptionBlock:
-                                            if (depth == 0)
-                                            {
-                                                code.RemoveRange(i, (j - i) + 1);
-                                                goto restart;
-                                            }
-                                            depth--;
-                                            break;
-                                    }
-                                }
-                            case CodeType.OpCode:
-                                goto next;
-                        }
-                    }
-                }
-            next:;
-            }
-        }
-
-        private void DeduplicateBranchSourceTargetCode()
-        {
-            SetLabelIndexes();
-            for (int i = 0; i < code.Count; i++)
-            {
-                if (code[i].opcode == OpCodes.Br && code[i].HasLabel)
-                {
-                    int source = i - 1;
-                    int target = code[i].Label.Temp - 1;
-                    while (source >= 0 && target >= 0)
-                    {
-                        switch (code[source].pseudo)
-                        {
-                            case CodeType.LineNumber:
-                            case CodeType.OpCode:
-                                break;
-                            default:
-                                goto break_while;
-                        }
-                        if (!code[source].Match(code[target]))
-                        {
-                            break;
-                        }
-                        switch (code[source].opcode.FlowControl)
-                        {
-                            case FlowControl.Branch:
-                            case FlowControl.Cond_Branch:
-                                goto break_while;
-                        }
-                        source--;
-                        target--;
-                    }
-                break_while:;
-                    source++;
-                    target++;
-                    if (source != i && target > 0 && source != target - 1)
-                    {
-                        // TODO for now we only do this optimization if there happens to be an appriopriate label
-                        if (code[target - 1].pseudo == CodeType.Label)
-                        {
-                            code[source] = new OpCodeWrapper(OpCodes.Br, code[target - 1].Label);
-                            for (int j = source + 1; j <= i; j++)
-                            {
-                                // We can't depend on DCE for code correctness (we have to maintain all MSIL invariants at all times),
-                                // so we patch out the unused code.
-                                code[j] = new OpCodeWrapper(CodeType.Unreachable, null);
-                            }
-                        }
-                    }
-                }
-            }
-        }
-
-        private void OptimizeStackTransfer()
-        {
-            for (int i = 0; i < code.Count; i++)
-            {
-                if (code[i].opcode == OpCodes.Ldloc &&
-                    code[i + 1].opcode == OpCodes.Stloc &&
-                    code[i + 2].pseudo == CodeType.BeginExceptionBlock &&
-                    code[i + 3].opcode == OpCodes.Ldloc &&
-                    code[i + 3].MatchLocal(code[i + 1]) &&
-                    code[i + 4].pseudo == CodeType.ReleaseTempLocal &&
-                    code[i + 4].MatchLocal(code[i + 3]))
-                {
-                    code[i + 1] = code[i];
-                    code[i] = code[i + 2];
-                    code.RemoveRange(i + 2, 3);
-                }
-            }
-        }
-
-        private void MergeExceptionBlocks()
-        {
-            // The first loop will convert all Begin[Exception|Catch|Fault|Finally]Block and EndExceptionBlock
-            // pseudo opcodes into a cyclic linked list (EndExceptionBlock links back to BeginExceptionBlock)
-            // to allow for easy traversal in the next loop.
-            int[] extra = new int[code.Count];
-            Stack<int> stack = new Stack<int>();
-            int currentBeginExceptionBlock = -1;
-            int currentLast = -1;
-            for (int i = 0; i < code.Count; i++)
-            {
-                switch (code[i].pseudo)
-                {
-                    case CodeType.BeginExceptionBlock:
-                        stack.Push(currentBeginExceptionBlock);
-                        currentBeginExceptionBlock = i;
-                        currentLast = i;
-                        break;
-                    case CodeType.EndExceptionBlock:
-                        extra[currentLast] = i;
-                        extra[i] = currentBeginExceptionBlock;
-                        currentBeginExceptionBlock = stack.Pop();
-                        currentLast = currentBeginExceptionBlock;
-                        if (currentLast != -1)
-                        {
-                            while (extra[currentLast] != 0)
-                            {
-                                currentLast = extra[currentLast];
-                            }
-                        }
-                        break;
-                    case CodeType.BeginCatchBlock:
-                    case CodeType.BeginFaultBlock:
-                    case CodeType.BeginFinallyBlock:
-                        extra[currentLast] = i;
-                        currentLast = i;
-                        break;
-                }
-            }
-
-            // Now we look for consecutive exception blocks that have the same fault handler
-            for (int i = 0; i < code.Count - 1; i++)
-            {
-                if (code[i].pseudo == CodeType.EndExceptionBlock
-                    && code[i + 1].pseudo == CodeType.BeginExceptionBlock)
-                {
-                    if (IsFaultOnlyBlock(extra, extra[i]) && IsFaultOnlyBlock(extra, i + 1))
-                    {
-                        int beginFault1 = extra[extra[i]];
-                        int beginFault2 = extra[i + 1];
-                        int length1 = extra[beginFault1] - beginFault1;
-                        int length2 = extra[beginFault2] - beginFault2;
-                        if (length1 == length2 && MatchHandlers(beginFault1, beginFault2, length1))
-                        {
-                            // Check if the labels at the start of the handler are reachable from outside
-                            // of the new combined block.
-                            for (int j = i + 2; j < beginFault2; j++)
-                            {
-                                if (code[j].pseudo == CodeType.OpCode)
-                                {
-                                    break;
-                                }
-                                else if (code[j].pseudo == CodeType.Label)
-                                {
-                                    if (HasBranchTo(0, extra[i], code[j].Label)
-                                        || HasBranchTo(beginFault2 + length2, code.Count, code[j].Label))
-                                    {
-                                        goto no_merge;
-                                    }
-                                }
-                            }
-                            // Merge the two blocks by overwritting the first fault block and
-                            // the BeginExceptionBlock of the second block.
-                            for (int j = beginFault1; j < i + 2; j++)
-                            {
-                                code[j] = new OpCodeWrapper(OpCodes.Nop, null);
-                            }
-                            // Repair the linking structure.
-                            extra[extra[i]] = beginFault2;
-                            extra[extra[beginFault2]] = extra[i];
-                        }
-                    }
-                no_merge:;
-                }
-            }
-        }
-
-        /// <summary>
-        /// Returns <c>true</c> if the specified range of instructions contains a branch instruction to the specified label.
-        /// </summary>
-        /// <param name="start"></param>
-        /// <param name="end"></param>
-        /// <param name="label"></param>
-        /// <returns></returns>
-        bool HasBranchTo(int start, int end, CodeEmitterLabel label)
-        {
-            for (int i = start; i < end; i++)
-            {
-                if (code[i].HasLabel)
-                {
-                    if (code[i].Label == label)
-                        return true;
-                }
-                else if (code[i].opcode == OpCodes.Switch)
-                {
-                    foreach (CodeEmitterLabel swlbl in code[i].Labels)
-                        if (swlbl == label)
-                            return true;
-                }
-            }
-
-            return false;
-        }
-
-        private bool MatchHandlers(int beginFault1, int beginFault2, int length)
-        {
-            for (int i = 0; i < length; i++)
-                if (!code[beginFault1 + i].Match(code[beginFault2 + i]))
-                    return false;
-
-            return true;
-        }
-
-        private bool IsFaultOnlyBlock(int[] extra, int begin)
-        {
-            return code[extra[begin]].pseudo == CodeType.BeginFaultBlock && code[extra[extra[begin]]].pseudo == CodeType.EndExceptionBlock;
-        }
-
-        private void ConvertSynchronizedFaultToFinally()
-        {
-            bool labelIndexSet = false;
-            int start = -1;
-            int nest = 0;
-            int next = -1;
-            for (int i = 0; i < code.Count; i++)
-            {
-                switch (code[i].pseudo)
-                {
-                    case CodeType.BeginExceptionBlock:
-                        if (nest == 0)
-                        {
-                            start = i;
-                        }
-                        else if (nest == 1 && next <= start)
-                        {
-                            next = i;
-                        }
-                        nest++;
-                        break;
-                    case CodeType.BeginCatchBlock:
-                    case CodeType.BeginFinallyBlock:
-                        if (nest == 1)
-                        {
-                            nest = 0;
-                            if (next > start)
-                            {
-                                // while we were processing the outer block, we encountered a nested BeginExceptionBlock
-                                // so now that we've failed the outer, restart at the first nested block
-                                i = start = next;
-                                nest = 1;
-                            }
-                        }
-                        else
-                        {
-                            next = -1;
-                        }
-                        break;
-                    case CodeType.BeginFaultBlock:
-                        if (nest == 1)
-                        {
-                            int beginFault = i;
-                            if (code[i + 1].pseudo == CodeType.LineNumber)
-                            {
-                                i++;
-                            }
-                            // check if the fault handler is the synchronized block exit pattern
-                            if (code[i + 1].opcode == OpCodes.Ldloc
-                                && code[i + 2].pseudo == CodeType.MonitorExit
-                                && code[i + 3].opcode == OpCodes.Endfinally)
-                            {
-                                if (!labelIndexSet)
-                                {
-                                    labelIndexSet = true;
-                                    SetLabelIndexes();
-                                }
-                                // now make two passes through the try block to 1) see if all leave
-                                // opcodes that leave the try block do a synchronized block exit
-                                // and 2) patch out the synchronized block exit
-                                for (int pass = 0; pass < 2; pass++)
-                                {
-                                    for (int j = start; j < i; j++)
-                                    {
-                                        if (code[j].opcode == OpCodes.Leave)
-                                        {
-                                            int target = code[j].Label.Temp;
-                                            if (target < start || target > i)
-                                            {
-                                                // check if the code preceding the leave matches the fault block
-                                                if ((code[j - 1].opcode == OpCodes.Pop || code[j - 1].opcode == OpCodes.Stloc)
-                                                    && code[j - 2].pseudo == CodeType.MonitorExit
-                                                    && code[j - 3].Match(code[i + 1]))
-                                                {
-                                                    if (pass == 1)
-                                                    {
-                                                        // move the leave to the top of the sequence we're removing
-                                                        code[j - 3] = code[j - 1];
-                                                        code[j - 2] = code[j - 0];
-                                                        code[j - 1] = new OpCodeWrapper(CodeType.Unreachable, CodeTypeFlags.None);
-                                                        code[j - 0] = new OpCodeWrapper(CodeType.Unreachable, CodeTypeFlags.None);
-                                                    }
-                                                }
-                                                else if (code[j - 1].pseudo == CodeType.MonitorExit
-                                                    && code[j - 2].Match(code[i + 1]))
-                                                {
-                                                    if (pass == 1)
-                                                    {
-                                                        // move the leave to the top of the sequence we're removing
-                                                        code[j - 2] = code[j];
-                                                        code[j - 1] = new OpCodeWrapper(CodeType.Unreachable, CodeTypeFlags.None);
-                                                        code[j - 0] = new OpCodeWrapper(CodeType.Unreachable, CodeTypeFlags.None);
-                                                    }
-                                                }
-                                                else
-                                                {
-                                                    goto fail;
-                                                }
-                                            }
-                                        }
-                                    }
-                                }
-                                // if we end up here, all leaves have been successfully patched,
-                                // so now we turn the BeginFaultBlock into a BeginFinallyBlock
-                                code[beginFault] = new OpCodeWrapper(CodeType.BeginFinallyBlock, CodeTypeFlags.None);
-                            fail:;
-                            }
-                            goto case CodeType.BeginFinallyBlock;
-                        }
-                        break;
-                    case CodeType.EndExceptionBlock:
-                        nest--;
-                        break;
                 }
             }
         }
@@ -1891,189 +926,11 @@ namespace IKVM.Runtime
             }
         }
 
-        void CheckInvariants()
-        {
-            CheckInvariantBranchInOrOutOfBlocks();
-            CheckInvariantOpCodeUsage();
-            CheckInvariantLocalVariables();
-        }
-
-        void CheckInvariantBranchInOrOutOfBlocks()
-        {
-            /*
-			 * We maintain an invariant that a branch (other than an explicit leave)
-			 * can never branch out or into an exception block (try or handler).
-			 * This is a stronger invariant than requirement by MSIL, because
-			 * we also disallow the following sequence:
-			 * 
-			 *    Br Label0
-			 *    ...
-			 *    BeginExceptionBlock
-			 *    Label0:
-			 *    ...
-			 *    Br Label0
-			 *    
-			 * This should be rewritten as:
-			 * 
-			 *    Br Label0
-			 *    ...
-			 *    Label0:
-			 *    BeginExceptionBlock
-			 *    Label1:
-			 *    ...
-			 *    Br Label1
-			 */
-            int blockId = 0;
-            int nextBlockId = 1;
-            Stack<int> blocks = new Stack<int>();
-            for (int i = 0; i < code.Count; i++)
-            {
-                switch (code[i].pseudo)
-                {
-                    case CodeType.Label:
-                        code[i].Label.Temp = blockId;
-                        break;
-                    case CodeType.BeginExceptionBlock:
-                        blocks.Push(blockId);
-                        goto case CodeType.BeginFinallyBlock;
-                    case CodeType.BeginFinallyBlock:
-                    case CodeType.BeginFaultBlock:
-                    case CodeType.BeginCatchBlock:
-                        blockId = nextBlockId++;
-                        break;
-                    case CodeType.EndExceptionBlock:
-                        blockId = blocks.Pop();
-                        break;
-                }
-            }
-            if (blocks.Count != 0)
-            {
-                throw new InvalidOperationException("Unbalanced exception blocks");
-            }
-            blockId = 0;
-            nextBlockId = 1;
-            for (int i = 0; i < code.Count; i++)
-            {
-                switch (code[i].pseudo)
-                {
-                    case CodeType.OpCode:
-                        if (code[i].HasLabel
-                            && code[i].opcode != OpCodes.Leave
-                            && code[i].Label.Temp != blockId)
-                        {
-                            DumpMethod();
-                            throw new InvalidOperationException("Invalid branch " + code[i].opcode.Name + " at offset " + i + " from block " + blockId + " to " + code[i].Label.Temp);
-                        }
-                        break;
-                    case CodeType.BeginExceptionBlock:
-                        blocks.Push(blockId);
-                        goto case CodeType.BeginFinallyBlock;
-                    case CodeType.BeginFinallyBlock:
-                    case CodeType.BeginFaultBlock:
-                    case CodeType.BeginCatchBlock:
-                        blockId = nextBlockId++;
-                        break;
-                    case CodeType.EndExceptionBlock:
-                        blockId = blocks.Pop();
-                        break;
-                }
-            }
-        }
-
-        private void CheckInvariantOpCodeUsage()
-        {
-            for (int i = 0; i < code.Count; i++)
-            {
-                switch (code[i].opcode.FlowControl)
-                {
-                    case FlowControl.Branch:
-                    case FlowControl.Cond_Branch:
-                        if (!code[i].HasLabel && code[i].opcode != OpCodes.Switch)
-                        {
-                            throw new InvalidOperationException();
-                        }
-                        break;
-                }
-            }
-        }
-
-        private void CheckInvariantLocalVariables()
-        {
-            List<CodeEmitterLocal> locals = new List<CodeEmitterLocal>();
-            for (int i = 0; i < code.Count; i++)
-            {
-                if (code[i].pseudo == CodeType.DeclareLocal)
-                {
-                    if (locals.Contains(code[i].Local))
-                    {
-                        throw new InvalidOperationException("Local variable used before declaration");
-                    }
-                }
-                else if (code[i].HasLocal)
-                {
-                    locals.Add(code[i].Local);
-                }
-            }
-        }
-
-        private void MoveLocalDeclarationToBeginScope()
-        {
-            int pos = 0;
-            for (int i = 0; i < code.Count; i++)
-            {
-                switch (code[i].pseudo)
-                {
-                    case CodeType.BeginScope:
-                        pos = i + 1;
-                        break;
-                    case CodeType.DeclareLocal:
-                        OpCodeWrapper decl = code[i];
-                        code.RemoveAt(i);
-                        code.Insert(pos++, decl);
-                        break;
-                }
-            }
-        }
-
         internal void DoEmit()
         {
             OptimizePatterns();
             CLRv4_x64_JIT_Workaround();
             RemoveRedundantMemoryBarriers();
-
-            if (false)
-            {
-                CheckInvariants();
-                MoveLocalDeclarationToBeginScope();
-
-                for (int i = 0; i < 4; i++)
-                {
-                    RemoveJumpNext();
-                    CheckInvariants();
-                    ChaseBranches();
-                    CheckInvariants();
-                    RemoveSingletonBranches();
-                    CheckInvariants();
-                    RemoveUnusedLabels();
-                    CheckInvariants();
-                    SortPseudoOpCodes();
-                    CheckInvariants();
-                    AnnihilatePops();
-                    CheckInvariants();
-                    AnnihilateStoreReleaseTempLocals();
-                    CheckInvariants();
-                    DeduplicateBranchSourceTargetCode();
-                    CheckInvariants();
-                    OptimizeStackTransfer();
-                    CheckInvariants();
-                    MergeExceptionBlocks();
-                    CheckInvariants();
-                    ConvertSynchronizedFaultToFinally();
-                    CheckInvariants();
-                    RemoveDeadCode();
-                    CheckInvariants();
-                }
-            }
 
 #if IMPORTER
             OptimizeEncodings();
@@ -2088,71 +945,6 @@ namespace IKVM.Runtime
             }
 
             CacheCode();
-        }
-
-        internal void DumpMethod()
-        {
-            var labelIndexes = new Dictionary<CodeEmitterLabel, int>();
-            for (int i = 0; i < code.Count; i++)
-            {
-                if (code[i].pseudo == CodeType.Label)
-                {
-                    labelIndexes.Add(code[i].Label, i);
-                }
-            }
-            Console.WriteLine("======================");
-            for (int i = 0; i < code.Count; i++)
-            {
-                if (code[i].pseudo == CodeType.OpCode)
-                {
-                    Console.Write("  " + code[i].opcode.Name);
-                    if (code[i].HasLabel)
-                    {
-                        Console.Write(" label" + labelIndexes[code[i].Label]);
-                    }
-                    else if (code[i].opcode == OpCodes.Ldarg_S || code[i].opcode == OpCodes.Ldarga_S)
-                    {
-                        Console.Write(" " + code[i].ValueByte);
-                    }
-                    else if (code[i].opcode == OpCodes.Ldarg || code[i].opcode == OpCodes.Ldarga)
-                    {
-                        Console.Write(" " + code[i].ValueInt16);
-                    }
-                    else if (code[i].opcode == OpCodes.Isinst || code[i].opcode == OpCodes.Castclass || code[i].opcode == OpCodes.Box || code[i].opcode == OpCodes.Unbox || code[i].opcode == OpCodes.Ldobj || code[i].opcode == OpCodes.Newarr)
-                    {
-                        Console.Write(" " + code[i].Type);
-                    }
-                    else if (code[i].opcode == OpCodes.Call || code[i].opcode == OpCodes.Callvirt)
-                    {
-                        Console.Write(" " + code[i].MethodBase);
-                    }
-                    else if (code[i].opcode == OpCodes.Ldfld || code[i].opcode == OpCodes.Ldsfld || code[i].opcode == OpCodes.Stfld || code[i].opcode == OpCodes.Stsfld)
-                    {
-                        Console.Write(" " + code[i].FieldInfo);
-                    }
-                    else if (code[i].opcode == OpCodes.Ldc_I4)
-                    {
-                        Console.Write(" " + code[i].ValueInt32);
-                    }
-                    else if (code[i].opcode == OpCodes.Ldloc || code[i].opcode == OpCodes.Stloc)
-                    {
-                        Console.Write(" " + code[i].Local.__LocalIndex);
-                    }
-                    Console.WriteLine();
-                }
-                else if (code[i].pseudo == CodeType.Label)
-                {
-                    Console.WriteLine("label{0}:  // temp = {1}", i, code[i].Label.Temp);
-                }
-                else if (code[i].pseudo == CodeType.DeclareLocal)
-                {
-                    Console.WriteLine("local #{0} = {1}", code[i].Local.__LocalIndex, code[i].Local.LocalType);
-                }
-                else
-                {
-                    Console.WriteLine(code[i]);
-                }
-            }
         }
 
         internal void DefineSymbolDocument(ModuleBuilder module, string url, Guid language, Guid languageVendor, Guid documentType)
@@ -2230,21 +1022,16 @@ namespace IKVM.Runtime
 
         internal void BeginExceptionBlock()
         {
-            // most methods have no exception blocks, so the stack is created at the first
-            (exceptionStack ??= new Stack<bool>()).Push(inFinally);
-            inFinally = false;
             EmitPseudoOpCode(CodeType.BeginExceptionBlock, null);
         }
 
         internal void BeginFaultBlock()
         {
-            inFinally = true;
             EmitPseudoOpCode(CodeType.BeginFaultBlock, null);
         }
 
         internal void BeginFinallyBlock()
         {
-            inFinally = true;
             EmitPseudoOpCode(CodeType.BeginFinallyBlock, null);
         }
 
@@ -2445,8 +1232,7 @@ namespace IKVM.Runtime
 
         internal void EndExceptionBlock()
         {
-            EmitPseudoOpCode(CodeType.EndExceptionBlock, inFinally ? CodeTypeFlags.EndFaultOrFinally : CodeTypeFlags.None);
-            inFinally = exceptionStack.Pop();
+            EmitPseudoOpCode(CodeType.EndExceptionBlock, null);
         }
 
         internal void EndScope()
@@ -2705,17 +1491,6 @@ namespace IKVM.Runtime
         {
             EmitLdc_I4(v);
             Emit(OpCodes.And);
-        }
-
-        internal void CheckLabels()
-        {
-#if LABELCHECK
-			foreach(System.Diagnostics.StackFrame frame in labels.Values)
-			{
-				string name = frame.GetFileName() + ":" + frame.GetFileLineNumber();
-				IKVM.Runtime.JVM.CriticalFailure("Label failure: " + name, null);
-			}
-#endif
         }
 
         internal void EmitMemoryBarrier()

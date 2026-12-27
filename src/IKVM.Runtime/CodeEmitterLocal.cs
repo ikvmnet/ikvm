@@ -56,11 +56,6 @@ namespace IKVM.Runtime
 			this.name = name;
 		}
 
-		internal int __LocalIndex
-		{
-			get { return local == null ? 0xFFFF : local.LocalIndex; }
-		}
-
 		internal void Emit(ILGenerator ilgen, OpCode opcode)
         {
             // it's a temporary local that is only allocated on-demand
