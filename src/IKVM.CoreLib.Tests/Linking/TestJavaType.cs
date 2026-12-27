@@ -70,7 +70,11 @@ namespace IKVM.CoreLib.Tests.Linking
         /// </summary>
         public string? PrimitiveSignatureName { get; set; }
 
-        public int ArrayRank => ElementType is null ? 0 : ElementType.ArrayRank + 1;
+        /// <summary>
+        /// Gets the number of dimensions of an array type. An array of a type that could not be loaded has them only in its
+        /// name.
+        /// </summary>
+        public int ArrayRank => Name.Length - Name.TrimStart('[').Length;
 
         /// <summary>
         /// Gets the innermost element type of an array type, or the type itself.
