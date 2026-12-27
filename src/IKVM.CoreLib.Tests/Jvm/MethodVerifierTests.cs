@@ -303,6 +303,30 @@ namespace IKVM.CoreLib.Tests.Jvm
         }
 
         [TestMethod]
+        [DataRow("an int")]
+        [DataRow("an object under construction")]
+        [DataRow("nothing")]
+        public void BranchesMergingAnObjectAndSomethingElseLeaveUnusableLocal(string other)
+        {
+            var builder = new SubjectBuilder();
+            builder.AddStatic("m", "(ILjava/lang/Object;)Ljava/lang/Object;", 1, 3, code =>
+            {
+                var otherwise = code.DefineLabel();
+                var join = code.DefineLabel();
+                code.Iload0().Ifeq(otherwise);
+                code.Aload1().Astore2().Goto(join);
+                code.MarkLabel(otherwise);
+                if (other == "an int")
+                    code.Iconst1().Istore2();
+                else if (other == "an object under construction")
+                    code.New(builder.Class("java/lang/String")).Astore2();
+                code.MarkLabel(join).Aload2().Areturn();
+            });
+
+            builder.Invoking(b => Verify(b, "m", "(ILjava/lang/Object;)Ljava/lang/Object;")).Should().Throw<VerifyException>().WithMessage("Object reference expected*");
+        }
+
+        [TestMethod]
         public void BranchesMergingDifferentStackHeightsFail()
         {
             Verifying("(Z)V", 2, 1, code =>

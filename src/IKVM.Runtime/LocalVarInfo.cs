@@ -544,34 +544,40 @@ namespace IKVM.Runtime
             }
         }
 
+        /// <summary>
+        /// Gets the type that a store leaves in a local, or, for -1, the type of the argument that the local starts out as.
+        /// </summary>
+        /// <param name="codeInfo"></param>
+        /// <param name="method"></param>
+        /// <param name="store">The instruction of the store, or -1.</param>
+        /// <param name="localIndex"></param>
+        /// <returns></returns>
+        static VerificationType GetStoreType(CodeInfo codeInfo, Method method, int store, int localIndex)
+        {
+            // it's a method argument, it has no initial store, but the type is simply the parameter type
+            if (store == -1)
+                return codeInfo.GetLocalType(0, localIndex);
+
+            if (method.Instructions[store].NormalizedOpCode == NormalizedOpCode.InvokeSpecial)
+                return codeInfo.GetLocalType(store + 1, localIndex);
+
+            Debug.Assert(IsStoreLocal(method.Instructions[store].NormalizedOpCode));
+            return codeInfo.GetStackType(store, 0);
+        }
+
         static void VisitLocalLoads(CodeInfo codeInfo, Method method, List<LocalVar> locals, Dictionary<long, LocalVar> localByStoreSite, int[] storeSites, int instructionIndex, bool debug)
         {
             Debug.Assert(IsLoadLocal(method.Instructions[instructionIndex].NormalizedOpCode));
 
             LocalVar local = null;
-            var type = VerificationType.Null;
             var localIndex = method.Instructions[instructionIndex].NormalizedArg1;
+            var type = storeSites.Length == 0 ? VerificationType.Null : GetStoreType(codeInfo, method, storeSites[0], localIndex);
             var isArg = false;
             foreach (int store in storeSites)
             {
-                if (store == -1)
-                {
-                    // it's a method argument, it has no initial store, but the type is simply the parameter type
-                    type = codeInfo.FindCommonBaseType(type, codeInfo.GetLocalType(0, localIndex));
-                    isArg = true;
-                }
-                else
-                {
-                    if (method.Instructions[store].NormalizedOpCode == NormalizedOpCode.InvokeSpecial)
-                    {
-                        type = codeInfo.FindCommonBaseType(type, codeInfo.GetLocalType(store + 1, localIndex));
-                    }
-                    else
-                    {
-                        Debug.Assert(IsStoreLocal(method.Instructions[store].NormalizedOpCode));
-                        type = codeInfo.FindCommonBaseType(type, codeInfo.GetStackType(store, 0));
-                    }
-                }
+                isArg |= store == -1;
+                type = codeInfo.FindCommonBaseType(type, GetStoreType(codeInfo, method, store, localIndex));
+
                 // we can't have an invalid type, because that would have failed verification earlier
                 Debug.Assert(!type.IsTop);
 

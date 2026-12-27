@@ -3,6 +3,7 @@ using System.Linq;
 using FluentAssertions;
 
 using IKVM.ByteCode;
+using IKVM.CoreLib.Linking;
 using IKVM.Runtime;
 
 using Microsoft.VisualStudio.TestTools.UnitTesting;
@@ -40,6 +41,33 @@ namespace IKVM.Tests.Runtime
             v.type.Should().Be(VerificationType.Int);
             locals.GetLocalVar(2).Should().BeSameAs(v);
             locals.GetAllLocalVars().Should().Equal(v);
+        }
+
+        [TestMethod]
+        [DataRow(false)]
+        [DataRow(true)]
+        public void NullIsNotMergedWithObjectUnderConstruction(bool load)
+        {
+            // with symbols, the locals of one variable are merged, and a store that nothing reads has a local too
+            var c = new TestClassBuilder("LocalUnderConstruction");
+            var end = 0;
+            c.AddMethod(AccessFlag.Static, "m", "()Ljava/lang/Object;", 2, 1, (code, handlers) =>
+            {
+                code.AconstNull().Astore0();
+                code.New(c.Class("java/lang/Object")).Dup().Astore0();
+                if (load)
+                    code.Aload0().Pop();
+                code.InvokeSpecial(c.Constants.GetOrAddMethodref("java/lang/Object", "<init>", "()V"));
+                code.AconstNull().Areturn();
+                end = code.Offset;
+            }, attributes => attributes.LocalVariableTable(e => e.LocalVariable(0, (ushort)end, c.Constants.GetOrAddUtf8("x"), c.Constants.GetOrAddUtf8("Ljava/lang/Object;"), 0)));
+
+            var m = c.Load(ClassFileParseOptions.LocalVariableTable).GetMethod("m", "()Ljava/lang/Object;").Analyze();
+            var locals = m.AnalyzeLocals(emitSymbols: true);
+            locals.GetLocalVar(1).name.Should().Be("x");
+            locals.GetLocalVar(1).type.IsNull.Should().BeTrue();
+            locals.GetLocalVar(4).name.Should().Be("x");
+            locals.GetLocalVar(4).type.IsUninitialized.Should().BeTrue();
         }
 
         [TestMethod]

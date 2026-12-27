@@ -295,10 +295,9 @@ namespace IKVM.CoreLib.Jvm
             if (type1 == type2)
                 return type1;
 
-            // merging java.lang.Object with anything can only result in java.lang.Object
-            var obj = VerificationType<TType>.Reference(typeSystem.TypeOfJavaLangObject);
-            if (type1 == obj || type2 == obj)
-                return obj;
+            // only references have a common type, null among them; an object whose constructor has not run is not one yet
+            if (!(type1.IsReference || type1.IsNull) || !(type2.IsReference || type2.IsNull))
+                return VerificationType<TType>.Top;
 
             // first type is null, return second
             if (type1.IsNull)
@@ -307,10 +306,6 @@ namespace IKVM.CoreLib.Jvm
             // second type is null, return first
             if (type2.IsNull)
                 return type1;
-
-            // verifier invalid
-            if (type1.IsTop || type2.IsTop)
-                return VerificationType<TType>.Top;
 
             if (type1.IsFaultBlockException)
             {
@@ -324,15 +319,11 @@ namespace IKVM.CoreLib.Jvm
                 return FindCommonBaseType(typeSystem, states, type1, VerificationType<TType>.Reference(typeSystem.TypeOfJavaLangThrowable));
             }
 
-            // primitive types cannot be merged
-            if (type1.IsPrimitive || type2.IsPrimitive)
-                return VerificationType<TType>.Top;
+            // merging java.lang.Object with another reference can only result in java.lang.Object
+            var obj = VerificationType<TType>.Reference(typeSystem.TypeOfJavaLangObject);
+            if (type1 == obj || type2 == obj)
+                return obj;
 
-            // an object whose constructor has not run cannot be merged
-            if (type1.IsUninitialized || type2.IsUninitialized)
-                return VerificationType<TType>.Top;
-
-            // only references remain
             var tw1 = type1.Type!;
             var tw2 = type2.Type!;
 

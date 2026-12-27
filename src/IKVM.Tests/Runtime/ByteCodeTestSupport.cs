@@ -80,18 +80,29 @@ namespace IKVM.Tests.Runtime
             AddMethod(AccessFlag.Public | AccessFlag.Static, name, signature, maxStack, maxLocals, emit);
         }
 
-        public void AddMethod(AccessFlag flags, string name, string signature, ushort maxStack, ushort maxLocals, Action<CodeBuilder, List<(ushort Start, ushort End, ushort Handler, ClassConstantHandle CatchType)>> emit)
+        /// <summary>
+        /// Adds a method.
+        /// </summary>
+        /// <param name="codeAttributes">Adds the attributes of the Code attribute, such as a LineNumberTable, or <c>null</c> for none.</param>
+        public void AddMethod(AccessFlag flags, string name, string signature, ushort maxStack, ushort maxLocals, Action<CodeBuilder, List<(ushort Start, ushort End, ushort Handler, ClassConstantHandle CatchType)>> emit, Action<AttributeTableBuilder> codeAttributes = null)
         {
             var buffer = new BlobBuilder();
             var handlers = new List<(ushort Start, ushort End, ushort Handler, ClassConstantHandle CatchType)>();
             emit(new CodeBuilder(buffer), handlers);
+
+            AttributeTableBuilder codeAttributeTable = null;
+            if (codeAttributes != null)
+            {
+                codeAttributeTable = new AttributeTableBuilder(builder.Constants);
+                codeAttributes(codeAttributeTable);
+            }
 
             var attributes = new AttributeTableBuilder(builder.Constants);
             attributes.Code(maxStack, maxLocals, buffer, e =>
             {
                 foreach (var h in handlers)
                     e = e.Exception(h.Start, h.End, h.Handler, h.CatchType);
-            }, null);
+            }, codeAttributeTable);
 
             builder.AddMethod(flags, name, signature, attributes);
         }
@@ -122,9 +133,10 @@ namespace IKVM.Tests.Runtime
             return buffer.ToArray();
         }
 
-        public LoadedClass Load()
+        /// <param name="options">What to parse in addition to what the runtime does.</param>
+        public LoadedClass Load(ClassFileParseOptions options = ClassFileParseOptions.None)
         {
-            return LoadedClass.Load(Name, ToArray());
+            return LoadedClass.Load(new ByteArrayClassLoader(), Name, ToArray(), options);
         }
 
         /// <summary>
@@ -149,11 +161,11 @@ namespace IKVM.Tests.Runtime
             return Load(new ByteArrayClassLoader(), name, bytes);
         }
 
-        public static LoadedClass Load(ByteArrayClassLoader loader, string name, byte[] bytes)
+        public static LoadedClass Load(ByteArrayClassLoader loader, string name, byte[] bytes, ClassFileParseOptions options = ClassFileParseOptions.None)
         {
             var javaClass = loader.Define(name, bytes);
             var type = RuntimeJavaType.FromClass(javaClass);
-            var classFile = new ClassFile(new RuntimeJvmTypeSystem(JVM.Context), IKVM.ByteCode.Decoding.ClassFile.Read(bytes), name, type.ClassLoader.ClassFileParseOptions, []);
+            var classFile = new ClassFile(new RuntimeJvmTypeSystem(JVM.Context), IKVM.ByteCode.Decoding.ClassFile.Read(bytes), name, type.ClassLoader.ClassFileParseOptions | options, []);
             classFile.Link(type, LoadMode.Link);
             return new LoadedClass(javaClass, type, classFile);
         }
@@ -242,7 +254,12 @@ namespace IKVM.Tests.Runtime
         /// </summary>
         public LocalVarInfo AnalyzeLocals()
         {
-            return new LocalVarInfo(CodeInfo, Method, Exceptions, Class.Type.ClassLoader.EmitSymbols);
+            return AnalyzeLocals(Class.Type.ClassLoader.EmitSymbols);
+        }
+
+        public LocalVarInfo AnalyzeLocals(bool emitSymbols)
+        {
+            return new LocalVarInfo(CodeInfo, Method, Exceptions, emitSymbols);
         }
 
         public InstructionFlags[] Reachability(int initialInstructionIndex = 0, bool skipFaultBlocks = false)
