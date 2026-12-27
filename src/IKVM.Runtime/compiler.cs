@@ -24,10 +24,10 @@
 using System;
 using System.Collections.Generic;
 using System.Diagnostics;
-using System.Diagnostics.SymbolStore;
 
 using IKVM.Attributes;
 using IKVM.ByteCode;
+using IKVM.CoreLib.Compiler;
 using IKVM.CoreLib.Runtime;
 using IKVM.CoreLib.Linking;
 using IKVM.ByteCode.Decoding;
@@ -82,8 +82,9 @@ namespace IKVM.Runtime
         /// <param name="classFile"></param>
         /// <param name="m"></param>
         /// <param name="ilGenerator"></param>
-        /// <param name="classLoader"></param>
-        Compiler(RuntimeByteCodeJavaType.FinishContext finish, RuntimeJavaType host, RuntimeByteCodeJavaType clazz, RuntimeJavaMethod mw, ClassFile classFile, Method m, CodeEmitter ilGenerator, RuntimeClassLoader classLoader)
+        /// <param name="emitSymbols"></param>
+        /// <param name="emitStackTraceInfo"></param>
+        Compiler(RuntimeByteCodeJavaType.FinishContext finish, RuntimeJavaType host, RuntimeByteCodeJavaType clazz, RuntimeJavaMethod mw, ClassFile classFile, Method m, CodeEmitter ilGenerator, bool emitSymbols, bool emitStackTraceInfo)
         {
             this.finish = finish;
             this.clazz = clazz;
@@ -91,7 +92,7 @@ namespace IKVM.Runtime
             this.classFile = classFile;
             this.m = m;
             this.ilGenerator = ilGenerator;
-            this.debug = classLoader.EmitSymbols;
+            this.debug = emitSymbols;
             this.strictfp = m.IsStrictfp;
             if (mw.IsConstructor)
             {
@@ -118,8 +119,8 @@ namespace IKVM.Runtime
             try
             {
                 if (classFile.MajorVersion < 51 && m.HasJsr)
-                    JsrInliner.InlineJsrs(classLoader, mw, classFile, m);
-                var verifier = finish.Context.MethodAnalyzerFactory.Create(host, clazz, mw, classFile, m, classLoader);
+                    JsrInliner.InlineJsrs(clazz.ClassLoader, mw, classFile, m);
+                var verifier = finish.Context.MethodAnalyzerFactory.Create(host, clazz, mw, classFile, m, clazz.ClassLoader);
                 exceptions = MethodAnalyzer.UntangleExceptionBlocks(finish.Context, classFile, m);
                 ma = verifier.GetCodeInfoAndErrors(exceptions, out harderrors);
                 localVars = new LocalVarInfo(ma, m, exceptions, debug, debug ? EntryFlags : null);
@@ -136,7 +137,7 @@ namespace IKVM.Runtime
                 {
                     emitLineNumbers = true;
                 }
-                else if (classLoader.EmitStackTraceInfo)
+                else if (emitStackTraceInfo)
                 {
                     var flags = EntryFlags;
                     for (int i = 0; i < m.Instructions.Length; i++)
@@ -487,15 +488,21 @@ namespace IKVM.Runtime
 
         }
 
-        internal static void Compile(RuntimeByteCodeJavaType.FinishContext finish, RuntimeJavaType host, RuntimeByteCodeJavaType clazz, RuntimeJavaMethod mw, ClassFile classFile, Method m, CodeEmitter ilGenerator)
+        /// <summary>
+        /// Compiles method <paramref name="m"/> of <paramref name="clazz"/>, and writes its code to
+        /// <paramref name="ilGenerator"/>.
+        /// </summary>
+        /// <param name="emitSymbols">Whether the code gets debugging symbols. They have line numbers only if the source file is set on <paramref name="ilGenerator"/> already.</param>
+        /// <param name="emitStackTraceInfo">Whether the code gets line numbers for stack traces.</param>
+        /// <param name="result">What there is to report about the method, such as why it is invalid.</param>
+        internal static void Compile(RuntimeByteCodeJavaType.FinishContext finish, RuntimeJavaType host, RuntimeByteCodeJavaType clazz, RuntimeJavaMethod mw, ClassFile classFile, Method m, CodeEmitter ilGenerator, bool emitSymbols, bool emitStackTraceInfo, out CompileResult result)
         {
-            var classLoader = clazz.ClassLoader;
-            if (classLoader.EmitSymbols)
+            result = default;
+
+            if (emitSymbols)
             {
                 if (classFile.SourcePath != null)
                 {
-                    ilGenerator.DefineSymbolDocument(classLoader.GetTypeWrapperFactory().ModuleBuilder, classFile.SourcePath, SymLanguageType.Java, Guid.Empty, SymDocumentType.Text);
-
                     // the very first instruction in the method must have an associated line number, to be able
                     // to step into the method in Visual Studio .NET
                     var table = m.LineNumberTable;
@@ -524,7 +531,7 @@ namespace IKVM.Runtime
                 Profiler.Enter("new Compiler");
                 try
                 {
-                    c = new Compiler(finish, host, clazz, mw, classFile, m, ilGenerator, classLoader);
+                    c = new Compiler(finish, host, clazz, mw, classFile, m, ilGenerator, emitSymbols, emitStackTraceInfo);
                 }
                 finally
                 {
@@ -533,8 +540,7 @@ namespace IKVM.Runtime
             }
             catch (VerifyException x)
             {
-                classLoader.Diagnostics.EmittedVerificationError(classFile.Name + "." + m.Name + m.Signature, x.Message);
-                clazz.SetHasVerifyError();
+                result = new CompileResult(x);
                 // because in Java the method is only verified if it is actually called,
                 // we generate code here to throw the VerificationError
                 finish.Context.ClassLoaderFactory.LoadClassCritical("java.lang.VerifyError").EmitThrow(ilGenerator, x.Message);
@@ -542,8 +548,7 @@ namespace IKVM.Runtime
             }
             catch (ClassFormatException x)
             {
-                classLoader.Diagnostics.EmittedClassFormatError(classFile.Name + "." + m.Name + m.Signature, x.Message);
-                clazz.SetHasClassFormatError();
+                result = new CompileResult(x);
                 finish.Context.ClassLoaderFactory.LoadClassCritical("java.lang.ClassFormatError").EmitThrow(ilGenerator, x.Message);
                 return;
             }
