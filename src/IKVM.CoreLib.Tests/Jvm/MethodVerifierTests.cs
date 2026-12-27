@@ -1059,6 +1059,39 @@ namespace IKVM.CoreLib.Tests.Jvm
                 .Should().Throw<VerifyException>().WithMessage("Primitive static field expected *");
         }
 
+        /// <summary>
+        /// An instruction does not verify if its operand is not the index of a constant that it can take: if it is
+        /// zero, the second slot of a 'long', past the end of the constant pool, or the index of another kind of
+        /// constant. Only the constant of an 'instanceof' is not checked yet.
+        /// </summary>
+        [TestMethod]
+        public void InstructionsWithAWrongConstantFail()
+        {
+            // no constant, the second slot of a long, two constants of a kind that no instruction takes, and a slot past the end
+            static ushort[] Slots(ConstantBuilder c) => [0, (ushort)(c.GetOrAddLong(1).Slot + 1), c.GetOrAddUtf8("text").Slot, c.GetOrAddNameAndType("f", "I").Slot, ushort.MaxValue];
+
+            var instructions = new Action<CodeBuilder, ConstantHandle>[]
+            {
+                (code, constant) => code.LdcW(constant),
+                (code, constant) => code.GetStatic(constant),
+                (code, constant) => code.InvokeStatic(constant),
+                (code, constant) => code.InvokeDynamic(constant, 0, 0),
+                (code, constant) => code.New(constant),
+                (code, constant) => code.AconstNull().Checkcast(constant),
+            };
+
+            foreach (var instruction in instructions)
+            {
+                for (int i = 0; i < 5; i++)
+                {
+                    var builder = new SubjectBuilder();
+                    var constant = new ConstantHandle(ConstantKind.Unknown, Slots(builder.Constants)[i]);
+                    builder.AddStatic("m", "()V", 1, 0, code => { instruction(code, constant); code.Return(); });
+                    builder.Invoking(b => Verify(b, "m", "()V")).Should().Throw<VerifyException>().WithMessage("Illegal constant pool index *");
+                }
+            }
+        }
+
         [TestMethod]
         public void UnreachableCodeHasNoState()
         {
