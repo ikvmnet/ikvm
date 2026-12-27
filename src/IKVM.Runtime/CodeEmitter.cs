@@ -1217,25 +1217,6 @@ namespace IKVM.Runtime
 
 #endif
 
-        internal void EmitThrow(string dottedClassName)
-        {
-            var exception = context.ClassLoaderFactory.GetBootstrapClassLoader().LoadClassByName(dottedClassName);
-            var mw = exception.GetMethod("<init>", "()V", false);
-            mw.Link();
-            mw.EmitNewobj(this);
-            Emit(OpCodes.Throw);
-        }
-
-        internal void EmitThrow(string dottedClassName, string message)
-        {
-            var exception = context.ClassLoaderFactory.GetBootstrapClassLoader().LoadClassByName(dottedClassName);
-            Emit(OpCodes.Ldstr, message);
-            var mw = exception.GetMethod("<init>", "(Ljava.lang.String;)V", false);
-            mw.Link();
-            mw.EmitNewobj(this);
-            Emit(OpCodes.Throw);
-        }
-
         internal void EmitNullCheck()
         {
             // I think this is the most efficient way to generate a NullReferenceException if the reference is null
@@ -1265,24 +1246,6 @@ namespace IKVM.Runtime
             {
                 Emit(OpCodes.Castclass, type);
             }
-        }
-
-        // This is basically the same as Castclass, except that it
-        // throws an IncompatibleClassChangeError on failure.
-        internal void EmitAssertType(Type type)
-        {
-            var isnull = DefineLabel();
-            Emit(OpCodes.Dup);
-            EmitBrfalse(isnull);
-            Emit(OpCodes.Isinst, type);
-            Emit(OpCodes.Dup);
-            var ok = DefineLabel();
-            EmitBrtrue(ok);
-            EmitThrow("java.lang.IncompatibleClassChangeError");
-            MarkLabel(isnull);
-            Emit(OpCodes.Pop);
-            Emit(OpCodes.Ldnull);
-            MarkLabel(ok);
         }
 
         internal void EmitUnboxSpecial(Type type)

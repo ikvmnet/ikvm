@@ -1317,7 +1317,7 @@ namespace IKVM.Runtime
                 // for any interface reference
                 else if (IsInterfaceOrInterfaceArray && (sourceType == null || sourceType.IsUnloadable || !sourceType.IsAssignableTo(this)))
                 {
-                    ilgen.EmitAssertType(TypeAsTBD);
+                    EmitAssertType(ilgen);
                     Profiler.Count("InterfaceDownCast");
                 }
                 else if (IsNonPrimitiveValueType)
@@ -1396,6 +1396,43 @@ namespace IKVM.Runtime
             {
                 ilgen.Emit_instanceof(TypeAsTBD);
             }
+        }
+
+        /// <summary>
+        /// Emits code that casts the reference on the stack to this type as castclass does, except that a failed cast throws
+        /// an 'IncompatibleClassChangeError'.
+        /// </summary>
+        /// <param name="ilgen"></param>
+        internal void EmitAssertType(CodeEmitter ilgen)
+        {
+            var isnull = ilgen.DefineLabel();
+            ilgen.Emit(OpCodes.Dup);
+            ilgen.EmitBrfalse(isnull);
+            ilgen.Emit(OpCodes.Isinst, TypeAsTBD);
+            ilgen.Emit(OpCodes.Dup);
+            var ok = ilgen.DefineLabel();
+            ilgen.EmitBrtrue(ok);
+            context.ClassLoaderFactory.LoadClassCritical("java.lang.IncompatibleClassChangeError").EmitThrow(ilgen);
+            ilgen.MarkLabel(isnull);
+            ilgen.Emit(OpCodes.Pop);
+            ilgen.Emit(OpCodes.Ldnull);
+            ilgen.MarkLabel(ok);
+        }
+
+        /// <summary>
+        /// Emits code that throws a new instance of this type, an exception class.
+        /// </summary>
+        /// <param name="ilgen"></param>
+        /// <param name="message">The argument of the constructor, or <c>null</c> to call the one without arguments.</param>
+        internal void EmitThrow(CodeEmitter ilgen, string message = null)
+        {
+            if (message != null)
+                ilgen.Emit(OpCodes.Ldstr, message);
+
+            var constructor = GetMethod("<init>", message == null ? "()V" : "(Ljava.lang.String;)V", false);
+            constructor.Link();
+            constructor.EmitNewobj(ilgen);
+            ilgen.Emit(OpCodes.Throw);
         }
 
         /// <summary>

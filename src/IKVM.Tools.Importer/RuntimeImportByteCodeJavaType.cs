@@ -716,7 +716,7 @@ namespace IKVM.Tools.Importer
                         }
                         // we need to do a null check (null fails all the isinst checks)
                         ilgen.EmitNullCheck();
-                        ilgen.EmitThrow("java.lang.IncompatibleClassChangeError", Name);
+                        Context.ClassLoaderFactory.LoadClassCritical("java.lang.IncompatibleClassChangeError").EmitThrow(ilgen, Name);
                         ilgen.MarkLabel(end);
                         ilgen.Emit(OpCodes.Ret);
                         ilgen.DoEmit();
