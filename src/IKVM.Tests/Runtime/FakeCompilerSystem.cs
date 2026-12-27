@@ -1,6 +1,5 @@
 ﻿using System;
 using System.Collections.Generic;
-using System.Reflection;
 using System.Reflection.Emit;
 using System.Runtime.CompilerServices;
 
@@ -9,7 +8,6 @@ using IKVM.CoreLib.Linking;
 using IKVM.CoreLib.Runtime;
 using IKVM.CoreLib.Tests.Linking;
 using IKVM.CoreLib.Verification;
-using IKVM.Runtime;
 
 namespace IKVM.Tests.Runtime;
 
@@ -19,8 +17,9 @@ using Method = Method<TestJvmTypeSystem, TestJavaType, TestJavaMember, TestJavaF
 using MethodVerifier = MethodVerifier<TestJvmTypeSystem, TestJvmTypeSystem, TestJavaType, TestJavaMember, TestJavaField, TestJavaMethod>;
 
 /// <summary>
-/// A type system for the bytecode compiler that needs no booted runtime and no class loader. Its Java side is the type
-/// system of the verifier's tests.
+/// A type system for the bytecode compiler that needs no booted runtime, no class loader and no reflection library. Its
+/// Java side is the type system of the verifier's tests, and its .NET types and members are only what ILASM writes for
+/// them.
 /// </summary>
 /// <remarks>
 /// It answers what the tests ask so far. Every other member throws <see cref="NotSupportedException"/> with its name, so
@@ -29,8 +28,8 @@ using MethodVerifier = MethodVerifier<TestJvmTypeSystem, TestJvmTypeSystem, Test
 /// methods with exception handlers.
 /// </remarks>
 readonly struct FakeCompilerSystem :
-    IJvmCompilerSystem<FakeCompilingClass, TestJvmTypeSystem, TestJvmTypeSystem, TestJavaType, TestJavaMember, TestJavaField, TestJavaMethod, CodeEmitter, Type, FieldInfo, MethodBase>,
-    IClrCompilerSystem<Type, MethodBase>
+    IJvmCompilerSystem<FakeCompilingClass, TestJvmTypeSystem, TestJvmTypeSystem, TestJavaType, TestJavaMember, TestJavaField, TestJavaMethod, FakeCodeEmitter, FakeClrType, FakeClrField, FakeClrMethod>,
+    IClrCompilerSystem<FakeClrType, FakeClrMethod>
 {
 
     readonly FakeContext _context;
@@ -107,7 +106,12 @@ readonly struct FakeCompilerSystem :
     public TestJavaType TypeOfVerifierNull => TestTypes.VerifierNull;
 
     /// <inheritdoc />
-    public TestJavaType LoadClassCritical(string name) => throw Unsupported();
+    public TestJavaType LoadClassCritical(string name) => name switch
+    {
+        // the errors that the code of an invalid method throws
+        "java.lang.VerifyError" or "java.lang.ClassFormatError" => new(name, TestTypes.Error),
+        _ => throw Unsupported(name),
+    };
 
     #endregion
 
@@ -169,7 +173,10 @@ readonly struct FakeCompilerSystem :
     public bool IsAssignableTo(TestJavaType type, TestJavaType target) => _context.Jvm.IsAssignableTo(type, target);
 
     /// <inheritdoc />
-    public bool IsAccessibleFrom(TestJavaType type, TestJavaType other) => throw Unsupported();
+    /// <remarks>
+    /// All types are public.
+    /// </remarks>
+    public bool IsAccessibleFrom(TestJavaType type, TestJavaType other) => true;
 
     /// <inheritdoc />
     public TestJavaType GetPublicBaseType(TestJavaType type) => throw Unsupported();
@@ -188,38 +195,38 @@ readonly struct FakeCompilerSystem :
     /// <remarks>
     /// The .NET types are those in <see cref="FakeContext.ClrTypes"/>.
     /// </remarks>
-    public Type GetClrType(TestJavaType type) => _context.ClrTypes.TryGetValue(type, out var clrType) ? clrType : throw new NotSupportedException($"The fake type system has no .NET type for {type}.");
+    public FakeClrType GetClrType(TestJavaType type) => _context.ClrTypes.TryGetValue(type, out var clrType) ? clrType : throw new NotSupportedException($"The fake type system has no .NET type for {type}.");
 
     /// <inheritdoc />
-    public Type TypeAsSignatureType(TestJavaType type) => GetClrType(type);
+    public FakeClrType TypeAsSignatureType(TestJavaType type) => GetClrType(type);
 
     /// <inheritdoc />
-    public Type TypeAsLocalOrStackType(TestJavaType type) => GetClrType(type);
+    public FakeClrType TypeAsLocalOrStackType(TestJavaType type) => GetClrType(type);
 
     /// <inheritdoc />
-    public Type TypeAsArrayType(TestJavaType type) => throw Unsupported();
+    public FakeClrType TypeAsArrayType(TestJavaType type) => throw Unsupported();
 
     /// <inheritdoc />
-    public Type TypeAsBaseType(TestJavaType type) => throw Unsupported();
+    public FakeClrType TypeAsBaseType(TestJavaType type) => throw Unsupported();
 
     /// <inheritdoc />
-    public Type TypeAsExceptionType(TestJavaType type) => throw Unsupported();
+    public FakeClrType TypeAsExceptionType(TestJavaType type) => throw Unsupported();
 
     /// <inheritdoc />
-    public FieldInfo GetGhostRefField(TestJavaType type) => throw Unsupported();
+    public FakeClrField GetGhostRefField(TestJavaType type) => throw Unsupported();
 
     /// <inheritdoc />
-    public Type CreateMethodHandleDelegateType(TestJavaType[] args, TestJavaType returnType) => throw Unsupported();
+    public FakeClrType CreateMethodHandleDelegateType(TestJavaType[] args, TestJavaType returnType) => throw Unsupported();
 
     /// <inheritdoc />
-    public Type CreateDelegateTypeForLoadConstant(TestJavaType[] args, TestJavaType returnType) => throw Unsupported();
+    public FakeClrType CreateDelegateTypeForLoadConstant(TestJavaType[] args, TestJavaType returnType) => throw Unsupported();
 
     #endregion
 
     #region Code for Java types
 
     /// <inheritdoc />
-    public void EmitConvStackTypeToSignatureType(TestJavaType type, CodeEmitter il, TestJavaType stackType)
+    public void EmitConvStackTypeToSignatureType(TestJavaType type, FakeCodeEmitter il, TestJavaType stackType)
     {
         // neither a primitive value nor a reference to a class needs a conversion
         if (IsInterfaceOrInterfaceArray(type) || IsNonPrimitiveValueType(type) || (stackType != null && IsUnloadable(stackType)))
@@ -227,7 +234,7 @@ readonly struct FakeCompilerSystem :
     }
 
     /// <inheritdoc />
-    public void EmitConvSignatureTypeToStackType(TestJavaType type, CodeEmitter il)
+    public void EmitConvSignatureTypeToStackType(TestJavaType type, FakeCodeEmitter il)
     {
         // 'byte' is unsigned in signatures and signed on the stack
         if (type == TestTypes.PrimitiveByte)
@@ -237,28 +244,35 @@ readonly struct FakeCompilerSystem :
     }
 
     /// <inheritdoc />
-    public void EmitCheckcast(TestJavaType type, CodeEmitter il) => throw Unsupported();
+    public void EmitCheckcast(TestJavaType type, FakeCodeEmitter il) => throw Unsupported();
 
     /// <inheritdoc />
-    public void EmitAssertType(TestJavaType type, CodeEmitter il) => throw Unsupported();
+    public void EmitAssertType(TestJavaType type, FakeCodeEmitter il) => throw Unsupported();
 
     /// <inheritdoc />
-    public void EmitInstanceOf(TestJavaType type, CodeEmitter il) => throw Unsupported();
+    public void EmitInstanceOf(TestJavaType type, FakeCodeEmitter il) => throw Unsupported();
 
     /// <inheritdoc />
-    public void EmitBox(TestJavaType type, CodeEmitter il) => throw Unsupported();
+    public void EmitBox(TestJavaType type, FakeCodeEmitter il) => throw Unsupported();
 
     /// <inheritdoc />
-    public void EmitUnbox(TestJavaType type, CodeEmitter il) => throw Unsupported();
+    public void EmitUnbox(TestJavaType type, FakeCodeEmitter il) => throw Unsupported();
 
     /// <inheritdoc />
-    public void EmitClassLiteral(TestJavaType type, CodeEmitter il) => throw Unsupported();
+    public void EmitClassLiteral(TestJavaType type, FakeCodeEmitter il) => throw Unsupported();
 
     /// <inheritdoc />
-    public void EmitRunClassConstructor(TestJavaType type, CodeEmitter il) => throw Unsupported();
+    public void EmitRunClassConstructor(TestJavaType type, FakeCodeEmitter il) => throw Unsupported();
 
     /// <inheritdoc />
-    public void EmitThrow(TestJavaType type, CodeEmitter il, string message = null) => throw Unsupported();
+    public void EmitThrow(TestJavaType type, FakeCodeEmitter il, string message = null)
+    {
+        if (message != null)
+            il.Emit(OpCodes.Ldstr, message);
+
+        il.Emit(OpCodes.Newobj, FakeClrMethod.Instance(_context.ClrTypes[TypeOfVoid], FakeClrType.Class(type.Name), ".ctor", message == null ? [] : [_context.ClrTypes[TypeOfJavaLangString]]));
+        il.Emit(OpCodes.Throw);
+    }
 
     #endregion
 
@@ -290,13 +304,16 @@ readonly struct FakeCompilerSystem :
     #region Fields
 
     /// <inheritdoc />
-    public TestJavaType GetFieldType(TestJavaField field) => field.FieldType;
+    /// <remarks>
+    /// Not supported for <c>null</c>, which stands for a field that the test type system doesn't know.
+    /// </remarks>
+    public TestJavaType GetFieldType(TestJavaField field) => field != null ? field.FieldType : throw Unsupported();
 
     /// <inheritdoc />
-    public void EmitGet(TestJavaField field, CodeEmitter il) => throw Unsupported();
+    public void EmitGet(TestJavaField field, FakeCodeEmitter il) => throw Unsupported();
 
     /// <inheritdoc />
-    public void EmitSet(TestJavaField field, CodeEmitter il) => throw Unsupported();
+    public void EmitSet(TestJavaField field, FakeCodeEmitter il) => throw Unsupported();
 
     #endregion
 
@@ -309,7 +326,10 @@ readonly struct FakeCompilerSystem :
     public TestJavaType GetReturnType(TestJavaMethod method) => method.ReturnType;
 
     /// <inheritdoc />
-    public bool IsConstructor(TestJavaMethod method) => method.Name == "<init>";
+    /// <remarks>
+    /// Not supported for <c>null</c>, which stands for a method that the test type system doesn't know.
+    /// </remarks>
+    public bool IsConstructor(TestJavaMethod method) => method != null ? method.Name == "<init>" : throw Unsupported();
 
     /// <inheritdoc />
     public bool IsFinalizeOrClone(TestJavaMethod method) => throw Unsupported();
@@ -338,62 +358,52 @@ readonly struct FakeCompilerSystem :
         if (m.ExceptionTable.Length != 0)
             throw Unsupported();
 
-        MethodVerifier verifier;
-        try
-        {
-            verifier = new MethodVerifier(_context.Jvm, host, type, classFile, m, method.Parameters, method.ReturnType);
-            verifier.Verify();
-        }
-        catch (Exception e) when (e is VerifyException or ClassFormatException)
-        {
-            // the compiler reports these and writes code that throws them, but the fake can't write that code yet
-            throw new InvalidOperationException($"{method} does not verify: {e.Message}", e);
-        }
-
+        var verifier = new MethodVerifier(_context.Jvm, host, type, classFile, m, method.Parameters, method.ReturnType);
+        verifier.Verify();
         exceptions = new UntangledExceptionTable([]);
         hardErrors = null;
         return verifier.GetCodeInfo();
     }
 
     /// <inheritdoc />
-    public bool EmitIntrinsic(TestJavaMethod method, FakeCompilingClass compilingClass, CodeEmitter il, CodeInfo codeInfo, int opcodeIndex, TestJavaMethod caller, ClassFile classFile, PassInstructions code, InstructionFlags[] flags) => throw Unsupported();
+    public bool EmitIntrinsic(TestJavaMethod method, FakeCompilingClass compilingClass, FakeCodeEmitter il, CodeInfo codeInfo, int opcodeIndex, TestJavaMethod caller, ClassFile classFile, PassInstructions code, InstructionFlags[] flags) => throw Unsupported();
 
     /// <inheritdoc />
-    public void EmitCall(TestJavaMethod method, CodeEmitter il) => throw Unsupported();
+    public void EmitCall(TestJavaMethod method, FakeCodeEmitter il) => throw Unsupported();
 
     /// <inheritdoc />
-    public void EmitCallvirt(TestJavaMethod method, CodeEmitter il) => throw Unsupported();
+    public void EmitCallvirt(TestJavaMethod method, FakeCodeEmitter il) => throw Unsupported();
 
     /// <inheritdoc />
-    public void EmitNewobj(TestJavaMethod method, CodeEmitter il) => throw Unsupported();
+    public void EmitNewobj(TestJavaMethod method, FakeCodeEmitter il) => throw Unsupported();
 
     /// <inheritdoc />
     public TestJavaMethod CreateMethodHandleMethod(FakeCompilingClass compilingClass, string name, string signature, TestJavaType returnType, TestJavaType[] args, bool lambdaFormCompiled) => throw Unsupported();
 
     /// <inheritdoc />
-    public TestJavaMethod CreateStubMethod(TestJavaType declaringType, string name, string signature, TestJavaType returnType, TestJavaType[] args, bool isStatic, MethodBase stub) => throw Unsupported();
+    public TestJavaMethod CreateStubMethod(TestJavaType declaringType, string name, string signature, TestJavaType returnType, TestJavaType[] args, bool isStatic, FakeClrMethod stub) => throw Unsupported();
 
     #endregion
 
     #region .NET types
 
     /// <inheritdoc />
-    public Type GetCoreType(CoreType type) => throw Unsupported();
+    public FakeClrType GetCoreType(CoreType type) => _context.GetCoreType(type);
 
     /// <inheritdoc />
-    public MethodBase GetHelperMethod(HelperMethod method) => throw Unsupported();
+    public FakeClrMethod GetHelperMethod(HelperMethod method) => _context.GetHelperMethod(method);
 
     /// <inheritdoc />
-    public MethodBase GetHelperMethod(GenericHelperMethod method, Type typeArgument) => throw Unsupported();
+    public FakeClrMethod GetHelperMethod(GenericHelperMethod method, FakeClrType typeArgument) => _context.GetHelperMethod(method, typeArgument);
 
     /// <inheritdoc />
-    public Type MakeJaggedArrayType(Type elementType, int dimensions) => throw Unsupported();
+    public FakeClrType MakeJaggedArrayType(FakeClrType elementType, int dimensions) => throw Unsupported();
 
     /// <inheritdoc />
-    public MethodBase GetDelegateInvokeMethod(Type delegateType) => throw Unsupported();
+    public FakeClrMethod GetDelegateInvokeMethod(FakeClrType delegateType) => throw Unsupported();
 
     /// <inheritdoc />
-    public MethodBase[] GetPackedArgsConstructors(Type delegateType) => throw Unsupported();
+    public FakeClrMethod[] GetPackedArgsConstructors(FakeClrType delegateType) => throw Unsupported();
 
     #endregion
 
