@@ -5,13 +5,13 @@ using IKVM.CoreLib.Tests.Linking;
 
 using Microsoft.VisualStudio.TestTools.UnitTesting;
 
-namespace IKVM.CoreLib.Tests.Jvm
+namespace IKVM.CoreLib.Tests.Verification
 {
 
-    using CodeInfo = IKVM.CoreLib.Jvm.CodeInfo<TestJvmTypeSystem, TestJavaType>;
-    using State = IKVM.CoreLib.Jvm.InstructionState<TestJvmTypeSystem, TestJavaType>;
-    using StackState = IKVM.CoreLib.Jvm.StackState<TestJvmTypeSystem, TestJavaType>;
-    using VT = IKVM.CoreLib.Jvm.VerificationType<TestJavaType>;
+    using CodeInfo = IKVM.CoreLib.Verification.CodeInfo<TestJvmTypeSystem, TestJavaType>;
+    using State = IKVM.CoreLib.Verification.InstructionState<TestJvmTypeSystem, TestJavaType>;
+    using StackState = IKVM.CoreLib.Verification.StackState<TestJvmTypeSystem, TestJavaType>;
+    using VT = IKVM.CoreLib.Verification.VerificationType<TestJavaType>;
 
     [TestClass]
     public class CodeInfoTests

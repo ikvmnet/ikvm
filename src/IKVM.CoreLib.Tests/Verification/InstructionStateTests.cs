@@ -7,11 +7,11 @@ using IKVM.CoreLib.Tests.Linking;
 
 using Microsoft.VisualStudio.TestTools.UnitTesting;
 
-namespace IKVM.CoreLib.Tests.Jvm
+namespace IKVM.CoreLib.Tests.Verification
 {
 
-    using State = IKVM.CoreLib.Jvm.InstructionState<TestJvmTypeSystem, TestJavaType>;
-    using VT = IKVM.CoreLib.Jvm.VerificationType<TestJavaType>;
+    using State = IKVM.CoreLib.Verification.InstructionState<TestJvmTypeSystem, TestJavaType>;
+    using VT = IKVM.CoreLib.Verification.VerificationType<TestJavaType>;
 
     [TestClass]
     public class InstructionStateTests
