@@ -1385,18 +1385,8 @@ namespace IKVM.Runtime
 
                                         var locals = localVars.GetLocalVarsForInvokeSpecial(i);
                                         for (int j = 0; j < locals.Length; j++)
-                                        {
                                             if (locals[j] != null)
-                                            {
-                                                if (locals[j].builder == null)
-                                                {
-                                                    // for invokespecial the resulting type can never be null
-                                                    locals[j].builder = ilGenerator.DeclareLocal(GetLocalBuilderType(locals[j].type));
-                                                }
-                                                ilGenerator.Emit(OpCodes.Ldloc, newobj);
-                                                ilGenerator.Emit(OpCodes.Stloc, locals[j].builder);
-                                            }
-                                        }
+                                                StoreInitializedObject(locals[j], j, newobj);
                                     }
                                     else
                                     {
@@ -1420,15 +1410,8 @@ namespace IKVM.Runtime
                                     method.EmitCall(ilGenerator);
                                     var locals = localVars.GetLocalVarsForInvokeSpecial(i);
                                     for (int j = 0; j < locals.Length; j++)
-                                    {
                                         if (locals[j] != null)
-                                        {
-                                            // for invokespecial the resulting type can never be null
-                                            locals[j].builder ??= ilGenerator.DeclareLocal(GetLocalBuilderType(locals[j].type));
-                                            ilGenerator.Emit(OpCodes.Ldarg_0);
-                                            ilGenerator.Emit(OpCodes.Stloc, locals[j].builder);
-                                        }
-                                    }
+                                            StoreInitializedObject(locals[j], j, null);
                                 }
                             }
                             else
@@ -3823,6 +3806,29 @@ namespace IKVM.Runtime
             }
 
             return v;
+        }
+
+        /// <summary>
+        /// Stores an object whose constructor just ran in a local that held it before.
+        /// </summary>
+        /// <param name="v">The local.</param>
+        /// <param name="slot">The slot of the local.</param>
+        /// <param name="newobj">The local that has the new object, or <c>null</c> if the object is 'this'.</param>
+        void StoreInitializedObject(LocalVar v, int slot, CodeEmitterLocal newobj)
+        {
+            // for invokespecial the resulting type can never be null
+            if (v.isArg == false)
+                v.builder ??= ilGenerator.DeclareLocal(GetLocalBuilderType(v.type));
+
+            if (newobj == null)
+                ilGenerator.Emit(OpCodes.Ldarg_0);
+            else
+                ilGenerator.Emit(OpCodes.Ldloc, newobj);
+
+            if (v.isArg)
+                ilGenerator.EmitStarg(m.ArgMap[slot]);
+            else
+                ilGenerator.Emit(OpCodes.Stloc, v.builder);
         }
 
         LocalVar StoreLocal(int instructionIndex)

@@ -308,6 +308,32 @@ namespace IKVM.Tests.Runtime
         }
 
         [TestMethod]
+        public void LocalsOfTwoConstructorCallsFollowMerge()
+        {
+            var c = new TestClassBuilder("LocalNewTwiceRead");
+            c.AddMethod("m", "()Ljava/lang/Object;", 2, 1, (code, handlers) =>
+            {
+                for (int i = 0; i < 2; i++)
+                {
+                    code.New(c.Class("java/lang/Object"));
+                    code.Dup();
+                    code.Astore0();
+                    code.InvokeSpecial(c.Constants.GetOrAddMethodref("java/lang/Object", "<init>", "()V"));
+                    code.Aload0();
+                    if (i == 0)
+                        code.Pop();
+                }
+
+                code.Areturn();
+            });
+
+            // each load reads the local that the call before it initializes, although the two locals are merged
+            var (m, locals) = Analyze(c, "m", "()Ljava/lang/Object;");
+            locals.GetLocalVarsForInvokeSpecial(3)[0].Should().BeSameAs(locals.GetLocalVar(4));
+            locals.GetLocalVarsForInvokeSpecial(9)[0].Should().BeSameAs(locals.GetLocalVar(10));
+        }
+
+        [TestMethod]
         public void InvokeSpecialWithoutLocalsReportsNone()
         {
             var c = new TestClassBuilder("LocalNoNew");

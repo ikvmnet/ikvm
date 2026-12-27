@@ -157,7 +157,7 @@ namespace IKVM.Runtime
                     if (localStoreReaders[i].Length > 0)
                         v = localByStoreSite[MakeKey(localStoreReaders[i][0], instructions[i].NormalizedArg1)];
                 }
-                else if (opcode == NormalizedOpCode.InvokeSpecial || opcode == NormalizedOpCode.DynamicInvokeSpecial)
+                else if (IsInvokeSpecial(opcode))
                 {
                     LocalVar[] row = null;
                     for (int j = 0; j < method.MaxLocals; j++)
@@ -165,7 +165,7 @@ namespace IKVM.Runtime
                         if (localByStoreSite.TryGetValue(MakeKey(i, j), out var local))
                         {
                             row ??= new LocalVar[method.MaxLocals];
-                            row[j] = local;
+                            row[j] = forwarders != null && forwarders.TryGetValue(local, out var target) ? target : local;
                         }
                     }
 
@@ -267,6 +267,18 @@ namespace IKVM.Runtime
                 NormalizedOpCode.Lstore or
                 NormalizedOpCode.Fstore or
                 NormalizedOpCode.Dstore;
+        }
+
+        /// <summary>
+        /// Gets whether the instruction is an invokespecial, also in the forms the analyzer gives a call to a missing class
+        /// and a call that only the host of an anonymous class may make.
+        /// </summary>
+        static bool IsInvokeSpecial(NormalizedOpCode bc)
+        {
+            return bc is
+                NormalizedOpCode.InvokeSpecial or
+                NormalizedOpCode.DynamicInvokeSpecial or
+                NormalizedOpCode.PrivilegedInvokeSpecial;
         }
 
         struct FindLocalVarState
@@ -475,7 +487,7 @@ namespace IKVM.Runtime
                                     state[exceptions[j].HandlerIndex].Merge(curr);
                         }
 
-                        if (instructions[i].NormalizedOpCode == NormalizedOpCode.InvokeSpecial)
+                        if (IsInvokeSpecial(instructions[i].NormalizedOpCode))
                         {
                             var cpi = method.ClassFile.GetMethodref(instructions[i].Arg1);
                             if (ReferenceEquals(cpi.Name, StringConstants.INIT))
@@ -563,7 +575,7 @@ namespace IKVM.Runtime
             if (store == -1)
                 return codeInfo.GetLocalType(0, localIndex);
 
-            if (method.Instructions[store].NormalizedOpCode == NormalizedOpCode.InvokeSpecial)
+            if (IsInvokeSpecial(method.Instructions[store].NormalizedOpCode))
                 return codeInfo.GetLocalType(store + 1, localIndex);
 
             Debug.Assert(IsStoreLocal(method.Instructions[store].NormalizedOpCode));
