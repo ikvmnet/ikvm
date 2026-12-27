@@ -1199,15 +1199,23 @@ namespace IKVM.CoreLib.Jvm
                         }
                         catch (VerifyException x)
                         {
-                            var opcode = instructions[i].NormalizedOpCode.ToString();
-                            if (opcode.StartsWith("__"))
-                                opcode = opcode.Substring(2);
-
-                            throw new VerifyException($"{x.Message} (class: {_classFile.Name}, method: {_classFileMethod.Name}, signature: {_classFileMethod.Signature}, offset: {instructions[i].PC}, instruction: {opcode})", x);
+                            throw AddLocation(x, i);
                         }
                     }
                 }
             }
+        }
+
+        /// <summary>
+        /// Creates an exception that adds the instruction at which verification failed to the message.
+        /// </summary>
+        /// <param name="x"></param>
+        /// <param name="index"></param>
+        /// <returns></returns>
+        VerifyException AddLocation(VerifyException x, int index)
+        {
+            var instruction = _classFileMethod.Instructions[index];
+            return new VerifyException($"{x.Message} (class: {_classFile.Name}, method: {_classFileMethod.Name}, signature: {_classFileMethod.Signature}, offset: {instruction.PC}, instruction: {instruction.NormalizedOpCode})", x);
         }
 
         void MergeExceptionHandler(int exceptionIndex, ref InstructionState<TTypeSystem, TType, TMember, TField, TMethod> curr)
@@ -1266,11 +1274,7 @@ namespace IKVM.CoreLib.Jvm
                     }
                     catch (VerifyException x)
                     {
-                        var opcode = instructions[i].NormalizedOpCode.ToString();
-                        if (opcode.StartsWith("__"))
-                            opcode = opcode.Substring(2);
-
-                        throw new VerifyException($"{x.Message} (class: {_classFile.Name}, method: {_classFileMethod.Name}, signature: {_classFileMethod.Signature}, offset: {instructions[i].PC}, instruction: {opcode})", x);
+                        throw AddLocation(x, i);
                     }
                 }
             }
@@ -1409,155 +1413,41 @@ namespace IKVM.CoreLib.Jvm
                 stack.PopType(args[j]);
         }
 
-        protected ConstantPoolItemInvokeDynamic<TTypeSystem, TType, TMember, TField, TMethod> GetInvokeDynamic(int index)
+        /// <summary>
+        /// Gets the constant in the given slot.
+        /// </summary>
+        /// <param name="slot"></param>
+        /// <returns></returns>
+        /// <exception cref="VerifyException">The slot does not hold a constant of the expected kind.</exception>
+        TItem GetConstant<TItem>(int slot)
+            where TItem : ConstantPoolItem<TTypeSystem, TType, TMember, TField, TMethod>
         {
-            try
-            {
-                var item = _classFile.GetInvokeDynamic(new InvokeDynamicConstantHandle(checked((ushort)index)));
-                if (item != null)
-                {
-                    return item;
-                }
-            }
-            catch (OverflowException)
-            {
-                // constant pool index out of range
-            }
-            catch (InvalidCastException)
-            {
-                // constant pool index not of proper type
-            }
-            catch (IndexOutOfRangeException)
-            {
-                // constant pool index out of range
-            }
-            catch (InvalidOperationException)
-            {
-                // specified constant pool entry doesn't contain a constant
-            }
-            catch (NullReferenceException)
-            {
-                // specified constant pool entry is empty (entry 0 or the filler following a wide entry)
-            }
+            if (slot >= 0 && slot < _classFile.Constants.SlotCount && _classFile.GetConstantPoolItem(new ConstantHandle(ConstantKind.Unknown, (ushort)slot)) is TItem item)
+                return item;
 
             throw new VerifyException("Illegal constant pool index");
         }
 
-        protected ConstantPoolItemMI<TTypeSystem, TType, TMember, TField, TMethod> GetMethodref(int index)
-        {
-            try
-            {
-                var item = _classFile.GetMethodref(new MethodrefConstantHandle(checked((ushort)index)));
-                if (item != null)
-                    return item;
-            }
-            catch (OverflowException)
-            {
-                // constant pool index out of range
-            }
-            catch (InvalidCastException)
-            {
-                // constant pool index not of proper type
-            }
-            catch (IndexOutOfRangeException)
-            {
-                // constant pool index out of range
-            }
-            catch (InvalidOperationException)
-            {
-                // specified constant pool entry doesn't contain a constant
-            }
-            catch (NullReferenceException)
-            {
-                // specified constant pool entry is empty (entry 0 or the filler following a wide entry)
-            }
+        protected ConstantPoolItemInvokeDynamic<TTypeSystem, TType, TMember, TField, TMethod> GetInvokeDynamic(int slot) => GetConstant<ConstantPoolItemInvokeDynamic<TTypeSystem, TType, TMember, TField, TMethod>>(slot);
 
-            throw new VerifyException("Illegal constant pool index");
-        }
+        protected ConstantPoolItemMI<TTypeSystem, TType, TMember, TField, TMethod> GetMethodref(int slot) => GetConstant<ConstantPoolItemMI<TTypeSystem, TType, TMember, TField, TMethod>>(slot);
 
-        protected ConstantPoolItemFieldref<TTypeSystem, TType, TMember, TField, TMethod> GetFieldref(int index)
-        {
-            try
-            {
-                var item = _classFile.GetFieldref(new FieldrefConstantHandle(checked((ushort)index)));
-                if (item != null)
-                    return item;
-            }
-            catch (OverflowException)
-            {
-                // constant pool index out of range
-            }
-            catch (InvalidCastException)
-            {
-                // constant pool index not of proper type
-            }
-            catch (IndexOutOfRangeException)
-            {
-                // constant pool index out of range
-            }
-            catch (InvalidOperationException)
-            {
-                // specified constant pool entry doesn't contain a constant
-            }
-            catch (NullReferenceException)
-            {
-                // specified constant pool entry is empty (entry 0 or the filler following a wide entry)
-            }
-
-            throw new VerifyException("Illegal constant pool index");
-        }
+        protected ConstantPoolItemFieldref<TTypeSystem, TType, TMember, TField, TMethod> GetFieldref(int slot) => GetConstant<ConstantPoolItemFieldref<TTypeSystem, TType, TMember, TField, TMethod>>(slot);
 
         protected ConstantType GetConstantPoolConstantType(int slot)
         {
             try
             {
-                return _classFile.GetConstantPoolConstantType(new ConstantHandle(ConstantKind.Unknown, checked((ushort)slot)));
-            }
-            catch (OverflowException)
-            {
-                // constant pool index out of range
-            }
-            catch (IndexOutOfRangeException)
-            {
-                // constant pool index out of range
+                return GetConstant<ConstantPoolItem<TTypeSystem, TType, TMember, TField, TMethod>>(slot).ConstantType;
             }
             catch (InvalidOperationException)
             {
-                // specified constant pool entry doesn't contain a constant
+                // the constant is of a kind that cannot be loaded, such as a Fieldref
+                throw new VerifyException("Illegal constant pool index");
             }
-            catch (NullReferenceException)
-            {
-                // specified constant pool entry is empty (entry 0 or the filler following a wide entry)
-            }
-
-            throw new VerifyException("Illegal constant pool index");
         }
 
-        protected TType GetConstantPoolClassType(int slot)
-        {
-            try
-            {
-                return _classFile.GetConstantPoolClassType(new ClassConstantHandle(checked((ushort)slot)));
-            }
-            catch (OverflowException)
-            {
-                // constant pool index out of range
-            }
-            catch (InvalidCastException)
-            {
-                // constant pool index out of range
-            }
-            catch (IndexOutOfRangeException)
-            {
-                // specified constant pool entry doesn't contain a constant
-            }
-            catch (NullReferenceException)
-            {
-                // specified constant pool entry is empty (entry 0 or the filler following a wide entry)
-            }
-
-            throw new VerifyException("Illegal constant pool index");
-        }
+        protected TType GetConstantPoolClassType(int slot) => GetConstant<ConstantPoolItemClass<TTypeSystem, TType, TMember, TField, TMethod>>(slot).GetClassType()!;
 
         protected TType GetConstantPoolClassType(ClassConstantHandle handle)
         {
