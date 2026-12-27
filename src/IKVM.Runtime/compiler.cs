@@ -1919,16 +1919,16 @@ namespace IKVM.Runtime
                         ilGenerator.EmitBgt(block.GetLabel(instr.TargetIndex));
                         break;
                     case NormalizedOpCode.Ifle:
-                        ilGenerator.Emit_if_le_lt_ge_gt(CodeEmitter.Comparison.LessOrEqual, block.GetLabel(instr.TargetIndex));
+                        ilGenerator.Emit_if_le_lt_ge_gt(CodeEmitterComparison.LessOrEqual, block.GetLabel(instr.TargetIndex));
                         break;
                     case NormalizedOpCode.Iflt:
-                        ilGenerator.Emit_if_le_lt_ge_gt(CodeEmitter.Comparison.LessThan, block.GetLabel(instr.TargetIndex));
+                        ilGenerator.Emit_if_le_lt_ge_gt(CodeEmitterComparison.LessThan, block.GetLabel(instr.TargetIndex));
                         break;
                     case NormalizedOpCode.Ifge:
-                        ilGenerator.Emit_if_le_lt_ge_gt(CodeEmitter.Comparison.GreaterOrEqual, block.GetLabel(instr.TargetIndex));
+                        ilGenerator.Emit_if_le_lt_ge_gt(CodeEmitterComparison.GreaterOrEqual, block.GetLabel(instr.TargetIndex));
                         break;
                     case NormalizedOpCode.Ifgt:
-                        ilGenerator.Emit_if_le_lt_ge_gt(CodeEmitter.Comparison.GreaterThan, block.GetLabel(instr.TargetIndex));
+                        ilGenerator.Emit_if_le_lt_ge_gt(CodeEmitterComparison.GreaterThan, block.GetLabel(instr.TargetIndex));
                         break;
                     case NormalizedOpCode.Ifne:
                     case NormalizedOpCode.IfNonNull:

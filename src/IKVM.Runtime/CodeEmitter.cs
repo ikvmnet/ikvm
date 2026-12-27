@@ -24,26 +24,39 @@
 using System;
 using System.Collections.Generic;
 using System.Runtime.InteropServices;
-using System.Diagnostics.SymbolStore;
 using System.Diagnostics;
 
 #if IMPORTER
-using IKVM.Reflection;
 using IKVM.Reflection.Emit;
-
-using Type = IKVM.Reflection.Type;
 #else
-using System.Reflection;
 using System.Reflection.Emit;
 #endif
 
 namespace IKVM.Runtime
 {
 
-    sealed class CodeEmitter
+    /// <summary>
+    /// Buffers the code of a method, optimizes it, and replays it into an
+    /// <see cref="ICodeSink{TClrType, TClrField, TClrMethod}"/>.
+    /// </summary>
+    /// <remarks>
+    /// The .NET types, fields and methods that the code refers to are type parameters, because the runtime and the importer
+    /// take them from different reflection libraries, and a test from neither. The emitter passes them on to the sink; the
+    /// little that it has to know about them is in its abstract members.
+    /// The three must be different types, and none may be a base type of another or a type that other operands have, such as a
+    /// string, because the replay tells by the type of an operand what it is.
+    /// <typeparamref name="TClrType"/> is <c>notnull</c> and not <c>class</c>, so that <c>==</c> between two types does not
+    /// compile: it would compare references, but in IKVM.Reflection a type builder and the type it creates are two objects for
+    /// the same type. Use <see cref="IsSameType"/>.
+    /// </remarks>
+    /// <typeparam name="TClrType">The representation of a .NET type.</typeparam>
+    /// <typeparam name="TClrField">The representation of a .NET field.</typeparam>
+    /// <typeparam name="TClrMethod">The representation of a .NET method or constructor.</typeparam>
+    abstract class CodeEmitter<TClrType, TClrField, TClrMethod>
+        where TClrType : notnull
+        where TClrField : class
+        where TClrMethod : class
     {
-
-        readonly RuntimeContext context;
 
         /// <summary>
         /// The largest instruction list kept for reuse, so that a thread holds on to at most this many entries.
@@ -57,10 +70,8 @@ namespace IKVM.Runtime
         [ThreadStatic]
         static List<OpCodeWrapper> cachedCode;
 
-        ILGenerator ilgen_real;
         IKVM.Attributes.LineNumberTableAttribute.LineNumberWriter linenums;
-        CodeEmitterLocal[] tempLocals; // allocated when first used
-        ISymbolDocumentWriter symbols;
+        CodeEmitterLocal<TClrType>[] tempLocals; // allocated when first used
         List<OpCodeWrapper> code = TakeCachedCode();
 
         /// <summary>
@@ -154,7 +165,7 @@ namespace IKVM.Runtime
 
             internal CodeEmitterLabel[] Labels => (CodeEmitterLabel[])data;
 
-            internal CodeEmitterLocal Local => (CodeEmitterLocal)data;
+            internal CodeEmitterLocal<TClrType> Local => (CodeEmitterLocal<TClrType>)data;
 
             internal bool MatchLocal(OpCodeWrapper other) => data == other.data;
 
@@ -166,7 +177,7 @@ namespace IKVM.Runtime
 
             internal long ValueInt64 => (long)data;
 
-            internal Type Type => (Type)data;
+            internal TClrType Type => (TClrType)data;
 
             /// <inheritdoc />
             public override string ToString() => pseudo == CodeType.OpCode ? opcode.ToString() + " " + data : pseudo.ToString() + " " + data;
@@ -177,33 +188,62 @@ namespace IKVM.Runtime
         {
 
             internal readonly CallingConvention unmanagedCallConv;
-            internal readonly Type returnType;
-            internal readonly Type[] parameterTypes;
+            internal readonly TClrType returnType;
+            internal readonly TClrType[] parameterTypes;
 
-            internal CalliWrapper(CallingConvention unmanagedCallConv, Type returnType, Type[] parameterTypes)
+            internal CalliWrapper(CallingConvention unmanagedCallConv, TClrType returnType, TClrType[] parameterTypes)
             {
                 this.unmanagedCallConv = unmanagedCallConv;
                 this.returnType = returnType;
-                this.parameterTypes = parameterTypes == null ? null : (Type[])parameterTypes.Clone();
+                this.parameterTypes = parameterTypes == null ? null : (TClrType[])parameterTypes.Clone();
             }
 
         }
 
         /// <summary>
-        /// Initializes a new instance.
+        /// Gets the type <see cref="long"/>.
         /// </summary>
-        /// <param name="context"></param>
-        /// <param name="ilgen"></param>
-        public CodeEmitter(RuntimeContext context, ILGenerator ilgen)
-        {
-            this.context = context;
-            this.ilgen_real = ilgen;
-        }
+        internal abstract TClrType Int64Type { get; }
 
         /// <summary>
-        /// Gets the <see cref="RuntimeContext"/> that hosts this code emitter.
+        /// Gets the type <see cref="float"/>.
         /// </summary>
-        public RuntimeContext Context => context;
+        internal abstract TClrType SingleType { get; }
+
+        /// <summary>
+        /// Gets the type <see cref="double"/>.
+        /// </summary>
+        internal abstract TClrType DoubleType { get; }
+
+        /// <summary>
+        /// Gets the method <see cref="object.ToString"/>.
+        /// </summary>
+        internal abstract TClrMethod ObjectToStringMethod { get; }
+
+        /// <summary>
+        /// Gets the method <see cref="System.Threading.Monitor.Enter(object)"/>.
+        /// </summary>
+        internal abstract TClrMethod MonitorEnterMethod { get; }
+
+        /// <summary>
+        /// Gets the method <see cref="System.Threading.Monitor.Exit(object)"/>.
+        /// </summary>
+        internal abstract TClrMethod MonitorExitMethod { get; }
+
+        /// <summary>
+        /// Gets the method <see cref="System.Threading.Thread.MemoryBarrier"/>.
+        /// </summary>
+        internal abstract TClrMethod MemoryBarrierMethod { get; }
+
+        /// <summary>
+        /// Returns whether two types are the same.
+        /// </summary>
+        internal abstract bool IsSameType(TClrType a, TClrType b);
+
+        /// <summary>
+        /// Defines a label.
+        /// </summary>
+        internal abstract CodeEmitterLabel DefineLabel();
 
         private void EmitPseudoOpCode(CodeType type, object data)
         {
@@ -219,7 +259,7 @@ namespace IKVM.Runtime
         /// Writes a pseudo-instruction to the sink.
         /// </summary>
         void RealEmitPseudoOpCode<TSink>(CodeType type, object data, ref TSink sink)
-            where TSink : struct, ICodeSink
+            where TSink : struct, ICodeSink<TClrType, TClrField, TClrMethod>
         {
             switch (type)
             {
@@ -230,7 +270,7 @@ namespace IKVM.Runtime
                     sink.EndScope();
                     break;
                 case CodeType.DeclareLocal:
-                    sink.DeclareLocal((CodeEmitterLocal)data);
+                    sink.DeclareLocal((CodeEmitterLocal<TClrType>)data);
                     break;
                 case CodeType.ReleaseTempLocal:
                     break;
@@ -246,7 +286,7 @@ namespace IKVM.Runtime
                     sink.BeginExceptionBlock();
                     break;
                 case CodeType.BeginCatchBlock:
-                    sink.BeginCatchBlock((Type)data);
+                    sink.BeginCatchBlock((TClrType)data);
                     break;
                 case CodeType.BeginFaultBlock:
                     sink.BeginFaultBlock();
@@ -259,13 +299,13 @@ namespace IKVM.Runtime
                     sink.Emit(OpCodes.Br_S, (sbyte)-2); // bogus target of implicit leave
                     break;
                 case CodeType.MemoryBarrier:
-                    sink.Emit(OpCodes.Call, context.CodeEmitterFactory.MemoryBarrierMethod);
+                    sink.Emit(OpCodes.Call, MemoryBarrierMethod);
                     break;
                 case CodeType.MonitorEnter:
-                    sink.Emit(OpCodes.Call, context.CodeEmitterFactory.MonitorEnterMethod);
+                    sink.Emit(OpCodes.Call, MonitorEnterMethod);
                     break;
                 case CodeType.MonitorExit:
-                    sink.Emit(OpCodes.Call, context.CodeEmitterFactory.MonitorExitMethod);
+                    sink.Emit(OpCodes.Call, MonitorExitMethod);
                     break;
                 case CodeType.TailCallPrevention:
                     sink.Emit(OpCodes.Ldnull);
@@ -283,7 +323,7 @@ namespace IKVM.Runtime
         /// Writes an instruction to the sink, with the overload for the type of its operand.
         /// </summary>
         void RealEmitOpCode<TSink>(OpCode opcode, object arg, ref TSink sink)
-            where TSink : struct, ICodeSink
+            where TSink : struct, ICodeSink<TClrType, TClrField, TClrMethod>
         {
             if (arg == null)
             {
@@ -297,11 +337,11 @@ namespace IKVM.Runtime
             {
                 sink.Emit(opcode, l);
             }
-            else if (arg is MethodBase method)
+            else if (arg is TClrMethod method)
             {
                 sink.Emit(opcode, method);
             }
-            else if (arg is FieldInfo field)
+            else if (arg is TClrField field)
             {
                 sink.Emit(opcode, field);
             }
@@ -329,11 +369,11 @@ namespace IKVM.Runtime
             {
                 sink.Emit(opcode, s);
             }
-            else if (arg is Type type)
+            else if (arg is TClrType type)
             {
                 sink.Emit(opcode, type);
             }
-            else if (arg is CodeEmitterLocal local)
+            else if (arg is CodeEmitterLocal<TClrType> local)
             {
                 sink.Emit(opcode, local);
             }
@@ -357,6 +397,11 @@ namespace IKVM.Runtime
 
         void OptimizePatterns()
         {
+            // the operand types of the compare patterns
+            var doubleType = DoubleType;
+            var singleType = SingleType;
+            var int64Type = Int64Type;
+
             SetLabelRefCounts();
             for (int i = 1; i < code.Count; i++)
             {
@@ -389,17 +434,17 @@ namespace IKVM.Runtime
                     code[i] = new OpCodeWrapper(OpCodes.Ldc_I4, code[i].ValueInt32 & code[i + 1].ValueInt32);
                     code.RemoveRange(i + 1, 2);
                 }
-                else if (MatchCompare(i, OpCodes.Cgt, OpCodes.Clt_Un, context.Types.Double)     // dcmpl
-                    || MatchCompare(i, OpCodes.Cgt, OpCodes.Clt_Un, context.Types.Single))      // fcmpl
+                else if (MatchCompare(i, OpCodes.Cgt, OpCodes.Clt_Un, doubleType)     // dcmpl
+                    || MatchCompare(i, OpCodes.Cgt, OpCodes.Clt_Un, singleType))      // fcmpl
                 {
                     PatchCompare(i, OpCodes.Ble_Un, OpCodes.Blt_Un, OpCodes.Bge, OpCodes.Bgt);
                 }
-                else if (MatchCompare(i, OpCodes.Cgt_Un, OpCodes.Clt, context.Types.Double)     // dcmpg
-                    || MatchCompare(i, OpCodes.Cgt_Un, OpCodes.Clt, context.Types.Single))      // fcmpg
+                else if (MatchCompare(i, OpCodes.Cgt_Un, OpCodes.Clt, doubleType)     // dcmpg
+                    || MatchCompare(i, OpCodes.Cgt_Un, OpCodes.Clt, singleType))      // fcmpg
                 {
                     PatchCompare(i, OpCodes.Ble, OpCodes.Blt, OpCodes.Bge_Un, OpCodes.Bgt_Un);
                 }
-                else if (MatchCompare(i, OpCodes.Cgt, OpCodes.Clt, context.Types.Int64))        // lcmp
+                else if (MatchCompare(i, OpCodes.Cgt, OpCodes.Clt, int64Type))        // lcmp
                 {
                     PatchCompare(i, OpCodes.Ble, OpCodes.Blt, OpCodes.Bge, OpCodes.Bgt);
                 }
@@ -453,9 +498,9 @@ namespace IKVM.Runtime
                     }
                 }
                 else if (code[i].opcode == OpCodes.Box
-                    && code[i + 1].opcode == OpCodes.Unbox && code[i + 1].Type == code[i].Type)
+                    && code[i + 1].opcode == OpCodes.Unbox && IsSameType(code[i + 1].Type, code[i].Type))
                 {
-                    CodeEmitterLocal local = new CodeEmitterLocal(code[i].Type);
+                    var local = new CodeEmitterLocal<TClrType>(code[i].Type);
                     code[i] = new OpCodeWrapper(OpCodes.Stloc, local);
                     code[i + 1] = new OpCodeWrapper(OpCodes.Ldloca, local);
                 }
@@ -464,14 +509,14 @@ namespace IKVM.Runtime
                     && code[i + 1].opcode == OpCodes.Dup
                     && code[i + 2].opcode == OpCodes.Brtrue
                     && code[i + 3].opcode == OpCodes.Pop
-                    && code[i + 4].opcode == OpCodes.Ldloca && code[i + 4].Local.LocalType == code[i + 0].Type
-                    && code[i + 5].opcode == OpCodes.Initobj && code[i + 5].Type == code[i + 0].Type
+                    && code[i + 4].opcode == OpCodes.Ldloca && IsSameType(code[i + 4].Local.LocalType, code[i + 0].Type)
+                    && code[i + 5].opcode == OpCodes.Initobj && IsSameType(code[i + 5].Type, code[i + 0].Type)
                     && code[i + 6].opcode == OpCodes.Ldloc && code[i + 6].Local == code[i + 4].Local
                     && code[i + 7].pseudo == CodeType.ReleaseTempLocal && code[i + 7].Local == code[i + 6].Local
                     && code[i + 8].opcode == OpCodes.Br
                     && code[i + 9].pseudo == CodeType.Label && code[i + 9].MatchLabel(code[i + 2]) && code[i + 9].Label.Temp == 1
-                    && code[i + 10].opcode == OpCodes.Unbox && code[i + 10].Type == code[i + 0].Type
-                    && code[i + 11].opcode == OpCodes.Ldobj && code[i + 11].Type == code[i + 0].Type
+                    && code[i + 10].opcode == OpCodes.Unbox && IsSameType(code[i + 10].Type, code[i + 0].Type)
+                    && code[i + 11].opcode == OpCodes.Ldobj && IsSameType(code[i + 11].Type, code[i + 0].Type)
                     && code[i + 12].pseudo == CodeType.Label && code[i + 12].MatchLabel(code[i + 8]) && code[i + 12].Label.Temp == 1)
                 {
                     code.RemoveRange(i, 13);
@@ -542,10 +587,10 @@ namespace IKVM.Runtime
             }
         }
 
-        bool MatchCompare(int index, OpCode cmp1, OpCode cmp2, Type type)
+        bool MatchCompare(int index, OpCode cmp1, OpCode cmp2, TClrType type)
         {
-            return code[index].opcode == OpCodes.Stloc && code[index].Local.LocalType == type
-                && code[index + 1].opcode == OpCodes.Stloc && code[index + 1].Local.LocalType == type
+            return code[index].opcode == OpCodes.Stloc && IsSameType(code[index].Local.LocalType, type)
+                && code[index + 1].opcode == OpCodes.Stloc && IsSameType(code[index + 1].Local.LocalType, type)
                 && code[index + 2].opcode == OpCodes.Ldloc && code[index + 2].MatchLocal(code[index + 1])
                 && code[index + 3].opcode == OpCodes.Ldloc && code[index + 3].MatchLocal(code[index])
                 && code[index + 4].opcode == cmp1
@@ -813,15 +858,6 @@ namespace IKVM.Runtime
         }
 
         /// <summary>
-        /// Optimizes the buffered instructions and writes them to this emitter's <see cref="ILGenerator"/>.
-        /// </summary>
-        internal void DoEmit()
-        {
-            var sink = new ILGeneratorSink(ilgen_real, symbols);
-            DoEmit(ref sink);
-        }
-
-        /// <summary>
         /// Optimizes the buffered instructions and replays them into <paramref name="sink"/>. An emitter is replayed once: its
         /// instructions are gone afterwards.
         /// </summary>
@@ -829,7 +865,7 @@ namespace IKVM.Runtime
         /// <param name="sink"></param>
         /// <exception cref="InvalidOperationException">The emitter was replayed before.</exception>
         internal void DoEmit<TSink>(ref TSink sink)
-            where TSink : struct, ICodeSink
+            where TSink : struct, ICodeSink<TClrType, TClrField, TClrMethod>
         {
             if (code == null)
                 throw new InvalidOperationException("The code emitter was replayed before.");
@@ -870,21 +906,14 @@ namespace IKVM.Runtime
             CacheCode();
         }
 
-        internal void DefineSymbolDocument(ModuleBuilder module, string url, Guid language, Guid languageVendor, Guid documentType)
+        internal CodeEmitterLocal<TClrType> UnsafeAllocTempLocal(TClrType type)
         {
-#if NETFRAMEWORK || IMPORTER
-            symbols = module.DefineDocument(url, language, languageVendor, documentType);
-#endif
-        }
-
-        internal CodeEmitterLocal UnsafeAllocTempLocal(Type type)
-        {
-            tempLocals ??= new CodeEmitterLocal[32];
+            tempLocals ??= new CodeEmitterLocal<TClrType>[32];
 
             int free = -1;
             for (int i = 0; i < tempLocals.Length; i++)
             {
-                CodeEmitterLocal lb = tempLocals[i];
+                var lb = tempLocals[i];
                 if (lb == null)
                 {
                     if (free == -1)
@@ -892,12 +921,12 @@ namespace IKVM.Runtime
                         free = i;
                     }
                 }
-                else if (lb.LocalType == type)
+                else if (IsSameType(lb.LocalType, type))
                 {
                     return lb;
                 }
             }
-            CodeEmitterLocal lb1 = DeclareLocal(type);
+            var lb1 = DeclareLocal(type);
             if (free != -1)
             {
                 tempLocals[free] = lb1;
@@ -905,14 +934,14 @@ namespace IKVM.Runtime
             return lb1;
         }
 
-        internal CodeEmitterLocal AllocTempLocal(Type type)
+        internal CodeEmitterLocal<TClrType> AllocTempLocal(TClrType type)
         {
             if (tempLocals != null)
             {
                 for (int i = 0; i < tempLocals.Length; i++)
                 {
                     var lb = tempLocals[i];
-                    if (lb != null && lb.LocalType == type)
+                    if (lb != null && IsSameType(lb.LocalType, type))
                     {
                         tempLocals[i] = null;
                         return lb;
@@ -920,25 +949,25 @@ namespace IKVM.Runtime
                 }
             }
 
-            return new CodeEmitterLocal(type);
+            return new CodeEmitterLocal<TClrType>(type);
         }
 
         internal void ReleaseTempLocal(CodeEmitterLocal lb)
         {
             EmitPseudoOpCode(CodeType.ReleaseTempLocal, lb);
 
-            tempLocals ??= new CodeEmitterLocal[32];
+            tempLocals ??= new CodeEmitterLocal<TClrType>[32];
             for (int i = 0; i < tempLocals.Length; i++)
             {
                 if (tempLocals[i] == null)
                 {
-                    tempLocals[i] = lb;
+                    tempLocals[i] = (CodeEmitterLocal<TClrType>)lb;
                     break;
                 }
             }
         }
 
-        internal void BeginCatchBlock(Type exceptionType)
+        internal void BeginCatchBlock(TClrType exceptionType)
         {
             EmitPseudoOpCode(CodeType.BeginCatchBlock, exceptionType);
         }
@@ -963,16 +992,11 @@ namespace IKVM.Runtime
             EmitPseudoOpCode(CodeType.BeginScope, null);
         }
 
-        internal CodeEmitterLocal DeclareLocal(Type localType)
+        internal CodeEmitterLocal<TClrType> DeclareLocal(TClrType localType)
         {
-            var local = new CodeEmitterLocal(localType);
+            var local = new CodeEmitterLocal<TClrType>(localType);
             EmitPseudoOpCode(CodeType.DeclareLocal, local);
             return local;
-        }
-
-        internal CodeEmitterLabel DefineLabel()
-        {
-            return new CodeEmitterLabel(ilgen_real.DefineLabel());
         }
 
         internal void Emit(OpCode opcode)
@@ -985,9 +1009,12 @@ namespace IKVM.Runtime
             EmitOpCode(OpCodes.Unaligned, alignment);
         }
 
-        internal void Emit(OpCode opcode, MethodBase mb)
+        /// <summary>
+        /// Emits an instruction whose operand is a method or constructor, or that has no operand if it is <c>null</c>.
+        /// </summary>
+        internal void Emit(OpCode opcode, TClrMethod method)
         {
-            EmitOpCode(opcode, mb);
+            EmitOpCode(opcode, method);
         }
 
         internal void EmitLdc_R8(double arg)
@@ -995,7 +1022,10 @@ namespace IKVM.Runtime
             EmitOpCode(OpCodes.Ldc_R8, arg);
         }
 
-        internal void Emit(OpCode opcode, FieldInfo field)
+        /// <summary>
+        /// Emits an instruction whose operand is a field, or that has no operand if it is <c>null</c>.
+        /// </summary>
+        internal void Emit(OpCode opcode, TClrField field)
         {
             EmitOpCode(opcode, field);
         }
@@ -1138,12 +1168,15 @@ namespace IKVM.Runtime
             EmitOpCode(opcode, arg);
         }
 
-        internal void Emit(OpCode opcode, Type cls)
+        /// <summary>
+        /// Emits an instruction whose operand is a type, or that has no operand if it is <c>null</c>.
+        /// </summary>
+        internal void Emit(OpCode opcode, TClrType type)
         {
-            EmitOpCode(opcode, cls);
+            EmitOpCode(opcode, type);
         }
 
-        internal void EmitCalli(OpCode opcode, CallingConvention unmanagedCallConv, Type returnType, Type[] parameterTypes)
+        internal void EmitCalli(OpCode opcode, CallingConvention unmanagedCallConv, TClrType returnType, TClrType[] parameterTypes)
         {
             EmitOpCode(opcode, new CalliWrapper(unmanagedCallConv, returnType, parameterTypes));
         }
@@ -1163,69 +1196,45 @@ namespace IKVM.Runtime
             EmitPseudoOpCode(CodeType.Label, loc);
         }
 
-        internal void ThrowException(Type excType)
+        /// <summary>
+        /// Makes <paramref name="line"/> the source line of the code from here on.
+        /// </summary>
+        internal virtual void SetLineNumber(ushort line)
         {
-            Emit(OpCodes.Newobj, excType.GetConstructor(Type.EmptyTypes));
-            Emit(OpCodes.Throw);
-        }
-
-        internal void SetLineNumber(ushort line)
-        {
-#if NETFRAMEWORK || IMPORTER
-            if (symbols != null)
-                EmitPseudoOpCode(CodeType.SequencePoint, (int)line);
-#endif
-
             EmitPseudoOpCode(CodeType.LineNumber, (int)line);
         }
+
+        /// <summary>
+        /// Marks a sequence point for a source line, for the debugging symbols.
+        /// </summary>
+        protected void MarkSequencePoint(int line)
+        {
+            EmitPseudoOpCode(CodeType.SequencePoint, line);
+        }
+
+        /// <summary>
+        /// Gets the line numbers of the replayed code, or <c>null</c> if it has none.
+        /// </summary>
+        protected IKVM.Attributes.LineNumberTableAttribute.LineNumberWriter LineNumbers => linenums;
 
         internal byte[] GetLineNumberTable()
         {
             return linenums == null ? null : linenums.ToArray();
         }
 
-#if IMPORTER
-
-        internal void EmitLineNumberTable(MethodBuilder mb)
-        {
-            if (linenums != null)
-                context.AttributeHelper.SetLineNumberTable(mb, linenums);
-        }
-
-#endif
-
         internal void EmitNullCheck()
         {
             // I think this is the most efficient way to generate a NullReferenceException if the reference is null
-            Emit(OpCodes.Ldvirtftn, context.CodeEmitterFactory.ObjectToStringMethod);
+            Emit(OpCodes.Ldvirtftn, ObjectToStringMethod);
             Emit(OpCodes.Pop);
         }
 
-        internal void EmitCastclass(Type type)
+        internal virtual void EmitCastclass(TClrType type)
         {
-            if (context.CodeEmitterFactory.VerboseCastFailureMethod != null)
-            {
-                var lb = DeclareLocal(context.Types.Object);
-                Emit(OpCodes.Stloc, lb);
-                Emit(OpCodes.Ldloc, lb);
-                Emit(OpCodes.Isinst, type);
-                Emit(OpCodes.Dup);
-                var ok = DefineLabel();
-                EmitBrtrue(ok);
-                Emit(OpCodes.Ldloc, lb);
-                EmitBrfalse(ok);    // handle null
-                Emit(OpCodes.Ldtoken, type);
-                Emit(OpCodes.Ldloc, lb);
-                Emit(OpCodes.Call, context.CodeEmitterFactory.VerboseCastFailureMethod);
-                MarkLabel(ok);
-            }
-            else
-            {
-                Emit(OpCodes.Castclass, type);
-            }
+            Emit(OpCodes.Castclass, type);
         }
 
-        internal void EmitUnboxSpecial(Type type)
+        internal void EmitUnboxSpecial(TClrType type)
         {
             // NOTE if the reference is null, we treat it as a default instance of the value type.
             var label1 = DefineLabel();
@@ -1290,43 +1299,35 @@ namespace IKVM.Runtime
             MarkLabel(label2);
         }
 
-        internal void Emit_instanceof(Type type)
+        internal void Emit_instanceof(TClrType type)
         {
             Emit(OpCodes.Isinst, type);
             Emit(OpCodes.Ldnull);
             Emit(OpCodes.Cgt_Un);
         }
 
-        internal enum Comparison
-        {
-            LessOrEqual,
-            LessThan,
-            GreaterOrEqual,
-            GreaterThan
-        }
-
-        internal void Emit_if_le_lt_ge_gt(Comparison comp, CodeEmitterLabel label)
+        internal void Emit_if_le_lt_ge_gt(CodeEmitterComparison comp, CodeEmitterLabel label)
         {
             // don't change this Ldc_I4_0 to Ldc_I4(0) because the optimizer recognizes only this specific pattern
             Emit(OpCodes.Ldc_I4_0);
             switch (comp)
             {
-                case Comparison.LessOrEqual:
+                case CodeEmitterComparison.LessOrEqual:
                     EmitBle(label);
                     break;
-                case Comparison.LessThan:
+                case CodeEmitterComparison.LessThan:
                     EmitBlt(label);
                     break;
-                case Comparison.GreaterOrEqual:
+                case CodeEmitterComparison.GreaterOrEqual:
                     EmitBge(label);
                     break;
-                case Comparison.GreaterThan:
+                case CodeEmitterComparison.GreaterThan:
                     EmitBgt(label);
                     break;
             }
         }
 
-        private void EmitCmp(Type type, OpCode cmp1, OpCode cmp2)
+        private void EmitCmp(TClrType type, OpCode cmp1, OpCode cmp2)
         {
             var value1 = AllocTempLocal(type);
             var value2 = AllocTempLocal(type);
@@ -1345,27 +1346,27 @@ namespace IKVM.Runtime
 
         internal void Emit_lcmp()
         {
-            EmitCmp(context.Types.Int64, OpCodes.Cgt, OpCodes.Clt);
+            EmitCmp(Int64Type, OpCodes.Cgt, OpCodes.Clt);
         }
 
         internal void Emit_fcmpl()
         {
-            EmitCmp(context.Types.Single, OpCodes.Cgt, OpCodes.Clt_Un);
+            EmitCmp(SingleType, OpCodes.Cgt, OpCodes.Clt_Un);
         }
 
         internal void Emit_fcmpg()
         {
-            EmitCmp(context.Types.Single, OpCodes.Cgt_Un, OpCodes.Clt);
+            EmitCmp(SingleType, OpCodes.Cgt_Un, OpCodes.Clt);
         }
 
         internal void Emit_dcmpl()
         {
-            EmitCmp(context.Types.Double, OpCodes.Cgt, OpCodes.Clt_Un);
+            EmitCmp(DoubleType, OpCodes.Cgt, OpCodes.Clt_Un);
         }
 
         internal void Emit_dcmpg()
         {
-            EmitCmp(context.Types.Double, OpCodes.Cgt_Un, OpCodes.Clt);
+            EmitCmp(DoubleType, OpCodes.Cgt_Un, OpCodes.Clt);
         }
 
         internal void Emit_And_I4(int v)

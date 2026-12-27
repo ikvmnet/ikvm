@@ -130,7 +130,7 @@ namespace IKVM.Runtime
                     {
                         if (byrefs[i] != null)
                         {
-                            Type elemType = byrefs[i].LocalType.GetElementType();
+                            Type elemType = parameters[i].ParameterType.GetElementType();
                             ilgen.EmitLdarg(i + 1);
                             ilgen.Emit(OpCodes.Ldloc, byrefs[i]);
                             ilgen.Emit(OpCodes.Ldc_I4_0);
