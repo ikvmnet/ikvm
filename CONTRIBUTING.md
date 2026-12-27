@@ -72,6 +72,14 @@ Prerequisites for building the project:
 + IKVM.Java.Extensions
   Various extension methods and such for bridiging IKVM.Java with .NET patterns and practices.
 
+## Continuous Integration
+
+The OpenJDK tests take most of the time of a CI run, so pull requests and pushes only run part of them: the `core` suite (`java.lang`, `java.util`, `java.io`, `java.nio` and the like, plus a sample of the `langtools` tests), and the `net`, `security`, `desktop` and `management` suites when files of that area change. A change to `ext/openjdk` runs all of them, and so do the nightly run and releases.
+
+To run all of them on a pull request, add the `full-test` label, then push, or re-run the `Test Variables` job of a finished run.
+
+The suites, and the files that add them, are defined in `.github/scripts/Get-TestMatrix.ps1`.
+
 ## Versioning
 
 IKVM uses the Semantic Versioning specification, with a unique twist. Since the project tracks compatibility with the Java SE specification, the major version is always the version of the JDK we claim to support. Otherwise major/breaking IKVM releases are denoted by an increment of the minor version. Other releases are denoted by an increment of the patch version.

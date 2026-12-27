@@ -51,7 +51,8 @@ only executing it is.
 ## Tests
 
 - `src/IKVM.Tests` — unit and interop tests.
-- `src/IKVM.OpenJDK.Tests` — the OpenJDK jtreg suite, split across CI partitions.
+- `src/IKVM.OpenJDK.Tests` — the OpenJDK jtreg suite, split across CI jobs. Pull requests only run part
+  of it; `.github/scripts/Get-TestMatrix.ps1` decides which, and the `full-test` label runs all of it.
 
 jtreg tests that fail intermittently are listed in `src/IKVM.OpenJDK.Tests/jdk/test/ExcludeList.txt`,
 one path per line with a platform scope (`generic-all`, or a comma-separated list such as
