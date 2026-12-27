@@ -32,6 +32,8 @@ using IKVM.CoreLib.Linking;
 using IKVM.CoreLib.Runtime;
 using IKVM.CoreLib.Verification;
 
+using LocalVariable = IKVM.ByteCode.Decoding.LocalVariable;
+
 namespace IKVM.Runtime
 {
 
@@ -57,6 +59,7 @@ namespace IKVM.Runtime
         readonly LocalVar<TJvmType>[/*instructionIndex*/] localVars;
         readonly LocalVar<TJvmType>[/*instructionIndex*/][/*localIndex*/] invokespecialLocalVars;
         readonly LocalVar<TJvmType>[/*index*/] allLocalVars;
+        readonly LocalVarRange<TJvmType>[] ranges;
 
         /// <summary>
         /// Initializes a new instance.
@@ -68,7 +71,9 @@ namespace IKVM.Runtime
         /// <param name="entryFlags">The reachability of the instructions from the method entry, if the caller has it; it is needed only when symbols are emitted.</param>
         internal LocalVarInfo(CodeInfo<TJvmVerifierSystem, TJvmType> ma, Method<TJvmLinkerSystem, TJvmType, TJvmMember, TJvmField, TJvmMethod> method, UntangledExceptionTable exceptions, bool emitSymbols, InstructionFlags[] entryFlags = null)
         {
-            var localStoreReaders = FindLocalVariables(ma, method);
+            // with symbols, the stores that reach the instructions also tell which local holds a variable of the table
+            var hasVariables = emitSymbols && method.LocalVariableTable.Count > 0;
+            var localStoreReaders = FindLocalVariables(ma, method, hasVariables, out var state);
 
             // now that we've done the code flow analysis, we can do a liveness analysis on the local variables
             var instructions = method.Instructions;
@@ -207,6 +212,11 @@ namespace IKVM.Runtime
 
             invokespecialLocalVars = invokespecials;
             allLocalVars = locals.ToArray();
+            ranges = hasVariables ? FindRanges(method, state, localVars, localByStoreSite, forwarders) : [];
+
+            // cleared for the same reason as in Release
+            if (state != null)
+                Array.Clear(state, 0, state.Length);
         }
 
         static void FindLvtEntry(LocalVar<TJvmType> lv, Method<TJvmLinkerSystem, TJvmType, TJvmMember, TJvmField, TJvmMethod> method, int instructionIndex)
@@ -232,6 +242,104 @@ namespace IKVM.Runtime
             }
         }
 
+        /// <summary>
+        /// Finds the instructions in which the variables of the local variable table are in scope, and the local that holds
+        /// each variable there. An entry of the table has more than one range if its variable moves from one local to another,
+        /// because values that no load has in common are kept in different locals, or if it covers instructions that are
+        /// repeated, because the code of a subroutine is copied for every call.
+        /// </summary>
+        /// <param name="method"></param>
+        /// <param name="state">The stores that reach each instruction.</param>
+        /// <param name="localVars">The local that each instruction loads or stores.</param>
+        /// <param name="localByStoreSite">The local of each store, before locals were merged.</param>
+        /// <param name="forwarders">The locals that others were merged into, or <c>null</c> if none were merged.</param>
+        /// <returns></returns>
+        static LocalVarRange<TJvmType>[] FindRanges(Method<TJvmLinkerSystem, TJvmType, TJvmMember, TJvmField, TJvmMethod> method, FindLocalVarState[] state, LocalVar<TJvmType>[] localVars, Dictionary<long, LocalVar<TJvmType>> localByStoreSite, Dictionary<LocalVar<TJvmType>, LocalVar<TJvmType>> forwarders)
+        {
+            var instructions = method.Instructions;
+            var ranges = new List<LocalVarRange<TJvmType>>();
+
+            foreach (var e in method.LocalVariableTable)
+            {
+                // debuggers show 'this' themselves, so the local that a constructor keeps it in gets no name
+                var name = method.ClassFile.GetConstantPoolUtf8String(e.Name);
+                if (name == "this" || e.Slot >= method.MaxLocals)
+                    continue;
+
+                var start = 0;
+                LocalVar<TJvmType> local = null;
+                var stores = new FindLocalVarStoreSite();
+
+                // the last instruction only marks the end of the code, where every range ends at the latest; an entry that covers
+                // it as well is not valid, and has no range
+                for (int i = 0; i < instructions.Length; i++)
+                {
+                    var next = local;
+                    if (instructions[i].PC < e.StartPc || instructions[i].PC >= e.StartPc + e.Length)
+                    {
+                        next = null;
+                        stores = new FindLocalVarStoreSite();
+                    }
+                    else if (state[i].sites != null && state[i].sites[e.Slot].SameAs(stores) == false)
+                    {
+                        // most instructions are reached by the same stores as the one before, and unreachable ones by none
+                        stores = state[i].sites[e.Slot];
+                        next = FindLocal(e, stores.Instructions, local, localByStoreSite, forwarders);
+                    }
+
+                    if (next == local)
+                        continue;
+
+                    if (local != null)
+                        ranges.Add(new LocalVarRange<TJvmType>(name, local, start, i));
+
+                    // NOTE javac (correctly) sets start_pc of the LVT entry to the instruction following the store that first
+                    // initializes the local; that store is in the range too
+                    var isInitialized = i > 0 && localVars[i - 1] == next && IsStoreLocal(instructions[i - 1].NormalizedOpCode) && instructions[i - 1].PC < e.StartPc;
+                    start = isInitialized ? i - 1 : i;
+                    local = next;
+                }
+            }
+
+            return ranges.ToArray();
+        }
+
+        /// <summary>
+        /// Gets the local that holds a variable where the given stores reach, or <c>null</c> if none does: an argument that is
+        /// never loaded has no local, and neither has a value that is always null.
+        /// </summary>
+        /// <param name="entry">The variable's entry in the local variable table.</param>
+        /// <param name="stores"></param>
+        /// <param name="current">The local that holds the variable at the instruction before.</param>
+        /// <param name="localByStoreSite"></param>
+        /// <param name="forwarders"></param>
+        /// <returns></returns>
+        static LocalVar<TJvmType> FindLocal(LocalVariable entry, int[] stores, LocalVar<TJvmType> current, Dictionary<long, LocalVar<TJvmType>> localByStoreSite, Dictionary<LocalVar<TJvmType>, LocalVar<TJvmType>> forwarders)
+        {
+            // the stores can be to different locals, but then nothing loads the variable before it is stored again; it stays
+            // where it is if possible, and otherwise the local that is named after the entry is preferred
+            LocalVar<TJvmType> found = null;
+            foreach (var store in stores)
+            {
+                if (localByStoreSite.TryGetValue(MakeKey(store, entry.Slot), out var local) == false)
+                    continue;
+
+                if (forwarders != null && forwarders.TryGetValue(local, out var target))
+                    local = target;
+
+                if (local.type.IsNull)
+                    continue;
+
+                if (local == current)
+                    return local;
+
+                if (found == null || (local.start_pc == entry.StartPc && local.end_pc == entry.StartPc + entry.Length))
+                    found = local;
+            }
+
+            return found;
+        }
+
         // NOTE for dead stores, this returns null
         internal LocalVar<TJvmType> GetLocalVar(int instructionIndex)
         {
@@ -252,6 +360,16 @@ namespace IKVM.Runtime
         internal LocalVar<TJvmType>[] GetAllLocalVars()
         {
             return allLocalVars;
+        }
+
+        /// <summary>
+        /// Gets the ranges in which the variables of the local variable table are in scope, in the order of the table. There
+        /// are none if no debugging symbols are emitted.
+        /// </summary>
+        /// <returns></returns>
+        internal LocalVarRange<TJvmType>[] GetRanges()
+        {
+            return ranges;
         }
 
         /// <summary>
@@ -426,8 +544,15 @@ namespace IKVM.Runtime
         /// Finds, for every instruction that loads a local variable, the instructions whose stores it may read, in the
         /// order they are found, or -1 for the argument a local starts out as.
         /// </summary>
-        static int[][] FindLocalVariables(CodeInfo<TJvmVerifierSystem, TJvmType> codeInfo, Method<TJvmLinkerSystem, TJvmType, TJvmMember, TJvmField, TJvmMethod> method)
+        /// <param name="codeInfo"></param>
+        /// <param name="method"></param>
+        /// <param name="needState">Whether <paramref name="state"/> is needed even if the method loads no local variable.</param>
+        /// <param name="state">The stores that reach each instruction, or <c>null</c> if they were not needed.</param>
+        /// <returns></returns>
+        static int[][] FindLocalVariables(CodeInfo<TJvmVerifierSystem, TJvmType> codeInfo, Method<TJvmLinkerSystem, TJvmType, TJvmMember, TJvmField, TJvmMethod> method, bool needState, out FindLocalVarState[] state)
         {
+            state = null;
+
             // without a load no store is ever read, so there is nothing to find; this skips the arrays and sweeps of
             // the analysis for methods such as large static initializers
             var hasLoad = false;
@@ -440,10 +565,10 @@ namespace IKVM.Runtime
                 }
             }
 
-            if (hasLoad == false)
+            if (hasLoad == false && needState == false)
                 return null;
 
-            var state = new FindLocalVarState[method.Instructions.Length];
+            state = new FindLocalVarState[method.Instructions.Length];
             state[0].changed = true;
             state[0].sites = new FindLocalVarStoreSite[method.MaxLocals];
 
@@ -462,8 +587,6 @@ namespace IKVM.Runtime
                 if (state[i].sites != null && IsLoadLocal(instructions[i].NormalizedOpCode) && (instructions[i].NormalizedOpCode != NormalizedOpCode.Aload || !codeInfo.GetRawStackType(i + 1, 0).IsFaultBlockException))
                     localStoreReaders[i] = state[i].sites[instructions[i].NormalizedArg1].Instructions;
 
-            // cleared for the same reason as in Release
-            Array.Clear(state, 0, state.Length);
             return localStoreReaders;
         }
 

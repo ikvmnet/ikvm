@@ -1,18 +1,18 @@
 .method static int32 CompilerSymbols::m(int32)
 {
-  .locals init (int32 x_0, int32 y_1)
-  // begin scope
+  .locals init (int32 V_0, int32 V_1)
   ldarg.0
   // begin scope
-  stloc x_0
-  ldloc x_0
+  stloc V_0
+  ldloc V_0
   // begin scope
-  stloc y_1
+  stloc V_1
   ldc.i4 7
-  stloc x_0
-  ldloc x_0
+  stloc V_0
+  ldloc V_0
   ret
+  // V_1 is y
   // end scope
-  // end scope
+  // V_0 is x
   // end scope
 }

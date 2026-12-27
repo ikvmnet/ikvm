@@ -1,4 +1,5 @@
 ﻿using System;
+using System.Linq;
 using System.Reflection.Emit;
 
 using FluentAssertions;
@@ -115,6 +116,24 @@ public class IlasmSinkTests
     }
 
     [TestMethod]
+    public void WritesNamesOfLocals()
+    {
+        // a local can have a name in the whole method, and in more than one scope
+        Write(il =>
+        {
+            var local = il.DeclareLocal(s_int32);
+            il.SetLocalSymInfo(local, "x");
+            il.BeginScope();
+            il.SetLocalSymInfo(local, "y");
+            il.EndScope();
+            il.BeginScope();
+            il.SetLocalSymInfo(local, "z");
+            il.EndScope();
+        }).Split('\n').Where(i => i.Contains("//")).Select(i => i.Trim()).Should().Equal(
+            "// V_0 is x", "// begin scope", "// V_0 is y", "// end scope", "// begin scope", "// V_0 is z", "// end scope");
+    }
+
+    [TestMethod]
     public void RefusesBrokenCode()
     {
         Refuses("L0 is not marked.", il => il.EmitBr(il.DefineLabel()));
@@ -138,6 +157,13 @@ public class IlasmSinkTests
         });
         Refuses("An exception block or a scope does not end.", il => il.BeginScope());
         Refuses("A scope ends that did not begin.", il => il.EndScope());
+        Refuses("x names a local that is not declared.", il => il.SetLocalSymInfo(il.AllocTempLocal(s_int32), "x"));
+        Refuses("x names a local after the last scope.", il =>
+        {
+            il.BeginScope();
+            il.EndScope();
+            il.SetLocalSymInfo(il.DeclareLocal(s_int32), "x");
+        });
         Refuses("call does not take the operand int32.", il => il.Emit(OpCodes.Call, s_int32));
         Refuses("castclass has no operand.", il => il.Emit(OpCodes.Castclass, (FakeClrType)null));
         Refuses("call has no operand.", il => il.Emit(OpCodes.Call, (FakeClrMethod)null));

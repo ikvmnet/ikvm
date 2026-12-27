@@ -192,6 +192,58 @@ namespace IKVM.Reflection.Tests.Diagnostics
         }
 
         /// <summary>
+        /// Checks that a local can have a name in more than one scope. ikvmc writes a variable x like this whose range starts
+        /// in that of another variable y and ends after it, because scopes have to be nested.
+        /// </summary>
+        /// <param name="tfm">The target framework whose reference assemblies the universe loads.</param>
+        [Theory]
+        [MemberData(nameof(FrameworkSpec.GetFrameworkTestData), MemberType = typeof(FrameworkSpec))]
+        public void CanNameLocalInSeveralScopes(string tfm)
+        {
+            using var u = TestUniverse.Create(tfm);
+            u.Universe.SetSymbolWriterFactory(module => new PortablePdbSymbolWriter(module));
+
+            var assembly = u.DefineAssembly();
+            var module = assembly.DefineDynamicModule("Test", "Test.dll", true);
+            var type = module.DefineType("Type", TypeAttributes.Public);
+            var il = type.DefineMethod("Method", MethodAttributes.Public | MethodAttributes.Static, null, Type.EmptyTypes).GetILGenerator();
+            var x = il.DeclareLocal(u.Import(typeof(int)));
+            var y = il.DeclareLocal(u.Import(typeof(int)));
+
+            // each store takes two bytes
+            void Store(LocalBuilder local)
+            {
+                il.Emit(OpCodes.Ldc_I4_0);
+                il.Emit(OpCodes.Stloc, local);
+            }
+
+            il.BeginScope();
+            Store(y);
+            il.BeginScope();
+            Store(x);
+            x.SetLocalSymInfo("x");
+            il.EndScope();
+            y.SetLocalSymInfo("y");
+            il.EndScope();
+            il.BeginScope();
+            Store(x);
+            x.SetLocalSymInfo("x");
+            il.EndScope();
+            il.Emit(OpCodes.Ret);
+
+            type.CreateType();
+            assembly.Save("Test.dll");
+            u.Verify("Test.dll");
+
+            using var pdbProvider = MetadataReaderProvider.FromPortablePdbStream(File.OpenRead(Path.Combine(u.TempPath, "Test.pdb")));
+            var pdb = pdbProvider.GetMetadataReader();
+            pdb.GetLocalScopes(MetadataTokens.MethodDefinitionHandle(1))
+                .Select(pdb.GetLocalScope)
+                .Select(i => (i.StartOffset, i.EndOffset, string.Join(", ", i.GetLocalVariables().Select(pdb.GetLocalVariable).Select(v => pdb.GetString(v.Name) + "@" + v.Index))))
+                .Should().Equal((0, 7, ""), (0, 4, "y@1"), (2, 4, "x@0"), (4, 6, "x@0"));
+        }
+
+        /// <summary>
         /// Checks that a scope without code has no row, because a Portable PDB has no scopes of length zero. Its variables
         /// go with it, as they are in scope nowhere.
         /// </summary>
