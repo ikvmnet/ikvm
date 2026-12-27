@@ -1,6 +1,6 @@
 ﻿using System;
 
-using IKVM.CoreLib.Jvm;
+using IKVM.CoreLib.Verification;
 
 namespace IKVM.Runtime
 {

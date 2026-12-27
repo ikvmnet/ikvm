@@ -1,9 +1,9 @@
 ﻿using System;
 
 using IKVM.CoreLib.Diagnostics;
-using IKVM.CoreLib.Jvm;
 using IKVM.CoreLib.Linking;
 using IKVM.CoreLib.Runtime;
+using IKVM.CoreLib.Verification;
 
 namespace IKVM.Runtime
 {
