@@ -1586,7 +1586,7 @@ namespace IKVM.Java.Externs.sun.misc
                 if (IKVM.CoreLib.Linking.UnsupportedClassVersionException.IsSupported(decoder.Version) == false)
                     throw new IKVM.CoreLib.Linking.UnsupportedClassVersionException(decoder.Version);
 
-                var cf = new ClassFile(new RuntimeJvmTypeSystem(JVM.Context), decoder, "<Unknown>", cl.ClassFileParseOptions, cpPatches ?? []);
+                var cf = new ClassFile(JVM.Context.TypeSystem, decoder, "<Unknown>", cl.ClassFileParseOptions, cpPatches ?? []);
 
                 // if this happens, the OpenJDK is probably trying to load an OpenJDK class file as a resource,
                 // make sure the build process includes the original class file as a resource in that case

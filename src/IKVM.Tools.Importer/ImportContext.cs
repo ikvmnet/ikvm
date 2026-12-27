@@ -959,7 +959,7 @@ namespace IKVM.Tools.Importer
             try
             {
                 using var decoder = IKVM.ByteCode.Decoding.ClassFile.Read(buf);
-                cf = new ClassFile(new RuntimeJvmTypeSystem(context), decoder, "<unknown>", ClassFileParseOptions.StaticImport, []);
+                cf = new ClassFile(context.TypeSystem, decoder, "<unknown>", ClassFileParseOptions.StaticImport, []);
             }
             catch (ClassFormatException)
             {
@@ -1216,7 +1216,7 @@ namespace IKVM.Tools.Importer
             {
                 using var file = File.OpenRead(filename);
                 using var decoder = IKVM.ByteCode.Decoding.ClassFile.Read(file);
-                var cf = new ClassFile(new RuntimeJvmTypeSystem(context), decoder, null, ClassFileParseOptions.StaticImport, []);
+                var cf = new ClassFile(context.TypeSystem, decoder, null, ClassFileParseOptions.StaticImport, []);
                 ArrayAppend(ref annotations, cf.Annotations);
             }
             catch (Exception x)

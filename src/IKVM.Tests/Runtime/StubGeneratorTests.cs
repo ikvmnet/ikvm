@@ -28,7 +28,7 @@ namespace IKVM.Tests.Runtime
             using var stream = new MemoryStream();
             JVM.Context.StubGenerator.Write(stream, RuntimeJavaType.FromClass(clazz), true, true, true, true, false);
             using var decoder = IKVM.ByteCode.Decoding.ClassFile.Read(stream.ToArray());
-            return new ClassFile(new RuntimeJvmTypeSystem(JVM.Context), decoder, clazz.getName(), ClassFileParseOptions.None, []);
+            return new ClassFile(JVM.Context.TypeSystem, decoder, clazz.getName(), ClassFileParseOptions.None, []);
         }
 
         [TestMethod]
