@@ -1060,6 +1060,34 @@ namespace IKVM.CoreLib.Tests.Jvm
         }
 
         [TestMethod]
+        public void InstructionsWithAWrongConstantFail()
+        {
+            // no constant, the second slot of a long, two constants of a kind that no instruction takes, and a slot past the end
+            static ushort[] Slots(ConstantBuilder c) => [0, (ushort)(c.GetOrAddLong(1).Slot + 1), c.GetOrAddUtf8("text").Slot, c.GetOrAddNameAndType("f", "I").Slot, ushort.MaxValue];
+
+            var instructions = new Action<CodeBuilder, ConstantHandle>[]
+            {
+                (code, constant) => code.LdcW(constant),
+                (code, constant) => code.GetStatic(constant),
+                (code, constant) => code.InvokeStatic(constant),
+                (code, constant) => code.InvokeDynamic(constant, 0, 0),
+                (code, constant) => code.New(constant),
+                (code, constant) => code.AconstNull().Checkcast(constant),
+            };
+
+            foreach (var instruction in instructions)
+            {
+                for (int i = 0; i < 5; i++)
+                {
+                    var builder = new SubjectBuilder();
+                    var constant = new ConstantHandle(ConstantKind.Unknown, Slots(builder.Constants)[i]);
+                    builder.AddStatic("m", "()V", 1, 0, code => { instruction(code, constant); code.Return(); });
+                    builder.Invoking(b => Verify(b, "m", "()V")).Should().Throw<VerifyException>().WithMessage("Illegal constant pool index *");
+                }
+            }
+        }
+
+        [TestMethod]
         public void UnreachableCodeHasNoState()
         {
             var info = VerifyStatic("()V", 1, 0, code => code.Return().Iconst0().Pop().Return());
