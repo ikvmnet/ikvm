@@ -655,26 +655,6 @@ namespace IKVM.Runtime
             return loader;
         }
 
-        internal List<Assembly> GetAllAvailableAssemblies()
-        {
-            var list = new List<Assembly>();
-            list.Add(assemblyLoader.Assembly);
-
-            LazyInitExports();
-
-            if (exportedAssemblies != null)
-            {
-                for (int i = 0; i < exportedAssemblies.Length; i++)
-                {
-                    var loader = TryGetLoaderByIndex(i);
-                    if (loader != null && Context.AssemblyClassLoaderFactory.FromAssembly(loader.Assembly) == this)
-                        list.Add(loader.Assembly);
-                }
-            }
-
-            return list;
-        }
-
         AssemblyLoader GetLoader(Assembly assembly)
         {
             if (assemblyLoader.Assembly == assembly)

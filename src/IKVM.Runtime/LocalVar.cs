@@ -32,7 +32,7 @@ namespace IKVM.Runtime
 		internal int local;
 		internal VerificationType type;
 		internal CodeEmitterLocal builder;
-		// used to emit debugging info, only available if ClassLoaderWrapper.EmitDebugInfo is true
+		// the entry of the local variable table, set only when debugging symbols are emitted
 		internal string name;
 		internal int start_pc;
 		internal int end_pc;

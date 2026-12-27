@@ -1168,11 +1168,7 @@ namespace IKVM.Runtime
                             }
                             catch (VerifyException x)
                             {
-                                var opcode = instructions[i].NormalizedOpCode.ToString();
-                                if (opcode.StartsWith("__"))
-                                    opcode = opcode.Substring(2);
-
-                                throw new VerifyException($"{x.Message} (class: {classFile.Name}, method: {method.Name}, signature: {method.Signature}, offset: {instructions[i].PC}, instruction: {opcode})", x);
+                                throw new VerifyException($"{x.Message} (class: {classFile.Name}, method: {method.Name}, signature: {method.Signature}, offset: {instructions[i].PC}, instruction: {instructions[i].NormalizedOpCode})", x);
                             }
                         }
                     }

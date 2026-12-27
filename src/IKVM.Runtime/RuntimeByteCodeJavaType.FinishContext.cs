@@ -66,9 +66,7 @@ namespace IKVM.Runtime
             Dictionary<RuntimeJavaField, MethodBuilder> arfuMap;
             Dictionary<MethodKey, MethodInfo> invokespecialstubcache;
             Dictionary<string, MethodInfo> dynamicClassLiteral;
-#if IMPORTER
-            TypeBuilder interfaceHelperMethodsTypeBuilder;
-#else
+#if !IMPORTER
             List<object> liveObjects;
 #endif
 
@@ -533,11 +531,8 @@ namespace IKVM.Runtime
                                 continue;
                             }
 #endif
-                            var nonleaf = false;
-                            Compiler.Compile(this, host, wrapper, methods[i], classFile, m, ilGenerator, ref nonleaf);
+                            Compiler.Compile(this, host, wrapper, methods[i], classFile, m, ilGenerator);
                             ilGenerator.DoEmit();
-                            if (nonleaf)
-                                mb.SetImplementationFlags(mb.GetMethodImplementationFlags());
 #if IMPORTER
                             ilGenerator.EmitLineNumberTable(mb);
 #else
@@ -563,7 +558,7 @@ namespace IKVM.Runtime
                     }
                     else
                     {
-                        cb = ReflectUtil.DefineTypeInitializer(typeBuilder, wrapper.classLoader);
+                        cb = ReflectUtil.DefineTypeInitializer(typeBuilder);
                         context.AttributeHelper.HideFromJava(cb);
                     }
                     var ilGenerator = context.CodeEmitterFactory.Create(cb);
@@ -2044,8 +2039,7 @@ namespace IKVM.Runtime
                     return;
                 }
 #endif
-                var nonLeaf = false;
-                Compiler.Compile(context, host, wrapper, methods[methodIndex], classFile, m, ilGenerator, ref nonLeaf);
+                Compiler.Compile(context, host, wrapper, methods[methodIndex], classFile, m, ilGenerator);
                 ilGenerator.DoEmit();
 #if IMPORTER
                 ilGenerator.EmitLineNumberTable((MethodBuilder)methods[methodIndex].GetMethod());
@@ -2229,13 +2223,6 @@ namespace IKVM.Runtime
             {
                 int id = nestedTypeBuilders == null ? 0 : nestedTypeBuilders.Count;
                 var tb = typeBuilder.DefineNestedType(NestedTypeName.IndyCallSite + id, TypeAttributes.NestedPrivate | TypeAttributes.Abstract | TypeAttributes.Sealed | TypeAttributes.BeforeFieldInit);
-                RegisterNestedTypeBuilder(tb);
-                return tb;
-            }
-
-            internal TypeBuilder DefineMethodHandleConstantType(MethodHandleConstantHandle handle)
-            {
-                var tb = typeBuilder.DefineNestedType(NestedTypeName.MethodHandleConstant + handle.Slot, TypeAttributes.NestedPrivate | TypeAttributes.Sealed | TypeAttributes.Abstract | TypeAttributes.BeforeFieldInit); ;
                 RegisterNestedTypeBuilder(tb);
                 return tb;
             }
