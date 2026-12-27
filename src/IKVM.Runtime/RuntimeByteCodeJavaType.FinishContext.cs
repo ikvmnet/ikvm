@@ -319,7 +319,7 @@ namespace IKVM.Runtime
                     {
                         hasConstructor = true;
                         var ilGenerator = context.CodeEmitterFactory.Create(mb);
-                        CompileConstructorBody(this, ilGenerator, i);
+                        CompileMethodBody(mb, ilGenerator, i);
                     }
                     else
                     {
@@ -523,26 +523,7 @@ namespace IKVM.Runtime
                                 ilGenerator.EmitNullCheck();
                             }
 
-#if IMPORTER
-                            // do we have an implementation in map.xml?
-                            if (wrapper.EmitMapXmlMethodPrologueAndOrBody(ilGenerator, classFile, m))
-                            {
-                                ilGenerator.DoEmit();
-                                continue;
-                            }
-#endif
-                            Compiler.Compile(this, host, wrapper, methods[i], classFile, m, ilGenerator);
-                            ilGenerator.DoEmit();
-#if IMPORTER
-                            ilGenerator.EmitLineNumberTable(mb);
-#else
-                            var linenumbers = ilGenerator.GetLineNumberTable();
-                            if (linenumbers != null)
-                            {
-                                wrapper.lineNumberTables ??= new byte[methods.Length][];
-                                wrapper.lineNumberTables[i] = linenumbers;
-                            }
-#endif // IMPORTER
+                            CompileMethodBody(mb, ilGenerator, i);
                         }
                     }
                 }
@@ -570,7 +551,7 @@ namespace IKVM.Runtime
 
                     if (clinitIndex != -1)
                     {
-                        CompileConstructorBody(this, ilGenerator, clinitIndex);
+                        CompileMethodBody(cb, ilGenerator, clinitIndex);
                     }
                     else
                     {
@@ -2026,7 +2007,11 @@ namespace IKVM.Runtime
                 }
             }
 
-            void CompileConstructorBody(FinishContext context, CodeEmitter ilGenerator, int methodIndex)
+            /// <summary>
+            /// Compiles the method with index <paramref name="methodIndex"/> in the class file to the body of
+            /// <paramref name="mb"/>, after the code that <paramref name="ilGenerator"/> has already written.
+            /// </summary>
+            void CompileMethodBody(MethodBuilder mb, CodeEmitter ilGenerator, int methodIndex)
             {
                 var methods = wrapper.GetMethods();
                 var m = classFile.Methods[methodIndex];
@@ -2039,17 +2024,15 @@ namespace IKVM.Runtime
                     return;
                 }
 #endif
-                Compiler.Compile(context, host, wrapper, methods[methodIndex], classFile, m, ilGenerator);
+                Compiler.Compile(this, host, wrapper, methods[methodIndex], classFile, m, ilGenerator);
                 ilGenerator.DoEmit();
 #if IMPORTER
-                ilGenerator.EmitLineNumberTable((MethodBuilder)methods[methodIndex].GetMethod());
+                ilGenerator.EmitLineNumberTable(mb);
 #else // IMPORTER
                 var linenumbers = ilGenerator.GetLineNumberTable();
                 if (linenumbers != null)
                 {
-                    if (wrapper.lineNumberTables == null)
-                        wrapper.lineNumberTables = new byte[methods.Length][];
-
+                    wrapper.lineNumberTables ??= new byte[methods.Length][];
                     wrapper.lineNumberTables[methodIndex] = linenumbers;
                 }
 #endif // IMPORTER
