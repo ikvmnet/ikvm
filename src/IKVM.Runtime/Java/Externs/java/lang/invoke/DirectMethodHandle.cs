@@ -42,7 +42,8 @@ namespace IKVM.Java.Externs.java.lang.invoke
 			if (member.getDeclaringClass() == JVM.Context.JavaBase.TypeOfJavaLangString.ClassObject)
 			{
 				global::java.lang.invoke.MethodType mt = member.getMethodType().changeReturnType(JVM.Context.JavaBase.TypeOfJavaLangString.ClassObject);
-				return new global::java.lang.invoke.DirectMethodHandle(mt, global::java.lang.invoke.DirectMethodHandle._preparedLambdaForm(mt, global::java.lang.invoke.MethodTypeForm.LF_INVSTATIC), member, null);
+				// the form is shared by all static handles with the same basic type, so it must not be created for the exact type
+				return new global::java.lang.invoke.DirectMethodHandle(mt, global::java.lang.invoke.DirectMethodHandle._preparedLambdaForm(mt.basicType(), global::java.lang.invoke.MethodTypeForm.LF_INVSTATIC), member, null);
 			}
 
 			return null;
