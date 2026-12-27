@@ -37,11 +37,11 @@ namespace IKVM.Java.Externs.java.lang.invoke
 #if FIRST_PASS
 			throw new NotImplementedException();
 #else
-			// we cannot construct strings via the standard two-pass approach (allocateObject followed by constructor invocation),
-			// so we special case string construction here (to call our static factory method instead)
-			if (member.getDeclaringClass() == JVM.Context.JavaBase.TypeOfJavaLangString.ClassObject)
+			// we cannot construct strings and delegates via the standard two-pass approach (allocateInstance followed by constructor invocation),
+			// so we special case their construction here (MethodHandleNatives gives these members a target that returns the new object)
+			if (MethodHandleUtil.RequiresNewobj(RuntimeJavaType.FromClass(member.getDeclaringClass())))
 			{
-				global::java.lang.invoke.MethodType mt = member.getMethodType().changeReturnType(JVM.Context.JavaBase.TypeOfJavaLangString.ClassObject);
+				global::java.lang.invoke.MethodType mt = member.getMethodType().changeReturnType(member.getDeclaringClass());
 				// the form is shared by all static handles with the same basic type, so it must not be created for the exact type
 				return new global::java.lang.invoke.DirectMethodHandle(mt, global::java.lang.invoke.DirectMethodHandle._preparedLambdaForm(mt.basicType(), global::java.lang.invoke.MethodTypeForm.LF_INVSTATIC), member, null);
 			}
