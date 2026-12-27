@@ -338,7 +338,7 @@ namespace IKVM.CoreLib.Linking
 
         internal int MaxLocals => code._maxLocals;
 
-        internal Instruction<TTypeSystem, TType, TMember, TField, TMethod>[] Instructions
+        internal Instruction[] Instructions
         {
             get => code._instructions;
             set => code._instructions = value;
