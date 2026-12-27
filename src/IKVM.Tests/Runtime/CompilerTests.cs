@@ -435,6 +435,81 @@ namespace IKVM.Tests.Runtime
             SnapshotAssert.Match("CompilerStackIntoTry.m", FormatMethods(clazz, type, "m"));
         }
 
+        /// <summary>
+        /// Besides the IL of a method, the compiler defines helpers in the class: the type of an invokedynamic call site with
+        /// its field, static initializer and bootstrap stub, the type of a method type constant, and the stubs through which
+        /// the class uses the members of a class that can't be loaded.
+        /// </summary>
+        [TestMethod]
+        public void HelpersThatTheCompilerDefines()
+        {
+            const string Lookup = "java/lang/invoke/MethodHandles$Lookup";
+            const string BootstrapSignature = "(Ljava/lang/invoke/MethodHandles$Lookup;Ljava/lang/String;Ljava/lang/invoke/MethodType;)Ljava/lang/invoke/CallSite;";
+
+            // the bootstrap method links the call site to the method of the class that has its name and type
+            var c = new TestClassBuilder("CompilerHelpers", AccessFlag.Public, 52);
+            c.AddMethod("target", "(I)I", 2, 1, (code, handlers) => code.Iload0().Iconst1().Iadd().Ireturn());
+            c.AddMethod("bootstrap", BootstrapSignature, 4, 4, (code, handlers) => code
+                .Aload0().Ldc(c.Class(c.Name)).Aload1().Aload2()
+                .InvokeVirtual(c.Constants.GetOrAddMethodref(Lookup, "findStatic", "(Ljava/lang/Class;Ljava/lang/String;Ljava/lang/invoke/MethodType;)Ljava/lang/invoke/MethodHandle;"))
+                .Astore3()
+                .New(c.Class("java/lang/invoke/ConstantCallSite")).Dup().Aload3()
+                .InvokeSpecial(c.Constants.GetOrAddMethodref("java/lang/invoke/ConstantCallSite", "<init>", "(Ljava/lang/invoke/MethodHandle;)V"))
+                .Areturn());
+            c.Attributes.BootstrapMethods(e => e.Method(c.Constants.GetOrAddMethodHandle(MethodHandleKind.InvokeStatic, c.Constants.GetOrAddMethodref(c.Name, "bootstrap", BootstrapSignature)), a => { }));
+            c.AddMethod("callSite", "(I)I", 1, 1, (code, handlers) => code.Iload0().InvokeDynamic(c.Constants.GetOrAddInvokeDynamic(0, "target", "(I)I"), 0, 0).Ireturn());
+            c.AddMethod("methodType", "()Ljava/lang/Object;", 1, 0, (code, handlers) => code.Ldc(c.Constants.GetOrAddMethodType("(I)V")).Areturn());
+            c.AddMethod("missing", "(I)V", 1, 1, (code, handlers) => code.Iload0().InvokeStatic(c.Constants.GetOrAddMethodref("missing/Missing", "m", "(I)V")).Return());
+            c.AddMethod("missingField", "()I", 1, 0, (code, handlers) => code.GetStatic(c.Constants.GetOrAddFieldref("missing/Missing", "f", "I")).Ireturn());
+
+            var clazz = c.Load();
+            var type = clazz.GetRuntimeType();
+            Invoke(type, "callSite", 1).Should().Be(2);
+            Invoke(type, "methodType").ToString().Should().Be("(int)void");
+            FluentActions.Invoking(() => Invoke(type, "missing", 1)).Should().Throw<java.lang.NoClassDefFoundError>();
+            FluentActions.Invoking(() => Invoke(type, "missingField")).Should().Throw<java.lang.NoClassDefFoundError>();
+
+            SkipIfEmittingSymbols();
+            var listing = new StringBuilder();
+            foreach (var name in new[] { "callSite", "methodType", "missing", "missingField", "__<>MHC" })
+                listing.Append(FormatMethods(clazz, type, name)).Append('\n');
+
+            // in the order in which they are defined; the name of a call site's type also counts the helper types before it
+            foreach (var nested in type.GetNestedTypes(BindingFlags.NonPublic).OrderBy(i => i.MetadataToken))
+            {
+                listing.Append(".class ").Append(nested.Name).Append('\n');
+                foreach (var method in nested.GetConstructors(AllDeclared).Cast<MethodBase>().Concat(nested.GetMethods(AllDeclared)))
+                    listing.Append(ILFormatter.Format(method, type, offset => -1)).Append('\n');
+            }
+
+            SnapshotAssert.Match("CompilerHelpers", listing.ToString());
+        }
+
+        [TestMethod]
+        public void MethodTypeAndMethodHandleConstantsLoad()
+        {
+            var c = new TestClassBuilder("CompilerMethodConstants", AccessFlag.Public, 52);
+            c.AddMethod("type", "()Ljava/lang/invoke/MethodType;", 1, 0, (code, handlers) => code.Ldc(c.Constants.GetOrAddMethodType("(ILjava/lang/String;)J")).Areturn());
+            c.AddMethod("handle", "()Ljava/lang/invoke/MethodHandle;", 1, 0, (code, handlers) => code.Ldc(c.Constants.GetOrAddMethodHandle(MethodHandleKind.InvokeStatic, c.F)).Areturn());
+
+            var type = c.Load().GetRuntimeType();
+            Invoke(type, "type").ToString().Should().Be("(int,String)long");
+            Invoke(type, "handle").ToString().Should().Be("MethodHandle()void");
+        }
+
+        [TestMethod]
+        public void HandleOfInaccessibleMethodThrows()
+        {
+            // a private method
+            var c = new TestClassBuilder("CompilerInaccessibleHandle", AccessFlag.Public, 52);
+            c.AddMethod("m", "()Ljava/lang/Object;", 1, 0, (code, handlers) => code
+                .Ldc(c.Constants.GetOrAddMethodHandle(MethodHandleKind.InvokeStatic, c.Constants.GetOrAddMethodref("java/lang/Integer", "toUnsignedString0", "(II)Ljava/lang/String;")))
+                .Areturn());
+
+            var type = c.Load().GetRuntimeType();
+            FluentActions.Invoking(() => Invoke(type, "m")).Should().Throw<java.lang.IncompatibleClassChangeError>().Which.getCause().Should().BeOfType<java.lang.IllegalAccessException>();
+        }
+
         [TestMethod]
         public void FinallyBlockThatNeverCompletes()
         {
