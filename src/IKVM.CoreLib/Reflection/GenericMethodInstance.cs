@@ -102,7 +102,8 @@ namespace IKVM.Reflection
         /// <returns>The parameter types.</returns>
         internal override Type[] GetParameterTypes()
         {
-            var parameterTypes = _method.GetParameterTypes();
+            // the underlying method can return its own array, so the bound types go into a copy
+            var parameterTypes = Util.Copy(_method.GetParameterTypes());
             for (var i = 0; i < parameterTypes.Length; i++)
                 parameterTypes[i] = parameterTypes[i].BindTypeParameters(this);
 
