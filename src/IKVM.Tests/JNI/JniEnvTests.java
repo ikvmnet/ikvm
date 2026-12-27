@@ -632,6 +632,8 @@ public class JniEnvTests
 
 	public native Object newObjectThatThrows();
 
+	public native Object newObjectOf(Class<?> clazz, String signature, Object arg);
+
 	// method lookup
 
 	public native void getMethodID();

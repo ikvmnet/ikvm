@@ -22,6 +22,7 @@
   
 */
 
+using IKVM.Attributes;
 using IKVM.CoreLib.Runtime;
 
 #if IMPORTER || EXPORTER
@@ -89,6 +90,16 @@ namespace IKVM.Runtime
             }
 
 #endif // EMITTERS
+
+#if !IMPORTER && !FIRST_PASS && !EXPORTER
+
+            [HideFromJava]
+            internal override object CreateInstance(object[] args)
+            {
+                return CreateDelegate(args[0], GetInvokeMethod());
+            }
+
+#endif // !IMPORTER && !FIRST_PASS && !EXPORTER
 
         }
 

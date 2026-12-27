@@ -563,6 +563,26 @@ namespace IKVM.Runtime
 #endif
         }
 
+        /// <summary>
+        /// Creates an instance of a delegate type that is written in Java.
+        /// </summary>
+        /// <param name="target">The object that implements the nested interface of the delegate type.</param>
+        /// <param name="invoke">The method of that interface.</param>
+        /// <returns></returns>
+        [HideFromJava]
+        protected object CreateDelegate(object target, MethodInfo invoke)
+        {
+#if FIRST_PASS
+            throw new NotImplementedException();
+#else
+            // .NET would create a delegate without a target, and calling that one ends the process
+            if (target == null)
+                throw new java.lang.NullPointerException();
+
+            return Delegate.CreateDelegate(DeclaringType.TypeAsBaseType, target, invoke);
+#endif
+        }
+
 #endif // !IMPORTER && !EXPORTER
 
         internal static OpCode SimpleOpCodeToOpCode(SimpleOpCode opc) => opc switch

@@ -116,6 +116,16 @@ namespace IKVM.Runtime
 
 #endif
 
+#if !IMPORTER && !FIRST_PASS && !EXPORTER
+
+            [HideFromJava]
+            internal override object CreateInstance(object[] args)
+            {
+                return ByteCodeHelper.DynamicCreateDelegate(args[0], delegateConstructor.DeclaringType, GetDelegateInvokeStubName(DeclaringType.TypeAsTBD), iface.GetMethods()[0].Signature);
+            }
+
+#endif
+
         }
 
     }

@@ -751,8 +751,10 @@ namespace IKVM.Runtime.JNI
             try
             {
                 var wrapper = RuntimeJavaType.FromClass((java.lang.Class)pEnv->UnwrapRef(clazz));
-                if (wrapper.IsAbstract == false && wrapper.TypeAsBaseType.IsAbstract)
-                    return pEnv->MakeLocalRef(InvokeHelper(pEnv, IntPtr.Zero, methodID, args, false)); // static newinstance helper method
+
+                // a string or delegate is created in one step, a string by a static newinstance helper method
+                if (wrapper.IsAbstract == false && (wrapper.TypeAsBaseType.IsAbstract || MethodHandleUtil.RequiresNewobj(wrapper)))
+                    return pEnv->MakeLocalRef(InvokeHelper(pEnv, IntPtr.Zero, methodID, args, false));
 
                 var obj = AllocObjectImpl(pEnv, wrapper);
                 if (obj != IntPtr.Zero)

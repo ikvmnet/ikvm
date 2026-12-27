@@ -9,6 +9,8 @@ using System.Threading;
 
 using FluentAssertions;
 
+using IKVM.Tests.Runtime;
+
 using Microsoft.VisualStudio.TestTools.UnitTesting;
 
 namespace IKVM.Tests.JNI
@@ -522,6 +524,32 @@ namespace IKVM.Tests.JNI
 
         [TestMethod]
         public void NewObjectThatThrows() => Invoke("newObjectThatThrows").Should().BeNull();
+
+        /// <summary>
+        /// NewObject allocates other objects before it calls the constructor, but a delegate has to be created in one step.
+        /// </summary>
+        [DataTestMethod]
+        [DataRow(DelegateKind.DotNet)]
+        [DataRow(DelegateKind.JavaCompiled)]
+        [DataRow(DelegateKind.JavaDynamic)]
+        public void NewObjectOfDelegateType(DelegateKind kind)
+        {
+            var type = new TestDelegateType(kind);
+            type.ShouldCallTarget(Invoke("newObjectOf", type.DelegateClass, type.ConstructorSignature, type.Target));
+        }
+
+        /// <summary>
+        /// Calling a delegate without a target can end the process, so NewObject has to throw, as new does in Java code.
+        /// </summary>
+        [DataTestMethod]
+        [DataRow(DelegateKind.DotNet)]
+        [DataRow(DelegateKind.JavaCompiled)]
+        [DataRow(DelegateKind.JavaDynamic)]
+        public void NewObjectOfDelegateTypeWithoutTarget(DelegateKind kind)
+        {
+            var type = new TestDelegateType(kind);
+            FluentActions.Invoking(() => Invoke("newObjectOf", type.DelegateClass, type.ConstructorSignature, null)).Should().Throw<java.lang.NullPointerException>();
+        }
 
         #endregion
 

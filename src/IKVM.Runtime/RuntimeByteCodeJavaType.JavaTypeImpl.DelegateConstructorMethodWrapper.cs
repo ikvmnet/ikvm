@@ -93,6 +93,12 @@ namespace IKVM.Runtime
                         constructor = ResolveMethodBuilder(mb);
                 }
 
+                [HideFromJava]
+                internal override object CreateInstance(object[] args)
+                {
+                    return CreateDelegate(args[0], (MethodInfo)invoke.GetMethod());
+                }
+
 #endif
 
             }
