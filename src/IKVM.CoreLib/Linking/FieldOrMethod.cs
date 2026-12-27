@@ -48,7 +48,6 @@ namespace IKVM.CoreLib.Linking
         protected string? signature;
         protected object[]? annotations;
         protected TypeAnnotationTable runtimeVisibleTypeAnnotations = TypeAnnotationTable.Empty;
-        protected TypeAnnotationTable runtimeInvisibleTypeAnnotations = TypeAnnotationTable.Empty;
 
         /// <summary>
         /// Initializes a new instance.

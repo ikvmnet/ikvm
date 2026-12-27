@@ -23,7 +23,6 @@
 */
 using System;
 using System.Collections.Generic;
-using System.Runtime.CompilerServices;
 
 using IKVM.CoreLib.Linking;
 
@@ -37,64 +36,6 @@ namespace IKVM.CoreLib.Jvm
         where TField : class, TMember
         where TMethod : class, TMember
     {
-
-        struct LocalStoreSites
-        {
-
-            int[] data;
-            int count;
-            bool shared;
-
-            internal LocalStoreSites Copy()
-            {
-                var n = new LocalStoreSites();
-                n.data = data;
-                n.count = count;
-                n.shared = true;
-                return n;
-            }
-
-            internal static LocalStoreSites Alloc()
-            {
-                var n = new LocalStoreSites();
-                n.data = new int[4];
-                return n;
-            }
-
-            internal void Add(int store)
-            {
-                for (int i = 0; i < count; i++)
-                    if (data[i] == store)
-                        return;
-
-                if (count == data.Length)
-                {
-                    var newarray = new int[data.Length * 2];
-                    Buffer.BlockCopy(data, 0, newarray, 0, data.Length * 4);
-                    data = newarray;
-                    shared = false;
-                }
-
-                if (shared)
-                {
-                    shared = false;
-                    data = (int[])data.Clone();
-                }
-
-                data[count++] = store;
-            }
-
-            internal int this[int index] => data[index];
-
-            internal int Count => count;
-
-            internal static void MarkShared(LocalStoreSites[] localStoreSites)
-            {
-                for (int i = 0; i < localStoreSites.Length; i++)
-                    localStoreSites[i].shared = true;
-            }
-
-        }
 
         enum ShareFlags : byte
         {
@@ -267,7 +208,7 @@ namespace IKVM.CoreLib.Jvm
             return s;
         }
 
-        internal void SetUnitializedThis(bool state)
+        internal void SetUninitializedThis(bool state)
         {
             _uninitializedThis = state;
         }
@@ -454,7 +395,7 @@ namespace IKVM.CoreLib.Jvm
                 throw new VerifyException("Invalid local type");
         }
 
-        internal void SetLocalInt(int index, int instructionIndex)
+        internal void SetLocalInt(int index)
         {
             SetLocal1(index, VerificationType<TType>.Int);
         }
@@ -465,7 +406,7 @@ namespace IKVM.CoreLib.Jvm
                 throw new VerifyException("incorrect local type, not long");
         }
 
-        internal void SetLocalLong(int index, int instructionIndex)
+        internal void SetLocalLong(int index)
         {
             SetLocal2(index, VerificationType<TType>.Long);
         }
@@ -476,7 +417,7 @@ namespace IKVM.CoreLib.Jvm
                 throw new VerifyException("incorrect local type, not float");
         }
 
-        internal void SetLocalFloat(int index, int instructionIndex)
+        internal void SetLocalFloat(int index)
         {
             SetLocal1(index, VerificationType<TType>.Float);
         }
@@ -487,7 +428,7 @@ namespace IKVM.CoreLib.Jvm
                 throw new VerifyException("incorrect local type, not double");
         }
 
-        internal void SetLocalDouble(int index, int instructionIndex)
+        internal void SetLocalDouble(int index)
         {
             SetLocal2(index, VerificationType<TType>.Double);
         }
@@ -512,7 +453,7 @@ namespace IKVM.CoreLib.Jvm
             return _locals[index];
         }
 
-        internal void SetLocalType(int index, VerificationType<TType> type, int instructionIndex)
+        internal void SetLocalType(int index, VerificationType<TType> type)
         {
             if (type.IsCategory2)
                 SetLocal2(index, type);
@@ -869,7 +810,7 @@ namespace IKVM.CoreLib.Jvm
             _stack[_stackLen++] = type;
         }
 
-        internal void MarkInitialized(VerificationType<TType> type, VerificationType<TType> initType, int instructionIndex)
+        internal void MarkInitialized(VerificationType<TType> type, VerificationType<TType> initType)
         {
             global::System.Diagnostics.Debug.Assert(type.IsUninitialized && initType.IsReference);
 

@@ -468,11 +468,6 @@ namespace IKVM.Runtime
         internal bool IsWidePrimitive => this == context.PrimitiveJavaTypeFactory.LONG || this == context.PrimitiveJavaTypeFactory.DOUBLE;
 
         /// <summary>
-        /// Gets whether ot not this type aappears on stack as a primitive integer.
-        /// </summary>
-        internal bool IsIntOnStackPrimitive => IsPrimitive && (this == context.PrimitiveJavaTypeFactory.BOOLEAN || this == context.PrimitiveJavaTypeFactory.BYTE || this == context.PrimitiveJavaTypeFactory.CHAR || this == context.PrimitiveJavaTypeFactory.SHORT || this == context.PrimitiveJavaTypeFactory.INT);
-
-        /// <summary>
         /// Gets whether the specified type is a Java primitive type.
         /// </summary>
         /// <param name="context"></param>

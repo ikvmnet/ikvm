@@ -2465,7 +2465,7 @@ namespace IKVM.Runtime
                     }
                     else if (m.IsClassInitializer)
                     {
-                        method = ReflectUtil.DefineTypeInitializer(typeBuilder, wrapper.classLoader);
+                        method = ReflectUtil.DefineTypeInitializer(typeBuilder);
                     }
                     else
                     {

@@ -40,7 +40,6 @@ namespace IKVM.Runtime
         internal readonly ClassFile ClassFile;
         internal readonly PassInstructions Code;
         internal readonly InstructionFlags[] Flags;
-        internal bool NonLeaf = true;
 
         internal EmitIntrinsicContext(RuntimeJavaMethod method, RuntimeByteCodeJavaType.FinishContext context, CodeEmitter ilgen, CodeInfo ma, int opcodeIndex, RuntimeJavaMethod caller, ClassFile classFile, PassInstructions code, InstructionFlags[] flags)
         {
@@ -111,11 +110,6 @@ namespace IKVM.Runtime
         internal RuntimeJavaType GetClassLiteral(int offset)
         {
             return ClassFile.GetConstantPoolClassType(new ClassConstantHandle(checked((ushort)Code[OpcodeIndex + offset].Arg1)));
-        }
-
-        internal string GetStringLiteral(int offset)
-        {
-            return ClassFile.GetConstantPoolConstantString(new StringConstantHandle(checked((ushort)Code[OpcodeIndex + offset].Arg1)));
         }
 
         internal ConstantType GetConstantType(int offset)

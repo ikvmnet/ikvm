@@ -40,17 +40,8 @@ namespace IKVM.Runtime
         /// <inheritdoc />
         public IDiagnosticHandler Diagnostics => _context.Diagnostics;
 
-#if EXPORTER == false
-
         /// <inheritdoc />
         public bool AllowNonVirtualCalls => JVM.AllowNonVirtualCalls;
-
-#else
-
-        /// <inheritdoc />
-        public bool AllowNonVirtualCalls => false;
-
-#endif
 
         /// <inheritdoc />
         public RuntimeJavaType TypeOfJavaLangObject => _context.JavaBase.TypeOfJavaLangObject;
@@ -200,7 +191,7 @@ namespace IKVM.Runtime
         /// <inheritdoc />
         public bool CheckPackageAccess(RuntimeJavaType type, RuntimeJavaType target)
         {
-#if IMPORTER == false && EXPORTER == false && FIRST_PASS == false
+#if IMPORTER == false && FIRST_PASS == false
             try
             {
                 type.ClassLoader.CheckPackageAccess(target, type.ClassObject.pd);

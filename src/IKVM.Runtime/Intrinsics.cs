@@ -580,7 +580,6 @@ namespace IKVM.Runtime
                 eic.Emitter.ReleaseTempLocal(array);
                 eic.Emitter.ReleaseTempLocal(index);
                 eic.Emitter.ReleaseTempLocal(value);
-                eic.NonLeaf = false;
                 return true;
             }
 
@@ -624,7 +623,6 @@ namespace IKVM.Runtime
                     if (isVolatile)
                         eic.Emitter.EmitMemoryBarrier();
 
-                    eic.NonLeaf = false;
                     return true;
                 }
             }
@@ -670,7 +668,6 @@ namespace IKVM.Runtime
 
                 eic.Emitter.ReleaseTempLocal(target);
                 eic.Emitter.ReleaseTempLocal(offset);
-                eic.NonLeaf = false;
                 return true;
             }
 
@@ -751,7 +748,6 @@ namespace IKVM.Runtime
                 eic.Emitter.ReleaseTempLocal(offset);
                 eic.Emitter.ReleaseTempLocal(expect);
                 eic.Emitter.ReleaseTempLocal(update);
-                eic.NonLeaf = exact == false;
                 return true;
             }
 
@@ -801,7 +797,6 @@ namespace IKVM.Runtime
 
                     eic.Emitter.ReleaseTempLocal(expect);
                     eic.Emitter.ReleaseTempLocal(update);
-                    eic.NonLeaf = false;
                     return true;
                 }
             }
@@ -853,7 +848,6 @@ namespace IKVM.Runtime
                             eic.Emitter.ReleaseTempLocal(target);
                             eic.Emitter.ReleaseTempLocal(expect);
                             eic.Emitter.ReleaseTempLocal(update);
-                            eic.NonLeaf = false;
                             return true;
                         }
                     }
@@ -924,7 +918,6 @@ namespace IKVM.Runtime
                 eic.Emitter.ReleaseTempLocal(target);
                 eic.Emitter.ReleaseTempLocal(offset);
                 eic.Emitter.ReleaseTempLocal(newValue);
-                eic.NonLeaf = exact == false;
                 return true;
             }
 
@@ -983,7 +976,6 @@ namespace IKVM.Runtime
                             eic.Emitter.ReleaseTempLocal(target);
                             eic.Emitter.ReleaseTempLocal(expect);
                             eic.Emitter.ReleaseTempLocal(update);
-                            eic.NonLeaf = false;
                             return true;
                         }
                     }
@@ -1034,7 +1026,6 @@ namespace IKVM.Runtime
                             eic.Emitter.Emit(OpCodes.Ldloc, delta);
                             eic.Emitter.Emit(OpCodes.Sub);
                             eic.Emitter.ReleaseTempLocal(delta);
-                            eic.NonLeaf = false;
                             return true;
                         }
                     }
@@ -1097,7 +1088,6 @@ namespace IKVM.Runtime
 
                             eic.Emitter.ReleaseTempLocal(expect);
                             eic.Emitter.ReleaseTempLocal(update);
-                            eic.NonLeaf = false;
                             return true;
                         }
                     }

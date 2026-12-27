@@ -1975,7 +1975,7 @@ namespace IKVM.Tools.Importer
 
                 if (classDef.Clinit != null)
                 {
-                    MethodBuilder cb = ReflectUtil.DefineTypeInitializer(typeBuilder, classLoader);
+                    MethodBuilder cb = ReflectUtil.DefineTypeInitializer(typeBuilder);
                     CodeEmitter ilgen = Context.CodeEmitterFactory.Create(cb);
                     // TODO emit code to make sure super class is initialized
                     classDef.Clinit.Body.Emit(classLoader, ilgen);
