@@ -24,7 +24,7 @@
 
 using System;
 
-namespace IKVM.CoreLib.Jvm
+namespace IKVM.CoreLib.Verification
 {
 
     readonly struct CodeInfo<TJvmVerifierSystem, TJvmType>

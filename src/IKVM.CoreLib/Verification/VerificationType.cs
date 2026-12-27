@@ -2,7 +2,7 @@
 using System.Diagnostics.CodeAnalysis;
 using System.Runtime.CompilerServices;
 
-namespace IKVM.CoreLib.Jvm
+namespace IKVM.CoreLib.Verification
 {
 
     /// <summary>

@@ -26,7 +26,7 @@ using System.Collections.Generic;
 
 using IKVM.CoreLib.Linking;
 
-namespace IKVM.CoreLib.Jvm
+namespace IKVM.CoreLib.Verification
 {
 
     struct InstructionState<TJvmVerifierSystem, TJvmType>

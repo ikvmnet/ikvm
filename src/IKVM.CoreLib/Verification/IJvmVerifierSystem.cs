@@ -1,6 +1,6 @@
 ﻿using IKVM.CoreLib.Linking;
 
-namespace IKVM.CoreLib.Jvm;
+namespace IKVM.CoreLib.Verification;
 
 /// <summary>
 /// What the verifier asks of the JVM: the members that the method verifier and the verification state it computes call.

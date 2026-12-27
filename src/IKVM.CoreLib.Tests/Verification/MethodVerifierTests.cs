@@ -7,21 +7,21 @@ using FluentAssertions;
 using IKVM.ByteCode;
 using IKVM.ByteCode.Buffers;
 using IKVM.ByteCode.Encoding;
-using IKVM.CoreLib.Jvm;
 using IKVM.CoreLib.Linking;
 using IKVM.CoreLib.Runtime;
 using IKVM.CoreLib.Tests.Linking;
+using IKVM.CoreLib.Verification;
 
 using Microsoft.VisualStudio.TestTools.UnitTesting;
 
 using ClassFile = IKVM.CoreLib.Linking.ClassFile<IKVM.CoreLib.Tests.Linking.TestJvmTypeSystem, IKVM.CoreLib.Tests.Linking.TestJavaType, IKVM.CoreLib.Tests.Linking.TestJavaMember, IKVM.CoreLib.Tests.Linking.TestJavaField, IKVM.CoreLib.Tests.Linking.TestJavaMethod>;
-using CodeInfo = IKVM.CoreLib.Jvm.CodeInfo<IKVM.CoreLib.Tests.Linking.TestJvmTypeSystem, IKVM.CoreLib.Tests.Linking.TestJavaType>;
+using CodeInfo = IKVM.CoreLib.Verification.CodeInfo<IKVM.CoreLib.Tests.Linking.TestJvmTypeSystem, IKVM.CoreLib.Tests.Linking.TestJavaType>;
 using ConstantPoolItemMI = IKVM.CoreLib.Linking.ConstantPoolItemMI<IKVM.CoreLib.Tests.Linking.TestJvmTypeSystem, IKVM.CoreLib.Tests.Linking.TestJavaType, IKVM.CoreLib.Tests.Linking.TestJavaMember, IKVM.CoreLib.Tests.Linking.TestJavaField, IKVM.CoreLib.Tests.Linking.TestJavaMethod>;
-using InstructionState = IKVM.CoreLib.Jvm.InstructionState<IKVM.CoreLib.Tests.Linking.TestJvmTypeSystem, IKVM.CoreLib.Tests.Linking.TestJavaType>;
+using InstructionState = IKVM.CoreLib.Verification.InstructionState<IKVM.CoreLib.Tests.Linking.TestJvmTypeSystem, IKVM.CoreLib.Tests.Linking.TestJavaType>;
 using Method = IKVM.CoreLib.Linking.Method<IKVM.CoreLib.Tests.Linking.TestJvmTypeSystem, IKVM.CoreLib.Tests.Linking.TestJavaType, IKVM.CoreLib.Tests.Linking.TestJavaMember, IKVM.CoreLib.Tests.Linking.TestJavaField, IKVM.CoreLib.Tests.Linking.TestJavaMethod>;
-using MethodVerifier = IKVM.CoreLib.Jvm.MethodVerifier<IKVM.CoreLib.Tests.Linking.TestJvmTypeSystem, IKVM.CoreLib.Tests.Linking.TestJvmTypeSystem, IKVM.CoreLib.Tests.Linking.TestJavaType, IKVM.CoreLib.Tests.Linking.TestJavaMember, IKVM.CoreLib.Tests.Linking.TestJavaField, IKVM.CoreLib.Tests.Linking.TestJavaMethod>;
+using MethodVerifier = IKVM.CoreLib.Verification.MethodVerifier<IKVM.CoreLib.Tests.Linking.TestJvmTypeSystem, IKVM.CoreLib.Tests.Linking.TestJvmTypeSystem, IKVM.CoreLib.Tests.Linking.TestJavaType, IKVM.CoreLib.Tests.Linking.TestJavaMember, IKVM.CoreLib.Tests.Linking.TestJavaField, IKVM.CoreLib.Tests.Linking.TestJavaMethod>;
 
-namespace IKVM.CoreLib.Tests.Jvm
+namespace IKVM.CoreLib.Tests.Verification
 {
 
     /// <summary>
