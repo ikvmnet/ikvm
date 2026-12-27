@@ -1065,6 +1065,8 @@ namespace IKVM.CoreLib.Jvm
                                     s.PushType(GetConstantPoolClassType(inst.Arg1));
                                     break;
                                 case NormalizedOpCode.InstanceOf:
+                                    // only checks the constant
+                                    GetConstantPoolClassType(inst.Arg1);
                                     s.PopObjectType();
                                     s.PushInt();
                                     break;
