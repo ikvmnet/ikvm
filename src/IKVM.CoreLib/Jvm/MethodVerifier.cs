@@ -22,7 +22,6 @@
   
 */
 using System;
-using System.Collections.Generic;
 
 using IKVM.ByteCode;
 using IKVM.CoreLib.Linking;
@@ -99,12 +98,12 @@ namespace IKVM.CoreLib.Jvm
                 // this reference. If we're a constructor, the this reference is uninitialized.
                 if (classFileMethod.IsConstructor)
                 {
-                    _state[0].SetLocalType(firstNonArgLocalIndex++, VerificationType<TType>.UninitializedThis, -1);
-                    _state[0].SetUnitializedThis(true);
+                    _state[0].SetLocalType(firstNonArgLocalIndex++, VerificationType<TType>.UninitializedThis);
+                    _state[0].SetUninitializedThis(true);
                 }
                 else
                 {
-                    _state[0].SetLocalType(firstNonArgLocalIndex++, _thisType, -1);
+                    _state[0].SetLocalType(firstNonArgLocalIndex++, _thisType);
                 }
             }
             else
@@ -115,7 +114,7 @@ namespace IKVM.CoreLib.Jvm
             foreach (var argType in argTypes ?? [])
             {
                 var argVerificationType = InstructionState<TTypeSystem, TType, TMember, TField, TMethod>.GetVerificationType(typeSystem, argType);
-                _state[0].SetLocalType(firstNonArgLocalIndex++, argVerificationType, -1);
+                _state[0].SetLocalType(firstNonArgLocalIndex++, argVerificationType);
                 if (argVerificationType.IsCategory2)
                     firstNonArgLocalIndex++;
             }
@@ -251,7 +250,7 @@ namespace IKVM.CoreLib.Jvm
                                     {
                                         if (s.PeekType().IsFaultBlockException)
                                         {
-                                            s.SetLocalType(inst.NormalizedArg1, s.PopFaultBlockException(), i);
+                                            s.SetLocalType(inst.NormalizedArg1, s.PopFaultBlockException());
                                             break;
                                         }
 
@@ -260,7 +259,7 @@ namespace IKVM.CoreLib.Jvm
                                         if (type.IsPrimitive)
                                             throw new VerifyException("Object reference expected");
 
-                                        s.SetLocalType(inst.NormalizedArg1, type, i);
+                                        s.SetLocalType(inst.NormalizedArg1, type);
                                         break;
                                     }
                                 case NormalizedOpCode.AconstNull:
@@ -591,14 +590,14 @@ namespace IKVM.CoreLib.Jvm
                                                 if (type.IsUninitializedThis)
                                                 {
                                                     if (s.GetLocalTypeEx(0) == type)
-                                                        s.SetLocalType(0, _thisType, i);
+                                                        s.SetLocalType(0, _thisType);
 
-                                                    s.MarkInitialized(type, VerificationType<TType>.Reference(_type), i);
-                                                    s.SetUnitializedThis(false);
+                                                    s.MarkInitialized(type, VerificationType<TType>.Reference(_type));
+                                                    s.SetUninitializedThis(false);
                                                 }
                                                 else if (type.IsUninitializedNew)
                                                 {
-                                                    s.MarkInitialized(type, VerificationType<TType>.Reference(type.Type!), i);
+                                                    s.MarkInitialized(type, VerificationType<TType>.Reference(type.Type!));
                                                 }
                                                 else
                                                 {
@@ -657,7 +656,7 @@ namespace IKVM.CoreLib.Jvm
                                     break;
                                 case NormalizedOpCode.Istore:
                                     s.PopInt();
-                                    s.SetLocalInt(inst.NormalizedArg1, i);
+                                    s.SetLocalInt(inst.NormalizedArg1);
                                     break;
                                 case NormalizedOpCode.Iload:
                                     s.GetLocalInt(inst.NormalizedArg1);
@@ -1013,7 +1012,7 @@ namespace IKVM.CoreLib.Jvm
                                     break;
                                 case NormalizedOpCode.Fstore:
                                     s.PopFloat();
-                                    s.SetLocalFloat(inst.NormalizedArg1, i);
+                                    s.SetLocalFloat(inst.NormalizedArg1);
                                     break;
                                 case NormalizedOpCode.Dload:
                                     s.GetLocalDouble(inst.NormalizedArg1);
@@ -1021,7 +1020,7 @@ namespace IKVM.CoreLib.Jvm
                                     break;
                                 case NormalizedOpCode.Dstore:
                                     s.PopDouble();
-                                    s.SetLocalDouble(inst.NormalizedArg1, i);
+                                    s.SetLocalDouble(inst.NormalizedArg1);
                                     break;
                                 case NormalizedOpCode.Lload:
                                     s.GetLocalLong(inst.NormalizedArg1);
@@ -1029,7 +1028,7 @@ namespace IKVM.CoreLib.Jvm
                                     break;
                                 case NormalizedOpCode.Lstore:
                                     s.PopLong();
-                                    s.SetLocalLong(inst.NormalizedArg1, i);
+                                    s.SetLocalLong(inst.NormalizedArg1);
                                     break;
                                 case NormalizedOpCode.Lconst0:
                                 case NormalizedOpCode.Lconst1:
@@ -1198,7 +1197,6 @@ namespace IKVM.CoreLib.Jvm
                                 throw new VerifyException("Illegal target of jump or branch");
                             }
                         }
-
                         catch (VerifyException x)
                         {
                             var opcode = instructions[i].NormalizedOpCode.ToString();

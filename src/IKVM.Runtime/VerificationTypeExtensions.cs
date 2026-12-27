@@ -35,16 +35,6 @@ namespace IKVM.Runtime
         }
 
         /// <summary>
-        /// Gets whether the type is null, or a reference to an unloadable type.
-        /// </summary>
-        /// <param name="type"></param>
-        /// <returns></returns>
-        internal static bool IsNullOrUnloadable(this VerificationType<RuntimeJavaType> type)
-        {
-            return type.IsNull || type.IsUnloadable();
-        }
-
-        /// <summary>
         /// Gets whether the type is a reference to an unloadable type.
         /// </summary>
         /// <param name="type"></param>

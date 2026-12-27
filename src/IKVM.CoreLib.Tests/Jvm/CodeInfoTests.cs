@@ -31,8 +31,8 @@ namespace IKVM.CoreLib.Tests.Jvm
             states[0].PushExtendedFloat();
             states[0].PushDouble();
             states[0].PushInt();
-            states[0].SetLocalType(0, VT.This(TestTypes.String), 0);
-            states[0].SetLocalType(1, VT.ExtendedFloat, 0);
+            states[0].SetLocalType(0, VT.This(TestTypes.String));
+            states[0].SetLocalType(1, VT.ExtendedFloat);
             return states;
         }
 

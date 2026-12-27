@@ -58,7 +58,6 @@ namespace IKVM.Runtime
         readonly UntangledExceptionTable exceptions;
         readonly List<string> harderrors;
         readonly LocalVarInfo localVars;
-        bool nonleaf;
         readonly bool debug;
         readonly bool keepAlive;
         readonly bool strictfp;
@@ -368,7 +367,12 @@ namespace IKVM.Runtime
                 Null,
                 New,
                 This,
-                UnitializedThis,
+
+                /// <summary>
+                /// The object under construction, before its constructor has called another constructor on it.
+                /// </summary>
+                UninitializedThis,
+
                 FaultBlockException,
                 Other
             }
@@ -422,7 +426,7 @@ namespace IKVM.Runtime
                 else if (type.IsUninitializedThis)
                 {
                     // uninitialized references cannot be stored in a local, but we can reload them
-                    _types[i] = StackType.UnitializedThis;
+                    _types[i] = StackType.UninitializedThis;
                 }
                 else if (type.IsFaultBlockException)
                 {
@@ -447,7 +451,7 @@ namespace IKVM.Runtime
                         // objects aren't really there on the stack
                         break;
                     case StackType.This:
-                    case StackType.UnitializedThis:
+                    case StackType.UninitializedThis:
                         _compiler.ilGenerator.Emit(OpCodes.Ldarg_0);
                         break;
                     case StackType.Other:
@@ -464,7 +468,7 @@ namespace IKVM.Runtime
                 {
                     case StackType.Null:
                     case StackType.This:
-                    case StackType.UnitializedThis:
+                    case StackType.UninitializedThis:
                         _compiler.ilGenerator.Emit(OpCodes.Pop);
                         break;
                     case StackType.New:
@@ -481,7 +485,7 @@ namespace IKVM.Runtime
 
         }
 
-        internal static void Compile(RuntimeByteCodeJavaType.FinishContext finish, RuntimeJavaType host, RuntimeByteCodeJavaType clazz, RuntimeJavaMethod mw, ClassFile classFile, Method m, CodeEmitter ilGenerator, ref bool nonleaf)
+        internal static void Compile(RuntimeByteCodeJavaType.FinishContext finish, RuntimeJavaType host, RuntimeByteCodeJavaType clazz, RuntimeJavaMethod mw, ClassFile classFile, Method m, CodeEmitter ilGenerator)
         {
             var classLoader = clazz.ClassLoader;
             if (classLoader.EmitSymbols)
@@ -570,8 +574,6 @@ namespace IKVM.Runtime
                     c.Compile(b, 0);
                     b.Leave();
                 }
-
-                nonleaf = c.nonleaf;
             }
             finally
             {
@@ -1049,9 +1051,6 @@ namespace IKVM.Runtime
                     case NormalizedOpCode.GetStatic:
                         {
                             var cpi = classFile.GetFieldref(checked((ushort)instr.Arg1));
-                            if (cpi.GetClassType() != clazz)
-                                nonleaf = true; // we may trigger a static initializer, which is equivalent to a call
-
                             var field = cpi.GetField();
                             field.EmitGet(ilGenerator);
                             field.FieldTypeWrapper.EmitConvSignatureTypeToStackType(ilGenerator);
@@ -1081,8 +1080,6 @@ namespace IKVM.Runtime
                     case NormalizedOpCode.PutStatic:
                         {
                             var cpi = classFile.GetFieldref(checked((ushort)instr.Arg1));
-                            if (cpi.GetClassType() != clazz)
-                                nonleaf = true; // we may trigger a static initializer, which is equivalent to a call
                             RuntimeJavaField field = cpi.GetField();
                             RuntimeJavaType tw = field.FieldTypeWrapper;
                             tw.EmitConvStackTypeToSignatureType(ilGenerator, GetStackTypeWrapper(i, 0));
@@ -1137,7 +1134,6 @@ namespace IKVM.Runtime
                     case NormalizedOpCode.DynamicPutStatic:
                     case NormalizedOpCode.DynamicGetField:
                     case NormalizedOpCode.DynamicPutField:
-                        nonleaf = true;
                         DynamicGetPutField(instr, i);
                         break;
                     case NormalizedOpCode.AconstNull:
@@ -1178,7 +1174,6 @@ namespace IKVM.Runtime
                                 EmitInvokeDynamic(cpi);
                                 EmitReturnTypeConversion(cpi.GetRetType());
                             }
-                            nonleaf = true;
                             break;
                         }
                     case NormalizedOpCode.DynamicInvokeStatic:
@@ -1198,7 +1193,6 @@ namespace IKVM.Runtime
 
                             method.EmitCall(ilGenerator);
                             EmitReturnTypeConversion(method.ReturnType);
-                            nonleaf = true;
                             break;
                         }
                     case NormalizedOpCode.DynamicInvokeInterface:
@@ -1219,19 +1213,10 @@ namespace IKVM.Runtime
                             var type = ma.GetRawStackType(i, argcount);
                             var thisType = ComputeThisType(type, method, instr.NormalizedOpCode);
 
-                            if (method.IsIntrinsic)
-                            {
-                                var eic = new EmitIntrinsicContext(method, finish, ilGenerator, ma, i, mw, classFile, code, flags);
-                                if (method.EmitIntrinsic(eic))
-                                {
-                                    nonleaf |= eic.NonLeaf;
-                                    break;
-                                }
-                            }
+                            if (method.IsIntrinsic && method.EmitIntrinsic(new EmitIntrinsicContext(method, finish, ilGenerator, ma, i, mw, classFile, code, flags)))
+                                break;
 
-                            nonleaf = true;
-
-                            // HACK this code is duplicated in java.lang.invoke.cs
+                            // HACK this code is duplicated in MethodHandleNatives and MethodHandleUtil
                             if (method.IsFinalizeOrClone)
                             {
                                 // HACK we may need to redirect finalize or clone from java.lang.Object/Throwable
@@ -2611,7 +2596,7 @@ namespace IKVM.Runtime
 
                 var tb = compiler.finish.DefineIndyCallSiteType();
                 var fb = tb.DefineField("value", typeofIndyCallSite, FieldAttributes.Static | FieldAttributes.Assembly);
-                var ilgen = compiler.finish.Context.CodeEmitterFactory.Create(ReflectUtil.DefineTypeInitializer(tb, compiler.clazz.ClassLoader));
+                var ilgen = compiler.finish.Context.CodeEmitterFactory.Create(ReflectUtil.DefineTypeInitializer(tb));
                 ilgen.Emit(OpCodes.Ldnull);
                 ilgen.Emit(OpCodes.Ldftn, CreateBootstrapStub(compiler, cpi, delegateType, tb, fb, methodGetTarget));
                 ilgen.Emit(OpCodes.Newobj, compiler.finish.Context.MethodHandleUtil.GetDelegateConstructor(delegateType));
@@ -2969,7 +2954,7 @@ namespace IKVM.Runtime
                 {
                     var tb = compiler.finish.DefineMethodTypeConstantType(handle);
                     var field = tb.DefineField("value", compiler.finish.Context.JavaBase.TypeOfJavaLangInvokeMethodType.TypeAsSignatureType, FieldAttributes.Assembly | FieldAttributes.Static | FieldAttributes.InitOnly);
-                    var ilgen = compiler.finish.Context.CodeEmitterFactory.Create(ReflectUtil.DefineTypeInitializer(tb, compiler.clazz.ClassLoader));
+                    var ilgen = compiler.finish.Context.CodeEmitterFactory.Create(ReflectUtil.DefineTypeInitializer(tb));
                     var delegateType = compiler.finish.Context.MethodHandleUtil.CreateDelegateTypeForLoadConstant(args, ret);
                     ilgen.Emit(OpCodes.Call, compiler.finish.Context.ByteCodeHelperMethods.LoadMethodType.MakeGenericMethod(delegateType));
                     ilgen.Emit(OpCodes.Stsfld, field);
