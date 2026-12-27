@@ -71,6 +71,31 @@ namespace IKVM.Tests.Runtime
         }
 
         [TestMethod]
+        public void ExceptionOfFaultBlockIsNotMerged()
+        {
+            // try { f(); } finally { f(); } return x;, with the exception in the slot and under the name of x
+            var c = new TestClassBuilder("LocalFaultBlock");
+            var end = 0;
+            var handler = 0;
+            c.AddMethod(AccessFlag.Static, "m", "(Ljava/lang/String;)Ljava/lang/Object;", 1, 1, (code, handlers) =>
+            {
+                code.InvokeStatic(c.F);
+                var tryEnd = code.Offset;
+                code.Aload0().Areturn();
+                handler = code.Offset;
+                code.Astore0().InvokeStatic(c.F).Aload0().Athrow();
+                end = code.Offset;
+                handlers.Add((0, (ushort)tryEnd, (ushort)handler, default));
+            }, attributes => attributes.LocalVariableTable(e => e.LocalVariable(0, (ushort)end, c.Constants.GetOrAddUtf8("x"), c.Constants.GetOrAddUtf8("Ljava/lang/String;"), 0)));
+
+            var m = c.Load(ClassFileParseOptions.LocalVariableTable).GetMethod("m", "(Ljava/lang/String;)Ljava/lang/Object;").Analyze();
+            var start = m.Exceptions[0].HandlerIndex;
+            m.CodeInfo.GetRawStackType(start, 0).IsFaultBlockException.Should().BeTrue();
+            m.AnalyzeLocals(emitSymbols: true).GetAllLocalVars().Should().HaveCountGreaterThan(1).And.OnlyContain(i => i.name == "x");
+            m.CodeInfo.GetRawStackType(start, 0).IsFaultBlockException.Should().BeTrue("the handler is still a fault block");
+        }
+
+        [TestMethod]
         public void LoadOfArgumentIsArgument()
         {
             var c = new TestClassBuilder("LocalArg");

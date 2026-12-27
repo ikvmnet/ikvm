@@ -97,6 +97,11 @@ namespace IKVM.Runtime
 
                         if (v1.name != null && v1.name == v2.name && v1.start_pc == v2.start_pc && v1.end_pc == v2.end_pc && v1.local == v2.local) // FIX: Kotlin’s constructor parameters for nested/anonymous classes often share the same LVT name, prevent merging distinct slots (e.g., two "$receiver" params in kotlin)
                         {
+                            // no local holds the exception of a fault block, and finding a common type for it would make its
+                            // handler a catch block, after the code was patched for a fault block
+                            if (v1.type.IsFaultBlockException || v2.type.IsFaultBlockException)
+                                continue;
+
                             // we can only merge if the resulting type is valid (this protects against incorrect
                             // LVT data, but is also needed for constructors, where the uninitialized this is a different
                             // type from the initialized this)
