@@ -411,6 +411,35 @@ namespace IKVM.Tests.Runtime
         }
 
         [TestMethod]
+        public void FinallyBlockThatNeverCompletes()
+        {
+            // static int m(int x) { if (x != 0) { try { f(); } finally { throw new RuntimeException(); } } return x; }, but
+            // with the code that rethrows the exception after the finally block, which javac leaves out
+            var c = new TestClassBuilder("CompilerEndlessFinally");
+            c.AddMethod("m", "(I)I", 2, 2, (code, handlers) =>
+            {
+                void EmitThrow() => code.New(c.Class("java/lang/RuntimeException")).Dup().InvokeSpecial(c.Constants.GetOrAddMethodref("java/lang/RuntimeException", "<init>", "()V")).Athrow();
+
+                var after = code.DefineLabel();
+                code.Iload0().Ifeq(after);
+                var start = code.Offset;
+                code.InvokeStatic(c.F);
+                var end = code.Offset;
+                EmitThrow();
+                code.MarkLabel(after).Iload0().Ireturn();
+                var handler = code.Offset;
+                code.Astore1();
+                EmitThrow();
+                code.Aload1().Athrow();
+                handlers.Add(((ushort)start, (ushort)end, (ushort)handler, default));
+            });
+
+            var type = c.Load().GetRuntimeType();
+            Invoke(type, "m", 0).Should().Be(0);
+            FluentActions.Invoking(() => Invoke(type, "m", 1)).Should().Throw<java.lang.RuntimeException>();
+        }
+
+        [TestMethod]
         public void UnreachableCode()
         {
             var c = new TestClassBuilder("CompilerUnreachable");

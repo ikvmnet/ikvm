@@ -1004,6 +1004,11 @@ namespace IKVM.Runtime
                     code[faultHandler].NormalizedArg1 == faultLocal &&
                     code[faultHandler + 1].NormalizedOpCode == NormalizedOpCode.Athrow)
                 {
+                    // the handler has to get here with the exception it caught, or nothing flows from it to the code after
+                    // the finally block
+                    if (codeInfo.HasState(faultHandler + 1) == false || codeInfo.GetRawStackType(faultHandler + 1, 0).IsFaultBlockException == false)
+                        return false;
+
                     // make sure that instructions that we haven't covered aren't reachable
                     var flags = ComputePartialReachability(codeInfo, code, exceptions, startFault, false);
                     for (int i = 0; i < flags.Length; i++)
