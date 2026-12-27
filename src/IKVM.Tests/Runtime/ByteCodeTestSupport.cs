@@ -78,6 +78,11 @@ namespace IKVM.Tests.Runtime
 
         public ConstantBuilder Constants => builder.Constants;
 
+        /// <summary>
+        /// Gets the attributes of the class, such as BootstrapMethods.
+        /// </summary>
+        public AttributeTableBuilder Attributes => builder.Attributes;
+
         public MethodrefConstantHandle F => Constants.GetOrAddMethodref(Name, "f", "()V");
 
         public MethodrefConstantHandle H => Constants.GetOrAddMethodref(Name, "h", "(Ljava/lang/Throwable;)V");

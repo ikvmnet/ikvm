@@ -185,6 +185,8 @@ namespace IKVM.Tests.Runtime
                     return m.length * 100 + m[0].length * 10 + m[n - 1][n] + ((String) o[0]).length();
                 }
 
+                static Object ghostArrays(int n) { return new CharSequence[n][n + 1]; }
+
                 static boolean arrayStoreChecked() {
                     Object[] o = new String[1];
                     try { o[0] = Integer.valueOf(1); return false; } catch (ArrayStoreException e) { return true; }
@@ -505,6 +507,17 @@ namespace IKVM.Tests.Runtime
         {
             Invoke("arrays", 2).Should().Be(238);
             Invoke("arrayStoreChecked").Should().Be(true);
+        }
+
+        /// <summary>
+        /// For .NET an array of a ghost interface is an array of objects, which a helper of its own creates.
+        /// </summary>
+        [TestMethod]
+        public void MultidimensionalGhostArray()
+        {
+            var array = (object[])Invoke("ghostArrays", 2);
+            global::ikvm.extensions.ExtensionMethods.getClass(array).getName().Should().Be("[[Ljava.lang.CharSequence;");
+            array.Should().HaveCount(2).And.AllSatisfy(i => i.Should().BeOfType<object[]>().Which.Should().HaveCount(3));
         }
 
         [TestMethod]
