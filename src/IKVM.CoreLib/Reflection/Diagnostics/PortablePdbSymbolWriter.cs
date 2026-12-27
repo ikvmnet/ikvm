@@ -119,6 +119,16 @@ namespace IKVM.Reflection.Diagnostics
             public int EndOffset => _endOffset;
 
             /// <summary>
+            /// Gets whether the scope covers any code.
+            /// </summary>
+            public bool HasCode => _endOffset > _startOffset;
+
+            /// <summary>
+            /// Gets whether the scope declares a local variable or imports a namespace.
+            /// </summary>
+            public bool HasDeclarations => _locals != null || _namespaces != null;
+
+            /// <summary>
             /// Gets the scopes nested directly in this one.
             /// </summary>
             public IReadOnlyList<Scope> Scopes => (IReadOnlyList<Scope>)_scopes ?? Array.Empty<Scope>();
@@ -308,7 +318,7 @@ namespace IKVM.Reflection.Diagnostics
         readonly BlobBuilder _blob = new();
 
         /// <summary>
-        /// The number of scopes opened in all methods, which is the number of rows of the <c>LocalScope</c> table.
+        /// The number of scopes kept in all methods, which is the number of rows of the <c>LocalScope</c> table.
         /// </summary>
         int _scopeCount;
 
@@ -417,14 +427,7 @@ namespace IKVM.Reflection.Diagnostics
             if (_currentMethod == null)
                 throw new InvalidOperationException("No open method.");
 
-            var scope = new Scope(startOffset);
-            if (_scopeStack.Count > 0)
-                _scopeStack.Peek().AddScope(scope);
-            else
-                _currentMethod.AddScope(scope);
-
-            _scopeStack.Push(scope);
-            _scopeCount++;
+            _scopeStack.Push(new Scope(startOffset));
             return 0;
         }
 
@@ -467,7 +470,8 @@ namespace IKVM.Reflection.Diagnostics
         }
 
         /// <summary>
-        /// Closes the current lexical scope.
+        /// Closes the current lexical scope. A scope without code, or a nested scope without local variables and
+        /// namespace imports, is not kept; the scopes nested in it take its place.
         /// </summary>
         /// <param name="endOffset">The points past the last instruction in the scope.</param>
         /// <exception cref="InvalidOperationException">No method or no scope is open.</exception>
@@ -478,6 +482,31 @@ namespace IKVM.Reflection.Diagnostics
 
             var scope = _scopeStack.Count > 0 ? _scopeStack.Pop() : throw new InvalidOperationException("No open scope.");
             scope.Close(endOffset);
+
+            // a Portable PDB has no scopes of length zero, and one that declares nothing says nothing, except for the
+            // outermost one: the format requires that the first scope of a method spans all of its code
+            if (scope.HasCode && (scope.HasDeclarations || _scopeStack.Count == 0))
+            {
+                AddScope(scope);
+                _scopeCount++;
+            }
+            else
+            {
+                foreach (var nestedScope in scope.Scopes)
+                    AddScope(nestedScope);
+            }
+        }
+
+        /// <summary>
+        /// Adds a closed scope to the innermost open scope, or to the current method if no scope is open.
+        /// </summary>
+        /// <param name="scope">The scope to add.</param>
+        void AddScope(Scope scope)
+        {
+            if (_scopeStack.Count > 0)
+                _scopeStack.Peek().AddScope(scope);
+            else
+                _currentMethod.AddScope(scope);
         }
 
         /// <summary>
@@ -521,7 +550,7 @@ namespace IKVM.Reflection.Diagnostics
 
             if (_methods != null)
             {
-                // every method and every scope gets a row; the tables are sized first, because growing by doubling
+                // every method and every scope kept gets a row; the tables are sized first, because growing by doubling
                 // copies the large tables of a large module several times
                 metadata.SetCapacity(TableIndex.MethodDebugInformation, _methods.Count);
                 metadata.SetCapacity(TableIndex.LocalScope, _scopeCount);
