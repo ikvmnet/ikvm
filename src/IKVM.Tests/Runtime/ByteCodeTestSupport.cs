@@ -177,7 +177,7 @@ namespace IKVM.Tests.Runtime
             var javaClass = loader.Define(name, bytes);
             var type = RuntimeJavaType.FromClass(javaClass);
             using var decoder = IKVM.ByteCode.Decoding.ClassFile.Read(bytes);
-            var classFile = new ClassFile(new RuntimeJvmTypeSystem(JVM.Context), decoder, name, type.ClassLoader.ClassFileParseOptions | options, []);
+            var classFile = new ClassFile(JVM.Context.TypeSystem, decoder, name, type.ClassLoader.ClassFileParseOptions | options, []);
             classFile.Link(type, LoadMode.Link);
             return new LoadedClass(javaClass, type, classFile);
         }

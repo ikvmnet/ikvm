@@ -151,7 +151,7 @@ namespace IKVM.Java.Externs.java.lang
             {
                 using var decoder = ReadClass(buffer, name);
                 var runtimeClassLoader = JVM.Context.ClassLoaderFactory.GetClassLoaderWrapper(self);
-                var classFile = new ClassFile(new RuntimeJvmTypeSystem(JVM.Context), decoder, name, runtimeClassLoader.ClassFileParseOptions, []);
+                var classFile = new ClassFile(JVM.Context.TypeSystem, decoder, name, runtimeClassLoader.ClassFileParseOptions, []);
                 if (name != null && classFile.Name != name)
                     throw new global::java.lang.NoClassDefFoundError(name + " (wrong name: " + classFile.Name + ")");
 
