@@ -305,6 +305,10 @@ namespace IKVM.Runtime
                     int endIndex = SafeFindPcIndex(lvt[i].StartPc + lvt[i].Length);
                     if (startIndex != -1 && endIndex != -1 && startIndex < endIndex)
                     {
+                        // 'this' and the arguments are in scope in the whole method, which the outer scope covers already
+                        if (startIndex == 0 && endIndex == m.Instructions.Length - 1)
+                            continue;
+
                         if (startIndex > 0)
                         {
                             // NOTE javac (correctly) sets start_pc of the LVT entry to the instruction

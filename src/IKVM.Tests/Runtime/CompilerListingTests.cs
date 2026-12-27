@@ -262,8 +262,8 @@ public class CompilerListingTests
     }
 
     /// <summary>
-    /// With symbols, y, a dead store, has a local, and each variable has a scope. x has one local for both of its values
-    /// either way.
+    /// With symbols, y, a dead store, has a local, and x and y have a scope each. The argument has none, because the
+    /// outer scope covers the whole method already. x has one local for both of its values either way.
     /// </summary>
     [TestMethod]
     public void LocalsWithAndWithoutSymbols()
@@ -283,6 +283,24 @@ public class CompilerListingTests
 
         SnapshotAssert.MatchListing("CompilerSymbols.m", Compile(Build(), "m", emitSymbols: true));
         SnapshotAssert.MatchListing("CompilerSymbols.m.nosymbols", Compile(Build(), "m"));
+    }
+
+    /// <summary>
+    /// An argument that is not in scope up to the end of the method has a scope, unlike one that is.
+    /// </summary>
+    [TestMethod]
+    public void ScopeOfArgumentThatEndsEarly()
+    {
+        // iload_0 pop iconst_2 istore_0 iload_0 ireturn, at offsets 0 to 5; the store starts the variable b, in the slot
+        // that the argument a had
+        var builder = new TestClassBuilder("CompilerScopes");
+        var c = builder.Constants;
+        builder.AddMethod(AccessFlag.Static, "m", "(I)I", 1, 1, (code, handlers) => code.Iload0().Pop().Iconst2().Istore0().Iload0().Ireturn(), attributes => attributes
+            .LocalVariableTable(e => e
+                .LocalVariable(0, 3, c.GetOrAddUtf8("a"), c.GetOrAddUtf8("I"), 0)
+                .LocalVariable(4, 2, c.GetOrAddUtf8("b"), c.GetOrAddUtf8("I"), 0)));
+
+        SnapshotAssert.MatchListing("CompilerScopes.m", Compile(builder, "m", emitSymbols: true));
     }
 
     /// <summary>
