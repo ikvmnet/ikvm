@@ -1306,7 +1306,8 @@ namespace IKVM.Runtime
                         {
                             return;
                         }
-                        else if (_host != null && targetMethod.IsAccessibleFrom(cpi.GetClassType(), _host, thisType))
+                        // the stub that calls with the host's access creates an object, so it can't run a constructor on this
+                        else if (_host != null && (isnew || ReferenceEquals(cpi.Name, StringConstants.INIT) == false) && targetMethod.IsAccessibleFrom(cpi.GetClassType(), _host, thisType))
                         {
                             switch (invoke)
                             {

@@ -51,16 +51,27 @@ namespace IKVM.Tests.Runtime
         /// Builds a class or interface with the given access flags and class file major version that extends
         /// java.lang.Object and implements the given interfaces.
         /// </summary>
-        public TestClassBuilder(string name, AccessFlag flags, ushort majorVersion, params string[] interfaces)
+        public TestClassBuilder(string name, AccessFlag flags, ushort majorVersion, params string[] interfaces) :
+            this(name, "java/lang/Object", flags, majorVersion, interfaces)
+        {
+
+        }
+
+        TestClassBuilder(string name, string superName, AccessFlag flags, ushort majorVersion, string[] interfaces)
         {
             Name = name;
-            builder = new ClassFileBuilder(majorVersion, flags, name, "java/lang/Object");
+            builder = new ClassFileBuilder(majorVersion, flags, name, superName);
             foreach (var i in interfaces)
                 builder.AddInterface(i);
 
             AddMethod("f", "()V", 0, 0, (code, handlers) => code.Return());
             AddMethod("h", "(Ljava/lang/Throwable;)V", 0, 1, (code, handlers) => code.Return());
         }
+
+        /// <summary>
+        /// Builds a public class that extends the given class.
+        /// </summary>
+        public static TestClassBuilder Extending(string superName, string name) => new(name, superName, AccessFlag.Public, 49, []);
 
         public string Name { get; }
 

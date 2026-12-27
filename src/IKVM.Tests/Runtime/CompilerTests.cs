@@ -670,6 +670,27 @@ namespace IKVM.Tests.Runtime
         }
 
         [TestMethod]
+        public void PrivilegedSuperCallThrows()
+        {
+            // the runtime makes a privileged call to a constructor only to create an object, not to run it on this
+            var host = new TestClassBuilder("CompilerPrivilegedSuperHost");
+            host.AddMethod(AccessFlag.Private, "<init>", "()V", 1, 1, (code, handlers) => code
+                .Aload0()
+                .InvokeSpecial(host.Constants.GetOrAddMethodref("java/lang/Object", "<init>", "()V"))
+                .Return());
+            var hostClass = host.Load();
+
+            var guest = TestClassBuilder.Extending(host.Name, "CompilerPrivilegedSuperGuest");
+            guest.AddMethod(AccessFlag.Public, "<init>", "()V", 1, 1, (code, handlers) => code
+                .Aload0()
+                .InvokeSpecial(guest.Constants.GetOrAddMethodref(host.Name, "<init>", "()V"))
+                .Return());
+
+            var type = DefineAnonymousClass(hostClass, guest);
+            type.Invoking(t => Activator.CreateInstance(t)).Should().Throw<TargetInvocationException>().WithInnerException<java.lang.IllegalAccessError>();
+        }
+
+        [TestMethod]
         public void MissingMethodIsThrownWhenCalled()
         {
             var c = new TestClassBuilder("CompilerMissingMethod");
