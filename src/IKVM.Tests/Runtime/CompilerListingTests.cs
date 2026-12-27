@@ -1,8 +1,11 @@
-﻿using System.Linq;
-using System.Reflection;
+﻿using System;
+using System.Linq;
 
-using IKVM.Attributes;
+using FluentAssertions;
+
 using IKVM.ByteCode;
+using IKVM.ByteCode.Encoding;
+using IKVM.CoreLib.Compiler;
 using IKVM.CoreLib.Linking;
 using IKVM.CoreLib.Runtime;
 using IKVM.CoreLib.Tests.Linking;
@@ -13,56 +16,65 @@ using Microsoft.VisualStudio.TestTools.UnitTesting;
 namespace IKVM.Tests.Runtime;
 
 using ClassFile = ClassFile<TestJvmTypeSystem, TestJavaType, TestJavaMember, TestJavaField, TestJavaMethod>;
-using Compiler = Compiler<FakeCompilerSystem, FakeCompilingClass, TestJvmTypeSystem, TestJvmTypeSystem, TestJavaType, TestJavaMember, TestJavaField, TestJavaMethod, CodeEmitter, System.Type, FieldInfo, MethodBase>;
+using Compiler = Compiler<FakeCompilerSystem, FakeCompilingClass, TestJvmTypeSystem, TestJvmTypeSystem, TestJavaType, TestJavaMember, TestJavaField, TestJavaMethod, FakeCodeEmitter, FakeClrType, FakeClrField, FakeClrMethod>;
 
 /// <summary>
-/// Compiles methods against <see cref="FakeCompilerSystem"/>, and compares their IL with the snapshots that
-/// <see cref="CompilerTests"/> records from the runtime.
+/// Compiles methods against <see cref="FakeCompilerSystem"/>, and compares the listings that <see cref="IlasmSink"/>
+/// writes with snapshots.
 /// </summary>
 /// <remarks>
-/// The type system needs no booted runtime, but the module initializer of IKVM.Runtime still boots it in this test
-/// project.
+/// The type system needs neither a booted runtime nor a reflection library, but the module initializer of IKVM.Runtime
+/// still boots the runtime in this test project.
 /// </remarks>
 [TestClass]
 public class CompilerListingTests
 {
 
-    const BindingFlags AllDeclared = BindingFlags.DeclaredOnly | BindingFlags.Public | BindingFlags.NonPublic | BindingFlags.Static | BindingFlags.Instance;
-
     /// <summary>
-    /// Compiles the method with the given name of the class that <paramref name="builder"/> builds to a new .NET type, and
-    /// formats its IL.
+    /// Compiles the static method with the given name of the class that <paramref name="builder"/> builds, which has to be
+    /// valid.
     /// </summary>
-    static string Compile(TestClassBuilder builder, string name)
+    static string Compile(TestClassBuilder builder, string name, bool emitSymbols = false)
+    {
+        var listing = Compile(builder, name, emitSymbols, out var result);
+        result.Error.Should().BeNull();
+        return listing;
+    }
+
+    static string Compile(TestClassBuilder builder, string name, bool emitSymbols, out CompileResult result)
     {
         var context = new FakeContext();
         using var decoder = IKVM.ByteCode.Decoding.ClassFile.Read(builder.ToArray());
-        var classFile = new ClassFile(context.Jvm, decoder, builder.Name, ClassFileParseOptions.LineNumberTable, []);
+        var classFile = new ClassFile(context.Jvm, decoder, builder.Name, ClassFileParseOptions.LineNumberTable | ClassFileParseOptions.LocalVariableTable, []);
         var m = classFile.Methods.Single(i => i.Name == name);
-
-        var typeBuilder = context.ModuleBuilder.DefineType(builder.Name, TypeAttributes.Public | TypeAttributes.Class);
         var type = new TestJavaType(builder.Name, TestTypes.Object);
         var method = new TestJavaMethod(type, m.AccessFlags, name, m.Signature, context.Jvm.GetArgTypeListFromSignature(type, m.Signature, LoadMode.Link), context.Jvm.GetReturnTypeFromSignature(type, m.Signature, LoadMode.Link));
-        context.ClrTypes.Add(type, typeBuilder);
+        context.ClrTypes.Add(type, FakeClrType.Class(builder.Name));
 
-        var system = new FakeCompilerSystem(context);
-        var methodBuilder = typeBuilder.DefineMethod(name, MethodAttributes.Assembly | MethodAttributes.Static, system.TypeAsSignatureType(method.ReturnType), method.Parameters.Select(i => system.TypeAsSignatureType(i)).ToArray());
-        var il = context.Runtime.CodeEmitterFactory.Create(methodBuilder);
-        Compiler.Compile(system, new FakeCompilingClass(), null, type, method, classFile, m, il, false, true, out _);
-        il.DoEmit();
+        var il = new FakeCodeEmitter();
+        Compiler.Compile(new FakeCompilerSystem(context), new FakeCompilingClass(), null, type, method, classFile, m, il, emitSymbols, true, out result);
+        return IlasmSink.Write(FakeClrMethod.Static(context.ClrTypes[method.ReturnType], context.ClrTypes[type], name, method.Parameters.Select(i => context.ClrTypes[i]).ToArray()), il);
+    }
 
-        var lineNumbers = new LineNumberTableAttribute(il.GetLineNumberTable());
-        var created = typeBuilder.CreateType();
-        return ILFormatter.Format(created.GetMethod(name, AllDeclared), created, lineNumbers.GetLineNumber);
+    /// <summary>
+    /// Compiles a static method of the source in <see cref="CompilerTests"/>, assembled as javac 8 writes it. Its listing
+    /// also has to have the opcodes that the runtime compiles the same method to.
+    /// </summary>
+    static void MatchSnapshots(string name, string descriptor, ushort maxStack, ushort maxLocals, Action<TestClassBuilder, CodeBuilder> emit)
+    {
+        var builder = new TestClassBuilder("CompilerSnapshotTest");
+        builder.AddMethod(AccessFlag.Static, name, descriptor, maxStack, maxLocals, (code, handlers) => emit(builder, code));
+
+        var listing = Compile(builder, name);
+        SnapshotAssert.MatchListing("CompilerSnapshotTest." + name, listing);
+        SnapshotAssert.MatchRuntimeOpCodes("CompilerSnapshotTest." + name, listing);
     }
 
     [TestMethod]
     public void Arithmetic()
     {
-        // what javac writes for line 17 of the source in CompilerTests:
         // static int arithmetic(int a, int b) { return ((a + b) * (a - b) / b % 7) << 2 >> 1 >>> 1 ^ a | b & ~a; }
-        var builder = new TestClassBuilder("CompilerSnapshotTest");
-        builder.AddMethod(AccessFlag.Static, "arithmetic", "(II)I", 4, 2, (code, handlers) => code
+        MatchSnapshots("arithmetic", "(II)I", 4, 2, (c, code) => code
             .Iload0().Iload1().Iadd()
             .Iload0().Iload1().Isub()
             .Imul()
@@ -74,10 +86,230 @@ public class CompilerListingTests
             .Iload0().Ixor()
             .Iload1().Iload0().IconstM1().Ixor().Iand()
             .Ior()
-            .Ireturn(),
-            attributes => attributes.LineNumberTable(e => e.LineNumber(0, 17)));
+            .Ireturn());
+    }
 
-        SnapshotAssert.MatchRecorded("CompilerSnapshotTest.arithmetic", Compile(builder, "arithmetic"));
+    [TestMethod]
+    public void Longs()
+    {
+        // static long longs(long a, long b, int s) { return (a * b + a / b - a % b) << s >> s >>> s ^ (a | b & ~a); }
+        MatchSnapshots("longs", "(JJI)J", 10, 5, (c, code) => code
+            .Lload0().Lload2().Lmul()
+            .Lload0().Lload2().Ldiv()
+            .Ladd()
+            .Lload0().Lload2().Lrem()
+            .Lsub()
+            .Iload(4).Lshl()
+            .Iload(4).Lshr()
+            .Iload(4).Lushr()
+            .Lload0().Lload2().Lload0().Ldc2W(c.Constants.GetOrAddLong(-1)).Lxor().Land().Lor()
+            .Lxor()
+            .Lreturn());
+    }
+
+    [TestMethod]
+    public void Doubles()
+    {
+        // static double doubles(double a, double b) { return a * b / 3.0 + a % b - -a; }
+        MatchSnapshots("doubles", "(DD)D", 6, 4, (c, code) => code
+            .Dload0().Dload2().Dmul()
+            .Ldc2W(c.Constants.GetOrAddDouble(3.0)).Ddiv()
+            .Dload0().Dload2().Drem()
+            .Dadd()
+            .Dload0().Dneg()
+            .Dsub()
+            .Dreturn());
+    }
+
+    [TestMethod]
+    public void Floats()
+    {
+        // static float floats(float a, float b) { return a * b / 3.0f + a % b - -a; }
+        MatchSnapshots("floats", "(FF)F", 3, 2, (c, code) => code
+            .Fload0().Fload1().Fmul()
+            .Ldc(c.Constants.GetOrAddFloat(3.0f)).Fdiv()
+            .Fload0().Fload1().Frem()
+            .Fadd()
+            .Fload0().Fneg()
+            .Fsub()
+            .Freturn());
+    }
+
+    [TestMethod]
+    public void Conversions()
+    {
+        // static int conversions(double d, long l, float f, int i) { return (int) d + (int) l + (int) f + (byte) i + (char) i + (short) i + (int) (long) d + (int) (float) l + (int) (double) f; }
+        MatchSnapshots("conversions", "(DJFI)I", 3, 6, (c, code) => code
+            .Dload0().D2i()
+            .Lload2().L2i().Iadd()
+            .Fload(4).F2i().Iadd()
+            .Iload(5).I2b().Iadd()
+            .Iload(5).I2c().Iadd()
+            .Iload(5).I2s().Iadd()
+            .Dload0().D2l().L2i().Iadd()
+            .Lload2().L2f().F2i().Iadd()
+            .Fload(4).F2d().D2i().Iadd()
+            .Ireturn());
+    }
+
+    [TestMethod]
+    public void Compares()
+    {
+        // static int compares(long a, long b, double c, double d, float e, float f) { int r = 0; if (a < b) r++; if (c > d) r += 2; if (c <= d) r += 4; if (e < f) r += 8; if (e >= f) r += 16; return r; }
+        MatchSnapshots("compares", "(JJDDFF)I", 4, 11, (c, code) =>
+        {
+            // the end of each if statement
+            var end1 = code.DefineLabel();
+            var end2 = code.DefineLabel();
+            var end3 = code.DefineLabel();
+            var end4 = code.DefineLabel();
+            var end5 = code.DefineLabel();
+
+            code.Iconst0().Istore(10);
+            code.Lload0().Lload2().Lcmp().Ifge(end1).Iinc(10, 1).MarkLabel(end1);
+            code.Dload(4).Dload(6).Dcmpl().Ifle(end2).Iinc(10, 2).MarkLabel(end2);
+            code.Dload(4).Dload(6).Dcmpg().Ifgt(end3).Iinc(10, 4).MarkLabel(end3);
+            code.Fload(8).Fload(9).Fcmpg().Ifge(end4).Iinc(10, 8).MarkLabel(end4);
+            code.Fload(8).Fload(9).Fcmpl().Iflt(end5).Iinc(10, 16).MarkLabel(end5);
+            code.Iload(10).Ireturn();
+        });
+    }
+
+    [TestMethod]
+    public void Loop()
+    {
+        // static int loop(int n) { int s = 0; for (int i = 0; i < n; i++) s += i; return s; }
+        MatchSnapshots("loop", "(I)I", 2, 3, (c, code) =>
+        {
+            var test = code.DefineLabel();
+            var end = code.DefineLabel();
+
+            code.Iconst0().Istore1().Iconst0().Istore2();
+            code.MarkLabel(test).Iload2().Iload0().IfIcmpge(end);
+            code.Iload1().Iload2().Iadd().Istore1().Iinc(2, 1).Goto(test);
+            code.MarkLabel(end).Iload1().Ireturn();
+        });
+    }
+
+    [TestMethod]
+    public void WhileTrueBreak()
+    {
+        // static int whileTrueBreak(int n) { int i = 0; while (true) { if (i > n) break; i += 2; } return i; }
+        MatchSnapshots("whileTrueBreak", "(I)I", 2, 2, (c, code) =>
+        {
+            var test = code.DefineLabel();
+            var body = code.DefineLabel();
+            var end = code.DefineLabel();
+
+            code.Iconst0().Istore1();
+            code.MarkLabel(test).Iload1().Iload0().IfIcmple(body).Goto(end);
+            code.MarkLabel(body).Iinc(1, 2).Goto(test);
+            code.MarkLabel(end).Iload1().Ireturn();
+        });
+    }
+
+    [TestMethod]
+    public void TableSwitch()
+    {
+        // static int tableSwitch(int x) { switch (x) { case 0: return 10; case 1: return 11; case 2: return 12; default: return -1; } }
+        MatchSnapshots("tableSwitch", "(I)I", 1, 1, (c, code) =>
+        {
+            var case0 = code.DefineLabel();
+            var case1 = code.DefineLabel();
+            var case2 = code.DefineLabel();
+            var other = code.DefineLabel();
+
+            code.Iload0().TableSwitch(other, 0, [case0, case1, case2]);
+            code.MarkLabel(case0).Bipush(10).Ireturn();
+            code.MarkLabel(case1).Bipush(11).Ireturn();
+            code.MarkLabel(case2).Bipush(12).Ireturn();
+            code.MarkLabel(other).IconstM1().Ireturn();
+        });
+    }
+
+    [TestMethod]
+    public void LookupSwitch()
+    {
+        // static int lookupSwitch(int x) { switch (x) { case 1: return 1; case 1000: return 2; case -5: return 3; default: return 0; } }
+        MatchSnapshots("lookupSwitch", "(I)I", 1, 1, (c, code) =>
+        {
+            var case1 = code.DefineLabel();
+            var case1000 = code.DefineLabel();
+            var caseMinus5 = code.DefineLabel();
+            var other = code.DefineLabel();
+
+            code.Iload0().LookupSwitch(other, [(-5, caseMinus5), (1, case1), (1000, case1000)]);
+            code.MarkLabel(case1).Iconst1().Ireturn();
+            code.MarkLabel(case1000).Iconst2().Ireturn();
+            code.MarkLabel(caseMinus5).Iconst3().Ireturn();
+            code.MarkLabel(other).Iconst0().Ireturn();
+        });
+    }
+
+    [TestMethod]
+    public void WideLocals()
+    {
+        // static long wideLocals(long a, double b) { long c = a; double d = b; c += 1; d *= 2; return c + (long) d; }
+        MatchSnapshots("wideLocals", "(JD)J", 4, 8, (c, code) => code
+            .Lload0().Lstore(4)
+            .Dload2().Dstore(6)
+            .Lload(4).Lconst1().Ladd().Lstore(4)
+            .Dload(6).Ldc2W(c.Constants.GetOrAddDouble(2.0)).Dmul().Dstore(6)
+            .Lload(4).Dload(6).D2l().Ladd()
+            .Lreturn());
+    }
+
+    /// <summary>
+    /// With symbols, y, a dead store, has a local, and each variable has a scope. x has one local for both of its values
+    /// either way.
+    /// </summary>
+    [TestMethod]
+    public void LocalsWithAndWithoutSymbols()
+    {
+        // static int m(int a) { int x = a; int y = x; x = 7; return x; }, as javac -g writes it
+        static TestClassBuilder Build()
+        {
+            var builder = new TestClassBuilder("CompilerSymbols");
+            var c = builder.Constants;
+            builder.AddMethod(AccessFlag.Static, "m", "(I)I", 1, 3, (code, handlers) => code.Iload0().Istore1().Iload1().Istore2().Bipush(7).Istore1().Iload1().Ireturn(), attributes => attributes
+                .LocalVariableTable(e => e
+                    .LocalVariable(0, 9, c.GetOrAddUtf8("a"), c.GetOrAddUtf8("I"), 0)
+                    .LocalVariable(2, 7, c.GetOrAddUtf8("x"), c.GetOrAddUtf8("I"), 1)
+                    .LocalVariable(4, 5, c.GetOrAddUtf8("y"), c.GetOrAddUtf8("I"), 2)));
+            return builder;
+        }
+
+        SnapshotAssert.MatchListing("CompilerSymbols.m", Compile(Build(), "m", emitSymbols: true));
+        SnapshotAssert.MatchListing("CompilerSymbols.m.nosymbols", Compile(Build(), "m"));
+    }
+
+    /// <summary>
+    /// An instruction has the line of the first entry for its offset that has one, whatever the order of the table.
+    /// </summary>
+    [TestMethod]
+    public void LineNumbers()
+    {
+        // iload_0 iload_1 idiv iload_1 irem ireturn, at offsets 0 to 5
+        var builder = new TestClassBuilder("CompilerLines");
+        builder.AddMethod(AccessFlag.Static, "m", "(II)I", 2, 2, (code, handlers) => code.Iload0().Iload1().Idiv().Iload1().Irem().Ireturn(), attributes => attributes
+            .LineNumberTable(e => e.LineNumber(3, 12).LineNumber(0, 0).LineNumber(0, 10).LineNumber(0, 11).LineNumber(5, 13)));
+
+        var rows = Compile(builder, "m").Split('\n').Select(i => i.Trim()).ToArray();
+        rows.Zip(rows.Skip(1), (row, next) => row + ": " + next).Where(i => i.StartsWith(".line")).Should().Equal(".line 10: ldarg.0", ".line 12: ldarg.1", ".line 13: ret");
+    }
+
+    /// <summary>
+    /// The compiler reports why a method is invalid, and writes code that throws the error.
+    /// </summary>
+    [TestMethod]
+    public void MethodThatDoesNotVerify()
+    {
+        var builder = new TestClassBuilder("CompilerVerify");
+        builder.AddMethod(AccessFlag.Static, "m", "()I", 1, 0, (code, handlers) => code.Iconst1().Iadd().Ireturn());
+
+        var listing = Compile(builder, "m", false, out var result);
+        SnapshotAssert.MatchListing("CompilerVerify.m", listing);
+        listing.Should().Contain(result.Error.Should().BeOfType<VerifyException>().Which.Message);
     }
 
 }

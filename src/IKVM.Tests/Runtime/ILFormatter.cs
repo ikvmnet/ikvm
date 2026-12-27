@@ -226,7 +226,7 @@ namespace IKVM.Tests.Runtime
             return type.FullName ?? type.Name;
         }
 
-        static string Escape(string value)
+        internal static string Escape(string value)
         {
             var sb = new StringBuilder();
             foreach (var c in value)
