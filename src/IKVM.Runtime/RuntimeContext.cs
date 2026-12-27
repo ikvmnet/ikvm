@@ -198,6 +198,11 @@ namespace IKVM.Runtime
 #if EXPORTER == false
 
         /// <summary>
+        /// Gets the type system through which linking and the verifier see the Java types of this instance of the runtime.
+        /// </summary>
+        public RuntimeJvmTypeSystem TypeSystem => new(this);
+
+        /// <summary>
         /// Gets the <see cref="CodeEmitterFactory"/> associated with this instance of the runtime.
         /// </summary>
         public CodeEmitterFactory CodeEmitterFactory => codeEmitterFactory ?? GetOrCreateSingleton(ref codeEmitterFactory, () => new CodeEmitterFactory(this));
