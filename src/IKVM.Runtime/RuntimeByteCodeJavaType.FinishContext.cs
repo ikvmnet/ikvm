@@ -540,7 +540,6 @@ namespace IKVM.Runtime
 #endif
                             var nonleaf = false;
                             Compiler.Compile(this, host, wrapper, methods[i], classFile, m, ilGenerator, ref nonleaf);
-                            ilGenerator.CheckLabels();
                             ilGenerator.DoEmit();
                             if (nonleaf)
                                 mb.SetImplementationFlags(mb.GetMethodImplementationFlags());
@@ -589,7 +588,6 @@ namespace IKVM.Runtime
                         ilGenerator.DoEmit();
                     }
 
-                    ilGenerator.CheckLabels();
                 }
 
                 // add all interfaces that we implement (including the magic ones) and handle ghost conversions
