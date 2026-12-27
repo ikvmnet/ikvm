@@ -21,6 +21,7 @@
   jeroen@frijters.net
   
 */
+using System.Reflection;
 using System.Reflection.Metadata;
 using System.Reflection.Metadata.Ecma335;
 
@@ -93,7 +94,7 @@ namespace IKVM.Reflection.Reader
         }
 
         /// <inheritdoc />
-        public override GenericParameterAttributes GenericParameterAttributes => (GenericParameterAttributes)_definition.Attributes;
+        public override GenericParameterAttributes GenericParameterAttributes => _definition.Attributes;
 
         /// <inheritdoc />
         internal override Type BindTypeParameters(IGenericBinder binder) =>
