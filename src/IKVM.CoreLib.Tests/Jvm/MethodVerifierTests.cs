@@ -813,6 +813,7 @@ namespace IKVM.CoreLib.Tests.Jvm
                 (code, constant) => code.InvokeDynamic(constant, 0, 0),
                 (code, constant) => code.New(constant),
                 (code, constant) => code.AconstNull().Checkcast(constant),
+                (code, constant) => code.AconstNull().InstanceOf(constant),
             };
 
             foreach (var instruction in instructions)
