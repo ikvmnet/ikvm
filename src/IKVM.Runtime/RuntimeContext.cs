@@ -3,7 +3,6 @@ using System.Collections.Concurrent;
 
 using IKVM.CoreLib.Diagnostics;
 using IKVM.CoreLib.Linking;
-using IKVM.CoreLib.Symbols;
 
 #if IMPORTER
 using IKVM.Tools.Importer;
@@ -28,7 +27,7 @@ namespace IKVM.Runtime
 
         readonly RuntimeContextOptions options;
         readonly IDiagnosticHandler diagnostics;
-        readonly ISymbolResolver resolver;
+        readonly IManagedTypeResolver resolver;
         readonly bool bootstrap;
         readonly ConcurrentDictionary<Type, object> singletons = new();
 
@@ -81,7 +80,7 @@ namespace IKVM.Runtime
         /// <param name="diagnostics"></param>
         /// <param name="bootstrap"></param>
         /// <param name="staticCompiler"></param>
-        public RuntimeContext(RuntimeContextOptions options, IDiagnosticHandler diagnostics, ISymbolResolver resolver, bool bootstrap, StaticCompiler staticCompiler)
+        public RuntimeContext(RuntimeContextOptions options, IDiagnosticHandler diagnostics, IManagedTypeResolver resolver, bool bootstrap, StaticCompiler staticCompiler)
         {
             this.options = options ?? throw new ArgumentNullException(nameof(options));
             this.diagnostics = diagnostics ?? throw new ArgumentNullException(nameof(diagnostics));
@@ -99,7 +98,7 @@ namespace IKVM.Runtime
         /// <param name="diagnostics"></param>
         /// <param name="resolver"></param>
         /// <param name="bootstrap"></param>
-        public RuntimeContext(RuntimeContextOptions options, IDiagnosticHandler diagnostics, ISymbolResolver resolver, bool bootstrap)
+        public RuntimeContext(RuntimeContextOptions options, IDiagnosticHandler diagnostics, IManagedTypeResolver resolver, bool bootstrap)
         {
             this.options = options ?? throw new ArgumentNullException(nameof(options));
             this.diagnostics = diagnostics ?? throw new ArgumentNullException(nameof(diagnostics));
@@ -148,9 +147,9 @@ namespace IKVM.Runtime
         public RuntimeContextOptions Options => options;
 
         /// <summary>
-        /// Gets the <see cref="ISymbolResolver"/> associated with this instance of the runtime.
+        /// Gets the <see cref="IManagedTypeResolver"/> associated with this instance of the runtime.
         /// </summary>
-        public ISymbolResolver Resolver => resolver;
+        public IManagedTypeResolver Resolver => resolver;
 
         /// <summary>
         /// Gets whether or not the runtime is running in bootstrap mode; that is, we are compiling the Java base assembly itself.

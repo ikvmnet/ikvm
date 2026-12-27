@@ -44,7 +44,7 @@ namespace IKVM.Runtime
             static ThreadGroupAccessor threadGroupAccessor;
             static SystemAccessor systemAccessor;
 
-            internal static AccessorCache BaseAccessors => AccessorCache.Get(ref baseAccessors, context.Resolver.ResolveBaseAssembly().AsReflection());
+            internal static AccessorCache BaseAccessors => AccessorCache.Get(ref baseAccessors, context.Resolver.ResolveBaseAssembly());
 
             internal static ThreadGroupAccessor ThreadGroupAccessor => BaseAccessors.Get(ref threadGroupAccessor);
 
