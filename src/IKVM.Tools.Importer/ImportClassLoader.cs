@@ -42,6 +42,7 @@ using IKVM.Reflection;
 using IKVM.Reflection.Emit;
 using IKVM.Runtime;
 
+using ResourceAttributes = System.Reflection.ResourceAttributes;
 using Type = IKVM.Reflection.Type;
 
 namespace IKVM.Tools.Importer

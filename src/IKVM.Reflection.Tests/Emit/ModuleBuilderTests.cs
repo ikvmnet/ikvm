@@ -1,4 +1,5 @@
 ﻿using System.IO;
+using System.Reflection;
 
 using FluentAssertions;
 

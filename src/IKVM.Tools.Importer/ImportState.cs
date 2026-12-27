@@ -31,6 +31,8 @@ using IKVM.Reflection;
 using IKVM.Reflection.Emit;
 using IKVM.Runtime;
 
+using PortableExecutableKinds = System.Reflection.PortableExecutableKinds;
+
 namespace IKVM.Tools.Importer
 {
 
