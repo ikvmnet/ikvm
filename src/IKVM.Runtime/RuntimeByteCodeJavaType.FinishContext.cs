@@ -24,6 +24,7 @@
 using System;
 using System.Collections.Generic;
 using System.Diagnostics;
+using System.Diagnostics.SymbolStore;
 
 using IKVM.Attributes;
 using IKVM.ByteCode;
@@ -2029,7 +2030,24 @@ namespace IKVM.Runtime
                     return;
                 }
 #endif
-                Compiler.Compile(this, host, wrapper, methods[methodIndex], classFile, m, ilGenerator);
+
+                var classLoader = wrapper.ClassLoader;
+                if (classLoader.EmitSymbols && classFile.SourcePath != null)
+                    ilGenerator.DefineSymbolDocument(classLoader.GetTypeWrapperFactory().ModuleBuilder, classFile.SourcePath, SymLanguageType.Java, Guid.Empty, SymDocumentType.Text);
+
+                Compiler.Compile(this, host, wrapper, methods[methodIndex], classFile, m, ilGenerator, classLoader.EmitSymbols, classLoader.EmitStackTraceInfo, out var result);
+                switch (result.Error)
+                {
+                    case VerifyException x:
+                        classLoader.Diagnostics.EmittedVerificationError(classFile.Name + "." + m.Name + m.Signature, x.Message);
+                        wrapper.SetHasVerifyError();
+                        break;
+                    case ClassFormatException x:
+                        classLoader.Diagnostics.EmittedClassFormatError(classFile.Name + "." + m.Name + m.Signature, x.Message);
+                        wrapper.SetHasClassFormatError();
+                        break;
+                }
+
                 ilGenerator.DoEmit();
 #if IMPORTER
                 ilGenerator.EmitLineNumberTable(mb);
