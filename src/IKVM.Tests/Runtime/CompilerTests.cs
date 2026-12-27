@@ -661,9 +661,12 @@ namespace IKVM.Tests.Runtime
             var c = new TestClassBuilder("CompilerVerifyError");
             c.AddMethod("m", "()V", 1, 0, (code, handlers) => code.Pop().Return());
 
+            using var listener = new WarningListener();
             var clazz = c.Load();
             var type = clazz.GetRuntimeType();
             FluentActions.Invoking(() => Invoke(type, "m")).Should().Throw<java.lang.VerifyError>();
+            FluentActions.Invoking(() => clazz.JavaClass.getDeclaredMethods()).Should().Throw<java.lang.VerifyError>();
+            listener.About("CompilerVerifyError.m()V").Should().Equal("EmittedVerificationError");
         }
 
         [TestMethod]
@@ -817,11 +820,14 @@ namespace IKVM.Tests.Runtime
                 handlers.Add(((ushort)(start + 1), end, handler, c.Class("java/lang/Exception")));
             });
 
+            using var listener = new WarningListener();
             var clazz = c.Load();
             var type = clazz.GetRuntimeType();
             Invoke(type, "f").Should().BeNull();
             FluentActions.Invoking(() => Invoke(type, "m")).Should().Throw<java.lang.ClassFormatError>()
                 .Which.getMessage().Should().StartWith("Illegal exception table");
+            FluentActions.Invoking(() => clazz.JavaClass.getDeclaredMethods()).Should().Throw<java.lang.ClassFormatError>();
+            listener.About(c.Name + ".m()I").Should().Equal("EmittedClassFormatError");
         }
 
         [TestMethod]
