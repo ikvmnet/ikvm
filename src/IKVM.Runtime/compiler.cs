@@ -32,6 +32,8 @@ using IKVM.CoreLib.Runtime;
 using IKVM.CoreLib.Linking;
 using IKVM.ByteCode.Decoding;
 
+using Instruction = IKVM.CoreLib.Linking.Instruction;
+
 #if IMPORTER
 using IKVM.Reflection;
 using IKVM.Reflection.Emit;
