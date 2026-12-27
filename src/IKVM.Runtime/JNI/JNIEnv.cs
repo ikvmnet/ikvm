@@ -622,7 +622,8 @@ namespace IKVM.Runtime.JNI
         {
             try
             {
-                if (wrapper.IsAbstract)
+                // a string or delegate can't be allocated without its constructor
+                if (wrapper.IsAbstract || MethodHandleUtil.RequiresNewobj(wrapper))
                     throw new java.lang.InstantiationException(wrapper.Name);
 
                 wrapper.Finish();

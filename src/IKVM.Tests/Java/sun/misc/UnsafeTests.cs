@@ -3,6 +3,8 @@ using System.Runtime.InteropServices;
 
 using FluentAssertions;
 
+using IKVM.Tests.Runtime;
+
 using java.lang;
 
 using Microsoft.VisualStudio.TestTools.UnitTesting;
@@ -1670,6 +1672,19 @@ namespace IKVM.Tests.Java.sun.misc
                 u.compareAndSwapLong(a, i * sizeof(long) + 1, 1, 2).Should().BeTrue();
                 u.compareAndSwapLong(a, i * sizeof(long) + 1, 1, 2).Should().BeFalse();
             }
+        }
+
+        /// <summary>
+        /// .NET refuses to allocate a delegate, and .NET Framework allocates one that ends the process when it is called.
+        /// </summary>
+        [DataTestMethod]
+        [DataRow(DelegateKind.DotNet)]
+        [DataRow(DelegateKind.JavaCompiled)]
+        [DataRow(DelegateKind.JavaDynamic)]
+        public void CanNotAllocateInstanceOfDelegateType(DelegateKind kind)
+        {
+            var c = new TestDelegateType(kind).DelegateClass;
+            FluentActions.Invoking(() => u.allocateInstance(c)).Should().Throw<InstantiationException>().WithMessage(c.getName());
         }
 
     }

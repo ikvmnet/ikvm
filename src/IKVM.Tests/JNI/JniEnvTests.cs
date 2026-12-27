@@ -551,6 +551,16 @@ namespace IKVM.Tests.JNI
             FluentActions.Invoking(() => Invoke("newObjectOf", type.DelegateClass, type.ConstructorSignature, null)).Should().Throw<java.lang.NullPointerException>();
         }
 
+        [DataTestMethod]
+        [DataRow(DelegateKind.DotNet)]
+        [DataRow(DelegateKind.JavaCompiled)]
+        [DataRow(DelegateKind.JavaDynamic)]
+        public void AllocObjectOfDelegateType(DelegateKind kind)
+        {
+            var type = new TestDelegateType(kind);
+            FluentActions.Invoking(() => Invoke("allocObjectOf", type.DelegateClass)).Should().Throw<java.lang.InstantiationException>().WithMessage(type.DelegateClass.getName());
+        }
+
         #endregion
 
         #region Method lookup

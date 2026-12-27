@@ -117,7 +117,7 @@ namespace IKVM.Runtime
         /// <summary>
         /// Gets whether objects of the given type have to be created by the call of their constructor. Method handles and
         /// JNI normally allocate the object and then call the constructor on it, but a string can't be allocated like
-        /// that, and a delegate only on .NET Framework.
+        /// that, and a delegate only on .NET Framework, where using it without its constructor ends the process.
         /// </summary>
         /// <param name="type"></param>
         /// <returns></returns>

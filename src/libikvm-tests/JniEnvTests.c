@@ -764,6 +764,11 @@ JNIEXPORT void JNICALL Java_ikvm_tests_jni_JniEnvTests_newObjectOfAbstractClass(
     EXPECT_EXCEPTION("java/lang/InstantiationException");
 }
 
+JNIEXPORT jobject JNICALL Java_ikvm_tests_jni_JniEnvTests_allocObjectOf(JNIEnv* env, jobject self, jclass c)
+{
+    return (*env)->AllocObject(env, c);
+}
+
 JNIEXPORT jobject JNICALL Java_ikvm_tests_jni_JniEnvTests_newObjectOf(JNIEnv* env, jobject self, jclass c, jstring signature, jobject arg)
 {
     const char* s = (*env)->GetStringUTFChars(env, signature, NULL);
