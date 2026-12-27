@@ -1286,7 +1286,7 @@ namespace IKVM.CoreLib.Linking
             return SafeGetMethodref(cpi) is ConstantPoolItemMethodref<TTypeSystem, TType, TMember, TField, TMethod> { Class: "java.lang.Class", Name: "desiredAssertionStatus", Signature: "()Z" };
         }
 
-        static bool HasBranchIntoRegion(Instruction<TTypeSystem, TType, TMember, TField, TMethod>[] instructions, int checkStart, int checkEnd, int regionStart, int regionEnd)
+        static bool HasBranchIntoRegion(Instruction[] instructions, int checkStart, int checkEnd, int regionStart, int regionEnd)
         {
             for (int i = checkStart; i < checkEnd; i++)
             {
@@ -1329,7 +1329,7 @@ namespace IKVM.CoreLib.Linking
             return false;
         }
 
-        bool HasStaticFieldWrite(Instruction<TTypeSystem, TType, TMember, TField, TMethod>[] instructions, int checkStart, int checkEnd, Field<TTypeSystem, TType, TMember, TField, TMethod> field)
+        bool HasStaticFieldWrite(Instruction[] instructions, int checkStart, int checkEnd, Field<TTypeSystem, TType, TMember, TField, TMethod> field)
         {
             for (int i = checkStart; i < checkEnd; i++)
             {

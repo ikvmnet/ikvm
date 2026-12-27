@@ -30,12 +30,7 @@ using IKVM.CoreLib.Jvm;
 namespace IKVM.CoreLib.Linking
 {
 
-    internal struct Instruction<TTypeSystem, TType, TMember, TField, TMethod>
-        where TTypeSystem : struct, IJvmTypeSystem<TType, TMember, TField, TMethod>
-        where TType : class
-        where TMember : class
-        where TField : class, TMember
-        where TMethod : class, TMember
+    internal struct Instruction
     {
 
         ushort pc;
@@ -107,7 +102,12 @@ namespace IKVM.CoreLib.Linking
             }
         }
 
-        internal void Read(IKVM.ByteCode.Decoding.Instruction instruction, ClassFile<TTypeSystem, TType, TMember, TField, TMethod> classFile)
+        internal void Read<TTypeSystem, TType, TMember, TField, TMethod>(IKVM.ByteCode.Decoding.Instruction instruction, ClassFile<TTypeSystem, TType, TMember, TField, TMethod> classFile)
+            where TTypeSystem : struct, IJvmTypeSystem<TType, TMember, TField, TMethod>
+            where TType : class
+            where TMember : class
+            where TField : class, TMember
+            where TMethod : class, TMember
         {
             this.pc = (ushort)instruction.Offset;
 
