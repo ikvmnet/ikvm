@@ -705,6 +705,77 @@ namespace IKVM.Tools.Importer.Tests
         }
 
         /// <summary>
+        /// Where a debugger can stop, the Portable PDB shows the variables that are in scope there, and no others.
+        /// </summary>
+        [TestMethod]
+        public async Task SymbolsShowVariablesThatAreInScope()
+        {
+            // the comments name the variables that are in scope where the code of the line starts
+            var source = """
+                package test;
+
+                public class Variables {
+
+                    // value is assigned on two paths, and the second time in the scope of e, which ends first
+                    static Integer overlapping(String s) {
+                        Integer value;
+                        try {
+                            value = Integer.valueOf(s);
+                        } catch (NumberFormatException e) { // e
+                            value = null; // e
+                            System.err.println(e); // e value
+                        } // value
+                        return value; // value
+                    }
+
+                    // the finally block is repeated for every way out of the try block
+                    static int repeated(int a) {
+                        try {
+                            if (a > 0)
+                                return a;
+                            a++;
+                        } finally {
+                            int n = a;
+                            System.err.println(n); // n
+                        }
+                        return a;
+                    }
+
+                }
+                """;
+
+            var c = new InMemoryCompiler([new InMemoryCodeUnit("test.Variables", source)]);
+            c.Compile();
+            var j = WriteJar(new() { ["test/Variables.class"] = c.GetClassBytes("test.Variables") });
+            var (ret, _) = await ImportWithDiagnosticsAsync(j, "-debug:portable");
+            ret.Should().Be(0);
+
+            using var provider = MetadataReaderProvider.FromPortablePdbStream(File.OpenRead(Path.ChangeExtension(j, ".pdb")));
+            var pdb = provider.GetMetadataReader();
+            var lines = source.Split('\n');
+            var stops = 0;
+            foreach (var method in pdb.MethodDebugInformation)
+            {
+                foreach (var point in pdb.GetMethodDebugInformation(method).GetSequencePoints())
+                {
+                    var shown = pdb.GetLocalScopes(method)
+                        .Select(pdb.GetLocalScope)
+                        .Where(i => i.StartOffset <= point.Offset && point.Offset < i.EndOffset)
+                        .SelectMany(i => i.GetLocalVariables())
+                        .Select(i => pdb.GetString(pdb.GetLocalVariable(i).Name))
+                        .OrderBy(i => i, StringComparer.Ordinal);
+
+                    var line = lines[point.StartLine - 1];
+                    var inScope = line.Contains("//") ? line.Substring(line.IndexOf("//") + 2).Trim() : "";
+                    string.Join(" ", shown).Should().Be(inScope, "that is in scope at offset {0}, line {1}: {2}", point.Offset, point.StartLine, line.Trim());
+                    stops++;
+                }
+            }
+
+            stops.Should().BeGreaterThan(20);
+        }
+
+        /// <summary>
         /// Builds an empty public class with the given class file major version.
         /// </summary>
         /// <param name="major"></param>

@@ -107,13 +107,14 @@ readonly struct ILGeneratorSink : ICodeSink<Type, FieldInfo, MethodBase>
     public void EmitCalli(OpCode opcode, CallingConvention unmanagedCallConv, Type returnType, Type[] parameterTypes) => _il.EmitCalli(opcode, unmanagedCallConv, returnType, parameterTypes);
 
     /// <inheritdoc />
-    public void DeclareLocal(CodeEmitterLocal<Type> local)
-    {
-        local.Builder = _il.DeclareLocal(local.LocalType);
+    public void DeclareLocal(CodeEmitterLocal<Type> local) => local.Builder = _il.DeclareLocal(local.LocalType);
 
+    /// <inheritdoc />
+    public void SetLocalSymInfo(CodeEmitterLocal<Type> local, string name)
+    {
+        // SetLocalSymInfo does not exist in Core, but does exist in Framework and IKVM.Reflection
 #if NETFRAMEWORK || IMPORTER
-        if (local.Name != null)
-            local.Builder.SetLocalSymInfo(local.Name);
+        local.Builder.SetLocalSymInfo(name);
 #endif
     }
 

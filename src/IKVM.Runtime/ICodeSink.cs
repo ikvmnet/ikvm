@@ -123,6 +123,12 @@ internal interface ICodeSink<TClrType, TClrField, TClrMethod>
     void DeclareLocal(CodeEmitterLocal<TClrType> local);
 
     /// <summary>
+    /// Names a declared local in the innermost open scope, or in the whole method if no scope was begun yet. A sink that
+    /// keeps no symbols ignores it.
+    /// </summary>
+    void SetLocalSymInfo(CodeEmitterLocal<TClrType> local, string name);
+
+    /// <summary>
     /// Marks the position of a label.
     /// </summary>
     void MarkLabel(CodeEmitterLabel label);
