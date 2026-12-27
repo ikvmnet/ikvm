@@ -84,7 +84,7 @@ namespace IKVM.Runtime
         void CacheCode()
         {
             var list = code;
-            code = new List<OpCodeWrapper>();
+            code = null;
             list.Clear();
 
             if (list.Capacity <= MaxCachedCodeCapacity && (cachedCode == null || cachedCode.Capacity < list.Capacity))
@@ -115,12 +115,12 @@ namespace IKVM.Runtime
 
         }
 
-        struct OpCodeWrapper
+        readonly struct OpCodeWrapper
         {
 
             internal readonly CodeType pseudo;
             internal readonly OpCode opcode;
-            readonly object data;
+            internal readonly object data;
 
             /// <summary>
             /// Initializes a new instance.
@@ -168,31 +168,8 @@ namespace IKVM.Runtime
 
             internal Type Type => (Type)data;
 
-            internal void RealEmit(int ilOffset, CodeEmitter codeEmitter, ref int lineNumber)
-            {
-                if (pseudo == CodeType.OpCode)
-                {
-                    if (lineNumber != -1)
-                    {
-                        codeEmitter.linenums ??= new IKVM.Attributes.LineNumberTableAttribute.LineNumberWriter(32);
-                        codeEmitter.linenums.AddMapping(ilOffset, lineNumber);
-                        lineNumber = -1;
-                    }
-
-                    codeEmitter.RealEmitOpCode(opcode, data);
-                }
-                else if (pseudo == CodeType.LineNumber)
-                {
-                    lineNumber = (int)data;
-                }
-                else
-                {
-                    codeEmitter.RealEmitPseudoOpCode(ilOffset, pseudo, data);
-                }
-            }
-
             /// <inheritdoc />
-            public override readonly string ToString() => pseudo == CodeType.OpCode ? opcode.ToString() + " " + data : pseudo.ToString() + " " + data;
+            public override string ToString() => pseudo == CodeType.OpCode ? opcode.ToString() + " " + data : pseudo.ToString() + " " + data;
 
         }
 
@@ -208,24 +185,6 @@ namespace IKVM.Runtime
                 this.unmanagedCallConv = unmanagedCallConv;
                 this.returnType = returnType;
                 this.parameterTypes = parameterTypes == null ? null : (Type[])parameterTypes.Clone();
-            }
-
-        }
-
-        sealed class ManagedCalliWrapper
-        {
-
-            internal readonly CallingConventions callConv;
-            internal readonly Type returnType;
-            internal readonly Type[] parameterTypes;
-            internal readonly Type[] optionalParameterTypes;
-
-            internal ManagedCalliWrapper(CallingConventions callConv, Type returnType, Type[] parameterTypes, Type[] optionalParameterTypes)
-            {
-                this.callConv = callConv;
-                this.returnType = returnType;
-                this.parameterTypes = parameterTypes == null ? null : (Type[])parameterTypes.Clone();
-                this.optionalParameterTypes = optionalParameterTypes == null ? null : (Type[])optionalParameterTypes.Clone();
             }
 
         }
@@ -256,64 +215,64 @@ namespace IKVM.Runtime
             code.Add(new OpCodeWrapper(opcode, arg));
         }
 
-        private void RealEmitPseudoOpCode(int ilOffset, CodeType type, object data)
+        /// <summary>
+        /// Writes a pseudo-instruction to the sink.
+        /// </summary>
+        void RealEmitPseudoOpCode<TSink>(CodeType type, object data, ref TSink sink)
+            where TSink : struct, ICodeSink
         {
             switch (type)
             {
                 case CodeType.BeginScope:
-                    ilgen_real.BeginScope();
+                    sink.BeginScope();
                     break;
                 case CodeType.EndScope:
-                    ilgen_real.EndScope();
+                    sink.EndScope();
                     break;
                 case CodeType.DeclareLocal:
-                    ((CodeEmitterLocal)data).Declare(ilgen_real);
+                    sink.DeclareLocal((CodeEmitterLocal)data);
                     break;
                 case CodeType.ReleaseTempLocal:
                     break;
                 case CodeType.SequencePoint:
-                    // MarkSequencePoint does not exist in Core, but does exist in Framework and IKVM.Reflection
-#if NETFRAMEWORK || IMPORTER
-                    if (symbols != null)
-                        ilgen_real.MarkSequencePoint(symbols, (int)data, 0, (int)data + 1, 0);
-#endif
+                    sink.MarkSequencePoint((int)data);
                     // we emit a nop to make sure we always have an instruction associated with the sequence point
-                    ilgen_real.Emit(OpCodes.Nop);
+                    sink.Emit(OpCodes.Nop);
                     break;
                 case CodeType.Label:
-                    ilgen_real.MarkLabel(((CodeEmitterLabel)data).Label);
+                    sink.MarkLabel((CodeEmitterLabel)data);
                     break;
                 case CodeType.BeginExceptionBlock:
-                    ilgen_real.BeginExceptionBlock();
+                    sink.BeginExceptionBlock();
                     break;
                 case CodeType.BeginCatchBlock:
-                    ilgen_real.BeginCatchBlock((Type)data);
+                    sink.BeginCatchBlock((Type)data);
                     break;
                 case CodeType.BeginFaultBlock:
-                    ilgen_real.BeginFaultBlock();
+                    sink.BeginFaultBlock();
                     break;
                 case CodeType.BeginFinallyBlock:
-                    ilgen_real.BeginFinallyBlock();
+                    sink.BeginFinallyBlock();
                     break;
                 case CodeType.EndExceptionBlock:
-                    ilgen_real.EndExceptionBlock();
-                    ilgen_real.Emit(OpCodes.Br_S, (sbyte)-2); // bogus target of implicit leave
+                    sink.EndExceptionBlock();
+                    sink.Emit(OpCodes.Br_S, (sbyte)-2); // bogus target of implicit leave
                     break;
                 case CodeType.MemoryBarrier:
-                    ilgen_real.Emit(OpCodes.Call, context.CodeEmitterFactory.MemoryBarrierMethod);
+                    sink.Emit(OpCodes.Call, context.CodeEmitterFactory.MemoryBarrierMethod);
                     break;
                 case CodeType.MonitorEnter:
-                    ilgen_real.Emit(OpCodes.Call, context.CodeEmitterFactory.MonitorEnterMethod);
+                    sink.Emit(OpCodes.Call, context.CodeEmitterFactory.MonitorEnterMethod);
                     break;
                 case CodeType.MonitorExit:
-                    ilgen_real.Emit(OpCodes.Call, context.CodeEmitterFactory.MonitorExitMethod);
+                    sink.Emit(OpCodes.Call, context.CodeEmitterFactory.MonitorExitMethod);
                     break;
                 case CodeType.TailCallPrevention:
-                    ilgen_real.Emit(OpCodes.Ldnull);
-                    ilgen_real.Emit(OpCodes.Pop);
+                    sink.Emit(OpCodes.Ldnull);
+                    sink.Emit(OpCodes.Pop);
                     break;
                 case CodeType.ClearStack:
-                    ilgen_real.Emit(OpCodes.Leave_S, (byte)0);
+                    sink.Emit(OpCodes.Leave_S, (byte)0);
                     break;
                 default:
                     throw new InvalidOperationException();
@@ -321,88 +280,74 @@ namespace IKVM.Runtime
         }
 
         /// <summary>
-        /// Emits the real OpCode into the underlying IL generator.
+        /// Writes an instruction to the sink, with the overload for the type of its operand.
         /// </summary>
-        /// <param name="opcode"></param>
-        /// <param name="arg"></param>
-        /// <exception cref="InvalidOperationException"></exception>
-        void RealEmitOpCode(OpCode opcode, object arg)
+        void RealEmitOpCode<TSink>(OpCode opcode, object arg, ref TSink sink)
+            where TSink : struct, ICodeSink
         {
             if (arg == null)
             {
-                ilgen_real.Emit(opcode);
+                sink.Emit(opcode);
             }
             else if (arg is int ina)
             {
-                ilgen_real.Emit(opcode, ina);
+                sink.Emit(opcode, ina);
             }
             else if (arg is long l)
             {
-                ilgen_real.Emit(opcode, l);
+                sink.Emit(opcode, l);
             }
-            else if (arg is MethodInfo mi)
+            else if (arg is MethodBase method)
             {
-                ilgen_real.Emit(opcode, mi);
+                sink.Emit(opcode, method);
             }
-            else if (arg is ConstructorInfo ci)
+            else if (arg is FieldInfo field)
             {
-                ilgen_real.Emit(opcode, ci);
-            }
-            else if (arg is FieldInfo fi)
-            {
-                ilgen_real.Emit(opcode, fi);
+                sink.Emit(opcode, field);
             }
             else if (arg is sbyte sby)
             {
-                ilgen_real.Emit(opcode, sby);
+                sink.Emit(opcode, sby);
             }
             else if (arg is byte by)
             {
-                ilgen_real.Emit(opcode, by);
+                sink.Emit(opcode, by);
             }
             else if (arg is short sh)
             {
-                ilgen_real.Emit(opcode, sh);
+                sink.Emit(opcode, sh);
             }
             else if (arg is float f)
             {
-                ilgen_real.Emit(opcode, f);
+                sink.Emit(opcode, f);
             }
             else if (arg is double d)
             {
-                ilgen_real.Emit(opcode, d);
+                sink.Emit(opcode, d);
             }
             else if (arg is string s)
             {
-                ilgen_real.Emit(opcode, s);
+                sink.Emit(opcode, s);
             }
             else if (arg is Type type)
             {
-                ilgen_real.Emit(opcode, type);
+                sink.Emit(opcode, type);
             }
             else if (arg is CodeEmitterLocal local)
             {
-                local.Emit(ilgen_real, opcode);
+                sink.Emit(opcode, local);
             }
             else if (arg is CodeEmitterLabel label)
             {
-                ilgen_real.Emit(opcode, label.Label);
+                sink.Emit(opcode, label);
             }
             else if (arg is CodeEmitterLabel[] labels)
             {
-                var real = new Label[labels.Length];
-                for (int i = 0; i < labels.Length; i++)
-                    real[i] = labels[i].Label;
-
-                ilgen_real.Emit(opcode, real);
-            }
-            else if (arg is ManagedCalliWrapper margs)
-            {
-                ilgen_real.EmitCalli(opcode, margs.callConv, margs.returnType, margs.parameterTypes, margs.optionalParameterTypes);
+                sink.Emit(opcode, labels);
             }
             else if (arg is CalliWrapper args)
             {
-                ilgen_real.EmitCalli(opcode, args.unmanagedCallConv, args.returnType, args.parameterTypes);
+                sink.EmitCalli(opcode, args.unmanagedCallConv, args.returnType, args.parameterTypes);
             }
             else
             {
@@ -867,8 +812,28 @@ namespace IKVM.Runtime
             }
         }
 
+        /// <summary>
+        /// Optimizes the buffered instructions and writes them to this emitter's <see cref="ILGenerator"/>.
+        /// </summary>
         internal void DoEmit()
         {
+            var sink = new ILGeneratorSink(ilgen_real, symbols);
+            DoEmit(ref sink);
+        }
+
+        /// <summary>
+        /// Optimizes the buffered instructions and replays them into <paramref name="sink"/>. An emitter is replayed once: its
+        /// instructions are gone afterwards.
+        /// </summary>
+        /// <typeparam name="TSink">The sink's type: a struct, so that every call on the sink is direct and nothing is boxed.</typeparam>
+        /// <param name="sink"></param>
+        /// <exception cref="InvalidOperationException">The emitter was replayed before.</exception>
+        internal void DoEmit<TSink>(ref TSink sink)
+            where TSink : struct, ICodeSink
+        {
+            if (code == null)
+                throw new InvalidOperationException("The code emitter was replayed before.");
+
             OptimizePatterns();
             CLRv4_x64_JIT_Workaround();
             RemoveRedundantMemoryBarriers();
@@ -877,12 +842,29 @@ namespace IKVM.Runtime
             OptimizeEncodings();
 #endif
 
-            int ilOffset = 0;
             int lineNumber = -1;
             for (int i = 0; i < code.Count; i++)
             {
-                code[i].RealEmit(ilOffset, this, ref lineNumber);
-                ilOffset = ilgen_real.ILOffset;
+                var instruction = code[i];
+                switch (instruction.pseudo)
+                {
+                    case CodeType.OpCode:
+                        if (lineNumber != -1)
+                        {
+                            linenums ??= new IKVM.Attributes.LineNumberTableAttribute.LineNumberWriter(32);
+                            linenums.AddMapping(sink.ILOffset, lineNumber);
+                            lineNumber = -1;
+                        }
+
+                        RealEmitOpCode(instruction.opcode, instruction.data, ref sink);
+                        break;
+                    case CodeType.LineNumber:
+                        lineNumber = instruction.ValueInt32;
+                        break;
+                    default:
+                        RealEmitPseudoOpCode(instruction.pseudo, instruction.data, ref sink);
+                        break;
+                }
             }
 
             CacheCode();
@@ -1164,11 +1146,6 @@ namespace IKVM.Runtime
         internal void EmitCalli(OpCode opcode, CallingConvention unmanagedCallConv, Type returnType, Type[] parameterTypes)
         {
             EmitOpCode(opcode, new CalliWrapper(unmanagedCallConv, returnType, parameterTypes));
-        }
-
-        internal void EmitCalli(OpCode opcode, CallingConventions unmanagedCallConv, Type returnType, Type[] parameterTypes, Type[] optionalParameterTypes)
-        {
-            EmitOpCode(opcode, new ManagedCalliWrapper(unmanagedCallConv, returnType, parameterTypes, optionalParameterTypes));
         }
 
         internal void EndExceptionBlock()
