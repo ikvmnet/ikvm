@@ -18,7 +18,7 @@ namespace IKVM.Runtime;
 /// Writes the replay of a <see cref="CodeEmitter"/> to an <see cref="ILGenerator"/>: each member makes the generator's call
 /// of the same name.
 /// </summary>
-readonly struct ILGeneratorSink : ICodeSink
+readonly struct ILGeneratorSink : ICodeSink<Type, FieldInfo, MethodBase>
 {
 
     readonly ILGenerator _il;
@@ -83,7 +83,12 @@ readonly struct ILGeneratorSink : ICodeSink
     public void Emit(OpCode opcode, FieldInfo field) => _il.Emit(opcode, field);
 
     /// <inheritdoc />
-    public void Emit(OpCode opcode, CodeEmitterLocal local) => local.Emit(_il, opcode);
+    public void Emit(OpCode opcode, CodeEmitterLocal<Type> local)
+    {
+        // it's a temporary local that is only allocated on-demand
+        local.Builder ??= _il.DeclareLocal(local.LocalType);
+        _il.Emit(opcode, local.Builder);
+    }
 
     /// <inheritdoc />
     public void Emit(OpCode opcode, CodeEmitterLabel label) => _il.Emit(opcode, label.Label);
@@ -102,7 +107,15 @@ readonly struct ILGeneratorSink : ICodeSink
     public void EmitCalli(OpCode opcode, CallingConvention unmanagedCallConv, Type returnType, Type[] parameterTypes) => _il.EmitCalli(opcode, unmanagedCallConv, returnType, parameterTypes);
 
     /// <inheritdoc />
-    public void DeclareLocal(CodeEmitterLocal local) => local.Declare(_il);
+    public void DeclareLocal(CodeEmitterLocal<Type> local)
+    {
+        local.Builder = _il.DeclareLocal(local.LocalType);
+
+#if NETFRAMEWORK || IMPORTER
+        if (local.Name != null)
+            local.Builder.SetLocalSymInfo(local.Name);
+#endif
+    }
 
     /// <inheritdoc />
     public void MarkLabel(CodeEmitterLabel label) => _il.MarkLabel(label.Label);

@@ -1,21 +1,16 @@
-﻿using System;
-using System.Runtime.InteropServices;
+﻿using System.Runtime.InteropServices;
 
 #if IMPORTER
-using IKVM.Reflection;
 using IKVM.Reflection.Emit;
-
-using Type = IKVM.Reflection.Type;
 #else
-using System.Reflection;
 using System.Reflection.Emit;
 #endif
 
 namespace IKVM.Runtime;
 
 /// <summary>
-/// Receives the instructions that a <see cref="CodeEmitter"/> buffered, when
-/// <see cref="CodeEmitter.DoEmit{TSink}(ref TSink)"/> replays them. The members are those of an <see cref="ILGenerator"/>.
+/// Receives the instructions that a <see cref="CodeEmitter{TClrType, TClrField, TClrMethod}"/> buffered, when it replays
+/// them. The members are those of an <see cref="ILGenerator"/>.
 /// </summary>
 /// <remarks>
 /// Implement it with a struct, which makes every call of the replay direct. The replay writes some pseudo-instructions as
@@ -23,7 +18,13 @@ namespace IKVM.Runtime;
 /// <c>ldnull; pop</c> to prevent a tail call, <c>leave.s 0</c> to empty the stack, and a <c>call</c> for memory barriers and
 /// monitors.
 /// </remarks>
-internal interface ICodeSink
+/// <typeparam name="TClrType">The representation of a .NET type.</typeparam>
+/// <typeparam name="TClrField">The representation of a .NET field.</typeparam>
+/// <typeparam name="TClrMethod">The representation of a .NET method or constructor.</typeparam>
+internal interface ICodeSink<TClrType, TClrField, TClrMethod>
+    where TClrType : notnull
+    where TClrField : class
+    where TClrMethod : class
 {
 
     /// <summary>
@@ -80,26 +81,26 @@ internal interface ICodeSink
     /// <summary>
     /// Writes an instruction whose operand is a type.
     /// </summary>
-    void Emit(OpCode opcode, Type type);
+    void Emit(OpCode opcode, TClrType type);
 
     /// <summary>
     /// Writes an instruction whose operand is a method or a constructor.
     /// </summary>
-    void Emit(OpCode opcode, MethodBase method);
+    void Emit(OpCode opcode, TClrMethod method);
 
     /// <summary>
     /// Writes an instruction whose operand is a field.
     /// </summary>
-    void Emit(OpCode opcode, FieldInfo field);
+    void Emit(OpCode opcode, TClrField field);
 
     /// <summary>
     /// Writes an instruction whose operand is a local.
     /// </summary>
     /// <remarks>
-    /// A local can reach this member without <see cref="DeclareLocal(CodeEmitterLocal)"/>: a temporary local is
+    /// A local can reach this member without <see cref="DeclareLocal(CodeEmitterLocal{TClrType})"/>: a temporary local is
     /// declared by its first use, which is also the order in which an <see cref="ILGenerator"/> numbers locals.
     /// </remarks>
-    void Emit(OpCode opcode, CodeEmitterLocal local);
+    void Emit(OpCode opcode, CodeEmitterLocal<TClrType> local);
 
     /// <summary>
     /// Writes a branch to a label.
@@ -114,12 +115,12 @@ internal interface ICodeSink
     /// <summary>
     /// Writes a call through a pointer to an unmanaged function.
     /// </summary>
-    void EmitCalli(OpCode opcode, CallingConvention unmanagedCallConv, Type returnType, Type[] parameterTypes);
+    void EmitCalli(OpCode opcode, CallingConvention unmanagedCallConv, TClrType returnType, TClrType[] parameterTypes);
 
     /// <summary>
     /// Declares a local at the position where it was declared on the emitter.
     /// </summary>
-    void DeclareLocal(CodeEmitterLocal local);
+    void DeclareLocal(CodeEmitterLocal<TClrType> local);
 
     /// <summary>
     /// Marks the position of a label.
@@ -149,7 +150,7 @@ internal interface ICodeSink
     /// <summary>
     /// Begins a catch block for exceptions of the given type.
     /// </summary>
-    void BeginCatchBlock(Type exceptionType);
+    void BeginCatchBlock(TClrType exceptionType);
 
     /// <summary>
     /// Begins a fault block.
