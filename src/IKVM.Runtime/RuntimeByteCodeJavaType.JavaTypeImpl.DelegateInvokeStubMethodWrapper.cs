@@ -78,7 +78,7 @@ namespace IKVM.Runtime
                     var ilgen = DeclaringType.Context.CodeEmitterFactory.Create(mb);
                     if (mw == null || mw.IsStatic || !mw.IsPublic)
                     {
-                        ilgen.EmitThrow(mw == null || mw.IsStatic ? "java.lang.AbstractMethodError" : "java.lang.IllegalAccessError", DeclaringType.Name + ".Invoke" + Signature);
+                        DeclaringType.Context.ClassLoaderFactory.LoadClassCritical(mw == null || mw.IsStatic ? "java.lang.AbstractMethodError" : "java.lang.IllegalAccessError").EmitThrow(ilgen, DeclaringType.Name + ".Invoke" + Signature);
                         ilgen.DoEmit();
                         return mb;
                     }

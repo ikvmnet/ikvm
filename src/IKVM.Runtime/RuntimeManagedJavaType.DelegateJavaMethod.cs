@@ -99,7 +99,7 @@ namespace IKVM.Runtime
 
                 var mb = context.Context.DefineDelegateInvokeErrorStub(invoke.ReturnType, parameterTypes);
                 var ilgen = DeclaringType.Context.CodeEmitterFactory.Create(mb);
-                ilgen.EmitThrow(isAbstract ? "java.lang.AbstractMethodError" : "java.lang.IllegalAccessError", targetType.Name + ".Invoke" + iface.GetMethods()[0].Signature);
+                DeclaringType.Context.ClassLoaderFactory.LoadClassCritical(isAbstract ? "java.lang.AbstractMethodError" : "java.lang.IllegalAccessError").EmitThrow(ilgen, targetType.Name + ".Invoke" + iface.GetMethods()[0].Signature);
                 ilgen.DoEmit();
                 return mb;
             }
