@@ -1062,7 +1062,7 @@ namespace IKVM.CoreLib.Tests.Jvm
         /// <summary>
         /// An instruction does not verify if its operand is not the index of a constant that it can take: if it is
         /// zero, the second slot of a 'long', past the end of the constant pool, or the index of another kind of
-        /// constant. Only the constant of an 'instanceof' is not checked yet.
+        /// constant.
         /// </summary>
         [TestMethod]
         public void InstructionsWithAWrongConstantFail()
@@ -1078,6 +1078,7 @@ namespace IKVM.CoreLib.Tests.Jvm
                 (code, constant) => code.InvokeDynamic(constant, 0, 0),
                 (code, constant) => code.New(constant),
                 (code, constant) => code.AconstNull().Checkcast(constant),
+                (code, constant) => code.AconstNull().InstanceOf(constant),
             };
 
             foreach (var instruction in instructions)
