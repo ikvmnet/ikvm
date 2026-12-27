@@ -123,7 +123,8 @@ namespace IKVM.Runtime
         /// <returns></returns>
         internal static bool RequiresNewobj(RuntimeJavaType type)
         {
-            return type == type.Context.JavaBase.TypeOfJavaLangString || type.TypeAsBaseType.IsSubclassOf(typeof(MulticastDelegate));
+            // the .NET type has no base type yet if the class hasn't been finished, so this asks the Java type
+            return type == type.Context.JavaBase.TypeOfJavaLangString || type.BaseTypeWrapper?.TypeAsTBD == typeof(MulticastDelegate);
         }
 
         internal sealed class DynamicMethodBuilder

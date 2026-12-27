@@ -31,14 +31,19 @@ public class JavaDelegateTests
 
     [DataTestMethod]
     [DataRow(DelegateKind.JavaCompiled)]
+    [DataRow(DelegateKind.JavaDynamic)]
     public void ReflectionCreatesDelegate(DelegateKind kind)
     {
         var type = new TestDelegateType(kind);
         type.ShouldCallTarget(type.DelegateClass.getConstructor(type.InterfaceClass).newInstance(type.Target));
     }
 
+    /// <summary>
+    /// The handle is the first use of the type, so the runtime has to recognize a delegate type that it hasn't compiled.
+    /// </summary>
     [DataTestMethod]
     [DataRow(DelegateKind.JavaCompiled)]
+    [DataRow(DelegateKind.JavaDynamic)]
     public void FindConstructorCreatesDelegate(DelegateKind kind)
     {
         var type = new TestDelegateType(kind);
@@ -48,6 +53,7 @@ public class JavaDelegateTests
 
     [DataTestMethod]
     [DataRow(DelegateKind.JavaCompiled)]
+    [DataRow(DelegateKind.JavaDynamic)]
     public void UnreflectConstructorCreatesDelegate(DelegateKind kind)
     {
         var type = new TestDelegateType(kind);
