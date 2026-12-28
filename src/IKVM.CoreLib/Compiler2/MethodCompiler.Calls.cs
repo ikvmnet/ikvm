@@ -42,7 +42,7 @@ partial class MethodCompiler<TCompilerSystem, TCompilingClass, TJvmClassSystem, 
     /// <param name="index"></param>
     /// <param name="constant"></param>
     /// <returns></returns>
-    bool CreatesObject(int index, ConstantPoolItemMI<TJvmLinkerSystem, TJvmType, TJvmMember, TJvmField, TJvmMethod> constant) => constant.Name == StringConstants.INIT && _types.GetKind(GetReceiver(index, constant).Type) == JvmTypeKind.Uninitialized;
+    bool CreatesObject(int index, ConstantPoolItemMI<TJvmLinkerSystem, TJvmType, TJvmMember, TJvmField, TJvmMethod> constant) => constant.Name == StringConstants.INIT && GetReceiver(index, constant).Type.Kind == JvmTypeKind.Uninitialized;
 
     /// <summary>
     /// Writes one of the instructions that invoke a method.

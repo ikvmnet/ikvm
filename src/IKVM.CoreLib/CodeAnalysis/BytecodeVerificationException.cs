@@ -9,6 +9,16 @@ sealed class BytecodeVerificationException : Exception
 {
 
     /// <summary>
+    /// Initializes a new instance for an error that doesn't belong to a certain instruction.
+    /// </summary>
+    /// <param name="message"></param>
+    public BytecodeVerificationException(string message) :
+        base(message)
+    {
+
+    }
+
+    /// <summary>
     /// Initializes a new instance.
     /// </summary>
     /// <param name="offset">The bytecode offset of the instruction that is wrong.</param>

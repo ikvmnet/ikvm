@@ -170,7 +170,7 @@ partial class MethodAnalyzer<TJvmClassSystem, TJvmVerifierSystem, TJvmLinkerSyst
             throw CreateException($"Bad type on operand stack: expected {GetDisplayName(expected)}, found {GetDisplayName(type)}");
 
         if (expected.IsObject && type.IsObject && (assignability == Assignability.Unchecked || type.IsUnchecked))
-            _analysis.AddConversion(_index, new(stackIndex, expected));
+            AddConversion(new(stackIndex, expected));
     }
 
     /// <summary>
@@ -183,7 +183,7 @@ partial class MethodAnalyzer<TJvmClassSystem, TJvmVerifierSystem, TJvmLinkerSyst
         CheckOperand(0, expected);
 
         if (expected.Kind == JvmTypeKind.Boolean && Peek().Type.Kind != JvmTypeKind.Boolean)
-            _analysis.AddConversion(_index, new(0, expected));
+            AddConversion(new(0, expected));
     }
 
     /// <summary>

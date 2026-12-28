@@ -103,7 +103,7 @@ static class Assertions
 
             // its own branches are gone
             if (i > start)
-                states[i].MergePoint = null;
+                states[i].MergePoint = MergePoint.None;
         }
     }
 

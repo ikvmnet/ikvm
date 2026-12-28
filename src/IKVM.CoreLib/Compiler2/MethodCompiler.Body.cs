@@ -103,7 +103,7 @@ partial class MethodCompiler<TCompilerSystem, TCompilingClass, TJvmClassSystem, 
     bool PushesValue(int index)
     {
         if (_code[index].LoadsLocal)
-            return _variables.IsOnEvaluationStack(_analysis.GetOutgoingStack(index).Top.Type);
+            return _analysis.GetOutgoingStack(index).Top.Type.IsOnEvaluationStack;
 
         return _code[index].OpCode is OpCode.AconstNull or OpCode.Ldc or OpCode.GetStatic;
     }
@@ -137,7 +137,11 @@ partial class MethodCompiler<TCompilerSystem, TCompilingClass, TJvmClassSystem, 
     /// <param name="variable"></param>
     /// <param name="argumentIndex"></param>
     /// <returns></returns>
-    bool IsArgument(CilVariable variable, out int argumentIndex) => _variables.IsParameter(variable, out argumentIndex) && !_areArgumentsConverted[argumentIndex];
+    bool IsArgument(CilVariable variable, out int argumentIndex)
+    {
+        argumentIndex = _analysis.GetVariable(variable).ArgumentIndex;
+        return argumentIndex != CilVariableInfo<TJvmType>.NoArgument && !_areArgumentsConverted[argumentIndex];
+    }
 
     /// <summary>
     /// Gets the index of the argument for the first parameter. In an instance method "this" comes before it.
@@ -152,7 +156,7 @@ partial class MethodCompiler<TCompilerSystem, TCompilingClass, TJvmClassSystem, 
         for (var i = 0; i < _areArgumentsConverted.Count; i++)
         {
             var variable = CilVariable.FromParameter(i);
-            if (_variables.GetLoadCount(variable) == 0 || IsArgument(variable, out _))
+            if (_analysis.GetLoadCount(variable) == 0 || IsArgument(variable, out _))
                 continue;
 
             _il.EmitLdarg(i);
@@ -281,7 +285,7 @@ partial class MethodCompiler<TCompilerSystem, TCompilingClass, TJvmClassSystem, 
     /// </summary>
     /// <param name="index"></param>
     /// <returns></returns>
-    bool IsMergePoint(int index) => _analysis[index].MergePoint != null && index != _removedMergePoint;
+    bool IsMergePoint(int index) => _analysis[index].MergePoint != MergePoint.None && index != _removedMergePoint;
 
     /// <summary>
     /// Finds the end of the instructions that may be combined with one: nothing leads between them, and none of them has operands which have
@@ -293,7 +297,7 @@ partial class MethodCompiler<TCompilerSystem, TCompilingClass, TJvmClassSystem, 
     int FindCombineEnd(int index, int end)
     {
         var next = index + 1;
-        while (next < end && _analysis[next].MergePoint == null && _analysis[next].ConversionCount == 0)
+        while (next < end && _analysis[next].MergePoint == MergePoint.None && _analysis[next].ConversionCount == 0)
             next++;
 
         return next;
@@ -345,7 +349,7 @@ partial class MethodCompiler<TCompilerSystem, TCompilingClass, TJvmClassSystem, 
         if (isDropped)
             _il.Emit(ILOpCode.Pop);
         else
-            EmitStore(_analysis.GetStack(_analysis[handler].MergePoint!)[0].Variable);
+            EmitStore(_analysis.GetStack(_analysis.GetMergePoint(handler))[0].Variable);
 
         _il.Emit(ILOpCode.Leave, GetLabel(handler));
     }

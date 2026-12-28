@@ -68,8 +68,9 @@ public class CompilerEventSourceTests : CompilerTestBase
     {
         GetEvents(EventLevel.Verbose, code => code.Iload0().Ireturn()).Should().Equal(
             "MethodStart Subject m (I)I 2",
+            "DecodeStart", "DecodeStop",
             "AnalyzeStart", "AnalyzeStop",
-            "PrepareStart", "PrepareStop",
+            "LayoutStart", "LayoutStop",
             "WriteStart", "WriteStop",
             "MethodStop");
     }
@@ -84,12 +85,12 @@ public class CompilerEventSourceTests : CompilerTestBase
     }
 
     /// <summary>
-    /// Nothing is written for a method whose code is wrong, but its end is reported.
+    /// The step that finds an error doesn't come to its end, and there is no other one after it. The end of the method is reported.
     /// </summary>
     [TestMethod]
     public void WrongMethod()
     {
-        GetEvents(EventLevel.Verbose, code => code.Iadd().Ireturn()).Should().Equal("MethodStart Subject m (I)I 2", "AnalyzeStart", "AnalyzeStop", "MethodStop");
+        GetEvents(EventLevel.Verbose, code => code.Iadd().Ireturn()).Should().Equal("MethodStart Subject m (I)I 2", "DecodeStart", "DecodeStop", "AnalyzeStart", "MethodStop");
     }
 
 }

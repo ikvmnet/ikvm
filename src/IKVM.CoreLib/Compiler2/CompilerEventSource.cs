@@ -6,8 +6,9 @@ namespace IKVM.CoreLib.Compiler2;
 /// The events with which a tool such as PerfView or dotnet-trace can see which methods are compiled, and how long each step takes.
 /// </summary>
 /// <remarks>
-/// The start and the stop of a method are informational, those of its steps are verbose. As long as there is no listener, an event costs next to
-/// nothing. All events of a method come from the thread that compiles it.
+/// The start and the stop of a method are informational, those of its steps are verbose. If the code of a method is wrong, the step that finds the
+/// error has no stop, and that of the method comes next. As long as there is no listener, an event costs next to nothing. All events of a method
+/// come from the thread that compiles it.
 /// </remarks>
 [EventSource(Name = "IKVM.Compiler")]
 sealed class CompilerEventSource : EventSource
@@ -15,12 +16,14 @@ sealed class CompilerEventSource : EventSource
 
     const int MethodStartId = 1;
     const int MethodStopId = 2;
-    const int AnalyzeStartId = 3;
-    const int AnalyzeStopId = 4;
-    const int PrepareStartId = 5;
-    const int PrepareStopId = 6;
-    const int WriteStartId = 7;
-    const int WriteStopId = 8;
+    const int DecodeStartId = 3;
+    const int DecodeStopId = 4;
+    const int AnalyzeStartId = 5;
+    const int AnalyzeStopId = 6;
+    const int LayoutStartId = 7;
+    const int LayoutStopId = 8;
+    const int WriteStartId = 9;
+    const int WriteStopId = 10;
 
     /// <summary>
     /// Gets the event source.
@@ -58,28 +61,40 @@ sealed class CompilerEventSource : EventSource
     public void MethodStop() => WriteEvent(MethodStopId);
 
     /// <summary>
-    /// The method begins to be decoded, verified and analyzed.
+    /// The Java code begins to be decoded.
+    /// </summary>
+    [Event(DecodeStartId, Level = EventLevel.Verbose)]
+    public void DecodeStart() => WriteStep(DecodeStartId);
+
+    /// <summary>
+    /// The Java code has been decoded.
+    /// </summary>
+    [Event(DecodeStopId, Level = EventLevel.Verbose)]
+    public void DecodeStop() => WriteStep(DecodeStopId);
+
+    /// <summary>
+    /// The method begins to be verified and analyzed.
     /// </summary>
     [Event(AnalyzeStartId, Level = EventLevel.Verbose)]
     public void AnalyzeStart() => WriteStep(AnalyzeStartId);
 
     /// <summary>
-    /// The method is correct, and what the CIL needs to know about its values is known. Or its code is wrong.
+    /// The method is correct, and what the CIL needs to know about its values is known.
     /// </summary>
     [Event(AnalyzeStopId, Level = EventLevel.Verbose)]
     public void AnalyzeStop() => WriteStep(AnalyzeStopId);
 
     /// <summary>
-    /// The scopes and try blocks of the method begin to be determined.
+    /// The order of the instructions and the try blocks begin to be determined.
     /// </summary>
-    [Event(PrepareStartId, Level = EventLevel.Verbose)]
-    public void PrepareStart() => WriteStep(PrepareStartId);
+    [Event(LayoutStartId, Level = EventLevel.Verbose)]
+    public void LayoutStart() => WriteStep(LayoutStartId);
 
     /// <summary>
-    /// The scopes and try blocks of the method are known.
+    /// The order of the instructions and the try blocks are known.
     /// </summary>
-    [Event(PrepareStopId, Level = EventLevel.Verbose)]
-    public void PrepareStop() => WriteStep(PrepareStopId);
+    [Event(LayoutStopId, Level = EventLevel.Verbose)]
+    public void LayoutStop() => WriteStep(LayoutStopId);
 
     /// <summary>
     /// The CIL begins to be written.

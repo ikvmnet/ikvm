@@ -149,9 +149,9 @@ partial class MethodCompiler<TCompilerSystem, TCompilingClass, TJvmClassSystem, 
         if (!_system.UsesExtendedPrecision)
             return;
 
-        if (_types.GetKind(type) == JvmTypeKind.Float)
+        if (type.Kind == JvmTypeKind.Float)
             _il.Emit(ILOpCode.Conv_r4);
-        else if (_types.GetKind(type) == JvmTypeKind.Double)
+        else if (type.Kind == JvmTypeKind.Double)
             _il.Emit(ILOpCode.Conv_r8);
     }
 

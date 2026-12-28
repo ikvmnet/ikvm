@@ -89,7 +89,7 @@ partial class MethodCompiler<TCompilerSystem, TCompilingClass, TJvmClassSystem, 
             return;
 
         _markedInstruction = index;
-        if (_analysis[index].MergePoint != null || _labels[index].IsDefined)
+        if (_analysis[index].MergePoint != MergePoint.None || _labels[index].IsDefined)
             _il.MarkLabel(GetLabel(index));
     }
 
@@ -107,9 +107,9 @@ partial class MethodCompiler<TCompilerSystem, TCompilingClass, TJvmClassSystem, 
         MarkInstruction(index);
         _markedInstruction = null;
 
-        if (_analysis[index].MergePoint is { } mergePoint)
+        if (_analysis[index].MergePoint != MergePoint.None)
         {
-            LoadStackAt(mergePoint);
+            LoadStackAt(_analysis.GetMergePoint(index));
             return;
         }
 
@@ -127,8 +127,8 @@ partial class MethodCompiler<TCompilerSystem, TCompilingClass, TJvmClassSystem, 
     void FallThroughTo(int index)
     {
         var stack = _analysis.GetOutgoingStack(index - 1);
-        if (_analysis[index].MergePoint is { } mergePoint)
-            StoreStackFor(mergePoint, stack);
+        if (_analysis[index].MergePoint != MergePoint.None)
+            StoreStackFor(_analysis.GetMergePoint(index), stack);
         else if (CountOnEvaluationStack(stack) > 0)
             Spill(stack, stack.Count);
 
@@ -152,7 +152,7 @@ partial class MethodCompiler<TCompilerSystem, TCompilingClass, TJvmClassSystem, 
         if (_layout.Blocks.LeavesTryBlock(source, target))
             return false;
 
-        return !_layout.PassesStackInVariables(_analysis[target].MergePoint!) || CountOnEvaluationStack(_analysis.GetOutgoingStack(source)) == 0;
+        return !_layout.PassesStackInVariables(_analysis[target].MergePoint) || CountOnEvaluationStack(_analysis.GetOutgoingStack(source)) == 0;
     }
 
     /// <summary>
@@ -198,7 +198,7 @@ partial class MethodCompiler<TCompilerSystem, TCompilingClass, TJvmClassSystem, 
         if (target <= source)
             KeepThisAlive(source);
 
-        StoreStackFor(_analysis[target].MergePoint!, _analysis.GetOutgoingStack(source));
+        StoreStackFor(_analysis.GetMergePoint(target), _analysis.GetOutgoingStack(source));
         if (_layout.Blocks.LeavesTryBlock(source, target))
             _il.Emit(ILOpCode.Leave, GetLabel(target));
         else if (!canFallThrough || !IsNext(source, target))
@@ -219,7 +219,7 @@ partial class MethodCompiler<TCompilerSystem, TCompilingClass, TJvmClassSystem, 
                 return true;
 
             // a merge point loads the values of the stack that have been stored in CIL variables for it, even if its instruction is a nop
-            if (_analysis[i].IsReachable && (_code[i].OpCode != OpCode.Nop || _analysis[i].MergePoint is { StackCount: > 0 }))
+            if (_analysis[i].IsReachable && (_code[i].OpCode != OpCode.Nop || _analysis.GetMergePoint(i).StackCount > 0))
                 return false;
         }
 

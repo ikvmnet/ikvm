@@ -1,6 +1,4 @@
-﻿using IKVM.CoreLib.Collections;
-
-namespace IKVM.CoreLib.CodeAnalysis;
+﻿namespace IKVM.CoreLib.CodeAnalysis;
 
 /// <summary>
 /// The operand stack of a method at one place in the code, for those who read what the analyzer has found out.
@@ -10,7 +8,7 @@ readonly struct OperandStack<TJvmType>
     where TJvmType : notnull
 {
 
-    readonly ArrayBuilder<OperandStackEntry<TJvmType>> _entries;
+    readonly OperandStackEntry<TJvmType>[] _entries;
 
     /// <summary>
     /// The number of the topmost value in the list of all values, or 0 if the stack is empty.
@@ -22,7 +20,7 @@ readonly struct OperandStack<TJvmType>
     /// </summary>
     /// <param name="entries">The values of the whole method.</param>
     /// <param name="top">The number of the topmost value, or 0 if the stack is empty.</param>
-    public OperandStack(ArrayBuilder<OperandStackEntry<TJvmType>> entries, int top)
+    public OperandStack(OperandStackEntry<TJvmType>[] entries, int top)
     {
         _entries = entries;
         _top = top;
@@ -71,7 +69,7 @@ readonly struct OperandStack<TJvmType>
     public struct Enumerator
     {
 
-        readonly ArrayBuilder<OperandStackEntry<TJvmType>> _entries;
+        readonly OperandStackEntry<TJvmType>[] _entries;
         int _next;
 
         /// <summary>

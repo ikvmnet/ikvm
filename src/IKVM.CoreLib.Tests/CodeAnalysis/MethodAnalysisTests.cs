@@ -46,7 +46,7 @@ public class MethodAnalysisTests : VerifierTestBase
 
         GetStacks(analysis).Should().Equal(
             "", "uninitialized(0)", "uninitialized(0) uninitialized(0)", "uninitialized(0)", "uninitialized(0) int", "", "A", "");
-        analysis.InitializedVariables.AsSpan().ToArray().Select(i => i.ConstructorCall).Should().Equal(4);
+        analysis.InitializedVariables.ToArray().Select(i => i.ConstructorCall).Should().Equal(4);
     }
 
     /// <summary>
@@ -67,8 +67,8 @@ public class MethodAnalysisTests : VerifierTestBase
         });
 
         GetStacks(analysis).Should().Equal("", "int", "", "B", "", "A", "");
-        analysis[5].MergePoint!.IsDeclared.Should().BeFalse();
-        analysis.GetLocals(analysis[5].MergePoint!).ToArray().Select(i => i.ToString()).Should().Equal("int", "B", "C");
+        analysis.GetMergePoint(5).IsDeclared.Should().BeFalse();
+        analysis.GetLocals(analysis.GetMergePoint(5)).ToArray().Select(i => i.ToString()).Should().Equal("int", "B", "C");
     }
 
     /// <summary>
@@ -95,7 +95,7 @@ public class MethodAnalysisTests : VerifierTestBase
         });
 
         GetStacks(analysis).Should().Equal("", "int", "", "B", "", "Shape", "");
-        analysis[5].MergePoint!.IsDeclared.Should().BeTrue();
+        analysis.GetMergePoint(5).IsDeclared.Should().BeTrue();
         analysis.GetIncomingStack(5)[0].Type.IsUnchecked.Should().BeTrue();
         analysis.GetConversions(5).Length.Should().Be(1);
     }
@@ -117,8 +117,8 @@ public class MethodAnalysisTests : VerifierTestBase
             code.Return();
         });
 
-        analysis.GetLocals(analysis[0].MergePoint!).ToArray().Select(i => i.ToString()).Should().Equal("long", "top", "int");
-        analysis.GetLocals(analysis[4].MergePoint!).ToArray().Select(i => i.ToString()).Should().Equal("top", "int", "int");
+        analysis.GetLocals(analysis.GetMergePoint(0)).ToArray().Select(i => i.ToString()).Should().Equal("long", "top", "int");
+        analysis.GetLocals(analysis.GetMergePoint(4)).ToArray().Select(i => i.ToString()).Should().Equal("top", "int", "int");
     }
 
     /// <summary>
@@ -156,10 +156,11 @@ public class MethodAnalysisTests : VerifierTestBase
     [TestMethod]
     public void NumberOfTypesIsLimited()
     {
-        using var analysis = new MethodAnalysis<TestJavaType>();
+        using var mergePoints = new MergePointList<TestJavaType>();
+        var mergePoint = new MergePointState();
 
-        analysis.TryAddValues(new(), localCount: 1 << 26, stackCount: 1).Should().BeFalse();
-        analysis.TryAddValues(new(), localCount: 2, stackCount: 1).Should().BeTrue();
+        mergePoints.TryAddValues(ref mergePoint, localCount: 1 << 26, stackCount: 1).Should().BeFalse();
+        mergePoints.TryAddValues(ref mergePoint, localCount: 2, stackCount: 1).Should().BeTrue();
     }
 
 }

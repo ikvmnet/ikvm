@@ -23,7 +23,7 @@ namespace IKVM.CoreLib.CodeAnalysis;
 /// JVMS 4.10.1). For older ones they are whatever arrives there (type inference, JVMS 4.10.2).
 /// </para>
 /// <para>
-/// One object verifies one method after the other. What it returns is only valid until the next one.
+/// One object verifies one method after the other.
 /// </para>
 /// </remarks>
 /// <typeparam name="TJvmClassSystem">What answers the questions about the class file.</typeparam>
@@ -57,16 +57,6 @@ sealed partial class MethodAnalyzer<TJvmClassSystem, TJvmVerifierSystem, TJvmLin
     readonly ClassFile<TJvmLinkerSystem, TJvmType, TJvmMember, TJvmField, TJvmMethod> _classFile;
     readonly VerificationTypeSystem<TJvmVerifierSystem, TJvmType> _types;
     readonly CilVariables<TJvmVerifierSystem, TJvmType> _variables;
-
-    /// <summary>
-    /// The notes about the method.
-    /// </summary>
-    readonly MethodAnalysis<TJvmType> _analysis = new();
-
-    /// <summary>
-    /// The notes about each instruction, and about the end of the code.
-    /// </summary>
-    readonly ArrayBuilder<InstructionState> _states;
 
     #region Method
 
@@ -125,11 +115,6 @@ sealed partial class MethodAnalyzer<TJvmClassSystem, TJvmVerifierSystem, TJvmLin
     int _stack;
 
     /// <summary>
-    /// All values that have been on the operand stack so far.
-    /// </summary>
-    readonly ArrayBuilder<OperandStackEntry<TJvmType>> _stackEntries;
-
-    /// <summary>
     /// Whether anything leads to the instruction. After a goto or a return nothing does, until the next merge point (afterGoto in JVMS 4.10.1.6).
     /// </summary>
     bool _hasTypes;
@@ -182,19 +167,12 @@ sealed partial class MethodAnalyzer<TJvmClassSystem, TJvmVerifierSystem, TJvmLin
 
         _types = new(system, currentClass);
         _variables = new(_types);
-        _states = _analysis.States;
-        _stackEntries = _analysis.StackEntries;
     }
 
     /// <summary>
     /// Gets what is known about the types of values.
     /// </summary>
     public VerificationTypeSystem<TJvmVerifierSystem, TJvmType> Types => _types;
-
-    /// <summary>
-    /// Gets the CIL variables of the method that was verified last.
-    /// </summary>
-    public CilVariables<TJvmVerifierSystem, TJvmType> Variables => _variables;
 
     /// <summary>
     /// Gets whether the method begins with an uninitialized "this". Only a constructor does, but not that of java.lang.Object, which has no
@@ -246,7 +224,7 @@ sealed partial class MethodAnalyzer<TJvmClassSystem, TJvmVerifierSystem, TJvmLin
         _maxStack = _classSystem.GetMaxStack(_method);
         _usesTypeChecking = usesTypeChecking;
         _hasStoredUninitialized = HasUninitializedThis;
-        _analysis.Begin(_code);
+        ClearNotes();
         _subroutineStackCounts.Clear();
         _returnTargets.Clear();
         if (_locals.Length < _maxLocals)
@@ -269,7 +247,7 @@ sealed partial class MethodAnalyzer<TJvmClassSystem, TJvmVerifierSystem, TJvmLin
         while (_needsAnotherWalk)
         {
             VerifyUntilStable();
-            _analysis.ClearVariables();
+            _mergePoints.ClearVariables();
             VerifyAllInstructions();
         }
 
@@ -284,9 +262,7 @@ sealed partial class MethodAnalyzer<TJvmClassSystem, TJvmVerifierSystem, TJvmLin
         if (_namesVariables)
             NameVariables();
 
-        _analysis.Code = _code;
-        _analysis.Scopes = [.. _scopes];
-        return _analysis;
+        return CreateAnalysis();
     }
 
     /// <summary>
@@ -294,7 +270,11 @@ sealed partial class MethodAnalyzer<TJvmClassSystem, TJvmVerifierSystem, TJvmLin
     /// </summary>
     public void Dispose()
     {
-        _analysis.Dispose();
+        _mergePoints.Dispose();
+        _stackEntries.Dispose();
+        _conversions.Dispose();
+        _initializedVariables.Dispose();
+        _caughtTypes.Dispose();
         _variables.Dispose();
         _assertionStatusAccesses.Dispose();
         _frameLocals.Dispose();
@@ -315,8 +295,8 @@ sealed partial class MethodAnalyzer<TJvmClassSystem, TJvmVerifierSystem, TJvmLin
         var end = _code.Count;
         for (var i = 0; i <= end; i++)
         {
-            if (_states[i].MergePoint is { } mergePoint)
-                PassMergePoint(mergePoint);
+            if (_states[i].MergePoint != MergePoint.None)
+                PassMergePoint(ref _mergePoints[_states[i].MergePoint]);
 
             if (_hasTypes)
                 VerifyInstruction(i);
@@ -386,17 +366,18 @@ sealed partial class MethodAnalyzer<TJvmClassSystem, TJvmVerifierSystem, TJvmLin
     /// </summary>
     void VerifyUntilStable()
     {
-        while (FindChangedMergePoint() is { } mergePoint)
+        while (FindChangedMergePoint() is not MergePoint.None and var number)
         {
             // only the types at the merge points count until the next walk over all instructions
-            _analysis.BeginPass();
-            EnterMergePoint(mergePoint);
+            ClearWalkNotes();
+            ref var mergePoint = ref _mergePoints[number];
+            EnterMergePoint(ref mergePoint);
             _assignsVariables = false;
 
             var index = mergePoint.InstructionIndex;
             do
                 VerifyInstruction(index++);
-            while (_hasTypes && _states[index].MergePoint == null);
+            while (_hasTypes && _states[index].MergePoint == MergePoint.None);
 
             if (_hasTypes)
                 MergeInto(index);
@@ -406,6 +387,11 @@ sealed partial class MethodAnalyzer<TJvmClassSystem, TJvmVerifierSystem, TJvmLin
     #endregion
 
     #region Exception table
+
+    /// <summary>
+    /// The type of the exceptions that each entry of the exception table catches.
+    /// </summary>
+    readonly ArrayBuilder<VerificationType<TJvmType>> _caughtTypes = new();
 
     /// <summary>
     /// Finds out what each exception handler catches, and checks that these are subclasses of Throwable.
@@ -422,12 +408,11 @@ sealed partial class MethodAnalyzer<TJvmClassSystem, TJvmVerifierSystem, TJvmLin
                 throw new BytecodeVerificationException(new(entry.HandlerOffset), "Catch type is not a subclass of Throwable in exception handler");
         }
 
-        var exceptionTable = _code.ExceptionTable;
-        var caughtTypes = _analysis.CaughtTypes;
-        for (var i = 0; i < exceptionTable.Length; i++)
+        _caughtTypes.Clear();
+        foreach (ref readonly var entry in _code.ExceptionTable)
         {
-            caughtTypes[i] = exceptionTable[i].CatchType == 0 ? _types.Throwable : _types.GetVerificationType(_classFile.GetConstantPoolClassType(exceptionTable[i].CatchType));
-            _states[exceptionTable[i].Start].BeginsExceptionRange = true;
+            _caughtTypes.Add(entry.CatchType == 0 ? _types.Throwable : _types.GetVerificationType(_classFile.GetConstantPoolClassType(entry.CatchType)));
+            _states[entry.Start].BeginsExceptionRange = true;
         }
     }
 

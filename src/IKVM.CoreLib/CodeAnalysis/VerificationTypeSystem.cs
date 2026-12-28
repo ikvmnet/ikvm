@@ -1,6 +1,5 @@
 ﻿using System;
 
-using IKVM.ByteCode;
 using IKVM.CoreLib.Verification;
 
 namespace IKVM.CoreLib.CodeAnalysis;
@@ -138,69 +137,6 @@ sealed class VerificationTypeSystem<TJvmVerifierSystem, TJvmType>
     #region Kinds
 
     /// <summary>
-    /// Gets the kind of a type.
-    /// </summary>
-    /// <param name="type"></param>
-    /// <returns></returns>
-    public JvmTypeKind GetKind(in VerificationType<TJvmType> type) => type.Kind;
-
-    /// <summary>
-    /// Gets whether no instruction can use a value.
-    /// </summary>
-    /// <param name="type"></param>
-    /// <returns></returns>
-    public bool IsTop(in VerificationType<TJvmType> type) => type.IsTop;
-
-    /// <summary>
-    /// Gets whether a value is an int for the instructions of the JVM: it is one, or a boolean, byte, char or short (JVMS 2.11.1).
-    /// </summary>
-    /// <param name="type"></param>
-    /// <returns></returns>
-    public bool IsInt(in VerificationType<TJvmType> type) => type.IsInt;
-
-    /// <summary>
-    /// Gets whether a value is an object whose constructor has been executed, and not null.
-    /// </summary>
-    /// <param name="type"></param>
-    /// <returns></returns>
-    public bool IsObject(in VerificationType<TJvmType> type) => type.IsObject;
-
-    /// <summary>
-    /// Gets whether a value is an object whose constructor has been executed, or null.
-    /// </summary>
-    /// <param name="type"></param>
-    /// <returns></returns>
-    public bool IsObjectOrNull(in VerificationType<TJvmType> type) => type.IsObjectOrNull;
-
-    /// <summary>
-    /// Gets whether a value is a reference, also one to an object whose constructor has not been executed yet.
-    /// </summary>
-    /// <param name="type"></param>
-    /// <returns></returns>
-    public bool IsReference(in VerificationType<TJvmType> type) => type.IsReference;
-
-    /// <summary>
-    /// Gets whether a value is a reference to an object whose constructor has not been executed yet.
-    /// </summary>
-    /// <param name="type"></param>
-    /// <returns></returns>
-    public bool IsUninitialized(in VerificationType<TJvmType> type) => type.IsUninitialized;
-
-    /// <summary>
-    /// Gets whether a value is a long or a double. The JVM specification calls these types category 2 (JVMS 2.11.1).
-    /// </summary>
-    /// <param name="type"></param>
-    /// <returns></returns>
-    public bool IsCategory2(in VerificationType<TJvmType> type) => type.IsCategory2;
-
-    /// <summary>
-    /// Gets how many local variables a value takes, and how much it adds to the depth of the operand stack (JVMS 2.6.1 and 2.6.2).
-    /// </summary>
-    /// <param name="type"></param>
-    /// <returns></returns>
-    public int GetSize(in VerificationType<TJvmType> type) => type.Size;
-
-    /// <summary>
     /// Gets how much the arguments of a method add to the depth of the operand stack, without the object of an instance method.
     /// </summary>
     /// <param name="parameterTypes"></param>
@@ -228,22 +164,6 @@ sealed class VerificationTypeSystem<TJvmVerifierSystem, TJvmType>
     /// <param name="type"></param>
     /// <returns></returns>
     public VerificationType<TJvmType> ToStackType(in VerificationType<TJvmType> type) => type.Kind == JvmTypeKind.Boolean ? type : ToComputationalType(type);
-
-    /// <summary>
-    /// Finds the form of an instruction such as dup_x1 that fits the values on the stack. Returns <c>null</c> if there is none.
-    /// </summary>
-    /// <param name="opCode"></param>
-    /// <param name="stack"></param>
-    /// <returns></returns>
-    public StackManagementForm? FindForm(OpCode opCode, OperandStack<TJvmType> stack)
-    {
-        // a value that can't be used, or one that isn't there, has no size
-        Span<int> sizes = stackalloc int[StackManagementForm.MaxValueCount];
-        for (var i = 0; i < sizes.Length && i < stack.Count; i++)
-            sizes[i] = stack[i].Type.IsTop ? 0 : stack[i].Type.Size;
-
-        return StackManagementForm.Find(opCode, sizes);
-    }
 
     #endregion
 
@@ -279,28 +199,6 @@ sealed class VerificationTypeSystem<TJvmVerifierSystem, TJvmType>
     /// <param name="second"></param>
     /// <returns></returns>
     bool IsSameUnloadable(TJvmType first, TJvmType second) => _system.IsUnloadable(first) && _system.IsUnloadable(second) && _system.GetName(first) == _system.GetName(second);
-
-    /// <summary>
-    /// Gets the class, the interface or the array type of an object.
-    /// </summary>
-    /// <param name="type"></param>
-    /// <returns></returns>
-    public TJvmType GetClass(in VerificationType<TJvmType> type) => type.Type!;
-
-    /// <summary>
-    /// Gets whether a value may be an object of another type, because the analyzer has only been told that it has this one. The JVM
-    /// specification treats interfaces like Object (JVMS 4.10.1.2), and a class that can't be loaded can't be compared with another one.
-    /// </summary>
-    /// <param name="type"></param>
-    /// <returns></returns>
-    public bool IsUnchecked(in VerificationType<TJvmType> type) => type.IsUnchecked;
-
-    /// <summary>
-    /// Gets the type of an object for which <see cref="IsUnchecked"/> holds.
-    /// </summary>
-    /// <param name="type"></param>
-    /// <returns></returns>
-    public VerificationType<TJvmType> AsUnchecked(in VerificationType<TJvmType> type) => type.AsUnchecked();
 
     /// <summary>
     /// Gets the type that CIL can use for a class. .NET doesn't let it use one that the current class can't access. Then it is the nearest

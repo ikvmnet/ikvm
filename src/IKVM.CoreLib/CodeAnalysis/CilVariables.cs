@@ -5,7 +5,8 @@ using IKVM.CoreLib.Collections;
 namespace IKVM.CoreLib.CodeAnalysis;
 
 /// <summary>
-/// The variables of the CIL of a method. Each becomes a local variable or an argument.
+/// The variables of the CIL of a method while the analyzer finds them. Each becomes a local variable or an argument. In the end
+/// <see cref="CilVariableInfo{TJvmType}"/> says what is known about each of them.
 /// </summary>
 /// <remarks>
 /// <para>
@@ -100,27 +101,6 @@ sealed class CilVariables<TJvmVerifierSystem, TJvmType> : IDisposable
     /// </summary>
     public int ParameterCount => _parameterTypes.Count;
 
-    #region Values of the Java code
-
-    /// <summary>
-    /// Gets whether a value that is on the operand stack is also on the evaluation stack of .NET. An instruction new pushes nothing there,
-    /// because .NET creates the object only when the constructor is called, and there are no return addresses. Values that can't be used
-    /// aren't there either.
-    /// </summary>
-    /// <param name="type"></param>
-    /// <returns></returns>
-    public bool IsOnEvaluationStack(in VerificationType<TJvmType> type) => type.Kind is not (JvmTypeKind.Top or JvmTypeKind.Uninitialized or JvmTypeKind.ReturnAddress);
-
-    /// <summary>
-    /// Gets whether a value has to be stored in a CIL variable to keep it. In contrast to the others, "this" can always be loaded from the
-    /// argument as long as no other constructor has been called.
-    /// </summary>
-    /// <param name="type"></param>
-    /// <returns></returns>
-    public bool IsStoredInVariable(in VerificationType<TJvmType> type) => type.Kind is >= JvmTypeKind.Int and <= JvmTypeKind.Object;
-
-    #endregion
-
     #region Adding variables
 
     /// <summary>
@@ -165,7 +145,7 @@ sealed class CilVariables<TJvmVerifierSystem, TJvmType> : IDisposable
     /// </summary>
     /// <param name="variable"></param>
     /// <returns></returns>
-    public CilVariable GetRepresentative(CilVariable variable)
+    CilVariable GetRepresentative(CilVariable variable)
     {
         while (Get(variable).Representative != variable)
         {
@@ -234,7 +214,7 @@ sealed class CilVariables<TJvmVerifierSystem, TJvmType> : IDisposable
     public void UniteNamed(CilVariable first, CilVariable second)
     {
         var (firstType, secondType) = (GetType(first), GetType(second));
-        if (_types.IsObject(firstType) && _types.IsObject(secondType))
+        if (firstType.IsObject && secondType.IsObject)
             Unite(first, second, _types.GetCommonSuperclass(firstType, secondType));
         else if (_types.IsSame(_types.ToComputationalType(firstType), _types.ToComputationalType(secondType)) || HoldsReferences(firstType) && HoldsReferences(secondType))
             Unite(first, second, VerificationType<TJvmType>.Top);
@@ -245,7 +225,7 @@ sealed class CilVariables<TJvmVerifierSystem, TJvmType> : IDisposable
     /// </summary>
     /// <param name="type"></param>
     /// <returns></returns>
-    bool HoldsReferences(VerificationType<TJvmType> type) => _types.IsObjectOrNull(type) || _types.IsTop(type);
+    bool HoldsReferences(VerificationType<TJvmType> type) => type.IsObjectOrNull || type.IsTop;
 
     /// <summary>
     /// Notes that a value is stored in a variable.
@@ -264,7 +244,7 @@ sealed class CilVariables<TJvmVerifierSystem, TJvmType> : IDisposable
     /// </summary>
     /// <param name="type"></param>
     /// <returns></returns>
-    VerificationType<TJvmType> GetCertainType(VerificationType<TJvmType> type) => _types.IsUnchecked(type) ? VerificationType<TJvmType>.Top : type;
+    VerificationType<TJvmType> GetCertainType(VerificationType<TJvmType> type) => type.IsUnchecked ? VerificationType<TJvmType>.Top : type;
 
     /// <summary>
     /// Gets the most specific type that two types have in common.
@@ -278,16 +258,16 @@ sealed class CilVariables<TJvmVerifierSystem, TJvmType> : IDisposable
     /// <returns></returns>
     VerificationType<TJvmType> GetCommonType(VerificationType<TJvmType> first, VerificationType<TJvmType> second, VerificationType<TJvmType> mergedType)
     {
-        if (_types.IsSame(first, second) || _types.GetKind(second) == JvmTypeKind.Null)
+        if (_types.IsSame(first, second) || second.Kind == JvmTypeKind.Null)
             return first;
 
-        if (_types.GetKind(first) == JvmTypeKind.Null)
+        if (first.Kind == JvmTypeKind.Null)
             return second;
 
-        if (_types.IsTop(first) || _types.IsTop(second))
+        if (first.IsTop || second.IsTop)
             return VerificationType<TJvmType>.Top;
 
-        if (_types.IsInt(first))
+        if (first.IsInt)
             return _types.Int;
 
         if (IsAssignable(second, first))
@@ -297,7 +277,7 @@ sealed class CilVariables<TJvmVerifierSystem, TJvmType> : IDisposable
             return second;
 
         mergedType = GetCertainType(mergedType);
-        return _types.IsObject(mergedType) && IsAssignable(first, mergedType) && IsAssignable(second, mergedType) ? mergedType : VerificationType<TJvmType>.Top;
+        return mergedType.IsObject && IsAssignable(first, mergedType) && IsAssignable(second, mergedType) ? mergedType : VerificationType<TJvmType>.Top;
     }
 
     /// <summary>
@@ -329,23 +309,10 @@ sealed class CilVariables<TJvmVerifierSystem, TJvmType> : IDisposable
     /// </summary>
     /// <param name="variable"></param>
     /// <returns></returns>
-    public int GetLoadCount(CilVariable variable) => Get(GetRepresentative(variable)).LoadCount;
+    int GetLoadCount(CilVariable variable) => Get(GetRepresentative(variable)).LoadCount;
 
     /// <summary>
-    /// Gets how many instructions load each variable, by its number.
-    /// </summary>
-    /// <returns></returns>
-    public int[] GetLoadCounts()
-    {
-        var counts = new int[_variables.Count];
-        for (var i = 1; i < counts.Length; i++)
-            counts[i] = GetLoadCount(new(i));
-
-        return counts;
-    }
-
-    /// <summary>
-    /// Gets the variable in which null has to be stored if the Java code stores it in a variable that is never loaded. Returns
+    /// Finds the variable in which null has to be stored if the Java code stores it in a variable that is never loaded. Returns
     /// <see cref="CilVariable.None"/> if there is none.
     /// </summary>
     /// <remarks>
@@ -355,7 +322,7 @@ sealed class CilVariables<TJvmVerifierSystem, TJvmType> : IDisposable
     /// </remarks>
     /// <param name="variable"></param>
     /// <returns></returns>
-    public CilVariable FindVariableToClear(CilVariable variable)
+    CilVariable FindVariableToClear(CilVariable variable)
     {
         var loaded = variable;
         while (loaded != CilVariable.None && GetLoadCount(loaded) == 0)
@@ -369,7 +336,7 @@ sealed class CilVariables<TJvmVerifierSystem, TJvmType> : IDisposable
             variable = previous;
         }
 
-        return loaded != CilVariable.None && _types.GetKind(GetType(loaded)) is JvmTypeKind.Object or JvmTypeKind.Top ? loaded : CilVariable.None;
+        return loaded != CilVariable.None && GetType(loaded).Kind is JvmTypeKind.Object or JvmTypeKind.Top ? loaded : CilVariable.None;
     }
 
     #endregion
@@ -381,14 +348,14 @@ sealed class CilVariables<TJvmVerifierSystem, TJvmType> : IDisposable
     /// </summary>
     /// <param name="variable"></param>
     /// <returns></returns>
-    public VerificationType<TJvmType> GetType(CilVariable variable) => Get(GetRepresentative(variable)).Type;
+    VerificationType<TJvmType> GetType(CilVariable variable) => Get(GetRepresentative(variable)).Type;
 
     /// <summary>
     /// Gets whether a variable holds a value that exists in .NET. What an instruction new or jsr pushes only exists for the analyzer.
     /// </summary>
     /// <param name="variable"></param>
     /// <returns></returns>
-    public bool HasValue(CilVariable variable) => variable != CilVariable.None && _types.GetKind(GetType(variable)) is not (JvmTypeKind.Uninitialized or JvmTypeKind.ReturnAddress);
+    public bool HasValue(CilVariable variable) => variable != CilVariable.None && GetType(variable).Kind is not (JvmTypeKind.Uninitialized or JvmTypeKind.ReturnAddress);
 
     /// <summary>
     /// Gets what the values of a variable are in the Java code.
@@ -411,19 +378,46 @@ sealed class CilVariables<TJvmVerifierSystem, TJvmType> : IDisposable
     }
 
     /// <summary>
-    /// Gets whether a variable is a parameter and all of its values fit into the argument. They don't if the code also stores others, such as an int
-    /// into a short.
+    /// Gets how many instructions load each variable in the end, by its number.
     /// </summary>
-    /// <param name="variable"></param>
-    /// <param name="argumentIndex"></param>
     /// <returns></returns>
-    public bool IsParameter(CilVariable variable, out int argumentIndex)
+    public int[] GetLoadCounts()
     {
-        variable = GetRepresentative(variable);
+        var counts = new int[_variables.Count];
+        for (var i = 1; i < counts.Length; i++)
+            counts[i] = GetLoadCount(new(i));
 
+        return counts;
+    }
+
+    /// <summary>
+    /// Gets what is known about each variable in the end, by its number. The same is true for all that have been united.
+    /// </summary>
+    /// <returns></returns>
+    public CilVariableInfo<TJvmType>[] ToArray()
+    {
+        var infos = new CilVariableInfo<TJvmType>[_variables.Count];
+        for (var i = 1; i < infos.Length; i++)
+        {
+            var variable = new CilVariable(i);
+            var representative = GetRepresentative(variable);
+            ref readonly var known = ref Get(representative);
+            infos[i] = new(known.Origin, known.Type, GetArgumentIndex(representative), known.LoadCount == 0 ? FindVariableToClear(variable) : CilVariable.None);
+        }
+
+        return infos;
+    }
+
+    /// <summary>
+    /// Gets <see cref="CilVariableInfo{TJvmType}.ArgumentIndex"/> of a variable.
+    /// </summary>
+    /// <param name="representative">A variable that represents itself.</param>
+    /// <returns></returns>
+    int GetArgumentIndex(CilVariable representative)
+    {
         // the variables of the parameters are the first ones
-        argumentIndex = variable.Number - CilVariable.FromParameter(0).Number;
-        return argumentIndex < _parameterTypes.Count && _types.IsSame(_parameterTypes[argumentIndex], Get(variable).Type);
+        var index = representative.Number - CilVariable.FromParameter(0).Number;
+        return index < _parameterTypes.Count && _types.IsSame(_parameterTypes[index], Get(representative).Type) ? index : CilVariableInfo<TJvmType>.NoArgument;
     }
 
     #endregion

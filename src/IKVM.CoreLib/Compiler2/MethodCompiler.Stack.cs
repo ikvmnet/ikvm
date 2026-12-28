@@ -30,7 +30,7 @@ partial class MethodCompiler<TCompilerSystem, TCompilingClass, TJvmClassSystem, 
     {
         var count = -_omittedExceptionCount;
         foreach (var entry in stack)
-            if (_variables.IsOnEvaluationStack(entry.Type))
+            if (entry.Type.IsOnEvaluationStack)
                 count++;
 
         return count;
@@ -45,10 +45,10 @@ partial class MethodCompiler<TCompilerSystem, TCompilingClass, TJvmClassSystem, 
     /// <param name="variable">The variable, or <see cref="CilVariable.None"/> if the value isn't needed any more.</param>
     void PopInto(VerificationType<TJvmType> type, CilVariable variable)
     {
-        if (!_variables.IsOnEvaluationStack(type))
+        if (!type.IsOnEvaluationStack)
             return;
 
-        if (variable != CilVariable.None && _variables.IsStoredInVariable(type))
+        if (variable != CilVariable.None && type.IsStoredInVariable)
             EmitStore(variable);
         else
             _il.Emit(ILOpCode.Pop);
@@ -78,7 +78,7 @@ partial class MethodCompiler<TCompilerSystem, TCompilingClass, TJvmClassSystem, 
         else if (type.Kind == JvmTypeKind.UninitializedThis)
             _il.EmitLdarg(0);
         else
-            return !_variables.IsOnEvaluationStack(type);
+            return !type.IsOnEvaluationStack;
 
         return true;
     }
@@ -121,9 +121,9 @@ partial class MethodCompiler<TCompilerSystem, TCompilingClass, TJvmClassSystem, 
     void Spill(OperandStack<TJvmType> stack, int count)
     {
         foreach (var entry in GetEntries(stack, count))
-            if (_variables.IsStoredInVariable(entry.Type) && !CanBeRepeated(entry))
+            if (entry.Type.IsStoredInVariable && !CanBeRepeated(entry))
                 _il.Emit(ILOpCode.Stloc, GetLocal(entry));
-            else if (_variables.IsOnEvaluationStack(entry.Type))
+            else if (entry.Type.IsOnEvaluationStack)
                 _il.Emit(ILOpCode.Pop);
     }
 
@@ -153,9 +153,9 @@ partial class MethodCompiler<TCompilerSystem, TCompilingClass, TJvmClassSystem, 
     /// </summary>
     /// <param name="mergePoint"></param>
     /// <param name="stack"></param>
-    void StoreStackFor(MergePoint mergePoint, OperandStack<TJvmType> stack)
+    void StoreStackFor(in MergePoint mergePoint, OperandStack<TJvmType> stack)
     {
-        if (!_layout.PassesStackInVariables(mergePoint))
+        if (!_layout.PassesStackInVariables(mergePoint.Number))
             return;
 
         var index = mergePoint.StackCount;
@@ -174,9 +174,9 @@ partial class MethodCompiler<TCompilerSystem, TCompilingClass, TJvmClassSystem, 
     /// Pushes the values that <see cref="StoreStackFor"/> has popped.
     /// </summary>
     /// <param name="mergePoint"></param>
-    void LoadStackAt(MergePoint mergePoint)
+    void LoadStackAt(in MergePoint mergePoint)
     {
-        if (!_layout.PassesStackInVariables(mergePoint) || IsStackValueDropped(mergePoint.InstructionIndex))
+        if (!_layout.PassesStackInVariables(mergePoint.Number) || IsStackValueDropped(mergePoint.InstructionIndex))
             return;
 
         var values = _analysis.GetStack(mergePoint);
@@ -192,7 +192,8 @@ partial class MethodCompiler<TCompilerSystem, TCompilingClass, TJvmClassSystem, 
     /// <returns></returns>
     bool IsStackValueDropped(int index)
     {
-        if (_analysis[index].MergePoint is not { StackCount: 1 } mergePoint || !_layout.PassesStackInVariables(mergePoint))
+        ref readonly var mergePoint = ref _analysis.GetMergePoint(index);
+        if (mergePoint.StackCount != 1 || !_layout.PassesStackInVariables(mergePoint.Number))
             return false;
 
         return _code[index].OpCode switch
@@ -200,7 +201,7 @@ partial class MethodCompiler<TCompilerSystem, TCompilingClass, TJvmClassSystem, 
             OpCode.Pop => true,
 
             // null can replace an object in the variable
-            OpCode.Astore => _analysis.GetStack(mergePoint)[0].Type.Kind != JvmTypeKind.Null && _variables.GetLoadCount(_analysis[index].Variable) == 0,
+            OpCode.Astore => _analysis.GetStack(mergePoint)[0].Type.Kind != JvmTypeKind.Null && _analysis.GetLoadCount(_analysis[index].Variable) == 0,
             _ => false,
         };
     }
@@ -212,17 +213,23 @@ partial class MethodCompiler<TCompilerSystem, TCompilingClass, TJvmClassSystem, 
     /// <param name="stack">The operand stack before.</param>
     void RearrangeStack(OpCode opCode, OperandStack<TJvmType> stack)
     {
-        var form = _types.FindForm(opCode, stack)!;
+        Span<int> sizes = stackalloc int[StackManagementForm.MaxValueCount];
+        var entries = GetEntries(stack, sizes.Length);
+        for (var i = 0; i < entries.Length; i++)
+            sizes[i] = entries[i].Type.Size;
+
+        // the analyzer has made sure that there is one
+        var form = StackManagementForm.Find(opCode, sizes)!;
         var popCount = form.Popped.Length;
         if (form.Pushed.Length == 0)
         {
             for (var i = 0; i < popCount; i++)
-                if (_variables.IsOnEvaluationStack(stack[i].Type))
+                if (entries[i].Type.IsOnEvaluationStack)
                     _il.Emit(ILOpCode.Pop);
         }
         else if (popCount == 1)
         {
-            if (_variables.IsOnEvaluationStack(stack.Top.Type))
+            if (stack.Top.Type.IsOnEvaluationStack)
                 _il.Emit(ILOpCode.Dup);
         }
         else

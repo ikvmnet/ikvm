@@ -32,7 +32,7 @@ partial class MethodCompiler<TCompilerSystem, TCompilingClass, TJvmClassSystem, 
     /// </summary>
     /// <param name="array">The type of the array, or null.</param>
     /// <returns></returns>
-    bool HasUnloadableComponents(VerificationType<TJvmType> array) => _types.IsObject(array) && _system.IsUnloadable(_types.GetComponentType(_types.GetClass(array)));
+    bool HasUnloadableComponents(VerificationType<TJvmType> array) => array.IsObject && _system.IsUnloadable(_types.GetComponentType(array.Type!));
 
     #region Loads and stores
 
@@ -43,9 +43,9 @@ partial class MethodCompiler<TCompilerSystem, TCompilingClass, TJvmClassSystem, 
     /// <param name="array">The type of the array, or null.</param>
     void CompileArrayLoad(OpCode opCode, VerificationType<TJvmType> array)
     {
-        if (opCode == OpCode.Aaload && _types.IsObject(array))
+        if (opCode == OpCode.Aaload && array.IsObject)
         {
-            CompileObjectLoad(_types.GetComponentType(_types.GetClass(array)));
+            CompileObjectLoad(_types.GetComponentType(array.Type!));
             return;
         }
 
@@ -95,9 +95,9 @@ partial class MethodCompiler<TCompilerSystem, TCompilingClass, TJvmClassSystem, 
     /// <param name="array">The type of the array, or null.</param>
     void CompileArrayStore(OpCode opCode, VerificationType<TJvmType> array)
     {
-        if (opCode == OpCode.Aastore && _types.IsObject(array))
+        if (opCode == OpCode.Aastore && array.IsObject)
         {
-            CompileObjectStore(_types.GetComponentType(_types.GetClass(array)));
+            CompileObjectStore(_types.GetComponentType(array.Type!));
             return;
         }
 

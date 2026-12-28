@@ -1,4 +1,5 @@
-﻿using System.Collections.Generic;
+﻿using System;
+using System.Collections.Generic;
 
 using IKVM.ByteCode;
 
@@ -8,9 +9,10 @@ partial class MethodAnalyzer<TJvmClassSystem, TJvmVerifierSystem, TJvmLinkerSyst
 {
 
     /// <summary>
-    /// The values that <see cref="ReplaceOnStack"/> takes from the stack and has to push again.
+    /// The values that <see cref="ReplaceOnStack"/> or <see cref="RearrangeStack"/> takes from the stack and has to push again. The topmost one comes
+    /// first.
     /// </summary>
-    readonly List<OperandStackEntry<TJvmType>> _replaced = [];
+    readonly List<OperandStackEntry<TJvmType>> _taken = [];
 
     /// <summary>
     /// Pushes the value that the instruction makes.
@@ -88,22 +90,22 @@ partial class MethodAnalyzer<TJvmClassSystem, TJvmVerifierSystem, TJvmLinkerSyst
     {
         // everything down to the deepest value with the type has to be pushed again
         var deepest = 0;
-        _replaced.Clear();
+        _taken.Clear();
         for (var number = _stack; number != 0; number = _stackEntries[number].Below)
         {
-            _replaced.Add(_stackEntries[number]);
+            _taken.Add(_stackEntries[number]);
             if (_types.IsSame(_stackEntries[number].Type, type))
-                deepest = _replaced.Count;
+                deepest = _taken.Count;
         }
 
         for (var i = 0; i < deepest; i++)
             _stack = _stackEntries[_stack].Below;
 
         for (var i = deepest - 1; i >= 0; i--)
-            if (_types.IsSame(_replaced[i].Type, type))
+            if (_types.IsSame(_taken[i].Type, type))
                 Push(replacement);
             else
-                Push(_replaced[i].Type, _replaced[i].Producer);
+                Push(_taken[i].Type, _taken[i].Producer);
     }
 
     /// <summary>
@@ -115,18 +117,24 @@ partial class MethodAnalyzer<TJvmClassSystem, TJvmVerifierSystem, TJvmLinkerSyst
         // this throws if the stack is empty
         Peek();
 
-        if (_types.FindForm(opCode, new(_stackEntries, _stack)) is not { } form)
+        // a value that can't be used, or one that isn't there, has no size
+        Span<int> sizes = stackalloc int[StackManagementForm.MaxValueCount];
+        _taken.Clear();
+        for (var number = _stack; number != 0 && _taken.Count < sizes.Length; number = _stackEntries[number].Below)
+        {
+            ref readonly var entry = ref _stackEntries[number];
+            sizes[_taken.Count] = entry.Type.IsTop ? 0 : entry.Type.Size;
+            _taken.Add(entry);
+        }
+
+        if (StackManagementForm.Find(opCode, sizes) is not { } form)
             throw CreateException("Bad type on operand stack: a value that can't be used, or half of a long or double");
 
-        var before = new OperandStack<TJvmType>(_stackEntries, _stack);
         for (var i = 0; i < form.Popped.Length; i++)
             Pop();
 
         foreach (var index in form.Pushed)
-        {
-            var entry = before[index];
-            Push(entry.Type, entry.Producer);
-        }
+            Push(_taken[index].Type, _taken[index].Producer);
     }
 
     #region Kinds of operands

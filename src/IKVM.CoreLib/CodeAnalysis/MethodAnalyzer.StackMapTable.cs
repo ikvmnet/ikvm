@@ -162,12 +162,12 @@ partial class MethodAnalyzer<TJvmClassSystem, TJvmVerifierSystem, TJvmLinkerSyst
         if (index < 0)
             throw new BytecodeVerificationException(offset, "StackMapTable error: bad offset");
 
-        var mergePoint = _analysis.AddMergePoint(index, isDeclared: true);
-        if (!_analysis.TryAddValues(mergePoint, _frameLocals.Count, _frameStack.Count))
+        ref var mergePoint = ref AddMergePoint(index, isDeclared: true);
+        if (!_mergePoints.TryAddValues(ref mergePoint, _frameLocals.Count, _frameStack.Count))
             throw new BytecodeVerificationException(offset, "Too many local variables at too many branch targets");
 
-        _frameLocals.AsSpan().CopyTo(_analysis.GetLocals(mergePoint));
-        _frameStack.AsSpan().CopyTo(_analysis.GetStack(mergePoint));
+        _frameLocals.AsSpan().CopyTo(_mergePoints.GetLocals(mergePoint));
+        _frameStack.AsSpan().CopyTo(_mergePoints.GetStack(mergePoint));
 
         // as in HotSpot, a value on the operand stack doesn't say that no other constructor has been called yet
         mergePoint.IsThisUninitialized = ContainsUninitializedThis(_frameLocals.AsSpan());

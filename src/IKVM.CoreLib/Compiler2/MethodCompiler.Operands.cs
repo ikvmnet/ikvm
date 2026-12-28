@@ -123,10 +123,10 @@ partial class MethodCompiler<TCompilerSystem, TCompilingClass, TJvmClassSystem, 
         _conversions.Clear();
         _conversions.AddDefault(count);
         foreach (var (stackIndex, type) in conversions)
-            if (_types.GetKind(type) == JvmTypeKind.Boolean)
+            if (type.Kind == JvmTypeKind.Boolean)
                 _conversions[stackIndex] = new(ConversionKind.ToBoolean);
-            else if (NeedsOperandCast(_types.GetClass(type)))
-                _conversions[stackIndex] = new(ConversionKind.Cast, _types.GetClass(type));
+            else if (NeedsOperandCast(type.Type!))
+                _conversions[stackIndex] = new(ConversionKind.Cast, type.Type!);
     }
 
     /// <summary>

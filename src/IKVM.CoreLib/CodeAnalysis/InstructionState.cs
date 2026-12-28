@@ -53,8 +53,9 @@ struct InstructionState
     public CilVariable Variable;
 
     /// <summary>
-    /// The merge point at the instruction, or <c>null</c> if only the instruction before it leads here.
+    /// The number of the merge point at the instruction, or 0 if only the instruction before it leads here.
+    /// <see cref="MethodAnalysis{TJvmType}.GetMergePoint"/> gets the merge point.
     /// </summary>
-    public MergePoint? MergePoint;
+    public int MergePoint;
 
 }

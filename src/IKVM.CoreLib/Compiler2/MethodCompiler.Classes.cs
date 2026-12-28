@@ -165,10 +165,10 @@ partial class MethodCompiler<TCompilerSystem, TCompilingClass, TJvmClassSystem, 
     /// <returns></returns>
     bool IsIdentifiedByClrType(VerificationType<TJvmType> type)
     {
-        if (!_types.IsObject(type) || _types.IsUnchecked(type))
+        if (!type.IsObject || type.IsUnchecked)
             return false;
 
-        var objectType = _types.GetClass(type);
+        var objectType = type.Type!;
         return !_system.IsUnloadable(objectType) && !_system.IsArray(objectType) && _linker.GetName(objectType) is not ("java.lang.Object" or "java.io.Serializable" or "java.lang.Cloneable");
     }
 

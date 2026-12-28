@@ -22,7 +22,7 @@ partial class MethodAnalyzer<TJvmClassSystem, TJvmVerifierSystem, TJvmLinkerSyst
     /// </summary>
     void RemoveAssertions()
     {
-        _code = Assertions.Remove(_code, _states.AsSpan(), _assertionStatusAccesses.AsSpan());
+        _code = Assertions.Remove(_code, _states, _assertionStatusAccesses.AsSpan());
 
         Span<bool> isReachable = _code.Count < MaxStackCount ? stackalloc bool[MaxStackCount] : new bool[_code.Count + 1];
         isReachable = isReachable.Slice(0, _code.Count + 1);
@@ -45,7 +45,7 @@ partial class MethodAnalyzer<TJvmClassSystem, TJvmVerifierSystem, TJvmLinkerSyst
     /// <param name="index"></param>
     void RemoveLoad(int index)
     {
-        if (CountsAsLoad(_analysis.GetOutgoingStack(index).Top.Type))
+        if (CountsAsLoad(_stackEntries[_states[index].OutgoingStack].Type))
             _variables.RemoveLoad(_states[index].Variable);
     }
 

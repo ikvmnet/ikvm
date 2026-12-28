@@ -53,7 +53,7 @@ public class StackMapTableFormatTests : VerifierTestBase
     /// </summary>
     /// <param name="analysis"></param>
     /// <returns></returns>
-    static string[] GetLocals(MethodAnalysis<TestJavaType> analysis) => analysis.GetLocals(analysis[2].MergePoint!).ToArray().Select(i => i.ToString()).ToArray();
+    static string[] GetLocals(MethodAnalysis<TestJavaType> analysis) => analysis.GetLocals(analysis.GetMergePoint(2)).ToArray().Select(i => i.ToString()).ToArray();
 
     /// <summary>
     /// The frame has the same local variables as the beginning of the method, which consist of the parameters.
@@ -113,7 +113,7 @@ public class StackMapTableFormatTests : VerifierTestBase
                 code.MarkLabel(target).Pop().Return();
                 tables.StackMapTable = stackMapTable;
             });
-            analysis[2].MergePoint!.StackCount.Should().Be(1);
+            analysis.GetMergePoint(2).StackCount.Should().Be(1);
         }
     }
 
@@ -165,7 +165,7 @@ public class StackMapTableFormatTests : VerifierTestBase
     public void OutdatedAttributeInJava6(byte[] stackMapTable)
     {
         Version = ClassFormatVersion.Java6;
-        VerifyFrames(stackMapTable, maxStack: 1)[2].MergePoint!.IsDeclared.Should().BeFalse();
+        VerifyFrames(stackMapTable, maxStack: 1).GetMergePoint(2).IsDeclared.Should().BeFalse();
 
         Version = ClassFormatVersion.Java7;
         FluentActions.Invoking(() => VerifyFrames(stackMapTable, maxStack: 1)).Should().Throw<Exception>();

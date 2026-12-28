@@ -97,6 +97,19 @@ readonly struct VerificationType<TJvmType>
     public int Size => IsCategory2 ? 2 : 1;
 
     /// <summary>
+    /// Gets whether a value that is on the operand stack is also on the evaluation stack of .NET. An instruction new pushes nothing there,
+    /// because .NET creates the object only when the constructor is called, and there are no return addresses. Values that can't be used
+    /// aren't there either.
+    /// </summary>
+    public bool IsOnEvaluationStack => Kind is not (JvmTypeKind.Top or JvmTypeKind.Uninitialized or JvmTypeKind.ReturnAddress);
+
+    /// <summary>
+    /// Gets whether a value has to be stored in a CIL variable to keep it. In contrast to the others, "this" can always be loaded from the
+    /// argument as long as no other constructor has been called.
+    /// </summary>
+    public bool IsStoredInVariable => Kind is >= JvmTypeKind.Int and <= JvmTypeKind.Object;
+
+    /// <summary>
     /// Gets the same type for an object that may be of another class.
     /// </summary>
     /// <returns></returns>

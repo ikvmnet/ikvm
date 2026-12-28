@@ -67,7 +67,7 @@ partial class MethodCompiler<TCompilerSystem, TCompilingClass, TJvmClassSystem, 
     {
         // if the initialization throws, an exception handler can see what is in the local variables
         var isInTryBlock = _layout.Blocks.IsInTryBlock(index);
-        for (var i = index + 1; i < _rangeEnd && _analysis[i].MergePoint == null; i++)
+        for (var i = index + 1; i < _rangeEnd && _analysis[i].MergePoint == MergePoint.None; i++)
         {
             ref readonly var next = ref _code[i];
             if (next.OpCode == OpCode.InvokeSpecial && _classFile.GetMethodref(next.ConstantIndex) is { Name: "<init>" } constructor)
@@ -157,9 +157,9 @@ partial class MethodCompiler<TCompilerSystem, TCompilingClass, TJvmClassSystem, 
     /// <param name="isThis">Whether the object is "this". Otherwise it is on the stack, and stays there.</param>
     void StoreInitializedObject(int index, bool isThis)
     {
-        foreach (var (constructorCall, variable) in _analysis.InitializedVariables.AsSpan())
+        foreach (var (constructorCall, variable) in _analysis.InitializedVariables)
         {
-            if (constructorCall != index || _variables.GetLoadCount(variable) == 0)
+            if (constructorCall != index || _analysis.GetLoadCount(variable) == 0)
                 continue;
 
             if (isThis)

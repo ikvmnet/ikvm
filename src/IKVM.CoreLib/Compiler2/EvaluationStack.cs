@@ -31,8 +31,8 @@ static class EvaluationStack
             return [];
 
         // whether the stack has to be empty, and whether something further up in the same try block leads there
-        var mustBeEmpty = new bool[mergePoints.Length];
-        var isReachedFromAbove = new bool[mergePoints.Length];
+        var mustBeEmpty = new bool[mergePoints.Length + 1];
+        var isReachedFromAbove = new bool[mergePoints.Length + 1];
         for (var i = 0; i < code.Count; i++)
         {
             if (!states[i].IsReachable || states[i].OutgoingStack == 0)
@@ -45,13 +45,13 @@ static class EvaluationStack
                 FollowPath(i, i + 1, states, blocks, mustBeEmpty, isReachedFromAbove);
         }
 
-        foreach (var mergePoint in mergePoints)
+        foreach (ref readonly var mergePoint in mergePoints)
             if (mergePoint.HasUnusableStackValue || !isReachedFromAbove[mergePoint.Number] || blocks.IsBorder(mergePoint.InstructionIndex))
                 mustBeEmpty[mergePoint.Number] = true;
 
-        foreach (var entry in code.ExceptionTable)
-            if (states[entry.Handler].MergePoint is { } handler)
-                mustBeEmpty[handler.Number] = true;
+        foreach (ref readonly var entry in code.ExceptionTable)
+            if (states[entry.Handler].MergePoint != MergePoint.None)
+                mustBeEmpty[states[entry.Handler].MergePoint] = true;
 
         return mustBeEmpty;
     }
@@ -63,7 +63,7 @@ static class EvaluationStack
     /// <returns></returns>
     static bool HasStackAtMergePoint(ReadOnlySpan<MergePoint> mergePoints)
     {
-        foreach (var mergePoint in mergePoints)
+        foreach (ref readonly var mergePoint in mergePoints)
             if (mergePoint.StackCount > 0)
                 return true;
 
@@ -81,13 +81,14 @@ static class EvaluationStack
     /// <param name="isReachedFromAbove"></param>
     static void FollowPath(int source, int target, ReadOnlySpan<InstructionState> states, TryBlockTree blocks, bool[] mustBeEmpty, bool[] isReachedFromAbove)
     {
-        if (states[target].MergePoint is not { } mergePoint)
+        var mergePoint = states[target].MergePoint;
+        if (mergePoint == MergePoint.None)
             return;
 
         if (target > source && blocks.GetBlock(source) == blocks.GetBlock(target))
-            isReachedFromAbove[mergePoint.Number] = true;
+            isReachedFromAbove[mergePoint] = true;
         else
-            mustBeEmpty[mergePoint.Number] = true;
+            mustBeEmpty[mergePoint] = true;
     }
 
 }

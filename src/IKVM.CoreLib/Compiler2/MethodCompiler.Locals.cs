@@ -38,8 +38,8 @@ partial class MethodCompiler<TCompilerSystem, TCompilingClass, TJvmClassSystem, 
     /// <param name="variable"></param>
     void CompileLocalStore(VerificationType<TJvmType> type, CilVariable variable)
     {
-        if (_variables.GetLoadCount(variable) == 0)
-            variable = _types.GetKind(type) == JvmTypeKind.Null ? _variables.FindVariableToClear(variable) : CilVariable.None;
+        if (_analysis.GetLoadCount(variable) == 0)
+            variable = type.Kind == JvmTypeKind.Null ? _analysis.GetVariable(variable).VariableToClear : CilVariable.None;
 
         PopInto(type, variable);
     }
@@ -51,7 +51,7 @@ partial class MethodCompiler<TCompilerSystem, TCompilingClass, TJvmClassSystem, 
     /// <param name="increment"></param>
     void CompileIncrement(CilVariable variable, int increment)
     {
-        if (_variables.GetLoadCount(variable) == 0)
+        if (_analysis.GetLoadCount(variable) == 0)
             return;
 
         EmitLoad(variable);
@@ -91,13 +91,12 @@ partial class MethodCompiler<TCompilerSystem, TCompilingClass, TJvmClassSystem, 
     /// <returns></returns>
     TLocal GetLocal(CilVariable variable)
     {
-        variable = _variables.GetRepresentative(variable);
-        if (variable.Number >= _localNumbers.Count)
-            _localNumbers.AddDefault(variable.Number + 1 - _localNumbers.Count);
-
         ref var number = ref _localNumbers[variable.Number];
         if (number == 0)
-            number = FindOrDeclareLocal(_variables.GetOrigin(variable), GetLocalType(_variables.GetType(variable))) + 1;
+        {
+            ref readonly var info = ref _analysis.GetVariable(variable);
+            number = FindOrDeclareLocal(info.Origin, GetLocalType(info.Type)) + 1;
+        }
 
         return _sharedLocals[number - 1].Local;
     }
@@ -156,7 +155,7 @@ partial class MethodCompiler<TCompilerSystem, TCompilingClass, TJvmClassSystem, 
     /// <returns></returns>
     TClrType GetLocalType(VerificationType<TJvmType> type) => type.Kind switch
     {
-        JvmTypeKind.Object when !type.IsUnchecked => _system.TypeAsLocalOrStackType(_types.GetAccessibleClass(_types.GetClass(type))),
+        JvmTypeKind.Object when !type.IsUnchecked => _system.TypeAsLocalOrStackType(_types.GetAccessibleClass(type.Type!)),
         >= JvmTypeKind.Int and <= JvmTypeKind.Double => _system.TypeAsLocalOrStackType(_types.ToComputationalType(type).Type!),
         _ => _system.GetCoreType(CoreType.Object),
     };

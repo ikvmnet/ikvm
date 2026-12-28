@@ -75,7 +75,7 @@ partial class MethodAnalyzer<TJvmClassSystem, TJvmVerifierSystem, TJvmLinkerSyst
     /// </summary>
     /// <param name="type">The type of the value.</param>
     /// <returns></returns>
-    bool CountsAsLoad(in VerificationType<TJvmType> type) => _variables.IsStoredInVariable(type) && type.Kind != JvmTypeKind.Null;
+    static bool CountsAsLoad(in VerificationType<TJvmType> type) => type.IsStoredInVariable && type.Kind != JvmTypeKind.Null;
 
     /// <summary>
     /// Stores a value in a local variable, which becomes a new CIL variable by that. If instructions can load what this one and another one have

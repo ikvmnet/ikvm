@@ -86,7 +86,7 @@ static class SynchronizedBlocks
             // a return, or a goto that leaves the block: the lock has to be released directly before it, whichever way leads there
             if (instruction.IsReturn || instruction.OpCode == OpCode.Goto && !isInside(instruction.BranchTarget))
             {
-                if (states[i].MergePoint != null || FindRelease(code, states, blocks, i, block, lockLocal) is not { } release)
+                if (states[i].MergePoint != MergePoint.None || FindRelease(code, states, blocks, i, block, lockLocal) is not { } release)
                     return null;
 
                 releases.Add(release);
@@ -128,11 +128,11 @@ static class SynchronizedBlocks
     {
         var start = blocks[block].Start;
         var monitorExit = exit - 1;
-        while (monitorExit > start && code[monitorExit].LoadsLocal && states[monitorExit].MergePoint == null)
+        while (monitorExit > start && code[monitorExit].LoadsLocal && states[monitorExit].MergePoint == MergePoint.None)
             monitorExit--;
 
         var load = monitorExit - 1;
-        if (load < start || blocks.GetBlock(load) != block || blocks.GetBlock(monitorExit) != block || states[monitorExit].MergePoint != null)
+        if (load < start || blocks.GetBlock(load) != block || blocks.GetBlock(monitorExit) != block || states[monitorExit].MergePoint != MergePoint.None)
             return null;
 
         return code[load].OpCode == OpCode.Aload && code[load].LocalIndex == lockLocal && code[monitorExit].OpCode == OpCode.MonitorExit ? load : null;

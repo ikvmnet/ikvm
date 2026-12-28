@@ -86,7 +86,7 @@ partial class MethodAnalyzer<TJvmClassSystem, TJvmVerifierSystem, TJvmLinkerSyst
             return CilVariable.None;
 
         var variable = _variables.AddWithValue(new(VariableOriginKind.LocalVariable, localIndex), type);
-        _analysis.InitializedVariables.Add(new(_index, variable));
+        _initializedVariables.Add(new(_index, variable));
         return variable;
     }
 

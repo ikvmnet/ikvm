@@ -12,16 +12,16 @@ namespace IKVM.CoreLib.Compiler2;
 /// </summary>
 /// <remarks>
 /// <para>
-/// A method goes through several steps. Each of them gets what the ones before have found out:
+/// A method goes through four steps. Each of them gets the result of the one before, and nobody changes a result afterwards:
 /// </para>
 /// <list type="number">
-/// <item><see cref="BytecodeDecoder{TJvmClassSystem, TJvmClass, TJvmClassMethod}"/> decodes the Java code.</item>
+/// <item><see cref="BytecodeDecoder{TJvmClassSystem, TJvmClass, TJvmClassMethod}"/> decodes the Java code. Its result is <see cref="JvmCode"/>.</item>
 /// <item>
 /// <see cref="MethodAnalyzer{TJvmClassSystem, TJvmVerifierSystem, TJvmLinkerSystem, TJvmClass, TJvmClassMethod, TJvmType, TJvmMember, TJvmField, TJvmMethod}"/> verifies it. On the way
 /// it finds out the types of all values and which variables the CIL needs. It gives these names if there is a debugger that shows them, and removes the
-/// assertions if the class is compiled without them.
+/// assertions if the class is compiled without them. Its result is <see cref="MethodAnalysis{TJvmType}"/>.
 /// </item>
-/// <item><see cref="MethodLayout"/> turns the exception table into try blocks.</item>
+/// <item><see cref="MethodLayout{TJvmType}"/> says in which order the instructions are written, and turns the exception table into try blocks.</item>
 /// <item>Then this class writes the CIL, one instruction of the Java code after the other. Each of its files is about one topic.</item>
 /// </list>
 /// <para>
@@ -90,7 +90,6 @@ sealed partial class MethodCompiler<TCompilerSystem, TCompilingClass, TJvmClassS
     readonly BytecodeDecoder<TJvmClassSystem, TJvmClass, TJvmClassMethod> _decoder;
     readonly MethodAnalyzer<TJvmClassSystem, TJvmVerifierSystem, TJvmLinkerSystem, TJvmClass, TJvmClassMethod, TJvmType, TJvmMember, TJvmField, TJvmMethod> _analyzer;
     readonly VerificationTypeSystem<TJvmVerifierSystem, TJvmType> _types;
-    readonly CilVariables<TJvmVerifierSystem, TJvmType> _variables;
 
     #region Method
 
@@ -138,7 +137,7 @@ sealed partial class MethodCompiler<TCompilerSystem, TCompilingClass, TJvmClassS
     /// <summary>
     /// The order in which the instructions of the method are written, with its try blocks.
     /// </summary>
-    MethodLayout _layout = null!;
+    MethodLayout<TJvmType> _layout = null!;
 
     #endregion
 
@@ -168,7 +167,6 @@ sealed partial class MethodCompiler<TCompilerSystem, TCompilingClass, TJvmClassS
         _decoder = new(classSystem, jvmClass);
         _analyzer = new(classSystem, verifierSystem, jvmClass, currentClass, hostClass, classFile, options.EmitsSymbols);
         _types = _analyzer.Types;
-        _variables = _analyzer.Variables;
     }
 
     /// <summary>
@@ -184,34 +182,43 @@ sealed partial class MethodCompiler<TCompilerSystem, TCompilingClass, TJvmClassS
     /// <returns></returns>
     public CompileResult Compile(TJvmMethod member, TJvmClassMethod method, TCodeEmitter il)
     {
-        _member = member;
-        _method = method;
-
         var events = CompilerEventSource.Instance;
         var tracesMethods = events.TracesMethods();
         if (tracesMethods)
             events.MethodStart(_classFile.Name, _system.GetName(member), _system.GetSignature(member), _classSystem.GetCode(method).Length);
 
-        events.AnalyzeStart();
-        var error = Analyze();
-        events.AnalyzeStop();
-
-        if (error == null)
+        LinkingException? error = null;
+        try
         {
-            events.PrepareStart();
-            error = Prepare();
-            events.PrepareStop();
-        }
+            // the class file has been refused if any other method than a static initializer has no code
+            if (_classSystem.GetCode(method).IsEmpty)
+                throw new BytecodeVerificationException($"Class {_classFile.Name}, method {_system.GetName(member)} signature {_system.GetSignature(member)}: No Code attribute");
 
-        if (error == null)
-        {
+            events.DecodeStart();
+            var code = _decoder.Decode(method);
+            events.DecodeStop();
+
+            events.AnalyzeStart();
+            var analysis = _analyzer.Analyze(code, method, _linker.GetParameters(member), _linker.GetReturnType(member));
+            events.AnalyzeStop();
+
+            events.LayoutStart();
+            var layout = MethodLayout<TJvmType>.Create(analysis);
+            events.LayoutStop();
+
             events.WriteStart();
-            Write(il);
+            Write(layout, member, method, il);
             events.WriteStop();
         }
-        else
+        catch (MalformedAttributeException e)
         {
-            EmitThrow(il, error is ClassFormatException ? "java.lang.ClassFormatError" : "java.lang.VerifyError", error.Message);
+            error = new ClassFormatException("{0}", e.Message);
+            EmitThrow(il, "java.lang.ClassFormatError", error.Message);
+        }
+        catch (BytecodeVerificationException e)
+        {
+            error = new VerifyException(e.Message);
+            EmitThrow(il, "java.lang.VerifyError", error.Message);
         }
 
         if (tracesMethods)
@@ -221,60 +228,24 @@ sealed partial class MethodCompiler<TCompilerSystem, TCompilingClass, TJvmClassS
     }
 
     /// <summary>
-    /// Verifies the method, and finds out what the later steps need to know about it.
-    /// </summary>
-    /// <returns>What is wrong with the code, or <c>null</c> if it is correct.</returns>
-    LinkingException? Analyze()
-    {
-        // the class file has been refused if any other method than a static initializer has no code
-        if (_classSystem.GetCode(_method).IsEmpty)
-            return new VerifyException($"Class {_classFile.Name}, method {_system.GetName(_member)} signature {_system.GetSignature(_member)}: No Code attribute");
-
-        _parameterTypes = _linker.GetParameters(_member);
-        _returnType = _linker.GetReturnType(_member);
-        try
-        {
-            var code = _decoder.Decode(_method);
-            _analysis = _analyzer.Analyze(code, _method, _parameterTypes, _returnType);
-            return null;
-        }
-        catch (MalformedAttributeException e)
-        {
-            return new ClassFormatException("{0}", e.Message);
-        }
-        catch (BytecodeVerificationException e)
-        {
-            return new VerifyException(e.Message);
-        }
-    }
-
-    /// <summary>
-    /// Finds out what the CIL of a method needs besides its variables: the try blocks and the order of the instructions.
-    /// </summary>
-    /// <returns>An error if there would be too many try blocks, otherwise <c>null</c>.</returns>
-    LinkingException? Prepare()
-    {
-        _isLambdaForm = _classSystem.IsLambdaForm(_method);
-        _code = _analysis.Code;
-
-        try
-        {
-            _layout = MethodLayout.Create(_analysis, _variables.GetLoadCounts());
-            return null;
-        }
-        catch (BytecodeVerificationException e)
-        {
-            return new VerifyException(e.Message);
-        }
-    }
-
-    /// <summary>
     /// Writes the CIL of a method.
     /// </summary>
+    /// <param name="layout"></param>
+    /// <param name="member">The method in the type system.</param>
+    /// <param name="method">The method in the class file.</param>
     /// <param name="il"></param>
-    void Write(TCodeEmitter il)
+    void Write(MethodLayout<TJvmType> layout, TJvmMethod member, TJvmClassMethod method, TCodeEmitter il)
     {
+        _member = member;
+        _method = method;
+        _parameterTypes = _linker.GetParameters(member);
+        _returnType = _linker.GetReturnType(member);
+        _isLambdaForm = _classSystem.IsLambdaForm(method);
         _il = il;
+        _layout = layout;
+        _analysis = layout.Analysis;
+        _code = _analysis.Code;
+
         ResetMethodState();
         CompileBody();
     }
@@ -286,6 +257,7 @@ sealed partial class MethodCompiler<TCompilerSystem, TCompilingClass, TJvmClassS
     {
         _sharedLocals.Clear();
         _localNumbers.Clear();
+        _localNumbers.AddDefault(_analysis.LoadCounts.Length);
         ResetLabels();
         ResetLines();
         FindConvertedArguments();
@@ -332,7 +304,7 @@ sealed partial class MethodCompiler<TCompilerSystem, TCompilingClass, TJvmClassS
         !_classSystem.IsStatic(_method)
         && !_code.StoresIntoLocal0
         && GetProducer(entry) is { OpCode: ByteCode.OpCode.Aload, LocalIndex: 0 }
-        && _types.IsObject(entry.Type);
+        && entry.Type.IsObject;
 
     #endregion
 

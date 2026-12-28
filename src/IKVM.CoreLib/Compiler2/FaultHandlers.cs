@@ -228,7 +228,7 @@ static class FaultHandlers
         for (var i = handler.Start; i < handler.End; i++)
         {
             // the exception would have to be on the stack at the merge point, but .NET doesn't give it to a fault handler
-            if (handler.KeepsExceptionOnStack && states[i].MergePoint != null && i != handler.Handler)
+            if (handler.KeepsExceptionOnStack && states[i].MergePoint != MergePoint.None && i != handler.Handler)
                 return true;
 
             if (!states[i].IsReachable || !handler.RethrowsAt(code, i))

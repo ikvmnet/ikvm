@@ -13,7 +13,9 @@ namespace IKVM.CoreLib.Compiler2;
 /// few instructions are enough that hand the exception over. The instructions of a fault handler are copied after every block that needs
 /// them, and left out at their own place.
 /// </remarks>
-sealed class MethodLayout
+/// <typeparam name="TJvmType">The representation of a JVM type.</typeparam>
+sealed class MethodLayout<TJvmType>
+    where TJvmType : notnull
 {
 
     /// <summary>
@@ -21,65 +23,53 @@ sealed class MethodLayout
     /// </summary>
     const int MaxRounds = 100;
 
+    readonly LayoutItem[] _items;
+
     /// <summary>
     /// The instructions that load a lock which a finally handler releases.
     /// </summary>
     readonly HashSet<int>? _removedReleases;
 
     /// <summary>
-    /// For each merge point whether it gets the operand stack in CIL variables. The array is empty if none of them does.
+    /// For each merge point whether it gets the operand stack in CIL variables, by its number. The array is empty if none of them does.
     /// </summary>
     readonly bool[] _passesStackInVariables;
 
     /// <summary>
     /// Initializes a new instance.
     /// </summary>
+    /// <param name="analysis"></param>
     /// <param name="items"></param>
     /// <param name="blocks"></param>
     /// <param name="removedReleases"></param>
-    /// <param name="passesStackInVariables"></param>
-    MethodLayout(LayoutItem[] items, TryBlockTree blocks, HashSet<int>? removedReleases, bool[] passesStackInVariables)
+    MethodLayout(MethodAnalysis<TJvmType> analysis, LayoutItem[] items, TryBlockTree blocks, HashSet<int>? removedReleases)
     {
-        Items = items;
+        Analysis = analysis;
         Blocks = blocks;
+        _items = items;
         _removedReleases = removedReleases;
-        _passesStackInVariables = passesStackInVariables;
+        _passesStackInVariables = EvaluationStack.FindEmptyMergePoints(analysis.Code, analysis.States, analysis.MergePoints, blocks);
     }
 
     /// <summary>
-    /// Creates the layout of a method.
+    /// Creates the layout of a method. Handlers that only clean up become fault handlers, unless their copies get too large.
     /// </summary>
-    /// <param name="analysis"></param>
-    /// <param name="loadCounts">How many instructions load each CIL variable, by its number.</param>
+    /// <param name="analysis">What the analyzer has found out about the method.</param>
     /// <returns></returns>
     /// <exception cref="BytecodeVerificationException">The method would need too many try blocks.</exception>
-    public static MethodLayout Create(MethodAnalysis analysis, ReadOnlySpan<int> loadCounts)
+    public static MethodLayout<TJvmType> Create(MethodAnalysis<TJvmType> analysis)
     {
         var code = analysis.Code;
-        ReadOnlySpan<InstructionState> states = analysis.States.AsSpan();
-        if (code.ExceptionTable.Length > 0)
-            return Create(code, states, analysis.MergePoints, loadCounts);
+        if (code.ExceptionTable.Length == 0)
+            return new(analysis, [new(LayoutItemKind.Instructions, 0, code.Count)], TryBlockTree.Empty, removedReleases: null);
 
-        return new([new(LayoutItemKind.Instructions, 0, code.Count)], TryBlockTree.Empty, removedReleases: null, EvaluationStack.FindEmptyMergePoints(code, states, analysis.MergePoints, TryBlockTree.Empty));
-    }
-
-    /// <summary>
-    /// Creates the layout of a method with exception handlers. Those that only clean up become fault handlers, unless their copies get too
-    /// large.
-    /// </summary>
-    /// <param name="code"></param>
-    /// <param name="states"></param>
-    /// <param name="mergePoints"></param>
-    /// <param name="loadCounts"></param>
-    /// <returns></returns>
-    static MethodLayout Create(JvmCode code, ReadOnlySpan<InstructionState> states, ReadOnlySpan<MergePoint> mergePoints, ReadOnlySpan<int> loadCounts)
-    {
+        var states = analysis.States;
         var branches = TryBlocks.FindBranches(code, states);
         var faultHandlers = FaultHandlers.FindCandidates(code, states, branches);
 
         // which handlers are suitable depends on the try blocks, and where those end depends on the handlers
         var blocks = TryBlocks.Create(code, states, branches, faultHandlers);
-        for (var i = 0; FaultHandlers.RemoveUnsuitable(faultHandlers, code, states, loadCounts, branches, blocks); i++)
+        for (var i = 0; FaultHandlers.RemoveUnsuitable(faultHandlers, code, states, analysis.LoadCounts, branches, blocks); i++)
         {
             if (i == MaxRounds)
                 faultHandlers.Clear();
@@ -97,13 +87,18 @@ sealed class MethodLayout
             items = LayoutItems.TryCreate(code, states, blocks, faultHandlers, removedReleases)!;
         }
 
-        return new(items, blocks, removedReleases, EvaluationStack.FindEmptyMergePoints(code, states, mergePoints, blocks));
+        return new(analysis, items, blocks, removedReleases);
     }
+
+    /// <summary>
+    /// Gets what the analyzer has found out about the method.
+    /// </summary>
+    public MethodAnalysis<TJvmType> Analysis { get; }
 
     /// <summary>
     /// Gets what has to be written, one after the other.
     /// </summary>
-    public LayoutItem[] Items { get; }
+    public ReadOnlySpan<LayoutItem> Items => _items;
 
     /// <summary>
     /// Gets the try blocks.
@@ -120,8 +115,8 @@ sealed class MethodLayout
     /// <summary>
     /// Gets whether the evaluation stack has to be empty at a merge point, so that the values of the operand stack get there in CIL variables.
     /// </summary>
-    /// <param name="mergePoint"></param>
+    /// <param name="mergePoint">The number of the merge point.</param>
     /// <returns></returns>
-    public bool PassesStackInVariables(MergePoint mergePoint) => mergePoint.Number < _passesStackInVariables.Length && _passesStackInVariables[mergePoint.Number];
+    public bool PassesStackInVariables(int mergePoint) => _passesStackInVariables.Length != 0 && _passesStackInVariables[mergePoint];
 
 }

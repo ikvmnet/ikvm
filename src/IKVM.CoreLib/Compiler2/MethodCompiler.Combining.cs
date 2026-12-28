@@ -144,7 +144,7 @@ partial class MethodCompiler<TCompilerSystem, TCompilingClass, TJvmClassSystem, 
         if (first.Int32Constant == second.Int32Constant || condition.BranchTarget != other || skip.BranchTarget != end)
             return false;
 
-        return _analysis[branch + 1].MergePoint == null && _analysis[branch + 2].MergePoint == null && _code.GetIncomingBranchCount(other) == 1;
+        return _analysis[branch + 1].MergePoint == MergePoint.None && _analysis[branch + 2].MergePoint == MergePoint.None && _code.GetIncomingBranchCount(other) == 1;
     }
 
     #endregion

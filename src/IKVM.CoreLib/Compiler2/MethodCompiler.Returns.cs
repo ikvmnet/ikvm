@@ -193,7 +193,7 @@ partial class MethodCompiler<TCompilerSystem, TCompilingClass, TJvmClassSystem, 
             return true;
 
         if (instruction.OpCode == OpCode.Iinc)
-            return _variables.GetLoadCount(_analysis[index].Variable) == 0;
+            return _analysis.GetLoadCount(_analysis[index].Variable) == 0;
 
         // These only drop values. With a result, that already prevents a tail call, unless the JIT ignores it. Without one, the callers can still
         // inline the method, so EmitReturn has to know about the call.
