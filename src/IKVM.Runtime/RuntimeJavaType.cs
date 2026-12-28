@@ -1317,7 +1317,7 @@ namespace IKVM.Runtime
             }
             else if (IsGhost)
             {
-                var local = ilgen.DeclareLocal(TypeAsSignatureType);
+                var local = ilgen.DeclareConversionLocal(TypeAsSignatureType);
                 ilgen.Emit(OpCodes.Stloc, local);
                 ilgen.Emit(OpCodes.Ldloca, local);
                 ilgen.Emit(OpCodes.Ldfld, GhostRefField);
@@ -1332,9 +1332,9 @@ namespace IKVM.Runtime
             {
                 if (IsGhost)
                 {
-                    var local1 = ilgen.DeclareLocal(TypeAsLocalOrStackType);
+                    var local1 = ilgen.DeclareConversionLocal(TypeAsLocalOrStackType);
                     ilgen.Emit(OpCodes.Stloc, local1);
-                    var local2 = ilgen.DeclareLocal(TypeAsSignatureType);
+                    var local2 = ilgen.DeclareConversionLocal(TypeAsSignatureType);
                     ilgen.Emit(OpCodes.Ldloca, local2);
                     ilgen.Emit(OpCodes.Ldloc, local1);
                     ilgen.Emit(OpCodes.Stfld, GhostRefField);

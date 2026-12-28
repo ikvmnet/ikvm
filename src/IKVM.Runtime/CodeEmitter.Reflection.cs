@@ -40,7 +40,10 @@ namespace IKVM.Runtime;
 /// The code emitter of the runtime and the importer: its code refers to the types and members of their reflection library,
 /// and is written to an <see cref="ILGenerator"/>.
 /// </summary>
-sealed class CodeEmitter : CodeEmitter<Type, FieldInfo, MethodBase>
+/// <remarks>
+/// It buffers the code until <see cref="DoEmit()"/>, except for a <see cref="DirectCodeEmitter"/>.
+/// </remarks>
+class CodeEmitter : CodeEmitter<Type, FieldInfo, MethodBase>
 {
 
     readonly RuntimeContext _context;
@@ -52,7 +55,9 @@ sealed class CodeEmitter : CodeEmitter<Type, FieldInfo, MethodBase>
     /// </summary>
     /// <param name="context"></param>
     /// <param name="il">The generator that <see cref="DoEmit()"/> writes to.</param>
-    public CodeEmitter(RuntimeContext context, ILGenerator il)
+    /// <param name="buffers">Whether the code is buffered until then.</param>
+    public CodeEmitter(RuntimeContext context, ILGenerator il, bool buffers = true) :
+        base(buffers)
     {
         _context = context;
         _il = il;
@@ -62,6 +67,11 @@ sealed class CodeEmitter : CodeEmitter<Type, FieldInfo, MethodBase>
     /// Gets the <see cref="RuntimeContext"/> that hosts this code emitter.
     /// </summary>
     public RuntimeContext Context => _context;
+
+    /// <summary>
+    /// Gets the document that sequence points refer to, or <c>null</c> if there are no debugging symbols.
+    /// </summary>
+    protected ISymbolDocumentWriter Symbols => _symbols;
 
     /// <inheritdoc />
     internal override Type Int64Type => _context.Types.Int64;
@@ -97,7 +107,7 @@ sealed class CodeEmitter : CodeEmitter<Type, FieldInfo, MethodBase>
     /// <summary>
     /// Optimizes the buffered instructions and writes them to this emitter's <see cref="ILGenerator"/>.
     /// </summary>
-    internal void DoEmit()
+    internal virtual void DoEmit()
     {
         var sink = new ILGeneratorSink(_il, _symbols);
         DoEmit(ref sink);

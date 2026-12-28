@@ -75,7 +75,20 @@ namespace IKVM.Runtime
 
         IKVM.Attributes.LineNumberTableAttribute.LineNumberWriter linenums;
         CodeEmitterLocal<TClrType>[] tempLocals; // allocated when first used
-        List<OpCodeWrapper> code = TakeCachedCode();
+        List<OpCodeWrapper> code;
+
+        /// <summary>
+        /// Initializes a new instance.
+        /// </summary>
+        /// <param name="buffers">
+        /// Whether the code is collected until <see cref="DoEmit{TSink}"/> replays it. If not, the derived class overrides every
+        /// member that writes something.
+        /// </param>
+        protected CodeEmitter(bool buffers = true)
+        {
+            if (buffers)
+                code = TakeCachedCode();
+        }
 
         /// <summary>
         /// Takes the instruction list cached on this thread, or creates one.
@@ -885,8 +898,7 @@ namespace IKVM.Runtime
                     case CodeType.OpCode:
                         if (lineNumber != -1)
                         {
-                            linenums ??= new IKVM.Attributes.LineNumberTableAttribute.LineNumberWriter(32);
-                            linenums.AddMapping(sink.ILOffset, lineNumber);
+                            AddLineNumber(sink.ILOffset, lineNumber);
                             lineNumber = -1;
                         }
 
@@ -903,6 +915,13 @@ namespace IKVM.Runtime
 
             CacheCode();
         }
+
+        /// <summary>
+        /// Declares a local variable for the conversion of a value. It is only needed by the next few instructions.
+        /// </summary>
+        /// <param name="type"></param>
+        /// <returns></returns>
+        internal virtual CodeEmitterLocal<TClrType> DeclareConversionLocal(TClrType type) => DeclareLocal(type);
 
         internal CodeEmitterLocal<TClrType> UnsafeAllocTempLocal(TClrType type)
         {
@@ -952,7 +971,9 @@ namespace IKVM.Runtime
 
         internal void ReleaseTempLocal(CodeEmitterLocal lb)
         {
-            EmitPseudoOpCode(CodeType.ReleaseTempLocal, lb);
+            // only the patterns that OptimizePatterns looks for need to know
+            if (code != null)
+                EmitPseudoOpCode(CodeType.ReleaseTempLocal, lb);
 
             tempLocals ??= new CodeEmitterLocal<TClrType>[32];
             for (int i = 0; i < tempLocals.Length; i++)
@@ -1041,7 +1062,7 @@ namespace IKVM.Runtime
             EmitOpCode(opcode, null);
         }
 
-        internal void EmitUnaligned(byte alignment)
+        internal virtual void EmitUnaligned(byte alignment)
         {
             EmitOpCode(OpCodes.Unaligned, alignment);
         }
@@ -1049,7 +1070,7 @@ namespace IKVM.Runtime
         /// <summary>
         /// Emits an instruction whose operand is a method or constructor, or that has no operand if it is <c>null</c>.
         /// </summary>
-        internal void Emit(OpCode opcode, TClrMethod method)
+        internal virtual void Emit(OpCode opcode, TClrMethod method)
         {
             EmitOpCode(opcode, method);
         }
@@ -1062,7 +1083,7 @@ namespace IKVM.Runtime
         /// <summary>
         /// Emits an instruction whose operand is a field, or that has no operand if it is <c>null</c>.
         /// </summary>
-        internal void Emit(OpCode opcode, TClrField field)
+        internal virtual void Emit(OpCode opcode, TClrField field)
         {
             EmitOpCode(opcode, field);
         }
@@ -1095,7 +1116,7 @@ namespace IKVM.Runtime
             }
         }
 
-        internal void EmitLdarga(int arg)
+        internal virtual void EmitLdarga(int arg)
         {
             Debug.Assert(0 <= arg && arg < 65536);
 
@@ -1122,67 +1143,67 @@ namespace IKVM.Runtime
 
         internal void EmitBr(CodeEmitterLabel label)
         {
-            EmitOpCode(OpCodes.Br, label);
+            Emit(OpCodes.Br, label);
         }
 
         internal void EmitBeq(CodeEmitterLabel label)
         {
-            EmitOpCode(OpCodes.Beq, label);
+            Emit(OpCodes.Beq, label);
         }
 
         internal void EmitBne_Un(CodeEmitterLabel label)
         {
-            EmitOpCode(OpCodes.Bne_Un, label);
+            Emit(OpCodes.Bne_Un, label);
         }
 
         internal void EmitBle_Un(CodeEmitterLabel label)
         {
-            EmitOpCode(OpCodes.Ble_Un, label);
+            Emit(OpCodes.Ble_Un, label);
         }
 
         internal void EmitBlt_Un(CodeEmitterLabel label)
         {
-            EmitOpCode(OpCodes.Blt_Un, label);
+            Emit(OpCodes.Blt_Un, label);
         }
 
         internal void EmitBge_Un(CodeEmitterLabel label)
         {
-            EmitOpCode(OpCodes.Bge_Un, label);
+            Emit(OpCodes.Bge_Un, label);
         }
 
         internal void EmitBle(CodeEmitterLabel label)
         {
-            EmitOpCode(OpCodes.Ble, label);
+            Emit(OpCodes.Ble, label);
         }
 
         internal void EmitBlt(CodeEmitterLabel label)
         {
-            EmitOpCode(OpCodes.Blt, label);
+            Emit(OpCodes.Blt, label);
         }
 
         internal void EmitBge(CodeEmitterLabel label)
         {
-            EmitOpCode(OpCodes.Bge, label);
+            Emit(OpCodes.Bge, label);
         }
 
         internal void EmitBgt(CodeEmitterLabel label)
         {
-            EmitOpCode(OpCodes.Bgt, label);
+            Emit(OpCodes.Bgt, label);
         }
 
         internal void EmitBrtrue(CodeEmitterLabel label)
         {
-            EmitOpCode(OpCodes.Brtrue, label);
+            Emit(OpCodes.Brtrue, label);
         }
 
         internal void EmitBrfalse(CodeEmitterLabel label)
         {
-            EmitOpCode(OpCodes.Brfalse, label);
+            Emit(OpCodes.Brfalse, label);
         }
 
         internal void EmitLeave(CodeEmitterLabel label)
         {
-            EmitOpCode(OpCodes.Leave, label);
+            Emit(OpCodes.Leave, label);
         }
 
         public override void EmitSwitch(CodeEmitterLabel[] labels)
@@ -1208,7 +1229,7 @@ namespace IKVM.Runtime
             EmitOpCode(OpCodes.Ldc_R4, arg);
         }
 
-        internal void Emit(OpCode opcode, string arg)
+        internal virtual void Emit(OpCode opcode, string arg)
         {
             EmitOpCode(opcode, arg);
         }
@@ -1216,12 +1237,12 @@ namespace IKVM.Runtime
         /// <summary>
         /// Emits an instruction whose operand is a type, or that has no operand if it is <c>null</c>.
         /// </summary>
-        internal void Emit(OpCode opcode, TClrType type)
+        internal virtual void Emit(OpCode opcode, TClrType type)
         {
             EmitOpCode(opcode, type);
         }
 
-        internal void EmitCalli(OpCode opcode, CallingConvention unmanagedCallConv, TClrType returnType, TClrType[] parameterTypes)
+        internal virtual void EmitCalli(OpCode opcode, CallingConvention unmanagedCallConv, TClrType returnType, TClrType[] parameterTypes)
         {
             EmitOpCode(opcode, new CalliWrapper(unmanagedCallConv, returnType, parameterTypes));
         }
@@ -1253,9 +1274,18 @@ namespace IKVM.Runtime
         /// <summary>
         /// Marks a sequence point for a source line, for the debugging symbols.
         /// </summary>
-        protected void MarkSequencePoint(int line)
+        protected virtual void MarkSequencePoint(int line)
         {
             EmitPseudoOpCode(CodeType.SequencePoint, line);
+        }
+
+        /// <summary>
+        /// Records the line that the code belongs to from an offset on.
+        /// </summary>
+        protected void AddLineNumber(int ilOffset, int line)
+        {
+            linenums ??= new IKVM.Attributes.LineNumberTableAttribute.LineNumberWriter(32);
+            linenums.AddMapping(ilOffset, line);
         }
 
         /// <summary>
@@ -1280,7 +1310,7 @@ namespace IKVM.Runtime
             Emit(OpCodes.Castclass, type);
         }
 
-        internal void EmitUnboxSpecial(TClrType type)
+        internal virtual void EmitUnboxSpecial(TClrType type)
         {
             // NOTE if the reference is null, we treat it as a default instance of the value type.
             var label1 = DefineLabel();
@@ -1421,12 +1451,12 @@ namespace IKVM.Runtime
             Emit(OpCodes.And);
         }
 
-        internal void EmitMemoryBarrier()
+        internal virtual void EmitMemoryBarrier()
         {
             EmitPseudoOpCode(CodeType.MemoryBarrier, null);
         }
 
-        internal void EmitTailCallPrevention()
+        internal virtual void EmitTailCallPrevention()
         {
             EmitPseudoOpCode(CodeType.TailCallPrevention, null);
         }
@@ -1436,12 +1466,12 @@ namespace IKVM.Runtime
             EmitPseudoOpCode(CodeType.ClearStack, null);
         }
 
-        internal void EmitMonitorEnter()
+        internal virtual void EmitMonitorEnter()
         {
             EmitPseudoOpCode(CodeType.MonitorEnter, null);
         }
 
-        internal void EmitMonitorExit()
+        internal virtual void EmitMonitorExit()
         {
             EmitPseudoOpCode(CodeType.MonitorExit, null);
         }

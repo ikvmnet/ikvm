@@ -76,6 +76,16 @@ class CodeEmitterFactory
         return new CodeEmitter(_context, mb.GetILGenerator());
     }
 
+    /// <summary>
+    /// Creates a new instance that doesn't buffer the code.
+    /// </summary>
+    /// <param name="mb"></param>
+    /// <returns></returns>
+    public CodeEmitter CreateDirect(MethodBuilder mb)
+    {
+        return new DirectCodeEmitter(_context, mb.GetILGenerator());
+    }
+
 #if IMPORTER == false
 
     /// <summary>
