@@ -38,6 +38,11 @@ namespace IKVM.CoreLib.Linking
         RemoveAssertions = 16,
         StaticImport = 32,
 
+        /// <summary>
+        /// Whether the methods are compiled by the second compiler, <c>IKVM.CoreLib.Compiler2.MethodCompiler</c>.
+        /// </summary>
+        Compiler2 = 64,
+
     }
 
 }

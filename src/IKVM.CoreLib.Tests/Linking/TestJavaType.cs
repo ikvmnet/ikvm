@@ -2,6 +2,8 @@
 
 using System;
 
+using IKVM.CoreLib.Linking;
+
 namespace IKVM.CoreLib.Tests.Linking
 {
 
@@ -59,6 +61,11 @@ namespace IKVM.CoreLib.Tests.Linking
         public bool IsUnloadable { get; }
 
         public TestJavaType? ElementType { get; }
+
+        /// <summary>
+        /// Gets the access flags of the class.
+        /// </summary>
+        public ClassFileAccessFlags AccessFlags { get; set; } = ClassFileAccessFlags.Public;
 
         /// <summary>
         /// Gets the name of the type as it appears in a field descriptor, with dots in place of slashes.

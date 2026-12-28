@@ -50,6 +50,11 @@ namespace IKVM.CoreLib.Linking
         internal LocalVariableTable _localVariableTable;
 
         /// <summary>
+        /// The attribute, if the instructions and the exception table haven't been read yet.
+        /// </summary>
+        CodeAttribute? _unreadAttribute;
+
+        /// <summary>
         /// Populates the <see cref="Code"/> structure from the given <see cref="CodeAttribute"/>.
         /// </summary>
         /// <param name="classFile"></param>
@@ -65,6 +70,132 @@ namespace IKVM.CoreLib.Linking
             if (attribute.Code.Length == 0 || attribute.Code.Length > 65535)
                 throw new ClassFormatException("Invalid method Code length {1} in class file {0}", classFile.Name, attribute.Code.Length);
 
+            try
+            {
+                // check exception table
+                for (int i = 0; i < attribute.ExceptionTable.Count; i++)
+                {
+                    var handler = attribute.ExceptionTable[i];
+                    var start_pc = handler.StartOffset;
+                    var end_pc = handler.EndOffset;
+                    var handler_pc = handler.HandlerOffset;
+                    var catch_type = handler.CatchType;
+
+                    if (start_pc >= end_pc || end_pc > attribute.Code.Length || handler_pc >= attribute.Code.Length || (catch_type.IsNotNil && !classFile.SafeIsConstantPoolClass(catch_type)))
+                        throw new ClassFormatException("Illegal exception table: {0}.{1}{2}", classFile.Name, method.Name, method.Signature);
+
+                    classFile.MarkLinkRequiredConstantPoolItem(catch_type);
+                }
+
+                // the second compiler reads the instructions itself, so only a few methods need them here
+                if ((classFile.Options & ClassFileParseOptions.Compiler2) != 0)
+                    _unreadAttribute = attribute;
+                else
+                    ReadInstructions(classFile, attribute);
+
+                foreach (var _attribute in attribute.Attributes)
+                {
+                    switch (classFile.GetConstantPoolUtf8String(_attribute.Name))
+                    {
+                        case AttributeName.LineNumberTable:
+                            if ((classFile.Options & ClassFileParseOptions.LineNumberTable) != 0)
+                            {
+                                _lineNumberTable = ((LineNumberTableAttribute)_attribute).LineNumbers;
+                                for (int j = 0; j < _lineNumberTable.Count; j++)
+                                    if (_lineNumberTable[j].StartPc >= attribute.Code.Length)
+                                        throw new ClassFormatException("{0} (LineNumberTable has invalid pc)", classFile.Name);
+                            }
+                            break;
+                        case AttributeName.LocalVariableTable:
+                            if ((classFile.Options & ClassFileParseOptions.LocalVariableTable) != 0)
+                            {
+                                _localVariableTable = ((LocalVariableTableAttribute)_attribute).LocalVariables;
+                            }
+                            break;
+                        default:
+                            break;
+                    }
+                }
+
+                // build the argmap
+                var sig = method.Signature;
+                var args = new List<int>();
+                int pos = 0;
+                if (!method.IsStatic)
+                    args.Add(pos++);
+
+                for (int i = 1; sig[i] != ')'; i++)
+                {
+                    args.Add(pos++);
+                    switch (sig[i])
+                    {
+                        case 'L':
+                            i = sig.IndexOf(';', i);
+                            break;
+                        case 'D':
+                        case 'J':
+                            args.Add(-1);
+                            break;
+                        case '[':
+                            {
+                                while (sig[i] == '[')
+                                {
+                                    i++;
+                                }
+                                if (sig[i] == 'L')
+                                {
+                                    i = sig.IndexOf(';', i);
+                                }
+                                break;
+                            }
+                    }
+                }
+                _argmap = args.ToArray();
+
+                if (args.Count > _maxLocals)
+                    throw new ClassFormatException("{0} (Arguments can't fit into locals)", classFile.Name);
+            }
+            catch (InvalidCodeException e)
+            {
+                throw new ClassFormatException(e.Message);
+            }
+            catch (ByteCodeException e)
+            {
+                throw new ClassFormatException(e.Message);
+            }
+        }
+
+        /// <summary>
+        /// Reads the instructions and the exception table, if that hasn't happened yet.
+        /// </summary>
+        /// <param name="classFile"></param>
+        internal void ReadUnreadInstructions(ClassFile<TJvmLinkerSystem, TJvmType, TJvmMember, TJvmField, TJvmMethod> classFile)
+        {
+            if (_unreadAttribute is not { } attribute)
+                return;
+
+            _unreadAttribute = null;
+
+            try
+            {
+                ReadInstructions(classFile, attribute);
+            }
+            catch (IndexOutOfRangeException)
+            {
+                // an instruction or an entry of the exception table leads out of the code
+                _verifyError ??= string.Format("Invalid code in class file {0}", classFile.Name);
+                _instructions = [];
+                _exceptionTable = [];
+            }
+        }
+
+        /// <summary>
+        /// Reads the instructions and the exception table.
+        /// </summary>
+        /// <param name="classFile"></param>
+        /// <param name="attribute"></param>
+        void ReadInstructions(ClassFile<TJvmLinkerSystem, TJvmType, TJvmMember, TJvmField, TJvmMethod> classFile, CodeAttribute attribute)
+        {
             // we don't know how many instructions we will read until we read them, so first parse them into a temporary array
             var buffer = ArrayPool<Instruction>.Shared.Rent((int)attribute.Code.Length + 1);
 
@@ -157,21 +288,12 @@ namespace IKVM.CoreLib.Linking
                 for (int i = 0; i < attribute.ExceptionTable.Count; i++)
                 {
                     var handler = attribute.ExceptionTable[i];
-                    var start_pc = handler.StartOffset;
-                    var end_pc = handler.EndOffset;
-                    var handler_pc = handler.HandlerOffset;
-                    var catch_type = handler.CatchType;
-
-                    if (start_pc >= end_pc || end_pc > attribute.Code.Length || handler_pc >= attribute.Code.Length || (catch_type.IsNotNil && !classFile.SafeIsConstantPoolClass(catch_type)))
-                        throw new ClassFormatException("Illegal exception table: {0}.{1}{2}", classFile.Name, method.Name, method.Signature);
-
-                    classFile.MarkLinkRequiredConstantPoolItem(catch_type);
 
                     // if start_pc, end_pc or handler_pc is invalid (i.e. doesn't point to the start of an instruction),
                     // the index will be -1 and this will be handled by the verifier
-                    var startIndex = pcIndexMap[start_pc];
+                    var startIndex = pcIndexMap[handler.StartOffset];
                     var endIndex = 0;
-                    if (end_pc == attribute.Code.Length)
+                    if (handler.EndOffset == attribute.Code.Length)
                     {
                         // it is legal for end_pc to point to just after the last instruction,
                         // but since there isn't an entry in our pcIndexMap for that, we have
@@ -180,82 +302,12 @@ namespace IKVM.CoreLib.Linking
                     }
                     else
                     {
-                        endIndex = pcIndexMap[end_pc];
+                        endIndex = pcIndexMap[handler.EndOffset];
                     }
 
-                    var handlerIndex = pcIndexMap[handler_pc];
-                    _exceptionTable[i] = new ExceptionTableEntry(startIndex, endIndex, handlerIndex, catch_type, i);
+                    var handlerIndex = pcIndexMap[handler.HandlerOffset];
+                    _exceptionTable[i] = new ExceptionTableEntry(startIndex, endIndex, handlerIndex, handler.CatchType, i);
                 }
-
-                foreach (var _attribute in attribute.Attributes)
-                {
-                    switch (classFile.GetConstantPoolUtf8String(_attribute.Name))
-                    {
-                        case AttributeName.LineNumberTable:
-                            if ((classFile.Options & ClassFileParseOptions.LineNumberTable) != 0)
-                            {
-                                _lineNumberTable = ((LineNumberTableAttribute)_attribute).LineNumbers;
-                                for (int j = 0; j < _lineNumberTable.Count; j++)
-                                    if (_lineNumberTable[j].StartPc >= attribute.Code.Length)
-                                        throw new ClassFormatException("{0} (LineNumberTable has invalid pc)", classFile.Name);
-                            }
-                            break;
-                        case AttributeName.LocalVariableTable:
-                            if ((classFile.Options & ClassFileParseOptions.LocalVariableTable) != 0)
-                            {
-                                _localVariableTable = ((LocalVariableTableAttribute)_attribute).LocalVariables;
-                            }
-                            break;
-                        default:
-                            break;
-                    }
-                }
-
-                // build the argmap
-                var sig = method.Signature;
-                var args = new List<int>();
-                int pos = 0;
-                if (!method.IsStatic)
-                    args.Add(pos++);
-
-                for (int i = 1; sig[i] != ')'; i++)
-                {
-                    args.Add(pos++);
-                    switch (sig[i])
-                    {
-                        case 'L':
-                            i = sig.IndexOf(';', i);
-                            break;
-                        case 'D':
-                        case 'J':
-                            args.Add(-1);
-                            break;
-                        case '[':
-                            {
-                                while (sig[i] == '[')
-                                {
-                                    i++;
-                                }
-                                if (sig[i] == 'L')
-                                {
-                                    i = sig.IndexOf(';', i);
-                                }
-                                break;
-                            }
-                    }
-                }
-                _argmap = args.ToArray();
-
-                if (args.Count > _maxLocals)
-                    throw new ClassFormatException("{0} (Arguments can't fit into locals)", classFile.Name);
-            }
-            catch (InvalidCodeException e)
-            {
-                throw new ClassFormatException(e.Message);
-            }
-            catch (ByteCodeException e)
-            {
-                throw new ClassFormatException(e.Message);
             }
             finally
             {
@@ -263,7 +315,7 @@ namespace IKVM.CoreLib.Linking
             }
         }
 
-        internal readonly bool IsEmpty => _instructions == null;
+        internal readonly bool IsEmpty => _argmap == null;
 
     }
 

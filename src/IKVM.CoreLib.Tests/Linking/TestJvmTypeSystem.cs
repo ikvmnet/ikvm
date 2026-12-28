@@ -18,14 +18,32 @@ namespace IKVM.CoreLib.Tests.Linking
         readonly Dictionary<string, TestJavaType>? _types;
 
         /// <summary>
+        /// The members of the types, or <c>null</c> if they have none.
+        /// </summary>
+        readonly ITestJavaMembers? _members;
+
+        /// <summary>
         /// Initializes a new instance that can load the types in <see cref="TestTypes"/> and the given types by name, and
         /// loads every other name as an unloadable type.
         /// </summary>
         /// <param name="importer"></param>
         /// <param name="types"></param>
-        public TestJvmTypeSystem(bool importer, params TestJavaType[] types)
+        public TestJvmTypeSystem(bool importer, params TestJavaType[] types) :
+            this(importer, null, types)
+        {
+
+        }
+
+        /// <summary>
+        /// Initializes a new instance that can also load the given types by name, and that knows members of the types.
+        /// </summary>
+        /// <param name="importer"></param>
+        /// <param name="members"></param>
+        /// <param name="types"></param>
+        public TestJvmTypeSystem(bool importer, ITestJavaMembers? members, params TestJavaType[] types)
         {
             _importer = importer;
+            _members = members;
             _types = new Dictionary<string, TestJavaType>(StringComparer.Ordinal);
             foreach (var type in TestTypes.Classes)
                 _types[type.Name] = type;
@@ -99,7 +117,7 @@ namespace IKVM.CoreLib.Tests.Linking
 
         public TestJavaType MakeArrayType(TestJavaType type, int rank) => type.MakeArrayType(rank);
 
-        public ClassFileAccessFlags GetAccessFlags(TestJavaType type) => ClassFileAccessFlags.Public | ClassFileAccessFlags.Super | (type.IsInterface ? ClassFileAccessFlags.Interface | ClassFileAccessFlags.Abstract : 0);
+        public ClassFileAccessFlags GetAccessFlags(TestJavaType type) => type.AccessFlags | ClassFileAccessFlags.Super | (type.IsInterface ? ClassFileAccessFlags.Interface | ClassFileAccessFlags.Abstract : 0);
 
         public TestJavaType? GetBaseType(TestJavaType type) => type.BaseType;
 
@@ -174,11 +192,11 @@ namespace IKVM.CoreLib.Tests.Linking
 
         public bool CheckPackageAccess(TestJavaType type, TestJavaType target) => true;
 
-        public TestJavaField? GetField(TestJavaType type, string name, string signature) => null;
+        public TestJavaField? GetField(TestJavaType type, string name, string signature) => _members?.GetField(type, name, signature);
 
-        public TestJavaMethod? GetMethod(TestJavaType type, string name, string signature, bool inherit) => null;
+        public TestJavaMethod? GetMethod(TestJavaType type, string name, string signature, bool inherit) => _members?.GetMethod(type, name, signature, inherit);
 
-        public TestJavaMethod? GetInterfaceMethod(TestJavaType type, string name, string signature) => null;
+        public TestJavaMethod? GetInterfaceMethod(TestJavaType type, string name, string signature) => _members?.GetMethod(type, name, signature, true);
 
         public TestJavaType GetFieldType(TestJavaField field) => field.FieldType;
 

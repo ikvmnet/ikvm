@@ -116,6 +116,9 @@ namespace IKVM.CoreLib.Linking
                                 throw new ClassFormatException("{0} (Duplicate Code attribute)", classFile.Name);
 
                             code.Read(classFile, this, codeAttribute);
+                            if ((classFile.Options & ClassFileParseOptions.Compiler2) != 0)
+                                JvmMethod = ReadJvmMethod(codeAttribute);
+
                             break;
                         }
                     case AttributeName.Exceptions:
@@ -328,7 +331,19 @@ namespace IKVM.CoreLib.Linking
 
         internal string? InterlockedCompareAndSetField => low == null ? null : low.InterlockedCompareAndSetField;
 
-        internal string VerifyError => code._verifyError;
+        /// <summary>
+        /// Gets the code with its instructions. With <see cref="ClassFileParseOptions.Compiler2"/> they are only read when something asks for them.
+        /// </summary>
+        ref Code<TJvmLinkerSystem, TJvmType, TJvmMember, TJvmField, TJvmMethod> CodeWithInstructions
+        {
+            get
+            {
+                code.ReadUnreadInstructions(ClassFile);
+                return ref code;
+            }
+        }
+
+        internal string VerifyError => CodeWithInstructions._verifyError;
 
         // maps argument 'slot' (as encoded in the xload/xstore instructions) into the ordinal
         internal int[] ArgMap => code._argmap;
@@ -339,14 +354,14 @@ namespace IKVM.CoreLib.Linking
 
         internal Instruction[] Instructions
         {
-            get => code._instructions;
-            set => code._instructions = value;
+            get => CodeWithInstructions._instructions;
+            set => CodeWithInstructions._instructions = value;
         }
 
         internal ExceptionTableEntry[] ExceptionTable
         {
-            get => code._exceptionTable;
-            set => code._exceptionTable = value;
+            get => CodeWithInstructions._exceptionTable;
+            set => CodeWithInstructions._exceptionTable = value;
         }
 
         internal LineNumberTable LineNumberTable => code._lineNumberTable;
@@ -357,7 +372,7 @@ namespace IKVM.CoreLib.Linking
 
         internal bool MalformedMethodParameters => parameters == MethodParametersEntry.Malformed;
 
-        internal bool HasJsr => code._hasJsr;
+        internal bool HasJsr => CodeWithInstructions._hasJsr;
 
     }
 

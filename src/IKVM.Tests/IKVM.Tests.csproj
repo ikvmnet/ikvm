@@ -19,7 +19,7 @@
     </ItemGroup>
 
     <ItemGroup>
-        <Compile Include="..\IKVM.CoreLib.Tests\Linking\Test*.cs" LinkBase="Linking" />
+        <Compile Include="..\IKVM.CoreLib.Tests\Linking\Test*.cs;..\IKVM.CoreLib.Tests\Linking\ITest*.cs" LinkBase="Linking" />
     </ItemGroup>
 
     <ItemGroup>

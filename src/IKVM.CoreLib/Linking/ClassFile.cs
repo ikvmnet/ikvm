@@ -882,6 +882,11 @@ namespace IKVM.CoreLib.Linking
         public int MajorVersion => _version.Major;
 
         /// <summary>
+        /// Gets the version of the class file.
+        /// </summary>
+        internal ClassFormatVersion Version => _version;
+
+        /// <summary>
         /// Gets the minor version of the class.
         /// </summary>
         public int MinorVersion => _version.Minor;
