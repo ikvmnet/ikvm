@@ -1,5 +1,6 @@
 ﻿using System;
 
+using IKVM.CoreLib.CodeAnalysis;
 using IKVM.CoreLib.Diagnostics;
 using IKVM.CoreLib.Linking;
 using IKVM.CoreLib.Runtime;
@@ -99,6 +100,27 @@ namespace IKVM.Runtime
         public RuntimeJavaType TypeOfVerifierUnloadable => _context.VerifierJavaTypeFactory.Unloadable;
 
         /// <inheritdoc />
+        public RuntimeJavaType TypeOfVerifierUninitializedThis => _context.VerifierJavaTypeFactory.UninitializedThis;
+
+        /// <inheritdoc />
+        public RuntimeJavaType GetVerifierUninitializedType(int instruction) => _context.VerifierJavaTypeFactory.GetUninitialized(instruction);
+
+        /// <inheritdoc />
+        public RuntimeJavaType GetVerifierReturnAddressType(int instruction) => _context.VerifierJavaTypeFactory.GetReturnAddress(instruction);
+
+        /// <inheritdoc />
+        public int GetVerifierInstruction(RuntimeJavaType type) => ((RuntimeVerifierJavaType)type).Instruction;
+
+        /// <inheritdoc />
+        public RuntimeJavaType GetVerifierUncheckedType(RuntimeJavaType type) => type.UncheckedType;
+
+        /// <inheritdoc />
+        public bool IsVerifierUncheckedType(RuntimeJavaType type) => type is RuntimeVerifierJavaType { CheckedType: not null };
+
+        /// <inheritdoc />
+        public RuntimeJavaType GetVerifierCheckedType(RuntimeJavaType type) => type is RuntimeVerifierJavaType { CheckedType: { } checkedType } ? checkedType : type;
+
+        /// <inheritdoc />
         public RuntimeJavaType CreateUnloadableType(string name) => new RuntimeUnloadableJavaType(_context, name);
 
         /// <inheritdoc />
@@ -106,6 +128,9 @@ namespace IKVM.Runtime
 
         /// <inheritdoc />
         public bool IsSameType(RuntimeJavaType type, RuntimeJavaType other) => type == other;
+
+        /// <inheritdoc />
+        public JvmTypeKind GetKind(RuntimeJavaType type) => type == null ? JvmTypeKind.Top : type.Kind;
 
         /// <inheritdoc />
         public string GetName(RuntimeJavaType type) => type.Name;
@@ -224,6 +249,9 @@ namespace IKVM.Runtime
 
         /// <inheritdoc />
         public RuntimeJavaMethod GetInterfaceMethod(RuntimeJavaType type, string name, string signature) => type.GetInterfaceMethod(name, signature);
+
+        /// <inheritdoc />
+        public bool IsAccessibleFrom(RuntimeJavaMember member, RuntimeJavaType referencedType, RuntimeJavaType caller, RuntimeJavaType instance) => member.IsAccessibleFrom(referencedType, caller, instance);
 
         /// <inheritdoc />
         public RuntimeJavaType GetFieldType(RuntimeJavaField field) => field.FieldTypeWrapper;

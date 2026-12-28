@@ -24,6 +24,7 @@
 using System;
 
 using IKVM.Attributes;
+using IKVM.CoreLib.CodeAnalysis;
 
 #if IMPORTER || EXPORTER
 using IKVM.Reflection;
@@ -59,15 +60,15 @@ namespace IKVM.Runtime
         public RuntimePrimitiveJavaTypeFactory(RuntimeContext context)
         {
             this.context = context ?? throw new ArgumentNullException(nameof(context));
-            BYTE = new RuntimePrimitiveJavaType(context, context.Types.Byte, "B");
-            CHAR = new RuntimePrimitiveJavaType(context, context.Types.Char, "C");
-            DOUBLE = new RuntimePrimitiveJavaType(context, context.Types.Double, "D");
-            FLOAT = new RuntimePrimitiveJavaType(context, context.Types.Single, "F");
-            INT = new RuntimePrimitiveJavaType(context, context.Types.Int32, "I");
-            LONG = new RuntimePrimitiveJavaType(context, context.Types.Int64, "J");
-            SHORT = new RuntimePrimitiveJavaType(context, context.Types.Int16, "S");
-            BOOLEAN = new RuntimePrimitiveJavaType(context, context.Types.Boolean, "Z");
-            VOID = new RuntimePrimitiveJavaType(context, context.Types.Void, "V");
+            BYTE = new RuntimePrimitiveJavaType(context, context.Types.Byte, "B", JvmTypeKind.Byte);
+            CHAR = new RuntimePrimitiveJavaType(context, context.Types.Char, "C", JvmTypeKind.Char);
+            DOUBLE = new RuntimePrimitiveJavaType(context, context.Types.Double, "D", JvmTypeKind.Double);
+            FLOAT = new RuntimePrimitiveJavaType(context, context.Types.Single, "F", JvmTypeKind.Float);
+            INT = new RuntimePrimitiveJavaType(context, context.Types.Int32, "I", JvmTypeKind.Int);
+            LONG = new RuntimePrimitiveJavaType(context, context.Types.Int64, "J", JvmTypeKind.Long);
+            SHORT = new RuntimePrimitiveJavaType(context, context.Types.Int16, "S", JvmTypeKind.Short);
+            BOOLEAN = new RuntimePrimitiveJavaType(context, context.Types.Boolean, "Z", JvmTypeKind.Boolean);
+            VOID = new RuntimePrimitiveJavaType(context, context.Types.Void, "V", JvmTypeKind.Void);
         }
 
     }
@@ -83,8 +84,9 @@ namespace IKVM.Runtime
         /// </summary>
         /// <param name="type"></param>
         /// <param name="sigName"></param>
-        public RuntimePrimitiveJavaType(RuntimeContext context, Type type, string sigName) :
-            base(context, TypeFlags.None, Modifiers.Public | Modifiers.Abstract | Modifiers.Final, null)
+        /// <param name="kind"></param>
+        public RuntimePrimitiveJavaType(RuntimeContext context, Type type, string sigName, JvmTypeKind kind) :
+            base(context, TypeFlags.None, Modifiers.Public | Modifiers.Abstract | Modifiers.Final, null, kind)
         {
             this.type = type;
             this.sigName = sigName;

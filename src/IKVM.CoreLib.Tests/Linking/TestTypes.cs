@@ -3,6 +3,8 @@
 using System.Linq;
 using System.Reflection;
 
+using IKVM.CoreLib.CodeAnalysis;
+
 namespace IKVM.CoreLib.Tests.Linking
 {
 
@@ -35,15 +37,15 @@ namespace IKVM.CoreLib.Tests.Linking
         public static readonly TestJavaType RuntimeException = new("java.lang.RuntimeException", Exception);
         public static readonly TestJavaType Error = new("java.lang.Error", Throwable);
 
-        public static readonly TestJavaType PrimitiveVoid = new("void", isPrimitive: true) { PrimitiveSignatureName = "V" };
-        public static readonly TestJavaType PrimitiveBoolean = new("boolean", isPrimitive: true) { PrimitiveSignatureName = "Z" };
-        public static readonly TestJavaType PrimitiveByte = new("byte", isPrimitive: true) { PrimitiveSignatureName = "B" };
-        public static readonly TestJavaType PrimitiveChar = new("char", isPrimitive: true) { PrimitiveSignatureName = "C" };
-        public static readonly TestJavaType PrimitiveShort = new("short", isPrimitive: true) { PrimitiveSignatureName = "S" };
-        public static readonly TestJavaType PrimitiveInt = new("int", isPrimitive: true) { PrimitiveSignatureName = "I" };
-        public static readonly TestJavaType PrimitiveLong = new("long", isPrimitive: true) { PrimitiveSignatureName = "J" };
-        public static readonly TestJavaType PrimitiveFloat = new("float", isPrimitive: true) { PrimitiveSignatureName = "F" };
-        public static readonly TestJavaType PrimitiveDouble = new("double", isPrimitive: true) { PrimitiveSignatureName = "D" };
+        public static readonly TestJavaType PrimitiveVoid = new("void", isPrimitive: true) { PrimitiveSignatureName = "V", Kind = JvmTypeKind.Void };
+        public static readonly TestJavaType PrimitiveBoolean = new("boolean", isPrimitive: true) { PrimitiveSignatureName = "Z", Kind = JvmTypeKind.Boolean };
+        public static readonly TestJavaType PrimitiveByte = new("byte", isPrimitive: true) { PrimitiveSignatureName = "B", Kind = JvmTypeKind.Byte };
+        public static readonly TestJavaType PrimitiveChar = new("char", isPrimitive: true) { PrimitiveSignatureName = "C", Kind = JvmTypeKind.Char };
+        public static readonly TestJavaType PrimitiveShort = new("short", isPrimitive: true) { PrimitiveSignatureName = "S", Kind = JvmTypeKind.Short };
+        public static readonly TestJavaType PrimitiveInt = new("int", isPrimitive: true) { PrimitiveSignatureName = "I", Kind = JvmTypeKind.Int };
+        public static readonly TestJavaType PrimitiveLong = new("long", isPrimitive: true) { PrimitiveSignatureName = "J", Kind = JvmTypeKind.Long };
+        public static readonly TestJavaType PrimitiveFloat = new("float", isPrimitive: true) { PrimitiveSignatureName = "F", Kind = JvmTypeKind.Float };
+        public static readonly TestJavaType PrimitiveDouble = new("double", isPrimitive: true) { PrimitiveSignatureName = "D", Kind = JvmTypeKind.Double };
 
         /// <summary>
         /// A .NET value type that is not a Java primitive.
@@ -60,7 +62,8 @@ namespace IKVM.CoreLib.Tests.Linking
         /// </summary>
         public static readonly TestJavaType ExtendsMissing = new("missing.ExtendsMissing", Missing);
 
-        public static readonly TestJavaType VerifierNull = new("<verifier>null");
+        public static readonly TestJavaType VerifierNull = new("<verifier>null", JvmTypeKind.Null);
+        public static readonly TestJavaType VerifierUninitializedThis = new("<verifier>uninitializedThis", JvmTypeKind.UninitializedThis);
         public static readonly TestJavaType VerifierUnloadable = new("<verifier>", isUnloadable: true);
 
         /// <summary>

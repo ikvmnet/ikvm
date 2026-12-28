@@ -1,8 +1,10 @@
 ﻿#nullable enable
 
 using System;
+using System.Collections.Concurrent;
 using System.Collections.Generic;
 
+using IKVM.CoreLib.CodeAnalysis;
 using IKVM.CoreLib.Diagnostics;
 using IKVM.CoreLib.Linking;
 using IKVM.CoreLib.Runtime;
@@ -13,6 +15,9 @@ namespace IKVM.CoreLib.Tests.Linking
 
     readonly struct TestJvmTypeSystem : IJvmLinkerSystem<TestJavaType, TestJavaMember, TestJavaField, TestJavaMethod>, IJvmVerifierSystem<TestJavaType>
     {
+
+        static readonly ConcurrentDictionary<int, TestJavaType> s_uninitializedTypes = new();
+        static readonly ConcurrentDictionary<int, TestJavaType> s_returnAddressTypes = new();
 
         readonly bool _importer;
         readonly Dictionary<string, TestJavaType>? _types;
@@ -91,11 +96,27 @@ namespace IKVM.CoreLib.Tests.Linking
 
         public TestJavaType TypeOfVerifierUnloadable => TestTypes.VerifierUnloadable;
 
+        public TestJavaType TypeOfVerifierUninitializedThis => TestTypes.VerifierUninitializedThis;
+
+        public TestJavaType GetVerifierUninitializedType(int instruction) => s_uninitializedTypes.GetOrAdd(instruction, static i => new TestJavaType("<verifier>uninitialized", JvmTypeKind.Uninitialized, i));
+
+        public TestJavaType GetVerifierReturnAddressType(int instruction) => s_returnAddressTypes.GetOrAdd(instruction, static i => new TestJavaType("<verifier>returnAddress", JvmTypeKind.ReturnAddress, i));
+
+        public int GetVerifierInstruction(TestJavaType type) => type.Instruction;
+
+        public TestJavaType GetVerifierUncheckedType(TestJavaType type) => type.UncheckedType;
+
+        public bool IsVerifierUncheckedType(TestJavaType type) => type.CheckedType != null;
+
+        public TestJavaType GetVerifierCheckedType(TestJavaType type) => type.CheckedType ?? type;
+
         public TestJavaType CreateUnloadableType(string name) => new TestJavaType(name, isUnloadable: true);
 
         public bool IsNil(TestJavaType? type) => type == null;
 
         public bool IsSameType(TestJavaType? type, TestJavaType? other) => type == other;
+
+        public JvmTypeKind GetKind(TestJavaType? type) => type?.Kind ?? JvmTypeKind.Top;
 
         public string GetName(TestJavaType type) => type.Name;
 
@@ -192,13 +213,53 @@ namespace IKVM.CoreLib.Tests.Linking
 
         public bool CheckPackageAccess(TestJavaType type, TestJavaType target) => true;
 
+        public bool IsAccessibleFrom(TestJavaType type, TestJavaType other) => (type.InnermostElementType.AccessFlags & ClassFileAccessFlags.Public) != 0 || type.InnermostElementType.Package == other.Package;
+
+        public TestJavaType GetPublicBaseType(TestJavaType type)
+        {
+            while ((type.AccessFlags & ClassFileAccessFlags.Public) == 0)
+                type = type.BaseType ?? TestTypes.Object;
+
+            return type;
+        }
+
         public TestJavaField? GetField(TestJavaType type, string name, string signature) => _members?.GetField(type, name, signature);
 
         public TestJavaMethod? GetMethod(TestJavaType type, string name, string signature, bool inherit) => _members?.GetMethod(type, name, signature, inherit);
 
         public TestJavaMethod? GetInterfaceMethod(TestJavaType type, string name, string signature) => _members?.GetMethod(type, name, signature, true);
 
+        public TestJavaType GetDeclaringType(TestJavaMember member) => member.DeclaringType;
+
+        public bool IsStatic(TestJavaMember member) => (member.AccessFlags & ClassFileAccessFlags.Static) != 0;
+
+        public bool IsProtected(TestJavaMember member) => (member.AccessFlags & ClassFileAccessFlags.Protected) != 0;
+
+        /// <summary>
+        /// Gets whether a class can use a member (JVMS 5.4.4).
+        /// </summary>
+        /// <param name="member"></param>
+        /// <param name="referencedType">The class that the constant names.</param>
+        /// <param name="caller"></param>
+        /// <param name="instance">The class of the object that the member is used with.</param>
+        /// <returns></returns>
+        public bool IsAccessibleFrom(TestJavaMember member, TestJavaType referencedType, TestJavaType caller, TestJavaType instance)
+        {
+            if (member.DeclaringType == caller)
+                return true;
+
+            if (!IsAccessibleFrom(referencedType, caller) || (member.AccessFlags & ClassFileAccessFlags.Private) != 0)
+                return false;
+
+            if ((member.AccessFlags & ClassFileAccessFlags.Public) != 0 || member.DeclaringType.Package == caller.Package)
+                return true;
+
+            return IsProtected(member) && IsSubTypeOf(caller, member.DeclaringType) && (IsStatic(member) || instance.IsUnloadable || IsSubTypeOf(instance, caller));
+        }
+
         public TestJavaType GetFieldType(TestJavaField field) => field.FieldType;
+
+        public TestJavaType[] GetParameters(TestJavaMethod method) => method.Parameters;
 
         public TestJavaType GetReturnType(TestJavaMethod method) => method.ReturnType;
 

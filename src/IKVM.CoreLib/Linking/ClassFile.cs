@@ -1211,6 +1211,21 @@ namespace IKVM.CoreLib.Linking
 
         internal bool HasAssertions => (_flags & ClassFileFlags.HAS_ASSERTIONS) != 0;
 
+        /// <summary>
+        /// Gets whether a constant names the field $assertionsDisabled of the class itself, in which Java compilers keep its assertion status, and
+        /// the class is compiled without assertions. Then the field is a constant with the value <c>true</c>.
+        /// </summary>
+        /// <remarks>
+        /// The name isn't compared: <see cref="RemoveAssertionInit"/> has recognized the field by its initialization. Another constant of the class
+        /// with the value <c>true</c> does no harm, because the branches on it are known, too.
+        /// </remarks>
+        /// <param name="fieldref"></param>
+        /// <returns></returns>
+        internal bool IsDisabledAssertionStatus(ConstantPoolItemFieldref<TJvmLinkerSystem, TJvmType, TJvmMember, TJvmField, TJvmMethod> fieldref)
+        {
+            return HasAssertions && fieldref.Class == Name && fieldref.Signature == "Z" && GetField(fieldref.Name, fieldref.Signature) is { IsStaticFinalConstant: true, ConstantValue: true };
+        }
+
         internal bool HasInitializedFields
         {
             get

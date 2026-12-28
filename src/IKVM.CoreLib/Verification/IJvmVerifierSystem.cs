@@ -1,5 +1,6 @@
 ﻿using System.Diagnostics.CodeAnalysis;
 
+using IKVM.CoreLib.CodeAnalysis;
 using IKVM.CoreLib.Linking;
 
 namespace IKVM.CoreLib.Verification;
@@ -112,6 +113,58 @@ internal interface IJvmVerifierSystem<TJvmType>
     TJvmType TypeOfVerifierUnloadable { get; }
 
     /// <summary>
+    /// Gets the type of 'this' in a constructor that has not called another constructor yet.
+    /// </summary>
+    TJvmType TypeOfVerifierUninitializedThis { get; }
+
+    /// <summary>
+    /// Gets the type of an object that an instruction 'new' has created, and on which no constructor has been called yet. It is the same
+    /// each time for the same instruction.
+    /// </summary>
+    /// <param name="instruction">The index of the instruction.</param>
+    /// <returns></returns>
+    TJvmType GetVerifierUninitializedType(int instruction);
+
+    /// <summary>
+    /// Gets the type of a return address, which 'jsr' pushes for 'ret'. It is the same each time for the same instruction.
+    /// </summary>
+    /// <param name="instruction">The index of the instruction that 'ret' goes on with.</param>
+    /// <returns></returns>
+    TJvmType GetVerifierReturnAddressType(int instruction);
+
+    /// <summary>
+    /// Gets the instruction that a type from <see cref="GetVerifierUninitializedType"/> or <see cref="GetVerifierReturnAddressType"/> was made
+    /// for.
+    /// </summary>
+    /// <param name="type"></param>
+    /// <returns></returns>
+    int GetVerifierInstruction(TJvmType type);
+
+    /// <summary>
+    /// Gets the type of a value that is only said to be of <paramref name="type"/>: the JVM lets every object be used where an interface is
+    /// expected, and a class that could not be loaded can not be compared with another one. It is the same each time for the same type. Only
+    /// <see cref="IsNil"/>, <see cref="IsSameType"/>, <see cref="GetKind"/> and the members with 'Verifier' in their names are called for it.
+    /// </summary>
+    /// <param name="type"></param>
+    /// <returns></returns>
+    TJvmType GetVerifierUncheckedType(TJvmType type);
+
+    /// <summary>
+    /// Gets whether a type comes from <see cref="GetVerifierUncheckedType"/>.
+    /// </summary>
+    /// <param name="type"></param>
+    /// <returns></returns>
+    bool IsVerifierUncheckedType(TJvmType type);
+
+    /// <summary>
+    /// Gets the type that <see cref="GetVerifierUncheckedType"/> was called with, or <paramref name="type"/> itself if it does not come from
+    /// there.
+    /// </summary>
+    /// <param name="type"></param>
+    /// <returns></returns>
+    TJvmType GetVerifierCheckedType(TJvmType type);
+
+    /// <summary>
     /// Creates an unloadable type with the given name.
     /// </summary>
     /// <param name="name"></param>
@@ -133,6 +186,13 @@ internal interface IJvmVerifierSystem<TJvmType>
     /// <param name="other"></param>
     /// <returns></returns>
     bool IsSameType(TJvmType? type, TJvmType? other);
+
+    /// <summary>
+    /// Gets what kind of type the type is.
+    /// </summary>
+    /// <param name="type"></param>
+    /// <returns></returns>
+    JvmTypeKind GetKind(TJvmType? type);
 
     /// <summary>
     /// Gets the name of the type.
@@ -192,7 +252,7 @@ internal interface IJvmVerifierSystem<TJvmType>
     int GetArrayRank(TJvmType type);
 
     /// <summary>
-    /// Gets the element type of an array type.
+    /// Gets the element type of an array type, which the JVM specification calls its component type.
     /// </summary>
     /// <param name="type"></param>
     /// <returns></returns>
@@ -205,6 +265,22 @@ internal interface IJvmVerifierSystem<TJvmType>
     /// <param name="rank"></param>
     /// <returns></returns>
     TJvmType MakeArrayType(TJvmType type, int rank);
+
+    /// <summary>
+    /// Gets whether <paramref name="type"/> is accessible from <paramref name="other"/>.
+    /// </summary>
+    /// <param name="type"></param>
+    /// <param name="other"></param>
+    /// <returns></returns>
+    bool IsAccessibleFrom(TJvmType type, TJvmType other);
+
+    /// <summary>
+    /// Gets the type to use in place of <paramref name="type"/>, which is not public, where it is not accessible: its nearest public base
+    /// type, or 'java.lang.Object' for an interface.
+    /// </summary>
+    /// <param name="type"></param>
+    /// <returns></returns>
+    TJvmType GetPublicBaseType(TJvmType type);
 
     /// <summary>
     /// Gets the base type of the type.

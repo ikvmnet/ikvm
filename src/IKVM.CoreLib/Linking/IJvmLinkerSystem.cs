@@ -164,12 +164,51 @@ internal interface IJvmLinkerSystem<TJvmType, TJvmMember, TJvmField, TJvmMethod>
     TJvmMethod? GetInterfaceMethod(TJvmType type, string name, string signature);
 
     /// <summary>
+    /// Gets the type that declares the member. Linking asks neither this nor what follows up to <see cref="GetReturnType"/>: these are for the
+    /// verifier.
+    /// </summary>
+    /// <param name="member"></param>
+    /// <returns></returns>
+    TJvmType GetDeclaringType(TJvmMember member);
+
+    /// <summary>
+    /// Gets whether the member is static.
+    /// </summary>
+    /// <param name="member"></param>
+    /// <returns></returns>
+    bool IsStatic(TJvmMember member);
+
+    /// <summary>
+    /// Gets whether the member is protected.
+    /// </summary>
+    /// <param name="member"></param>
+    /// <returns></returns>
+    bool IsProtected(TJvmMember member);
+
+    /// <summary>
+    /// Gets whether code of <paramref name="caller"/> can access the member.
+    /// </summary>
+    /// <param name="member"></param>
+    /// <param name="referencedType">The type that the constant names. The member may come from one of its base types.</param>
+    /// <param name="caller"></param>
+    /// <param name="instance">The type of the object whose member is accessed, which matters if the member is protected.</param>
+    /// <returns></returns>
+    bool IsAccessibleFrom(TJvmMember member, TJvmType referencedType, TJvmType caller, TJvmType instance);
+
+    /// <summary>
     /// Gets the type of the field. The verifier asks this about a field that a constant was linked to; linking itself does
     /// not.
     /// </summary>
     /// <param name="field"></param>
     /// <returns></returns>
     TJvmType GetFieldType(TJvmField field);
+
+    /// <summary>
+    /// Gets the parameter types of the method.
+    /// </summary>
+    /// <param name="method"></param>
+    /// <returns></returns>
+    TJvmType[] GetParameters(TJvmMethod method);
 
     /// <summary>
     /// Gets the return type of the method. The verifier asks this about a method that a constant was linked to; linking

@@ -26,6 +26,7 @@ using System.Collections.Generic;
 using System.Diagnostics;
 
 using IKVM.Attributes;
+using IKVM.CoreLib.CodeAnalysis;
 using IKVM.CoreLib.Diagnostics;
 using IKVM.CoreLib.Runtime;
 using IKVM.CoreLib.Linking;
@@ -62,6 +63,7 @@ namespace IKVM.Runtime
         readonly RuntimeContext context;
         readonly string name; // java name (e.g. java.lang.Object)
         readonly Modifiers modifiers;
+        readonly JvmTypeKind kind;
         TypeFlags flags;
         RuntimeJavaMethod[] methods;
         MethodIndex methodIndex;
@@ -69,6 +71,7 @@ namespace IKVM.Runtime
 #if !IMPORTER && !EXPORTER
         java.lang.Class classObject;
 #endif
+        RuntimeJavaType uncheckedType;
         RuntimeJavaType arrayType;
 
         /// <summary>
@@ -78,12 +81,14 @@ namespace IKVM.Runtime
         /// <param name="flags"></param>
         /// <param name="modifiers"></param>
         /// <param name="name"></param>
-        internal RuntimeJavaType(RuntimeContext context, TypeFlags flags, Modifiers modifiers, string name)
+        /// <param name="kind"></param>
+        internal RuntimeJavaType(RuntimeContext context, TypeFlags flags, Modifiers modifiers, string name, JvmTypeKind kind = JvmTypeKind.Object)
         {
             this.context = context ?? throw new ArgumentNullException(nameof(context));
             this.flags = flags;
             this.modifiers = modifiers;
             this.name = name == null ? null : string.Intern(name);
+            this.kind = kind;
         }
 
         /// <summary>
@@ -510,6 +515,16 @@ namespace IKVM.Runtime
         /// We abuse modifiers to note verifier types.
         /// </remarks>
         internal bool IsVerifierType => modifiers == VerifierTypeModifiersHack;
+
+        /// <summary>
+        /// Gets what kind of type this is for the verifier.
+        /// </summary>
+        internal JvmTypeKind Kind => kind;
+
+        /// <summary>
+        /// Gets the type of a value that the verifier has only been told to be of this type. There is one for each type.
+        /// </summary>
+        internal RuntimeJavaType UncheckedType => uncheckedType ?? System.Threading.Interlocked.CompareExchange(ref uncheckedType, new RuntimeVerifierJavaType(this), null) ?? uncheckedType;
 
         internal virtual bool IsMapUnsafeException => false;
 
