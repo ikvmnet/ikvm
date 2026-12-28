@@ -14,39 +14,23 @@ namespace IKVM.CoreLib.Compiler2;
 /// protected by the same handlers as the try block that they belong to, because in .NET they stand directly after it, and only the athrow at
 /// the end may use the exception, because a fault handler doesn't have it. The last two can only be decided when there are try blocks.
 /// </remarks>
-sealed class FaultHandlerFinder
+static class FaultHandlers
 {
-
-    readonly MethodAnalysis _analysis;
-    readonly JvmCode _code;
-    readonly List<Branch> _branches;
-    readonly Func<int, int> _getLoadCount;
-
-    /// <summary>
-    /// Initializes a new instance.
-    /// </summary>
-    /// <param name="analysis"></param>
-    /// <param name="branches">All branches of the method.</param>
-    /// <param name="getLoadCount">Gets how many instructions load the value that an instruction stores in a local variable.</param>
-    public FaultHandlerFinder(MethodAnalysis analysis, List<Branch> branches, Func<int, int> getLoadCount)
-    {
-        _analysis = analysis;
-        _code = analysis.Code;
-        _branches = branches;
-        _getLoadCount = getLoadCount;
-    }
 
     #region Instructions
 
     /// <summary>
     /// Finds the handlers whose instructions look like a fault handler.
     /// </summary>
+    /// <param name="code"></param>
+    /// <param name="states"></param>
+    /// <param name="branches">All branches of the method.</param>
     /// <returns>The handlers by their first instruction.</returns>
-    public Dictionary<int, FaultHandler> FindCandidates()
+    public static Dictionary<int, FaultHandler> FindCandidates(JvmCode code, ReadOnlySpan<InstructionState> states, ReadOnlySpan<Branch> branches)
     {
         var candidates = new Dictionary<int, FaultHandler>();
-        foreach (var entry in _code.ExceptionTable)
-            if (entry.CatchType == 0 && !candidates.ContainsKey(entry.Handler) && Recognize(entry.Handler) is { } handler)
+        foreach (var entry in code.ExceptionTable)
+            if (entry.CatchType == 0 && !candidates.ContainsKey(entry.Handler) && Recognize(code, states, branches, entry.Handler) is { } handler)
                 candidates.Add(entry.Handler, handler);
 
         return candidates;
@@ -55,23 +39,26 @@ sealed class FaultHandlerFinder
     /// <summary>
     /// Gets the fault handler that an exception handler can become, judging by its instructions.
     /// </summary>
+    /// <param name="code"></param>
+    /// <param name="states"></param>
+    /// <param name="branches"></param>
     /// <param name="handler">The index of the first instruction.</param>
     /// <returns><c>null</c> if the instructions don't look like a fault handler.</returns>
-    FaultHandler? Recognize(int handler)
+    static FaultHandler? Recognize(JvmCode code, ReadOnlySpan<InstructionState> states, ReadOnlySpan<Branch> branches, int handler)
     {
         // Eclipse leaves the exception on the stack while it releases a lock
-        if (_code.GetRange(handler, _code.Count) is [{ OpCode: OpCode.Aload }, { OpCode: OpCode.MonitorExit }, { OpCode: OpCode.Athrow }, ..])
-            return CanBeMoved(handler, handler + 3) ? new(handler, handler, handler + 3, FaultHandler.OnOperandStack) : null;
+        if (code.GetRange(handler, code.Count) is [{ OpCode: OpCode.Aload }, { OpCode: OpCode.MonitorExit }, { OpCode: OpCode.Athrow }, ..])
+            return CanBeMoved(code, states, branches, handler, handler + 3) ? new(handler, handler, handler + 3, FaultHandler.OnOperandStack) : null;
 
         // the other compilers store it in a local variable
-        if (_code[handler].OpCode != OpCode.Astore)
+        if (code[handler].OpCode != OpCode.Astore)
             return null;
 
-        var exceptionLocal = _code[handler].LocalIndex;
-        for (var i = handler + 1; i < _code.Count; i++)
+        var exceptionLocal = code[handler].LocalIndex;
+        for (var i = handler + 1; i < code.Count; i++)
         {
             // a return drops the exception, and after another store there is something else in the variable
-            ref readonly var instruction = ref _code[i];
+            ref readonly var instruction = ref code[i];
             if (instruction.IsReturn || instruction.OpCode == OpCode.Astore && instruction.LocalIndex == exceptionLocal)
                 return null;
 
@@ -79,13 +66,13 @@ sealed class FaultHandlerFinder
                 continue;
 
             // it may only be loaded to throw it again
-            if (_code[i + 1].OpCode != OpCode.Athrow)
+            if (code[i + 1].OpCode != OpCode.Athrow)
                 return null;
 
             // the handler goes on if a branch leads further down
             var end = i + 2;
-            if (!BranchesPast(handler, end))
-                return CanBeMoved(handler, end) ? new(handler, handler + 1, end, exceptionLocal) : null;
+            if (!BranchesPast(branches, handler, end))
+                return CanBeMoved(code, states, branches, handler, end) ? new(handler, handler + 1, end, exceptionLocal) : null;
         }
 
         return null;
@@ -94,12 +81,13 @@ sealed class FaultHandlerFinder
     /// <summary>
     /// Gets whether an instruction of a handler branches to one after its end.
     /// </summary>
+    /// <param name="branches"></param>
     /// <param name="start"></param>
     /// <param name="end"></param>
     /// <returns></returns>
-    bool BranchesPast(int start, int end)
+    static bool BranchesPast(ReadOnlySpan<Branch> branches, int start, int end)
     {
-        foreach (var branch in _branches)
+        foreach (var branch in branches)
             if (branch.Source >= start && branch.Source < end && branch.Target >= end)
                 return true;
 
@@ -110,17 +98,20 @@ sealed class FaultHandlerFinder
     /// Gets whether the instructions of a handler can stand after the try block instead: nothing else leads into them or out of them, and no
     /// try block begins or ends in their middle.
     /// </summary>
+    /// <param name="code"></param>
+    /// <param name="states"></param>
+    /// <param name="branches"></param>
     /// <param name="start"></param>
     /// <param name="end"></param>
     /// <returns></returns>
-    bool CanBeMoved(int start, int end)
+    static bool CanBeMoved(JvmCode code, ReadOnlySpan<InstructionState> states, ReadOnlySpan<Branch> branches, int start, int end)
     {
         // the instruction before falls through to the handler
-        if (start > 0 && _analysis[start - 1].IsReachable && _code[start - 1].CanFallThrough)
+        if (start > 0 && states[start - 1].IsReachable && code[start - 1].CanFallThrough)
             return false;
 
         // no branch may lead into the handler or out of it, and none back to its beginning, where the exception has to be on the stack
-        foreach (var (source, target) in _branches)
+        foreach (var (source, target) in branches)
         {
             var isFromInside = source >= start && source < end;
             var isToInside = target >= start && target < end;
@@ -128,8 +119,8 @@ sealed class FaultHandlerFinder
                 return false;
         }
 
-        foreach (var entry in _code.ExceptionTable)
-            if (entry.Handler == start ? !AllowsFaultHandler(entry, start, end) : !AllowsMoving(entry, start, end))
+        foreach (var entry in code.ExceptionTable)
+            if (entry.Handler == start ? !AllowsFaultHandler(code, entry, start, end) : !AllowsMoving(entry, start, end))
                 return false;
 
         return true;
@@ -138,11 +129,12 @@ sealed class FaultHandlerFinder
     /// <summary>
     /// Gets whether a handler can become a fault handler for an entry of the exception table that leads to it.
     /// </summary>
+    /// <param name="code"></param>
     /// <param name="entry"></param>
     /// <param name="start">The index of the first instruction of the handler.</param>
     /// <param name="end">The index after its last one.</param>
     /// <returns></returns>
-    bool AllowsFaultHandler(in JvmExceptionTableEntry entry, int start, int end)
+    static bool AllowsFaultHandler(JvmCode code, in JvmExceptionTableEntry entry, int start, int end)
     {
         if (entry.CatchType != 0)
             return false;
@@ -150,7 +142,7 @@ sealed class FaultHandlerFinder
         // Java compilers let the handler protect its own first instructions. That means nothing as long as those can't throw. monitorexit can,
         // if another thread has the lock, and then Java would execute the handler again and again. Here the exception goes on.
         for (var i = Math.Max(start, entry.Start); i < Math.Min(end, entry.End); i++)
-            if (_code[i].OpCode is not (OpCode.Astore or OpCode.Aload or OpCode.MonitorExit or OpCode.Goto))
+            if (code[i].OpCode is not (OpCode.Astore or OpCode.Aload or OpCode.MonitorExit or OpCode.Goto))
                 return false;
 
         return true;
@@ -182,18 +174,22 @@ sealed class FaultHandlerFinder
     /// reason. What is removed is ordinary code, so the try blocks have to be created again.
     /// </summary>
     /// <param name="handlers"></param>
+    /// <param name="code"></param>
+    /// <param name="states"></param>
+    /// <param name="loadCounts">How many instructions load each CIL variable, by its number.</param>
+    /// <param name="branches"></param>
     /// <param name="blocks">The try blocks that have been created with these handlers.</param>
     /// <returns>Whether a handler has been removed.</returns>
-    public bool RemoveUnsuitable(Dictionary<int, FaultHandler> handlers, TryBlockTree blocks)
+    public static bool RemoveUnsuitable(Dictionary<int, FaultHandler> handlers, JvmCode code, ReadOnlySpan<InstructionState> states, ReadOnlySpan<int> loadCounts, ReadOnlySpan<Branch> branches, TryBlockTree blocks)
     {
         var count = handlers.Count;
         for (var i = 1; i < blocks.Count; i++)
-            if (handlers.TryGetValue(blocks.GetEntry(i).Handler, out var handler) && !HasSameHandlers(blocks, blocks[i].Parent, blocks.GetBlock(handler.Handler)))
+            if (handlers.TryGetValue(blocks[i].Handler, out var handler) && !HasSameHandlers(blocks, blocks[i].Parent, blocks.GetBlock(handler.Handler)))
                 handlers.Remove(handler.Handler);
 
         if (handlers.Count == count)
             foreach (var handler in new List<FaultHandler>(handlers.Values))
-                if (IsUnsuitable(handler, handlers.Values, blocks))
+                if (IsUnsuitable(handler, handlers.Values, code, states, loadCounts, branches, blocks))
                     handlers.Remove(handler.Handler);
 
         return handlers.Count != count;
@@ -208,7 +204,7 @@ sealed class FaultHandlerFinder
     /// <returns></returns>
     static bool HasSameHandlers(TryBlockTree blocks, int first, int second)
     {
-        while (first != TryBlockTree.Method && second != TryBlockTree.Method && blocks.GetEntry(first).HasSameHandlerAs(blocks.GetEntry(second)))
+        while (first != TryBlockTree.Method && second != TryBlockTree.Method && blocks[first].Handler == blocks[second].Handler && blocks[first].CatchType == blocks[second].CatchType)
             (first, second) = (blocks[first].Parent, blocks[second].Parent);
 
         return first == second;
@@ -220,18 +216,22 @@ sealed class FaultHandlerFinder
     /// </summary>
     /// <param name="handler"></param>
     /// <param name="others"></param>
+    /// <param name="code"></param>
+    /// <param name="states"></param>
+    /// <param name="loadCounts"></param>
+    /// <param name="branches"></param>
     /// <param name="blocks"></param>
     /// <returns></returns>
-    bool IsUnsuitable(FaultHandler handler, IEnumerable<FaultHandler> others, TryBlockTree blocks)
+    static bool IsUnsuitable(FaultHandler handler, Dictionary<int, FaultHandler>.ValueCollection others, JvmCode code, ReadOnlySpan<InstructionState> states, ReadOnlySpan<int> loadCounts, ReadOnlySpan<Branch> branches, TryBlockTree blocks)
     {
         var loadCount = 0;
         for (var i = handler.Start; i < handler.End; i++)
         {
             // the exception would have to be on the stack at the merge point, but .NET doesn't give it to a fault handler
-            if (handler.KeepsExceptionOnStack && _analysis[i].MergePoint != null && i != handler.Handler)
+            if (handler.KeepsExceptionOnStack && states[i].MergePoint != null && i != handler.Handler)
                 return true;
 
-            if (!_analysis[i].IsReachable || !handler.RethrowsAt(_code, i))
+            if (!states[i].IsReachable || !handler.RethrowsAt(code, i))
                 continue;
 
             // endfinally can't be inside of a try block in the handler
@@ -240,7 +240,7 @@ sealed class FaultHandlerFinder
                 return true;
 
             // something branches between the load and the athrow
-            if (!handler.KeepsExceptionOnStack && _branches.Exists(branch => branch.Target == i + 1))
+            if (!handler.KeepsExceptionOnStack && IsBranchTarget(branches, i + 1))
                 return true;
 
             // it would end the other handler
@@ -251,7 +251,22 @@ sealed class FaultHandlerFinder
 
         // A handler around this one may use the exception that this one throws. Eclipse compiles try-with-resources like that. But nothing else
         // may load the variable that this one has stored it in.
-        return !handler.KeepsExceptionOnStack && _getLoadCount(handler.Handler) != loadCount;
+        return !handler.KeepsExceptionOnStack && loadCounts[states[handler.Handler].Variable.Number] != loadCount;
+    }
+
+    /// <summary>
+    /// Gets whether something branches to an instruction.
+    /// </summary>
+    /// <param name="branches"></param>
+    /// <param name="index"></param>
+    /// <returns></returns>
+    static bool IsBranchTarget(ReadOnlySpan<Branch> branches, int index)
+    {
+        foreach (var branch in branches)
+            if (branch.Target == index)
+                return true;
+
+        return false;
     }
 
     #endregion

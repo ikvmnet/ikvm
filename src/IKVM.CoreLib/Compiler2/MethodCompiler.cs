@@ -21,7 +21,7 @@ namespace IKVM.CoreLib.Compiler2;
 /// it finds out the types of all values and which variables the CIL needs. It gives these names if there is a debugger that shows them, and removes the
 /// assertions if the class is compiled without them.
 /// </item>
-/// <item><see cref="MethodLayoutBuilder"/> turns the exception table into try blocks.</item>
+/// <item><see cref="MethodLayout"/> turns the exception table into try blocks.</item>
 /// <item>Then this class writes the CIL, one instruction of the Java code after the other. Each of its files is about one topic.</item>
 /// </list>
 /// <para>
@@ -92,12 +92,6 @@ sealed partial class MethodCompiler<TCompilerSystem, TCompilingClass, TJvmClassS
     readonly VerificationTypeSystem<TJvmVerifierSystem, TJvmType> _types;
     readonly CilVariables<TJvmVerifierSystem, TJvmType> _variables;
 
-    /// <summary>
-    /// Gets how many instructions load the value that an instruction stores in a local variable. It is a field so that not every method creates
-    /// a delegate.
-    /// </summary>
-    readonly Func<int, int> _getStoredLoadCount;
-
     #region Method
 
     /// <summary>
@@ -144,7 +138,7 @@ sealed partial class MethodCompiler<TCompilerSystem, TCompilingClass, TJvmClassS
     /// <summary>
     /// The order in which the instructions of the method are written, with its try blocks.
     /// </summary>
-    readonly MethodLayout _layout = new();
+    MethodLayout _layout = null!;
 
     #endregion
 
@@ -175,7 +169,6 @@ sealed partial class MethodCompiler<TCompilerSystem, TCompilingClass, TJvmClassS
         _analyzer = new(classSystem, verifierSystem, jvmClass, currentClass, hostClass, classFile, options.EmitsSymbols);
         _types = _analyzer.Types;
         _variables = _analyzer.Variables;
-        _getStoredLoadCount = instruction => _variables.GetLoadCount(_analysis[instruction].Variable);
     }
 
     /// <summary>
@@ -266,7 +259,7 @@ sealed partial class MethodCompiler<TCompilerSystem, TCompilingClass, TJvmClassS
 
         try
         {
-            MethodLayoutBuilder.Build(_analysis, _getStoredLoadCount, _layout);
+            _layout = MethodLayout.Create(_analysis, _variables.GetLoadCounts());
             return null;
         }
         catch (BytecodeVerificationException e)

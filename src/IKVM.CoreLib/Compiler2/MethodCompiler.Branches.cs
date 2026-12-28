@@ -225,10 +225,10 @@ partial class MethodCompiler<TCompilerSystem, TCompilingClass, TJvmClassSystem, 
 
         // the target can be the first instruction of the next range, with nothing but the beginning of try blocks in between
         var item = _layoutIndex + 1;
-        while (item < _layout.Items.Count && _layout.Items[item].Kind == LayoutItemKind.TryBegin)
+        while (item < _layout.Items.Length && _layout.Items[item].Kind == LayoutItemKind.TryBegin)
             item++;
 
-        return item < _layout.Items.Count && _layout.Items[item] is { Kind: LayoutItemKind.Instructions } nextRange && nextRange.Start == target;
+        return item < _layout.Items.Length && _layout.Items[item] is { Kind: LayoutItemKind.Instructions } nextRange && nextRange.Start == target;
     }
 
     /// <summary>

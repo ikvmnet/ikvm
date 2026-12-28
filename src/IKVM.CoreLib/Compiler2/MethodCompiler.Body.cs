@@ -66,7 +66,7 @@ partial class MethodCompiler<TCompilerSystem, TCompilingClass, TJvmClassSystem, 
             EmitSharedReturn();
 
         // The generator leaves every block with a branch to the place after it. That is never reached, but there has to be an instruction.
-        var needsBranchTarget = !_hasReturnLabel && (LocksClass || _layout.Items[_layout.Items.Count - 1].Kind == LayoutItemKind.TryEnd);
+        var needsBranchTarget = !_hasReturnLabel && (LocksClass || _layout.Items[_layout.Items.Length - 1].Kind == LayoutItemKind.TryEnd);
 
         // The generators of .NET 8 and of ikvmc compute the size of the stack from what is pushed, and forget the exception that a catch handler
         // only drops. With ldnull they count one value.
@@ -212,7 +212,7 @@ partial class MethodCompiler<TCompilerSystem, TCompilingClass, TJvmClassSystem, 
     /// </summary>
     void CompileItems()
     {
-        for (_layoutIndex = 0; _layoutIndex < _layout.Items.Count; _layoutIndex++)
+        for (_layoutIndex = 0; _layoutIndex < _layout.Items.Length; _layoutIndex++)
         {
             var item = _layout.Items[_layoutIndex];
             switch (item.Kind)
@@ -308,7 +308,7 @@ partial class MethodCompiler<TCompilerSystem, TCompilingClass, TJvmClassSystem, 
     int CompileNext(int index, int combineEnd)
     {
         // a finally handler releases the lock instead of this instruction and the monitorexit after it
-        if (_layout.RemovedReleases.Contains(index))
+        if (_layout.IsRemovedRelease(index))
             return 2;
 
         // the value has never come here

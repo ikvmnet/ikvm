@@ -200,7 +200,7 @@ partial class MethodCompiler<TCompilerSystem, TCompilingClass, TJvmClassSystem, 
             OpCode.Pop => true,
 
             // null can replace an object in the variable
-            OpCode.Astore => _analysis.GetStack(mergePoint)[0].Type.Kind != JvmTypeKind.Null && _getStoredLoadCount(index) == 0,
+            OpCode.Astore => _analysis.GetStack(mergePoint)[0].Type.Kind != JvmTypeKind.Null && _variables.GetLoadCount(_analysis[index].Variable) == 0,
             _ => false,
         };
     }

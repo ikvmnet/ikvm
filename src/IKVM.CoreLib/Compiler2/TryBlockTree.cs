@@ -1,8 +1,4 @@
-﻿using System.Collections.Generic;
-
-using IKVM.CoreLib.CodeAnalysis;
-
-namespace IKVM.CoreLib.Compiler2;
+﻿namespace IKVM.CoreLib.Compiler2;
 
 /// <summary>
 /// The try blocks of a method. Each has a number, and is nested in another one or in the method itself, which is block 0.
@@ -15,71 +11,47 @@ sealed class TryBlockTree
     /// </summary>
     public const int Method = 0;
 
-    readonly JvmExceptionTableEntry[] _exceptionTable;
-    readonly List<TryBlock> _blocks;
+    readonly TryBlock[] _blocks;
 
     /// <summary>
-    /// The instructions at which another block becomes the innermost one, in the order of the code, and that block.
+    /// The number of the innermost block that each instruction is in. It is empty if the method has no try block.
     /// </summary>
-    readonly List<(int InstructionIndex, int Block)> _borders;
+    readonly int[] _innermostBlocks;
 
     /// <summary>
     /// Initializes a new instance.
     /// </summary>
-    /// <param name="exceptionTable"></param>
     /// <param name="blocks">The blocks by their number. A block comes before those in it.</param>
-    /// <param name="borders">The instructions at which another block becomes the innermost one, in the order of the code, and that block.</param>
-    public TryBlockTree(JvmExceptionTableEntry[] exceptionTable, List<TryBlock> blocks, List<(int InstructionIndex, int Block)> borders)
+    /// <param name="innermostBlocks">The number of the innermost block that each instruction is in, also for the end of the code.</param>
+    public TryBlockTree(TryBlock[] blocks, int[] innermostBlocks)
     {
-        _exceptionTable = exceptionTable;
         _blocks = blocks;
-        _borders = borders;
+        _innermostBlocks = innermostBlocks;
     }
 
     /// <summary>
     /// Gets the tree of a method without try blocks.
     /// </summary>
-    public static TryBlockTree Empty { get; } = new([], [default], []);
+    public static TryBlockTree Empty { get; } = new([default], []);
 
     /// <summary>
     /// Gets the number of blocks with the method itself.
     /// </summary>
-    public int Count => _blocks.Count;
+    public int Count => _blocks.Length;
 
     /// <summary>
     /// Gets a block.
     /// </summary>
     /// <param name="block"></param>
     /// <returns></returns>
-    public TryBlock this[int block] => _blocks[block];
-
-    /// <summary>
-    /// Gets the entry of the exception table that a block comes from.
-    /// </summary>
-    /// <param name="block"></param>
-    /// <returns></returns>
-    public JvmExceptionTableEntry GetEntry(int block) => _exceptionTable[_blocks[block].Entry];
+    public ref readonly TryBlock this[int block] => ref _blocks[block];
 
     /// <summary>
     /// Gets the number of the innermost block that an instruction is in.
     /// </summary>
     /// <param name="index"></param>
     /// <returns></returns>
-    public int GetBlock(int index)
-    {
-        // the last border that isn't after the instruction
-        int low = 0, high = _borders.Count;
-        while (low < high)
-        {
-            var middle = (low + high) / 2;
-            if (_borders[middle].InstructionIndex <= index)
-                low = middle + 1;
-            else
-                high = middle;
-        }
-
-        return low == 0 ? Method : _borders[low - 1].Block;
-    }
+    public int GetBlock(int index) => _innermostBlocks.Length == 0 ? Method : _innermostBlocks[index];
 
     /// <summary>
     /// Gets whether a try block begins or ends directly before an instruction.

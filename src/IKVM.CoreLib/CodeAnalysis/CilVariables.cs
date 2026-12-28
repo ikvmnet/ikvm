@@ -332,6 +332,19 @@ sealed class CilVariables<TJvmVerifierSystem, TJvmType> : IDisposable
     public int GetLoadCount(CilVariable variable) => Get(GetRepresentative(variable)).LoadCount;
 
     /// <summary>
+    /// Gets how many instructions load each variable, by its number.
+    /// </summary>
+    /// <returns></returns>
+    public int[] GetLoadCounts()
+    {
+        var counts = new int[_variables.Count];
+        for (var i = 1; i < counts.Length; i++)
+            counts[i] = GetLoadCount(new(i));
+
+        return counts;
+    }
+
+    /// <summary>
     /// Gets the variable in which null has to be stored if the Java code stores it in a variable that is never loaded. Returns
     /// <see cref="CilVariable.None"/> if there is none.
     /// </summary>
