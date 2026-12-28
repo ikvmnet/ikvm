@@ -114,6 +114,18 @@ namespace IKVM.Runtime
             return java.lang.invoke.MethodType.methodType(context.ClassLoaderFactory.GetJavaTypeFromType(mi.ReturnType).ClassObject, types);
         }
 
+        /// <summary>
+        /// Gets whether objects of the given type have to be created by the call of their constructor. The handle of a
+        /// constructor normally allocates the object and then calls the constructor on it, but a string can't be
+        /// allocated like that, and a delegate only on .NET Framework.
+        /// </summary>
+        /// <param name="type"></param>
+        /// <returns></returns>
+        internal static bool RequiresNewobj(RuntimeJavaType type)
+        {
+            return type == type.Context.JavaBase.TypeOfJavaLangString || type.TypeAsBaseType.IsSubclassOf(typeof(MulticastDelegate));
+        }
+
         internal sealed class DynamicMethodBuilder
         {
 
@@ -345,10 +357,11 @@ namespace IKVM.Runtime
 
                 var tw = mw.DeclaringType;
                 var owner = tw.TypeAsBaseType;
+                var newobj = mw.IsConstructor && RequiresNewobj(tw);
                 var dm = new DynamicMethodBuilder(context, "MemberName:" + mw.DeclaringType.Name + "::" + mw.Name + mw.Signature, type, null, mw.HasCallerID ? DynamicCallerIDProvider.Instance : null, null, owner, true);
                 for (int i = 0, count = type.parameterCount(); i < count; i++)
                 {
-                    if (i == 0 && !mw.IsStatic && (tw.IsGhost || tw.IsNonPrimitiveValueType || tw.IsRemapped) && (!mw.IsConstructor || tw != context.JavaBase.TypeOfJavaLangString))
+                    if (i == 0 && !mw.IsStatic && (tw.IsGhost || tw.IsNonPrimitiveValueType || tw.IsRemapped) && !newobj)
                     {
                         if (tw.IsGhost || tw.IsNonPrimitiveValueType)
                         {
@@ -408,6 +421,10 @@ namespace IKVM.Runtime
                         context.JavaBase.TypeOfCliSystemObject.GetMethod(mw.Name, mw.Signature, false).EmitCall(dm.ilgen);
                     }
                 }
+                else if (newobj)
+                {
+                    dm.Newobj(mw);
+                }
                 else if (doDispatch && !mw.IsStatic)
                 {
                     dm.Callvirt(mw);
@@ -457,6 +474,11 @@ namespace IKVM.Runtime
             internal void Callvirt(RuntimeJavaMethod mw)
             {
                 mw.EmitCallvirt(ilgen);
+            }
+
+            internal void Newobj(RuntimeJavaMethod mw)
+            {
+                mw.EmitNewobj(ilgen);
             }
 
             internal void CallDelegate(Type delegateType)
