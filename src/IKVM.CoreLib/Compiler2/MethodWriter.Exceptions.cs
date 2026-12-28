@@ -12,7 +12,7 @@ namespace IKVM.CoreLib.Compiler2;
 /// Exceptions: some of .NET stand for others of Java, so they are mapped when they are caught, and mapped back when they are thrown again.
 /// </para>
 /// </remarks>
-partial class MethodCompiler<TCompilerSystem, TCompilingClass, TJvmClassSystem, TJvmVerifierSystem, TJvmLinkerSystem, TJvmClass, TJvmClassMethod, TJvmType, TJvmMember, TJvmField, TJvmMethod, TCodeEmitter, TClrType, TClrField, TClrMethod, TLabel, TLocal>
+partial class MethodWriter<TCompilerSystem, TCompilingClass, TJvmClassSystem, TJvmVerifierSystem, TJvmLinkerSystem, TJvmClass, TJvmClassMethod, TJvmType, TJvmMember, TJvmField, TJvmMethod, TCodeEmitter, TClrType, TClrField, TClrMethod, TLabel, TLocal>
 {
 
     /// <summary>
@@ -124,7 +124,7 @@ partial class MethodCompiler<TCompilerSystem, TCompilingClass, TJvmClassSystem, 
     void CompileThrow(int index)
     {
         // an exception that is thrown again may stand for one of .NET, which goes on as what it was. A new one can't
-        if (GetProducer(_analysis.GetIncomingStack(index).Top) is not { OpCode: OpCode.InvokeSpecial } producer || _classFile.GetMethodref(producer.ConstantIndex).Name != "<init>")
+        if (_analysis.GetProducer(_analysis.GetIncomingStack(index).Top) is not { OpCode: OpCode.InvokeSpecial } producer || _classFile.GetMethodref(producer.ConstantIndex).Name != "<init>")
             EmitCall(HelperMethod.UnmapException);
 
         KeepThisAlive(index);

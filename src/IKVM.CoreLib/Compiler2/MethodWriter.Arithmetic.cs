@@ -12,7 +12,7 @@ namespace IKVM.CoreLib.Compiler2;
 /// Numbers: constants, arithmetic, conversions and comparisons. .NET computes like Java, except for a few details.
 /// </para>
 /// </remarks>
-partial class MethodCompiler<TCompilerSystem, TCompilingClass, TJvmClassSystem, TJvmVerifierSystem, TJvmLinkerSystem, TJvmClass, TJvmClassMethod, TJvmType, TJvmMember, TJvmField, TJvmMethod, TCodeEmitter, TClrType, TClrField, TClrMethod, TLabel, TLocal>
+partial class MethodWriter<TCompilerSystem, TCompilingClass, TJvmClassSystem, TJvmVerifierSystem, TJvmLinkerSystem, TJvmClass, TJvmClassMethod, TJvmType, TJvmMember, TJvmField, TJvmMethod, TCodeEmitter, TClrType, TClrField, TClrMethod, TLabel, TLocal>
 {
 
     /// <summary>
@@ -120,7 +120,7 @@ partial class MethodCompiler<TCompilerSystem, TCompilingClass, TJvmClassSystem, 
     /// </summary>
     /// <param name="divisor"></param>
     /// <returns></returns>
-    bool IsHarmlessDivisor(in OperandStackEntry<TJvmType> divisor) => GetProducer(divisor) is { Int32Constant: not (null or 0 or -1) } or { Int64Constant: not (null or 0 or -1) };
+    bool IsHarmlessDivisor(in OperandStackEntry<TJvmType> divisor) => _analysis.GetProducer(divisor) is { Int32Constant: not (null or 0 or -1) } or { Int64Constant: not (null or 0 or -1) };
 
     /// <summary>
     /// Writes a shift. In .NET the result is undefined if the distance is too large (ECMA-335 III.3.58).
@@ -130,7 +130,7 @@ partial class MethodCompiler<TCompilerSystem, TCompilingClass, TJvmClassSystem, 
     /// <param name="mask">The bits of the distance that count in Java.</param>
     void CompileShift(in OperandStackEntry<TJvmType> distance, ILOpCode opCode, int mask)
     {
-        var isInRange = GetProducer(distance) is { Int32Constant: >= 0 and var constant } && constant <= mask;
+        var isInRange = _analysis.GetProducer(distance) is { Int32Constant: >= 0 and var constant } && constant <= mask;
         if (!isInRange)
         {
             _il.EmitLdc_I4(mask);

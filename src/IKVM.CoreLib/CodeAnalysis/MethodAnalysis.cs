@@ -93,6 +93,20 @@ sealed class MethodAnalysis<TJvmType>
     /// <returns></returns>
     public ReadOnlySpan<OperandConversion<TJvmType>> GetConversions(int index) => new(_conversions, _states[index].FirstConversionIndex, _states[index].ConversionCount);
 
+    /// <summary>
+    /// Gets the instruction that has pushed a value, or <c>null</c> if there can be several.
+    /// </summary>
+    /// <param name="entry"></param>
+    /// <returns></returns>
+    public JvmInstruction? GetProducer(in OperandStackEntry<TJvmType> entry) => entry.Producer == OperandStackEntry<TJvmType>.UnknownProducer ? null : Code[entry.Producer];
+
+    /// <summary>
+    /// Gets whether an instruction can't be executed several times while the method runs, because nothing branches to an instruction before it.
+    /// </summary>
+    /// <param name="index"></param>
+    /// <returns></returns>
+    public bool IsExecutedOnce(int index) => MergePoints.IsEmpty || index < MergePoints[0].InstructionIndex;
+
     #endregion
 
     #region Merge points

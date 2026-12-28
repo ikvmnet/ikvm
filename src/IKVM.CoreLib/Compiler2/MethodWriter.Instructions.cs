@@ -12,7 +12,7 @@ namespace IKVM.CoreLib.Compiler2;
 /// Single instructions.
 /// </para>
 /// </remarks>
-partial class MethodCompiler<TCompilerSystem, TCompilingClass, TJvmClassSystem, TJvmVerifierSystem, TJvmLinkerSystem, TJvmClass, TJvmClassMethod, TJvmType, TJvmMember, TJvmField, TJvmMethod, TCodeEmitter, TClrType, TClrField, TClrMethod, TLabel, TLocal>
+partial class MethodWriter<TCompilerSystem, TCompilingClass, TJvmClassSystem, TJvmVerifierSystem, TJvmLinkerSystem, TJvmClass, TJvmClassMethod, TJvmType, TJvmMember, TJvmField, TJvmMethod, TCodeEmitter, TClrType, TClrField, TClrMethod, TLabel, TLocal>
 {
 
     /// <summary>
@@ -90,7 +90,7 @@ partial class MethodCompiler<TCompilerSystem, TCompilingClass, TJvmClassSystem, 
                 CompileComparison(instruction.OpCode);
                 break;
 
-            case OpCode.Goto when IsEndlessLoop(index):
+            case OpCode.Goto when _code.IsEndlessLoop(index):
                 LoopForever(index);
                 break;
             case OpCode.Goto:

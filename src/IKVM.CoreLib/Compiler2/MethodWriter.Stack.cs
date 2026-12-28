@@ -12,7 +12,7 @@ namespace IKVM.CoreLib.Compiler2;
 /// The operand stack: moves values between the evaluation stack and CIL variables. In compiler books this is called spilling and reloading.
 /// </para>
 /// </remarks>
-partial class MethodCompiler<TCompilerSystem, TCompilingClass, TJvmClassSystem, TJvmVerifierSystem, TJvmLinkerSystem, TJvmClass, TJvmClassMethod, TJvmType, TJvmMember, TJvmField, TJvmMethod, TCodeEmitter, TClrType, TClrField, TClrMethod, TLabel, TLocal>
+partial class MethodWriter<TCompilerSystem, TCompilingClass, TJvmClassSystem, TJvmVerifierSystem, TJvmLinkerSystem, TJvmClass, TJvmClassMethod, TJvmType, TJvmMember, TJvmField, TJvmMethod, TCodeEmitter, TClrType, TClrField, TClrMethod, TLabel, TLocal>
 {
 
     /// <summary>
@@ -135,7 +135,7 @@ partial class MethodCompiler<TCompilerSystem, TCompilingClass, TJvmClassSystem, 
     {
         if (IsThis(entry))
             EmitLoad(CilVariable.FromParameter(0));
-        else if (GetProducer(entry) is { IsNumericConstant: true } constant)
+        else if (_analysis.GetProducer(entry) is { IsNumericConstant: true } constant)
             EmitNumber(constant);
         else if (!TryPushWithoutVariable(entry.Type))
             _il.Emit(ILOpCode.Ldloc, GetLocal(entry));
@@ -146,7 +146,7 @@ partial class MethodCompiler<TCompilerSystem, TCompilingClass, TJvmClassSystem, 
     /// </summary>
     /// <param name="entry"></param>
     /// <returns></returns>
-    bool CanBeRepeated(in OperandStackEntry<TJvmType> entry) => IsThis(entry) || GetProducer(entry) is { OpCode: OpCode.AconstNull } or { IsNumericConstant: true };
+    bool CanBeRepeated(in OperandStackEntry<TJvmType> entry) => IsThis(entry) || _analysis.GetProducer(entry) is { OpCode: OpCode.AconstNull } or { IsNumericConstant: true };
 
     /// <summary>
     /// Pops the values of the whole stack into the CIL variables that a merge point has for them.

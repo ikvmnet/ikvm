@@ -14,7 +14,7 @@ namespace IKVM.CoreLib.Compiler2;
 /// Calls. The type system writes the instruction that calls a method, this file what is around it.
 /// </para>
 /// </remarks>
-partial class MethodCompiler<TCompilerSystem, TCompilingClass, TJvmClassSystem, TJvmVerifierSystem, TJvmLinkerSystem, TJvmClass, TJvmClassMethod, TJvmType, TJvmMember, TJvmField, TJvmMethod, TCodeEmitter, TClrType, TClrField, TClrMethod, TLabel, TLocal>
+partial class MethodWriter<TCompilerSystem, TCompilingClass, TJvmClassSystem, TJvmVerifierSystem, TJvmLinkerSystem, TJvmClass, TJvmClassMethod, TJvmType, TJvmMember, TJvmField, TJvmMethod, TCodeEmitter, TClrType, TClrField, TClrMethod, TLabel, TLocal>
 {
 
     /// <summary>
@@ -303,19 +303,12 @@ partial class MethodCompiler<TCompilerSystem, TCompilingClass, TJvmClassSystem, 
     /// <returns></returns>
     bool TryCompileIntrinsic(int index, TJvmMethod method)
     {
-        if (!_system.IsIntrinsic(method) || !_system.EmitIntrinsic(method, _compilingClass, _il, _member, _classFile, GetArguments(index), IsExecutedOnce(index)))
+        if (!_system.IsIntrinsic(method) || !_system.EmitIntrinsic(method, _compilingClass, _il, _member, _classFile, GetArguments(index), _analysis.IsExecutedOnce(index)))
             return false;
 
         Round(_types.GetVerificationType(_system.GetReturnType(method)));
         return true;
     }
-
-    /// <summary>
-    /// Gets whether an instruction can't be executed several times while the method runs, because nothing branches to an instruction before it.
-    /// </summary>
-    /// <param name="index"></param>
-    /// <returns></returns>
-    bool IsExecutedOnce(int index) => _analysis.MergePoints.IsEmpty || index < _analysis.MergePoints[0].InstructionIndex;
 
     /// <summary>
     /// Gets what is known about the arguments of a call. The object of an instance method or a constructor comes first.
@@ -330,7 +323,7 @@ partial class MethodCompiler<TCompilerSystem, TCompilingClass, TJvmClassSystem, 
         for (var i = 0; i < arguments.Length; i++)
         {
             var entry = stack[arguments.Length - 1 - i];
-            arguments[i] = new(entry.Type.IsObject ? _types.GetVerificationType(entry.Type.Type!) : entry.Type, GetProducer(entry));
+            arguments[i] = new(entry.Type.IsObject ? _types.GetVerificationType(entry.Type.Type!) : entry.Type, _analysis.GetProducer(entry));
         }
 
         return arguments;

@@ -17,7 +17,7 @@ namespace IKVM.CoreLib.Compiler2;
 /// afterwards.
 /// </para>
 /// </remarks>
-partial class MethodCompiler<TCompilerSystem, TCompilingClass, TJvmClassSystem, TJvmVerifierSystem, TJvmLinkerSystem, TJvmClass, TJvmClassMethod, TJvmType, TJvmMember, TJvmField, TJvmMethod, TCodeEmitter, TClrType, TClrField, TClrMethod, TLabel, TLocal>
+partial class MethodWriter<TCompilerSystem, TCompilingClass, TJvmClassSystem, TJvmVerifierSystem, TJvmLinkerSystem, TJvmClass, TJvmClassMethod, TJvmType, TJvmMember, TJvmField, TJvmMethod, TCodeEmitter, TClrType, TClrField, TClrMethod, TLabel, TLocal>
 {
 
     /// <summary>
@@ -26,11 +26,6 @@ partial class MethodCompiler<TCompilerSystem, TCompilingClass, TJvmClassSystem, 
     /// <param name="IsDefined">Whether there is one, because something branches there.</param>
     /// <param name="Label"></param>
     readonly record struct InstructionLabel(bool IsDefined, TLabel Label);
-
-    /// <summary>
-    /// How many instructions <see cref="IsEndlessLoop"/> looks at.
-    /// </summary>
-    const int MaxLoopLength = 100;
 
     readonly ArrayBuilder<InstructionLabel> _labels = new();
 
@@ -229,23 +224,6 @@ partial class MethodCompiler<TCompilerSystem, TCompilingClass, TJvmClassSystem, 
             item++;
 
         return item < _layout.Items.Length && _layout.Items[item] is { Kind: LayoutItemKind.Instructions } nextRange && nextRange.Start == target;
-    }
-
-    /// <summary>
-    /// Gets whether a goto leads back to itself through others. One that leads to itself directly is an ordinary branch.
-    /// </summary>
-    /// <param name="index"></param>
-    /// <returns></returns>
-    bool IsEndlessLoop(int index)
-    {
-        var next = _code[index].BranchTarget;
-        if (next == index)
-            return false;
-
-        for (var i = 0; i < MaxLoopLength && next != index && _code[next].OpCode is OpCode.Goto or OpCode.Nop; i++)
-            next = _code[next].OpCode == OpCode.Goto ? _code[next].BranchTarget : next + 1;
-
-        return next == index;
     }
 
     /// <summary>

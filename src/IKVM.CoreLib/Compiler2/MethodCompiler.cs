@@ -22,23 +22,11 @@ namespace IKVM.CoreLib.Compiler2;
 /// assertions if the class is compiled without them. Its result is <see cref="MethodAnalysis{TJvmType}"/>.
 /// </item>
 /// <item><see cref="MethodLayout{TJvmType}"/> says in which order the instructions are written, and turns the exception table into try blocks.</item>
-/// <item>Then this class writes the CIL, one instruction of the Java code after the other. Each of its files is about one topic.</item>
+/// <item>
+/// <see cref="MethodWriter{TCompilerSystem, TCompilingClass, TJvmClassSystem, TJvmVerifierSystem, TJvmLinkerSystem, TJvmClass, TJvmClassMethod, TJvmType, TJvmMember, TJvmField, TJvmMethod, TCodeEmitter, TClrType, TClrField, TClrMethod, TLabel, TLocal}"/>
+/// writes the CIL.
+/// </item>
 /// </list>
-/// <para>
-/// Methods whose names begin with Compile write an instruction of the Java code, or a part of the method. Those that begin with Emit write a
-/// few CIL instructions and don't look at the Java code. Those that get an emitter as an argument are also used for stubs, which are methods of
-/// their own.
-/// </para>
-/// <para>
-/// The compiler asks the type system about Java types and about .NET, and writes the code itself. Only what is special about a type, a field
-/// or a method is written by the type system, into the same generator. What the code needs outside of the method goes into the class that is
-/// being compiled.
-/// </para>
-/// <para>
-/// Two things only exist in IKVM. A ghost interface is one that a .NET type has for Java, although it doesn't implement it in .NET, such as
-/// java.lang.CharSequence for System.String. And map.xml is the file that ties the class library to .NET. A remapped class stands for a .NET
-/// class because of it, and the call of one method can be replaced by that of another one.
-/// </para>
 /// <para>
 /// One object compiles one method after the other. They needn't be all methods of the class.
 /// </para>
@@ -60,7 +48,7 @@ namespace IKVM.CoreLib.Compiler2;
 /// <typeparam name="TClrMethod">The representation of a .NET method or constructor.</typeparam>
 /// <typeparam name="TLabel">The label of a place in the CIL.</typeparam>
 /// <typeparam name="TLocal">A local variable in the CIL.</typeparam>
-sealed partial class MethodCompiler<TCompilerSystem, TCompilingClass, TJvmClassSystem, TJvmVerifierSystem, TJvmLinkerSystem, TJvmClass, TJvmClassMethod, TJvmType, TJvmMember, TJvmField, TJvmMethod, TCodeEmitter, TClrType, TClrField, TClrMethod, TLabel, TLocal> : IDisposable
+sealed class MethodCompiler<TCompilerSystem, TCompilingClass, TJvmClassSystem, TJvmVerifierSystem, TJvmLinkerSystem, TJvmClass, TJvmClassMethod, TJvmType, TJvmMember, TJvmField, TJvmMethod, TCodeEmitter, TClrType, TClrField, TClrMethod, TLabel, TLocal> : IDisposable
     where TCompilerSystem : struct, IJvmCompilerSystem<TCompilingClass, TJvmVerifierSystem, TJvmLinkerSystem, TJvmType, TJvmMember, TJvmField, TJvmMethod, TCodeEmitter, TClrType, TClrField, TClrMethod>, IClrCompilerSystem<TCodeEmitter, TClrType, TClrMethod>
     where TCompilingClass : class, ICompilingClass<TJvmType, TJvmMethod, TCodeEmitter, TClrType, TClrField, TClrMethod>
     where TJvmClassSystem : struct, IJvmClassSystem<TJvmClass, TJvmClassMethod>
@@ -80,66 +68,11 @@ sealed partial class MethodCompiler<TCompilerSystem, TCompilingClass, TJvmClassS
 
     readonly TCompilerSystem _system;
     readonly TJvmClassSystem _classSystem;
-    readonly TJvmLinkerSystem _linker;
-    readonly TCompilingClass _compilingClass;
-    readonly TJvmType _currentClass;
-    readonly TJvmType? _hostClass;
     readonly ClassFile<TJvmLinkerSystem, TJvmType, TJvmMember, TJvmField, TJvmMethod> _classFile;
-    readonly CompilerOptions _options;
 
     readonly BytecodeDecoder<TJvmClassSystem, TJvmClass, TJvmClassMethod> _decoder;
     readonly MethodAnalyzer<TJvmClassSystem, TJvmVerifierSystem, TJvmLinkerSystem, TJvmClass, TJvmClassMethod, TJvmType, TJvmMember, TJvmField, TJvmMethod> _analyzer;
-    readonly VerificationTypeSystem<TJvmVerifierSystem, TJvmType> _types;
-
-    #region Method
-
-    /// <summary>
-    /// The method that is being compiled, in the type system.
-    /// </summary>
-    TJvmMethod _member = null!;
-
-    /// <summary>
-    /// The method that is being compiled, in the class file.
-    /// </summary>
-    TJvmClassMethod _method;
-
-    /// <summary>
-    /// The types of the parameters of the method, without the object of an instance method.
-    /// </summary>
-    TJvmType[] _parameterTypes = [];
-
-    /// <summary>
-    /// The type of the result of the method, which can be void.
-    /// </summary>
-    TJvmType _returnType = default!;
-
-    /// <summary>
-    /// Whether the method is a compiled lambda form, which is a part of a method handle. It has the access rights of its caller, not those of its
-    /// class.
-    /// </summary>
-    bool _isLambdaForm;
-
-    /// <summary>
-    /// What the CIL of the method is written to.
-    /// </summary>
-    TCodeEmitter _il = null!;
-
-    /// <summary>
-    /// What the analyzer has found out about the method.
-    /// </summary>
-    MethodAnalysis<TJvmType> _analysis = null!;
-
-    /// <summary>
-    /// The instructions of the method.
-    /// </summary>
-    JvmCode _code = null!;
-
-    /// <summary>
-    /// The order in which the instructions of the method are written, with its try blocks.
-    /// </summary>
-    MethodLayout<TJvmType> _layout = null!;
-
-    #endregion
+    readonly MethodWriter<TCompilerSystem, TCompilingClass, TJvmClassSystem, TJvmVerifierSystem, TJvmLinkerSystem, TJvmClass, TJvmClassMethod, TJvmType, TJvmMember, TJvmField, TJvmMethod, TCodeEmitter, TClrType, TClrField, TClrMethod, TLabel, TLocal> _writer;
 
     /// <summary>
     /// Initializes a new instance.
@@ -157,16 +90,11 @@ sealed partial class MethodCompiler<TCompilerSystem, TCompilingClass, TJvmClassS
     {
         _system = system;
         _classSystem = classSystem;
-        _linker = classFile.TypeSystem;
-        _compilingClass = compilingClass;
-        _currentClass = currentClass;
-        _hostClass = hostClass;
         _classFile = classFile;
-        _options = options;
 
         _decoder = new(classSystem, jvmClass);
         _analyzer = new(classSystem, verifierSystem, jvmClass, currentClass, hostClass, classFile, options.EmitsSymbols);
-        _types = _analyzer.Types;
+        _writer = new(system, classSystem, compilingClass, currentClass, hostClass, classFile, _analyzer, options);
     }
 
     /// <summary>
@@ -199,7 +127,7 @@ sealed partial class MethodCompiler<TCompilerSystem, TCompilingClass, TJvmClassS
             events.DecodeStop();
 
             events.AnalyzeStart();
-            var analysis = _analyzer.Analyze(code, method, _linker.GetParameters(member), _linker.GetReturnType(member));
+            var analysis = _analyzer.Analyze(code, method, _system.GetParameters(member), _system.GetReturnType(member));
             events.AnalyzeStop();
 
             events.LayoutStart();
@@ -207,18 +135,18 @@ sealed partial class MethodCompiler<TCompilerSystem, TCompilingClass, TJvmClassS
             events.LayoutStop();
 
             events.WriteStart();
-            Write(layout, member, method, il);
+            _writer.Write(layout, member, method, il);
             events.WriteStop();
         }
         catch (MalformedAttributeException e)
         {
             error = new ClassFormatException("{0}", e.Message);
-            EmitThrow(il, "java.lang.ClassFormatError", error.Message);
+            _writer.WriteError(il, "java.lang.ClassFormatError", error.Message);
         }
         catch (BytecodeVerificationException e)
         {
             error = new VerifyException(e.Message);
-            EmitThrow(il, "java.lang.VerifyError", error.Message);
+            _writer.WriteError(il, "java.lang.VerifyError", error.Message);
         }
 
         if (tracesMethods)
@@ -228,84 +156,13 @@ sealed partial class MethodCompiler<TCompilerSystem, TCompilingClass, TJvmClassS
     }
 
     /// <summary>
-    /// Writes the CIL of a method.
-    /// </summary>
-    /// <param name="layout"></param>
-    /// <param name="member">The method in the type system.</param>
-    /// <param name="method">The method in the class file.</param>
-    /// <param name="il"></param>
-    void Write(MethodLayout<TJvmType> layout, TJvmMethod member, TJvmClassMethod method, TCodeEmitter il)
-    {
-        _member = member;
-        _method = method;
-        _parameterTypes = _linker.GetParameters(member);
-        _returnType = _linker.GetReturnType(member);
-        _isLambdaForm = _classSystem.IsLambdaForm(method);
-        _il = il;
-        _layout = layout;
-        _analysis = layout.Analysis;
-        _code = _analysis.Code;
-
-        ResetMethodState();
-        CompileBody();
-    }
-
-    /// <summary>
-    /// Resets what all files of this class keep about a method.
-    /// </summary>
-    void ResetMethodState()
-    {
-        _sharedLocals.Clear();
-        _localNumbers.Clear();
-        _localNumbers.AddDefault(_analysis.LoadCounts.Length);
-        ResetLabels();
-        ResetLines();
-        FindConvertedArguments();
-        ResetScopes();
-        _omittedExceptionCount = 0;
-        _dropsUnmappedException = false;
-        _removedMergePoint = null;
-        _hasReturnLabel = false;
-        _replacedMethods = _system.GetReplacedMethods(_member);
-        _callSites.Clear();
-    }
-
-    /// <summary>
     /// Returns the rented arrays to the pool. The object can still be used.
     /// </summary>
     public void Dispose()
     {
         _decoder.Dispose();
         _analyzer.Dispose();
-        _localNumbers.Dispose();
-        _sharedLocals.Dispose();
-        _labels.Dispose();
-        _areArgumentsConverted.Dispose();
-        _conversions.Dispose();
-        _entries.Dispose();
-        _lines.Dispose();
+        _writer.Dispose();
     }
-
-    #region Values
-
-    /// <summary>
-    /// Gets the instruction that has pushed a value, or <c>null</c> if there can be several.
-    /// </summary>
-    /// <param name="entry"></param>
-    /// <returns></returns>
-    JvmInstruction? GetProducer(in OperandStackEntry<TJvmType> entry) => entry.Producer == OperandStackEntry<TJvmType>.UnknownProducer ? null : _code[entry.Producer];
-
-    /// <summary>
-    /// Gets whether a value is certain to be "this" of an instance method, and a constructor has called another one before.
-    /// </summary>
-    /// <param name="entry"></param>
-    /// <returns></returns>
-    bool IsThis(in OperandStackEntry<TJvmType> entry) =>
-        !_classSystem.IsStatic(_method)
-        && !_code.StoresIntoLocal0
-        && GetProducer(entry) is { OpCode: ByteCode.OpCode.Aload, LocalIndex: 0 }
-        && entry.Type.IsObject;
-
-    #endregion
 
 }

@@ -13,6 +13,11 @@ namespace IKVM.CoreLib.CodeAnalysis;
 sealed class JvmCode
 {
 
+    /// <summary>
+    /// How many instructions <see cref="IsEndlessLoop"/> looks at.
+    /// </summary>
+    const int MaxLoopLength = 100;
+
     readonly JvmInstruction[] _instructions;
     readonly JvmSwitchCase[] _switchTargets;
     readonly JvmExceptionTableEntry[] _exceptionTable;
@@ -158,6 +163,23 @@ sealed class JvmCode
     /// <param name="index"></param>
     /// <returns></returns>
     public int GetIncomingBranchCount(int index) => _incomingBranchCounts[index];
+
+    /// <summary>
+    /// Gets whether a goto leads back to itself through others. One that leads to itself directly is an ordinary branch.
+    /// </summary>
+    /// <param name="index"></param>
+    /// <returns></returns>
+    public bool IsEndlessLoop(int index)
+    {
+        var next = _instructions[index].BranchTarget;
+        if (next == index)
+            return false;
+
+        for (var i = 0; i < MaxLoopLength && next != index && _instructions[next].OpCode is OpCode.Goto or OpCode.Nop; i++)
+            next = _instructions[next].OpCode == OpCode.Goto ? _instructions[next].BranchTarget : next + 1;
+
+        return next == index;
+    }
 
     #endregion
 
