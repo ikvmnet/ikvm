@@ -17,10 +17,9 @@ namespace IKVM.CoreLib.Compiler2;
 /// <list type="number">
 /// <item>
 /// <see cref="BytecodeVerifier{TJvmVerifierSystem, TJvmLinkerSystem, TJvmType, TJvmMember, TJvmField, TJvmMethod}"/> decodes and verifies the
-/// Java code, and finds out the types of all values.
+/// Java code. On the way it finds out the types of all values and which variables the CIL needs.
 /// </item>
 /// <item><see cref="AssertionRemover"/> removes assertions, if the class is compiled without them.</item>
-/// <item><see cref="LocalVariableSplitter{TJvmVerifierSystem, TJvmType}"/> finds out which variables the CIL needs.</item>
 /// <item><see cref="LocalVariableScopes{TJvmVerifierSystem, TJvmType}"/> gives them names, if there is a debugger that shows them.</item>
 /// <item><see cref="MethodLayoutBuilder"/> turns the exception table into try blocks.</item>
 /// <item>Then this class writes the CIL, one instruction of the Java code after the other. Each of its files is about one topic.</item>
@@ -84,14 +83,17 @@ sealed partial class MethodCompiler<TCompilerSystem, TCompilingClass, TJvmVerifi
     readonly BytecodeVerifier<TJvmVerifierSystem, TJvmLinkerSystem, TJvmType, TJvmMember, TJvmField, TJvmMethod> _verifier;
     readonly VerificationTypeSystem<TJvmVerifierSystem, TJvmType> _types;
     readonly CilVariables<TJvmVerifierSystem, TJvmType> _variables;
-    readonly LocalVariableMap _map = new();
-    readonly LocalVariableSplitter<TJvmVerifierSystem, TJvmType> _splitter;
 
     /// <summary>
     /// Gets whether the constant with an index names the field $assertionsDisabled, and the class is compiled without assertions. It is a field so
     /// that not every method creates a delegate.
     /// </summary>
     readonly Func<int, bool> _isAssertionStatus;
+
+    /// <summary>
+    /// Is called for each instruction that is removed with an assertion. It is a field so that not every method creates a delegate.
+    /// </summary>
+    readonly Action<int> _removeInstruction;
 
     /// <summary>
     /// Gets how many instructions load the value that an instruction stores in a local variable. It is a field so that not every method creates
@@ -166,10 +168,10 @@ sealed partial class MethodCompiler<TCompilerSystem, TCompilingClass, TJvmVerifi
 
         _verifier = new(verifierSystem, currentClass, hostClass, classFile);
         _types = _verifier.Types;
-        _variables = new(_types);
-        _splitter = new(_types, _variables, _map);
+        _variables = _verifier.Variables;
         _isAssertionStatus = constantIndex => _classFile.IsDisabledAssertionStatus(_classFile.GetFieldref((ushort)constantIndex));
-        _getStoredLoadCount = instruction => _variables.GetLoadCount(_map.GetAccessedVariable(instruction));
+        _removeInstruction = RemoveInstruction;
+        _getStoredLoadCount = instruction => _variables.GetLoadCount(_analysis[instruction].Variable);
     }
 
     /// <summary>
@@ -243,7 +245,7 @@ sealed partial class MethodCompiler<TCompilerSystem, TCompilingClass, TJvmVerifi
     }
 
     /// <summary>
-    /// Finds out what the CIL of a method needs: its variables, its try blocks and the order of its instructions.
+    /// Finds out what the CIL of a method needs besides its variables: their scopes, the try blocks and the order of the instructions.
     /// </summary>
     /// <param name="member"></param>
     /// <param name="isLambdaForm"></param>
@@ -257,11 +259,10 @@ sealed partial class MethodCompiler<TCompilerSystem, TCompilingClass, TJvmVerifi
         _code = _analysis.Code;
 
         if (_analysis.UsesAssertionStatus)
-            new AssertionRemover(_analysis, _isAssertionStatus).Remove();
+            new AssertionRemover(_analysis, _isAssertionStatus, _removeInstruction).Remove();
 
         // a parameter that isn't converted needs no scope, and an exception that a debugger shows can't be left to a fault handler. So the order
-        // of these four matters
-        _splitter.Split(_analysis, _parameterTypes);
+        // of these three matters
         FindConvertedParameters();
         FindScopes();
         try
@@ -273,6 +274,16 @@ sealed partial class MethodCompiler<TCompilerSystem, TCompilingClass, TJvmVerifi
         {
             return new VerifyException(e.Message);
         }
+    }
+
+    /// <summary>
+    /// Takes the load of a local variable back that belongs to an assertion, so that nothing is stored only for it.
+    /// </summary>
+    /// <param name="index"></param>
+    void RemoveInstruction(int index)
+    {
+        if (_code[index].LoadsLocal && _analysis.GetOutgoingStack(index).Top.Type is var type && _variables.IsStoredInVariable(type) && type.Kind != JvmTypeKind.Null)
+            _variables.RemoveLoad(_analysis[index].Variable);
     }
 
     /// <summary>
@@ -310,9 +321,6 @@ sealed partial class MethodCompiler<TCompilerSystem, TCompilingClass, TJvmVerifi
     public void Dispose()
     {
         _verifier.Dispose();
-        _variables.Dispose();
-        _map.Dispose();
-        _splitter.Dispose();
         _localNumbers.Dispose();
         _sharedLocals.Dispose();
         _labels.Dispose();

@@ -86,7 +86,7 @@ partial class MethodCompiler<TCompilerSystem, TCompilingClass, TJvmVerifierSyste
     /// Adds a CIL variable for the result of the method.
     /// </summary>
     /// <returns></returns>
-    CilVariable AddReturnVariable() => _variables.AddWithValue(new(VariableOriginKind.ReturnValue), new(_returnType));
+    CilVariable AddReturnVariable() => _variables.AddWithValue(new(VariableOriginKind.ReturnValue), _types.GetVerificationType(_returnType));
 
     /// <summary>
     /// Writes the place where the method returns from inside of all try blocks.
@@ -195,7 +195,7 @@ partial class MethodCompiler<TCompilerSystem, TCompilingClass, TJvmVerifierSyste
             return true;
 
         if (instruction.OpCode == OpCode.Iinc)
-            return _variables.GetLoadCount(_map.GetAccessedVariable(index)) == 0;
+            return _variables.GetLoadCount(_analysis[index].Variable) == 0;
 
         // These only drop values. With a result, that already prevents a tail call, unless the JIT ignores it. Without one, the callers can still
         // inline the method, so EmitReturn has to know about the call.

@@ -306,7 +306,7 @@ partial class MethodCompiler<TCompilerSystem, TCompilingClass, TJvmVerifierSyste
         if (!_system.IsIntrinsic(method) || !_system.EmitIntrinsic(method, _compilingClass, _il, _member, _classFile, GetArguments(index), IsExecutedOnce(index)))
             return false;
 
-        Round(new(_system.GetReturnType(method)));
+        Round(_types.GetVerificationType(_system.GetReturnType(method)));
         return true;
     }
 
@@ -330,7 +330,7 @@ partial class MethodCompiler<TCompilerSystem, TCompilingClass, TJvmVerifierSyste
         for (var i = 0; i < arguments.Length; i++)
         {
             var entry = stack[arguments.Length - 1 - i];
-            arguments[i] = new(_types.IsObject(entry.Type) ? new(_types.GetClass(entry.Type)) : entry.Type, GetProducer(entry));
+            arguments[i] = new(entry.Type.IsObject ? _types.GetVerificationType(entry.Type.Type!) : entry.Type, GetProducer(entry));
         }
 
         return arguments;

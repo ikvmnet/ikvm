@@ -1,4 +1,6 @@
-﻿namespace IKVM.CoreLib.Compiler2;
+﻿using IKVM.CoreLib.CodeAnalysis;
+
+namespace IKVM.CoreLib.Compiler2;
 
 /// <summary>
 /// An entry of the LocalVariableTable attribute (JVMS 4.7.13): where in the code a local variable holds the value of a variable of the

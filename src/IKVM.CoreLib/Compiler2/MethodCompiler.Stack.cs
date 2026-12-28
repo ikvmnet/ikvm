@@ -162,14 +162,13 @@ partial class MethodCompiler<TCompilerSystem, TCompilingClass, TJvmVerifierSyste
 
         var index = mergePoint.StackCount;
         var isDropped = IsStackValueDropped(mergePoint.InstructionIndex);
-        var types = _analysis.GetStack(mergePoint);
-        var variables = _map.GetStackValues(mergePoint);
+        var values = _analysis.GetStack(mergePoint);
         foreach (var entry in stack)
         {
             index--;
 
             // after the merge point a value whose type is top can't be used
-            PopInto(entry.Type, isDropped || _types.IsTop(types[index]) ? CilVariable.None : variables[index]);
+            PopInto(entry.Type, isDropped || values[index].Type.IsTop ? CilVariable.None : values[index].Variable);
         }
     }
 
@@ -182,10 +181,9 @@ partial class MethodCompiler<TCompilerSystem, TCompilingClass, TJvmVerifierSyste
         if (!_layout.PassesStackInVariables(mergePoint) || IsStackValueDropped(mergePoint.InstructionIndex))
             return;
 
-        var types = _analysis.GetStack(mergePoint);
-        var variables = _map.GetStackValues(mergePoint);
-        for (var i = _omittedExceptionCount; i < variables.Length; i++)
-            PushFrom(types[i], variables[i]);
+        var values = _analysis.GetStack(mergePoint);
+        for (var i = _omittedExceptionCount; i < values.Length; i++)
+            PushFrom(values[i].Type, values[i].Variable);
     }
 
     /// <summary>
@@ -204,7 +202,7 @@ partial class MethodCompiler<TCompilerSystem, TCompilingClass, TJvmVerifierSyste
             OpCode.Pop => true,
 
             // null can replace an object in the variable
-            OpCode.Astore => _types.GetKind(_analysis.GetStack(mergePoint)[0]) != JvmTypeKind.Null && _getStoredLoadCount(index) == 0,
+            OpCode.Astore => _analysis.GetStack(mergePoint)[0].Type.Kind != JvmTypeKind.Null && _getStoredLoadCount(index) == 0,
             _ => false,
         };
     }

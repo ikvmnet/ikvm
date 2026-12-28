@@ -45,8 +45,8 @@ public class MethodAnalysisTests : VerifierTestBase
         var analysis = Verify("(I)V", code => code.New(Class("A")).Dup().Astore1().Iload0().InvokeSpecial(Method("A", "<init>", "(I)V")).Aload1().InvokeVirtual(Method("A", "draw", "()V")).Return());
 
         GetStacks(analysis).Should().Equal(
-            "", "<verifier>uninitialized", "<verifier>uninitialized <verifier>uninitialized", "<verifier>uninitialized", "<verifier>uninitialized int", "", "A", "");
-        analysis.InitializedLocals.AsSpan().ToArray().Select(i => (i.ConstructorCall, i.LocalIndex, i.Type.ToString(), i.IsThis)).Should().Equal((4, 1, "A", false));
+            "", "uninitialized(0)", "uninitialized(0) uninitialized(0)", "uninitialized(0)", "uninitialized(0) int", "", "A", "");
+        analysis.InitializedVariables.AsSpan().ToArray().Select(i => i.ConstructorCall).Should().Equal(4);
     }
 
     /// <summary>
@@ -96,7 +96,7 @@ public class MethodAnalysisTests : VerifierTestBase
 
         GetStacks(analysis).Should().Equal("", "int", "", "B", "", "Shape", "");
         analysis[5].MergePoint!.IsDeclared.Should().BeTrue();
-        TypeSystem.IsVerifierUncheckedType(analysis.GetIncomingStack(5)[0].Type.Type!).Should().BeTrue();
+        analysis.GetIncomingStack(5)[0].Type.IsUnchecked.Should().BeTrue();
         analysis.GetConversions(5).Length.Should().Be(1);
     }
 
@@ -158,10 +158,8 @@ public class MethodAnalysisTests : VerifierTestBase
     {
         using var analysis = new MethodAnalysis<TestJavaType>();
 
-        analysis.TryAddTypes(new(), localCount: 1 << 26, stackCount: 1).Should().BeFalse();
-        analysis.MergePointTypeCount.Should().Be(0);
-        analysis.TryAddTypes(new(), localCount: 2, stackCount: 1).Should().BeTrue();
-        analysis.MergePointTypeCount.Should().Be(3);
+        analysis.TryAddValues(new(), localCount: 1 << 26, stackCount: 1).Should().BeFalse();
+        analysis.TryAddValues(new(), localCount: 2, stackCount: 1).Should().BeTrue();
     }
 
 }

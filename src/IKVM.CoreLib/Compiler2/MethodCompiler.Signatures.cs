@@ -27,7 +27,7 @@ partial class MethodCompiler<TCompilerSystem, TCompilingClass, TJvmVerifierSyste
     /// </summary>
     /// <param name="type"></param>
     /// <returns></returns>
-    bool NeedsConversionFromSignature(TJvmType type) => _types.GetKind(new(type)) switch
+    bool NeedsConversionFromSignature(TJvmType type) => _types.GetVerificationType(type).Kind switch
     {
         JvmTypeKind.Byte => true,
         JvmTypeKind.Object => NeedsConversionToSignature(type),
@@ -63,7 +63,7 @@ partial class MethodCompiler<TCompilerSystem, TCompilingClass, TJvmVerifierSyste
     void ConvertResult(TJvmType returnType)
     {
         EmitConversionFromSignature(_il, returnType);
-        Round(new(returnType));
+        Round(_types.GetVerificationType(returnType));
     }
 
     /// <summary>
@@ -71,6 +71,6 @@ partial class MethodCompiler<TCompilerSystem, TCompilingClass, TJvmVerifierSyste
     /// </summary>
     /// <param name="returnType"></param>
     /// <returns></returns>
-    bool IsResultConverted(TJvmType returnType) => NeedsConversionFromSignature(returnType) || _system.UsesExtendedPrecision && _types.GetKind(new(returnType)) is JvmTypeKind.Float or JvmTypeKind.Double;
+    bool IsResultConverted(TJvmType returnType) => NeedsConversionFromSignature(returnType) || _system.UsesExtendedPrecision && _types.GetVerificationType(returnType).Kind is JvmTypeKind.Float or JvmTypeKind.Double;
 
 }

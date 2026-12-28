@@ -1,4 +1,4 @@
-﻿namespace IKVM.CoreLib.Compiler2;
+﻿namespace IKVM.CoreLib.CodeAnalysis;
 
 /// <summary>
 /// What a <see cref="CilVariable"/> holds, in terms of the Java code. Two variables with the same origin are never in use at the same time.

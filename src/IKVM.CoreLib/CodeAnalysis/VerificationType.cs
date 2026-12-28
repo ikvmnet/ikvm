@@ -1,14 +1,13 @@
 ﻿namespace IKVM.CoreLib.CodeAnalysis;
 
 /// <summary>
-/// The type of a value in a local variable or on the operand stack, as the verifier knows it (JVMS 4.10.1.2). Fields, parameters and
-/// results have such a type, too.
+/// What is known about a value in a local variable or on the operand stack: its kind, and for an object its class (JVMS 4.10.1.2).
 /// </summary>
 /// <remarks>
-/// It holds nothing but the type of the type system, which also has types for the null reference and for the values that only the verifier
-/// knows. This is no record, and two of them can't be compared with an operator, because only the type system knows whether they are the
-/// same: see <see cref="VerificationTypeSystem{TJvmVerifierSystem, TJvmType}"/>. The type with the same name in IKVM.CoreLib.Verification belongs
-/// to MethodVerifier, which the existing compiler uses.
+/// The kind stands next to the type of the type system, because almost every instruction asks for it. Two of these can't be compared with an
+/// operator, because only the type system knows whether two classes are the same: see
+/// <see cref="VerificationTypeSystem{TJvmVerifierSystem, TJvmType}.IsSame"/>. The type with the same name in IKVM.CoreLib.Verification belongs to
+/// MethodVerifier, which the existing compiler uses.
 /// </remarks>
 /// <typeparam name="TJvmType">The representation of a JVM type.</typeparam>
 readonly struct VerificationType<TJvmType>
@@ -16,12 +15,40 @@ readonly struct VerificationType<TJvmType>
 {
 
     /// <summary>
+    /// The kind of the value.
+    /// </summary>
+    public readonly JvmTypeKind Kind;
+
+    /// <summary>
+    /// Whether an object may be of another class than <see cref="Type"/>, because the verifier has only been told that it has this one. The JVM
+    /// specification treats interfaces like Object (JVMS 4.10.1.2), and a class that can't be loaded can't be compared with another one.
+    /// </summary>
+    public readonly bool IsUnchecked;
+
+    /// <summary>
+    /// For an uninitialized object the index of the instruction new that has created it, for a return address that of the instruction to go
+    /// on with. 0 for all others.
+    /// </summary>
+    public readonly int Instruction;
+
+    /// <summary>
+    /// The type in the type system. There is none for <see cref="Top"/>, for an uninitialized object and for a return address.
+    /// </summary>
+    public readonly TJvmType? Type;
+
+    /// <summary>
     /// Initializes a new instance.
     /// </summary>
+    /// <param name="kind"></param>
     /// <param name="type"></param>
-    public VerificationType(TJvmType? type)
+    /// <param name="instruction"></param>
+    /// <param name="isUnchecked"></param>
+    public VerificationType(JvmTypeKind kind, TJvmType? type, int instruction = 0, bool isUnchecked = false)
     {
+        Kind = kind;
         Type = type;
+        Instruction = instruction;
+        IsUnchecked = isUnchecked;
     }
 
     /// <summary>
@@ -30,11 +57,57 @@ readonly struct VerificationType<TJvmType>
     public static VerificationType<TJvmType> Top => default;
 
     /// <summary>
-    /// Gets the type in the type system. There is none for <see cref="Top"/>.
+    /// Gets whether no instruction can use the value.
     /// </summary>
-    public TJvmType? Type { get; }
+    public bool IsTop => Kind == JvmTypeKind.Top;
+
+    /// <summary>
+    /// Gets whether the value is an int for the instructions of the JVM: it is one, or a boolean, byte, char or short (JVMS 2.11.1).
+    /// </summary>
+    public bool IsInt => Kind is >= JvmTypeKind.Int and <= JvmTypeKind.Short;
+
+    /// <summary>
+    /// Gets whether the value is an object whose constructor has been executed, and not null.
+    /// </summary>
+    public bool IsObject => Kind == JvmTypeKind.Object;
+
+    /// <summary>
+    /// Gets whether the value is an object whose constructor has been executed, or null.
+    /// </summary>
+    public bool IsObjectOrNull => Kind is JvmTypeKind.Object or JvmTypeKind.Null;
+
+    /// <summary>
+    /// Gets whether the value is a reference, also one to an object whose constructor has not been executed yet.
+    /// </summary>
+    public bool IsReference => Kind is >= JvmTypeKind.Null and <= JvmTypeKind.UninitializedThis;
+
+    /// <summary>
+    /// Gets whether the value is a reference to an object whose constructor has not been executed yet.
+    /// </summary>
+    public bool IsUninitialized => Kind is JvmTypeKind.Uninitialized or JvmTypeKind.UninitializedThis;
+
+    /// <summary>
+    /// Gets whether the value is a long or a double. The JVM specification calls these types category 2 (JVMS 2.11.1).
+    /// </summary>
+    public bool IsCategory2 => Kind is JvmTypeKind.Long or JvmTypeKind.Double;
+
+    /// <summary>
+    /// Gets how many local variables the value takes, and how much it adds to the depth of the operand stack (JVMS 2.6.1 and 2.6.2).
+    /// </summary>
+    public int Size => IsCategory2 ? 2 : 1;
+
+    /// <summary>
+    /// Gets the same type for an object that may be of another class.
+    /// </summary>
+    /// <returns></returns>
+    public VerificationType<TJvmType> AsUnchecked() => new(Kind, Type, Instruction, isUnchecked: true);
 
     /// <inheritdoc />
-    public override string ToString() => Type?.ToString() ?? "top";
+    public override string ToString() => Type?.ToString() ?? Kind switch
+    {
+        JvmTypeKind.Top => "top",
+        JvmTypeKind.UninitializedThis => "uninitializedThis",
+        _ => $"{Kind.ToString().ToLowerInvariant()}({Instruction})",
+    };
 
 }

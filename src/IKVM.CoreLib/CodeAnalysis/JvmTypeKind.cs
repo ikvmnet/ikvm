@@ -4,7 +4,8 @@
 /// The kinds of types that the verifier distinguishes. Most of them are verification types of the JVM specification (JVMS 4.10.1.2).
 /// </summary>
 /// <remarks>
-/// The order matters: int and the smaller types stand together, and so do the numbers and the references.
+/// The order matters: int and the smaller types stand together, and so do the numbers and the references. Whatever can be in a CIL variable is
+/// between <see cref="Int"/> and <see cref="Object"/>.
 /// </remarks>
 enum JvmTypeKind : byte
 {

@@ -335,7 +335,7 @@ partial class MethodCompiler<TCompilerSystem, TCompilingClass, TJvmVerifierSyste
         if (isDropped)
             _il.Emit(ILOpCode.Pop);
         else
-            EmitStore(_map.GetStackValues(_analysis[handler].MergePoint!)[0]);
+            EmitStore(_analysis.GetStack(_analysis[handler].MergePoint!)[0].Variable);
 
         _il.Emit(ILOpCode.Leave, GetLabel(handler));
     }
@@ -448,7 +448,7 @@ partial class MethodCompiler<TCompilerSystem, TCompilingClass, TJvmVerifierSyste
     /// <summary>
     /// Gives the local variables their names, if there is a debugger that shows them.
     /// </summary>
-    void FindScopes() => _scopes = _options.EmitsSymbols && _analysis.Method.LocalVariableTable.Count > 0 ? new(_analysis, _variables, _map) : null;
+    void FindScopes() => _scopes = _options.EmitsSymbols && _analysis.Method.LocalVariableTable.Count > 0 ? new(_analysis, _variables) : null;
 
     /// <summary>
     /// Ends the scope blocks that an instruction isn't in, and begins the others.

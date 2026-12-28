@@ -14,8 +14,6 @@ namespace IKVM.CoreLib.CodeAnalysis;
 class MethodAnalysis : IDisposable
 {
 
-    readonly ArrayBuilder<InstructionState> _states = new();
-
     /// <summary>
     /// The merge points of the method. After them there are the objects of former methods, which are used again.
     /// </summary>
@@ -34,11 +32,16 @@ class MethodAnalysis : IDisposable
     public JvmCode Code { get; private set; } = null!;
 
     /// <summary>
+    /// Gets what is known about each instruction, and about the end of the code.
+    /// </summary>
+    public ArrayBuilder<InstructionState> States { get; } = new();
+
+    /// <summary>
     /// Gets what is known about an instruction.
     /// </summary>
     /// <param name="index"></param>
     /// <returns></returns>
-    public ref InstructionState this[int index] => ref _states[index];
+    public ref InstructionState this[int index] => ref States[index];
 
     /// <summary>
     /// Gets the merge points in the order of the code.
@@ -63,8 +66,8 @@ class MethodAnalysis : IDisposable
         UsesAssertionStatus = false;
 
         _mergePointCount = 0;
-        _states.Clear();
-        _states.AddDefault(code.Count + 1);     // also for the end of the code
+        States.Clear();
+        States.AddDefault(code.Count + 1);     // also for the end of the code
     }
 
     /// <summary>
@@ -80,13 +83,13 @@ class MethodAnalysis : IDisposable
 
         var mergePoint = _mergePoints[_mergePointCount] ??= new();
         mergePoint.Reset(_mergePointCount++, index, isDeclared);
-        _states[index].MergePoint = mergePoint;
+        States[index].MergePoint = mergePoint;
         return mergePoint;
     }
 
     /// <summary>
     /// Returns the rented arrays to the pool. The object can still be used.
     /// </summary>
-    public virtual void Dispose() => _states.Dispose();
+    public virtual void Dispose() => States.Dispose();
 
 }

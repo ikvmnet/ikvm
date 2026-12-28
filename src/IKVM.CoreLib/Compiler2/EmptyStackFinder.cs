@@ -32,7 +32,7 @@ static class EmptyStackFinder
         var isReachedFromAbove = new bool[analysis.MergePoints.Length];
         for (var i = 0; i < analysis.Code.Count; i++)
         {
-            if (!analysis[i].IsReachable || analysis[i].OutgoingStackNode == 0)
+            if (!analysis[i].IsReachable || analysis[i].OutgoingStack == 0)
                 continue;
 
             foreach (var target in analysis.Code.GetBranchTargets(i))

@@ -22,6 +22,7 @@ sealed class ArrayBuilder<T> : IDisposable
     const int MinCapacity = 256;
 
     T[] _items = [];
+    int _count;
 
     /// <summary>
     /// The highest number of elements since the array has come from the pool. Behind them the array doesn't have to be cleared.
@@ -31,7 +32,7 @@ sealed class ArrayBuilder<T> : IDisposable
     /// <summary>
     /// Gets the number of elements.
     /// </summary>
-    public int Count { get; private set; }
+    public int Count => _count;
 
     /// <summary>
     /// Gets a reference to an element.
@@ -42,7 +43,7 @@ sealed class ArrayBuilder<T> : IDisposable
     {
         get
         {
-            Debug.Assert((uint)index < (uint)Count);
+            Debug.Assert((uint)index < (uint)_count);
             return ref _items[index];
         }
     }
@@ -53,16 +54,16 @@ sealed class ArrayBuilder<T> : IDisposable
     /// <param name="item"></param>
     public void Add(in T item)
     {
-        if (Count == _items.Length)
+        if (_count == _items.Length)
         {
             // the element may be one of this list, whose array goes back to the pool
             var copy = item;
-            SetCapacity(Count + 1);
-            _items[Count++] = copy;
+            SetCapacity(_count + 1);
+            _items[_count++] = copy;
             return;
         }
 
-        _items[Count++] = item;
+        _items[_count++] = item;
     }
 
     /// <summary>
@@ -72,12 +73,12 @@ sealed class ArrayBuilder<T> : IDisposable
     /// <returns></returns>
     public Span<T> AddDefault(int count)
     {
-        if (Count + count > _items.Length)
-            SetCapacity(Count + count);
+        if (_count + count > _items.Length)
+            SetCapacity(_count + count);
 
-        var added = new Span<T>(_items, Count, count);
+        var added = new Span<T>(_items, _count, count);
         added.Clear();
-        Count += count;
+        _count += count;
         return added;
     }
 
@@ -85,7 +86,7 @@ sealed class ArrayBuilder<T> : IDisposable
     /// Gets all elements.
     /// </summary>
     /// <returns></returns>
-    public Span<T> AsSpan() => new(_items, 0, Count);
+    public Span<T> AsSpan() => new(_items, 0, _count);
 
     /// <summary>
     /// Gets a range of elements.
@@ -95,14 +96,14 @@ sealed class ArrayBuilder<T> : IDisposable
     /// <returns></returns>
     public Span<T> AsSpan(int start, int length)
     {
-        Debug.Assert(start + length <= Count);
+        Debug.Assert(start + length <= _count);
         return new(_items, start, length);
     }
 
     /// <summary>
     /// Sorts the elements in the order that their type defines.
     /// </summary>
-    public void Sort() => Array.Sort(_items, 0, Count);
+    public void Sort() => Array.Sort(_items, 0, _count);
 
     /// <summary>
     /// Removes a number of elements from the end.
@@ -110,14 +111,14 @@ sealed class ArrayBuilder<T> : IDisposable
     /// <param name="count"></param>
     public void RemoveLast(int count)
     {
-        _usedCount = Math.Max(_usedCount, Count);
-        Count -= count;
+        _usedCount = Math.Max(_usedCount, _count);
+        _count -= count;
     }
 
     /// <summary>
     /// Removes all elements.
     /// </summary>
-    public void Clear() => RemoveLast(Count);
+    public void Clear() => RemoveLast(_count);
 
     /// <summary>
     /// Removes all elements and gives the array back to the pool. The list can still be used afterwards.
@@ -136,9 +137,9 @@ sealed class ArrayBuilder<T> : IDisposable
     void SetCapacity(int count)
     {
         var items = ArrayPool<T>.Shared.Rent(Math.Max(Math.Max(_items.Length * 2, count), MinCapacity));
-        Array.Copy(_items, items, Count);
-        Return(_items, Math.Max(_usedCount, Count));
-        (_items, _usedCount) = (items, Count);
+        Array.Copy(_items, items, _count);
+        Return(_items, Math.Max(_usedCount, _count));
+        (_items, _usedCount) = (items, _count);
     }
 
     /// <summary>

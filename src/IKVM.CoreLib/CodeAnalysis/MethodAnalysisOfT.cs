@@ -5,11 +5,11 @@ using IKVM.CoreLib.Collections;
 namespace IKVM.CoreLib.CodeAnalysis;
 
 /// <summary>
-/// What the verifier has found out about a method whose code is correct: which instructions can be executed, where several control flow paths
-/// meet, and the types of all values.
+/// The notes that the verifier leaves about a method whose code is correct: for each instruction whether it can be executed, the operand stack
+/// before and after it and the CIL variable that it works with, and for each merge point what is known there.
 /// </summary>
 /// <remarks>
-/// One object is used for one method after the other.
+/// One object is used for one method after the other. Everything is in a few lists, and the notes refer to each other by numbers.
 /// </remarks>
 /// <typeparam name="TJvmType">The representation of a JVM type.</typeparam>
 sealed class MethodAnalysis<TJvmType> : MethodAnalysis
@@ -17,101 +17,121 @@ sealed class MethodAnalysis<TJvmType> : MethodAnalysis
 {
 
     /// <summary>
-    /// The highest number of types that all merge points of a method can have together, so that a class file can't use up all memory. A method would
-    /// need many thousands of local variables and of branches to have more.
+    /// The highest number of values that all merge points of a method can have together, so that a class file can't use up all memory. A method
+    /// would need many thousands of local variables and of branches to have more.
     /// </summary>
-    const int MaxMergePointTypeCount = 1 << 26;
+    const int MaxMergePointValueCount = 1 << 26;
 
-    readonly ArrayBuilder<OperandStack<TJvmType>.Node> _stackNodes = new();
+    readonly ArrayBuilder<StoredValue<TJvmType>> _mergePointValues = new();
     readonly ArrayBuilder<OperandConversion<TJvmType>> _conversions = new();
-    readonly ArrayBuilder<VerificationType<TJvmType>> _mergePointTypes = new();
     readonly ArrayBuilder<VerificationType<TJvmType>> _caughtTypes = new();
-    readonly ArrayBuilder<InitializedLocal<TJvmType>> _initializedLocals = new();
 
     /// <inheritdoc />
     public override void Begin(JvmMethod method, JvmCode code)
     {
         base.Begin(method, code);
-        _mergePointTypes.Clear();
+        _mergePointValues.Clear();
         _caughtTypes.Clear();
         _caughtTypes.AddDefault(code.ExceptionTable.Length);
         BeginPass();
     }
 
     /// <summary>
-    /// Prepares for a pass over all instructions, which finds everything anew but the types at the merge points.
+    /// Prepares for a pass over the instructions, which finds everything anew but the types at the merge points.
     /// </summary>
     public void BeginPass()
     {
+        StackEntries.Clear();
+        StackEntries.Add(default);      // number 0 is the empty stack
         _conversions.Clear();
-        _initializedLocals.Clear();
-        EmptyStack = OperandStack<TJvmType>.CreateEmpty(_stackNodes);
+        InitializedVariables.Clear();
+    }
+
+    /// <inheritdoc />
+    public override void Dispose()
+    {
+        base.Dispose();
+        StackEntries.Dispose();
+        _mergePointValues.Dispose();
+        _conversions.Dispose();
+        _caughtTypes.Dispose();
+        InitializedVariables.Dispose();
     }
 
     #region Operand stacks
 
     /// <summary>
-    /// Gets an empty operand stack. All others are made from it.
+    /// Gets the values that are on the operand stack anywhere in the method. The first one stands for the empty stack.
     /// </summary>
-    public OperandStack<TJvmType> EmptyStack { get; private set; }
+    public ArrayBuilder<OperandStackEntry<TJvmType>> StackEntries { get; } = new();
 
     /// <summary>
     /// Gets the operand stack before an instruction is executed.
     /// </summary>
     /// <param name="index"></param>
     /// <returns></returns>
-    public OperandStack<TJvmType> GetIncomingStack(int index) => new(_stackNodes, this[index].IncomingStackNode);
+    public OperandStack<TJvmType> GetIncomingStack(int index) => new(StackEntries, this[index].IncomingStack);
 
     /// <summary>
     /// Gets the operand stack that an instruction leaves to all instructions which can follow it.
     /// </summary>
     /// <param name="index"></param>
     /// <returns></returns>
-    public OperandStack<TJvmType> GetOutgoingStack(int index) => new(_stackNodes, this[index].OutgoingStackNode);
+    public OperandStack<TJvmType> GetOutgoingStack(int index) => new(StackEntries, this[index].OutgoingStack);
 
     #endregion
 
     #region Merge points
 
     /// <summary>
-    /// Gets the number of types at all merge points together. See <see cref="MergePoint.FirstTypeIndex"/>.
-    /// </summary>
-    public int MergePointTypeCount => _mergePointTypes.Count;
-
-    /// <summary>
-    /// Gets the types of the local variables at a merge point.
+    /// Gets the local variables at a merge point.
     /// </summary>
     /// <param name="mergePoint"></param>
     /// <returns></returns>
-    public Span<VerificationType<TJvmType>> GetLocals(MergePoint mergePoint) => _mergePointTypes.AsSpan(mergePoint.FirstTypeIndex, mergePoint.LocalCount);
+    public Span<StoredValue<TJvmType>> GetLocals(MergePoint mergePoint) => _mergePointValues.AsSpan(mergePoint.FirstValueIndex, mergePoint.LocalCount);
 
     /// <summary>
-    /// Gets the types of the values on the operand stack at a merge point, beginning with the bottom of the stack.
+    /// Gets the values on the operand stack at a merge point, beginning with the bottom of the stack.
     /// </summary>
     /// <param name="mergePoint"></param>
     /// <returns></returns>
-    public Span<VerificationType<TJvmType>> GetStack(MergePoint mergePoint) => _mergePointTypes.AsSpan(mergePoint.FirstTypeIndex + mergePoint.LocalCount, mergePoint.StackCount);
+    public Span<StoredValue<TJvmType>> GetStack(MergePoint mergePoint) => _mergePointValues.AsSpan(mergePoint.FirstValueIndex + mergePoint.LocalCount, mergePoint.StackCount);
 
     /// <summary>
-    /// Reserves memory for the types of a merge point. They are all <see cref="VerificationType{TJvmType}.Top"/> at first.
+    /// Reserves memory for the values at a merge point. None of them can be used at first.
     /// </summary>
     /// <param name="mergePoint"></param>
     /// <param name="localCount"></param>
     /// <param name="stackCount"></param>
     /// <returns>Whether there was enough memory.</returns>
-    public bool TryAddTypes(MergePoint mergePoint, int localCount, int stackCount)
+    public bool TryAddValues(MergePoint mergePoint, int localCount, int stackCount)
     {
-        if (_mergePointTypes.Count + localCount + stackCount > MaxMergePointTypeCount)
+        if (_mergePointValues.Count + localCount + stackCount > MaxMergePointValueCount)
             return false;
 
-        mergePoint.SetTypes(_mergePointTypes.Count, localCount, stackCount);
-        _mergePointTypes.AddDefault(localCount + stackCount);
+        mergePoint.SetValues(_mergePointValues.Count, localCount, stackCount);
+        _mergePointValues.AddDefault(localCount + stackCount);
         return true;
     }
 
+    /// <summary>
+    /// Forgets the CIL variables at all merge points. The types stay.
+    /// </summary>
+    public void ClearVariables()
+    {
+        foreach (ref var value in _mergePointValues.AsSpan())
+            value.Variable = CilVariable.None;
+    }
+
+    /// <summary>
+    /// Gets the CIL variables in which a new object has to be stored after its constructor has been called, because the Java code had stored the
+    /// reference to it before. No Java compiler writes such code.
+    /// </summary>
+    public ArrayBuilder<InitializedVariable> InitializedVariables { get; } = new();
+
     #endregion
 
-    #region Conversions, exceptions and objects
+    #region Conversions and exceptions
 
     /// <summary>
     /// Gets the operands of an instruction that have to be converted before it is executed.
@@ -140,22 +160,6 @@ sealed class MethodAnalysis<TJvmType> : MethodAnalysis
     /// </summary>
     public Span<VerificationType<TJvmType>> CaughtTypes => _caughtTypes.AsSpan();
 
-    /// <summary>
-    /// Gets the local variables which hold an object that a constructor call has initialized. The calls are in the order of the code.
-    /// </summary>
-    public ArrayBuilder<InitializedLocal<TJvmType>> InitializedLocals => _initializedLocals;
-
     #endregion
-
-    /// <inheritdoc />
-    public override void Dispose()
-    {
-        base.Dispose();
-        _stackNodes.Dispose();
-        _conversions.Dispose();
-        _mergePointTypes.Dispose();
-        _caughtTypes.Dispose();
-        _initializedLocals.Dispose();
-    }
 
 }

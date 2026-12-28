@@ -1,4 +1,6 @@
-﻿namespace IKVM.CoreLib.Compiler2;
+﻿using IKVM.CoreLib.CodeAnalysis;
+
+namespace IKVM.CoreLib.Compiler2;
 
 /// <summary>
 /// The CIL variables that hold the topmost values of the operand stack for a while.

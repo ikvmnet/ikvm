@@ -37,7 +37,8 @@ public class VerificationTypeSystemTests
         });
 
         var loaded = builder.Load();
-        return (new VerificationTypeSystem(new RuntimeJvmTypeSystem(JVM.Context), loaded.Type), constants.Select(i => new VerificationType(loaded.ClassFile.GetConstantPoolClassType(i))).ToArray());
+        var system = new VerificationTypeSystem(new RuntimeJvmTypeSystem(JVM.Context), loaded.Type);
+        return (system, constants.Select(i => system.GetVerificationType(loaded.ClassFile.GetConstantPoolClassType(i))).ToArray());
     }
 
     /// <summary>
@@ -178,7 +179,7 @@ public class VerificationTypeSystemTests
     public void ComponentKinds()
     {
         var (system, types) = Load("[Z", "[B", "[C", "[S", "[I", "[J", "[F", "[D", "[Ljava/lang/String;", "[[I", "[Ldoes/not/Exist;", "java/lang/String");
-        types.Select(system.GetComponentKind).Should().Equal(
+        types.Select(type => system.GetComponentKind(type)).Should().Equal(
             ArrayComponentKind.Boolean, ArrayComponentKind.Byte, ArrayComponentKind.Char, ArrayComponentKind.Short,
             ArrayComponentKind.Int, ArrayComponentKind.Long, ArrayComponentKind.Float, ArrayComponentKind.Double,
             ArrayComponentKind.Reference, ArrayComponentKind.Reference, ArrayComponentKind.Reference, ArrayComponentKind.None);

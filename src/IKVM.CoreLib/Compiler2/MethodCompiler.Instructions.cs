@@ -48,13 +48,13 @@ partial class MethodCompiler<TCompilerSystem, TCompilingClass, TJvmVerifierSyste
                 break;
 
             case >= OpCode.Iload and <= OpCode.Aload:
-                PushFrom(_analysis.GetOutgoingStack(index).Top.Type, _map.GetAccessedVariable(index));
+                PushFrom(_analysis.GetOutgoingStack(index).Top.Type, _analysis[index].Variable);
                 break;
             case >= OpCode.Istore and <= OpCode.Astore:
-                CompileLocalStore(_analysis.GetIncomingStack(index).Top.Type, _map.GetAccessedVariable(index));
+                CompileLocalStore(_analysis.GetIncomingStack(index).Top.Type, _analysis[index].Variable);
                 break;
             case OpCode.Iinc:
-                CompileIncrement(_map.GetAccessedVariable(index), instruction.Increment);
+                CompileIncrement(_analysis[index].Variable, instruction.Increment);
                 break;
 
             case >= OpCode.Iaload and <= OpCode.Saload:

@@ -20,7 +20,6 @@ sealed class LocalVariableScopes<TJvmVerifierSystem, TJvmType>
     readonly MethodAnalysis _analysis;
     readonly JvmCode _code;
     readonly CilVariables<TJvmVerifierSystem, TJvmType> _variables;
-    readonly LocalVariableMap _map;
 
     /// <summary>
     /// The scopes in the order in which they begin. Of those that begin at the same place the longest one comes first, because the others are
@@ -38,13 +37,11 @@ sealed class LocalVariableScopes<TJvmVerifierSystem, TJvmType>
     /// </summary>
     /// <param name="analysis"></param>
     /// <param name="variables">The CIL variables of the method. Those that a debugger shows get a name.</param>
-    /// <param name="map"></param>
-    public LocalVariableScopes(MethodAnalysis analysis, CilVariables<TJvmVerifierSystem, TJvmType> variables, LocalVariableMap map)
+    public LocalVariableScopes(MethodAnalysis analysis, CilVariables<TJvmVerifierSystem, TJvmType> variables)
     {
         _analysis = analysis;
         _code = analysis.Code;
         _variables = variables;
-        _map = map;
 
         // "this" has a name without a local variable
         foreach (var entry in analysis.Method.LocalVariableTable)
@@ -92,7 +89,7 @@ sealed class LocalVariableScopes<TJvmVerifierSystem, TJvmType>
 
             // the scope of a variable begins after the store that gives it its first value
             int nextOffset = instruction.StoresLocal ? _code[i + 1].Offset : instruction.Offset;
-            AddVariable(FindScope(instruction.LocalIndex, instruction.Offset, nextOffset), _map.GetAccessedVariable(i));
+            AddVariable(FindScope(instruction.LocalIndex, instruction.Offset, nextOffset), _analysis[i].Variable);
         }
 
         for (var i = 0; i < _scopes.Count; i++)

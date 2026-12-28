@@ -1,0 +1,194 @@
+﻿using System.Collections.Generic;
+
+using IKVM.ByteCode;
+
+namespace IKVM.CoreLib.CodeAnalysis;
+
+partial class BytecodeVerifier<TJvmVerifierSystem, TJvmLinkerSystem, TJvmType, TJvmMember, TJvmField, TJvmMethod>
+{
+
+    /// <summary>
+    /// The values that <see cref="ReplaceOnStack"/> takes from the stack and has to push again.
+    /// </summary>
+    readonly List<OperandStackEntry<TJvmType>> _replaced = [];
+
+    /// <summary>
+    /// Pushes the value that the instruction makes.
+    /// </summary>
+    /// <param name="type"></param>
+    void Push(in VerificationType<TJvmType> type) => Push(type, _index);
+
+    /// <summary>
+    /// Pushes a value.
+    /// </summary>
+    /// <param name="type"></param>
+    /// <param name="producer">See <see cref="OperandStackEntry{TJvmType}.Producer"/>.</param>
+    void Push(in VerificationType<TJvmType> type, int producer)
+    {
+        ref readonly var below = ref _stackEntries[_stack];
+        var depth = below.Depth + type.Size;
+        if (depth > _maxStack)
+            throw CreateException("Operand stack overflow");
+
+        _stackEntries.Add(new(type, producer, _stack, below.Count + 1, depth));
+        _stack = _stackEntries.Count - 1;
+    }
+
+    /// <summary>
+    /// Pops a value and returns its type.
+    /// </summary>
+    /// <returns></returns>
+    VerificationType<TJvmType> Pop()
+    {
+        if (_stack == 0)
+            throw CreateException("Operand stack underflow");
+
+        ref readonly var entry = ref _stackEntries[_stack];
+        _stack = entry.Below;
+        return entry.Type;
+    }
+
+    /// <summary>
+    /// Pops a value and throws if it isn't what the instruction needs.
+    /// </summary>
+    /// <param name="kind"></param>
+    /// <returns></returns>
+    VerificationType<TJvmType> Pop(OperandKind kind)
+    {
+        var type = Pop();
+        if (!IsOperandOfKind(type, kind))
+            throw CreateException($"Bad type on operand stack: expected {GetDisplayName(kind)}, found {GetDisplayName(type)}");
+
+        return type;
+    }
+
+    /// <summary>
+    /// Gets a value on the stack.
+    /// </summary>
+    /// <param name="index">How many other values are above it.</param>
+    /// <returns></returns>
+    ref readonly OperandStackEntry<TJvmType> Peek(int index = 0)
+    {
+        if (index >= _stackEntries[_stack].Count)
+            throw CreateException("Operand stack underflow");
+
+        var number = _stack;
+        for (; index > 0; index--)
+            number = _stackEntries[number].Below;
+
+        return ref _stackEntries[number];
+    }
+
+    /// <summary>
+    /// Replaces the type of all values on the stack that have it.
+    /// </summary>
+    /// <param name="type"></param>
+    /// <param name="replacement"></param>
+    void ReplaceOnStack(in VerificationType<TJvmType> type, in VerificationType<TJvmType> replacement)
+    {
+        // everything down to the deepest value with the type has to be pushed again
+        var deepest = 0;
+        _replaced.Clear();
+        for (var number = _stack; number != 0; number = _stackEntries[number].Below)
+        {
+            _replaced.Add(_stackEntries[number]);
+            if (_types.IsSame(_stackEntries[number].Type, type))
+                deepest = _replaced.Count;
+        }
+
+        for (var i = 0; i < deepest; i++)
+            _stack = _stackEntries[_stack].Below;
+
+        for (var i = deepest - 1; i >= 0; i--)
+            if (_types.IsSame(_replaced[i].Type, type))
+                Push(replacement);
+            else
+                Push(_replaced[i].Type, _replaced[i].Producer);
+    }
+
+    /// <summary>
+    /// Verifies an instruction that only rearranges the values on the stack, such as dup_x1.
+    /// </summary>
+    /// <param name="opCode"></param>
+    void RearrangeStack(OpCode opCode)
+    {
+        // this throws if the stack is empty
+        Peek();
+
+        if (_types.FindForm(opCode, new(_stackEntries, _stack)) is not { } form)
+            throw CreateException("Bad type on operand stack: a value that can't be used, or half of a long or double");
+
+        var before = new OperandStack<TJvmType>(_stackEntries, _stack);
+        for (var i = 0; i < form.Popped.Length; i++)
+            Pop();
+
+        foreach (var index in form.Pushed)
+        {
+            var entry = before[index];
+            Push(entry.Type, entry.Producer);
+        }
+    }
+
+    #region Kinds of operands
+
+    /// <summary>
+    /// Gets whether an instruction that needs a kind of operand can work with a value.
+    /// </summary>
+    /// <param name="type"></param>
+    /// <param name="kind"></param>
+    /// <returns></returns>
+    bool IsOperandOfKind(in VerificationType<TJvmType> type, OperandKind kind) => kind switch
+    {
+        OperandKind.Int => type.IsInt,
+        OperandKind.Long => type.Kind == JvmTypeKind.Long,
+        OperandKind.Float => type.Kind == JvmTypeKind.Float,
+        OperandKind.Double => type.Kind == JvmTypeKind.Double,
+        OperandKind.Object => type.IsObjectOrNull,
+        _ => type.Kind == JvmTypeKind.Null || IsArrayOfKind(_types.GetComponentKind(type), kind),
+    };
+
+    /// <summary>
+    /// Gets whether an instruction that needs a kind of array can work with one that has certain components.
+    /// </summary>
+    /// <param name="componentKind"></param>
+    /// <param name="kind"></param>
+    /// <returns></returns>
+    static bool IsArrayOfKind(ArrayComponentKind componentKind, OperandKind kind) => kind switch
+    {
+        OperandKind.IntArray => componentKind == ArrayComponentKind.Int,
+        OperandKind.LongArray => componentKind == ArrayComponentKind.Long,
+        OperandKind.FloatArray => componentKind == ArrayComponentKind.Float,
+        OperandKind.DoubleArray => componentKind == ArrayComponentKind.Double,
+        OperandKind.ByteOrBooleanArray => componentKind is ArrayComponentKind.Byte or ArrayComponentKind.Boolean,
+        OperandKind.CharArray => componentKind == ArrayComponentKind.Char,
+        OperandKind.ShortArray => componentKind == ArrayComponentKind.Short,
+        OperandKind.ReferenceArray => componentKind == ArrayComponentKind.Reference,
+        _ => componentKind != ArrayComponentKind.None,
+    };
+
+    /// <summary>
+    /// Gets how an error message names a kind of operand.
+    /// </summary>
+    /// <param name="kind"></param>
+    /// <returns></returns>
+    static string GetDisplayName(OperandKind kind) => kind switch
+    {
+        OperandKind.Int => "int",
+        OperandKind.Long => "long",
+        OperandKind.Float => "float",
+        OperandKind.Double => "double",
+        OperandKind.Object => "an object",
+        OperandKind.IntArray => "int[]",
+        OperandKind.LongArray => "long[]",
+        OperandKind.FloatArray => "float[]",
+        OperandKind.DoubleArray => "double[]",
+        OperandKind.ByteOrBooleanArray => "byte[] or boolean[]",
+        OperandKind.CharArray => "char[]",
+        OperandKind.ShortArray => "short[]",
+        OperandKind.ReferenceArray => "an array of objects",
+        _ => "an array",
+    };
+
+    #endregion
+
+}

@@ -1,4 +1,4 @@
-﻿namespace IKVM.CoreLib.Compiler2;
+﻿namespace IKVM.CoreLib.CodeAnalysis;
 
 /// <summary>
 /// What the values of a <see cref="CilVariable"/> are in the Java code.

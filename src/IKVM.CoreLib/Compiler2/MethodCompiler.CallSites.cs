@@ -196,7 +196,7 @@ partial class MethodCompiler<TCompilerSystem, TCompilingClass, TJvmVerifierSyste
             return;
         }
 
-        if (_types.GetKind(new(returnType)) != JvmTypeKind.Void)
+        if (_types.GetVerificationType(returnType).Kind != JvmTypeKind.Void)
             il.Emit(ILOpCode.Pop);
 
         il.Emit(ILOpCode.Ldnull);
@@ -361,7 +361,7 @@ partial class MethodCompiler<TCompilerSystem, TCompilingClass, TJvmVerifierSyste
     /// <param name="parameterType"></param>
     void EmitBootstrapConversion(TCodeEmitter il, TJvmType type, TJvmType parameterType)
     {
-        if (TryEmitWidening(il, _types.GetKind(new(type)), _types.GetKind(new(parameterType))))
+        if (TryEmitWidening(il, _types.GetVerificationType(type).Kind, _types.GetVerificationType(parameterType).Kind))
             return;
 
         if (_system.IsPrimitive(type))
@@ -440,7 +440,7 @@ partial class MethodCompiler<TCompilerSystem, TCompilingClass, TJvmVerifierSyste
     /// <returns></returns>
     (TJvmType BoxType, string UnboxMethod) GetBox(TJvmType type)
     {
-        var (boxName, unboxMethod) = _types.GetKind(new(type)) switch
+        var (boxName, unboxMethod) = _types.GetVerificationType(type).Kind switch
         {
             JvmTypeKind.Boolean => ("java.lang.Boolean", "booleanValue"),
             JvmTypeKind.Byte => ("java.lang.Byte", "byteValue"),

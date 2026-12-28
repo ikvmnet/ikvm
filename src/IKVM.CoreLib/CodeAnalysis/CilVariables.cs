@@ -1,9 +1,8 @@
 ﻿using System;
 
-using IKVM.CoreLib.CodeAnalysis;
 using IKVM.CoreLib.Collections;
 
-namespace IKVM.CoreLib.Compiler2;
+namespace IKVM.CoreLib.CodeAnalysis;
 
 /// <summary>
 /// The variables of the CIL of a method. Each becomes a local variable or an argument.
@@ -11,7 +10,8 @@ namespace IKVM.CoreLib.Compiler2;
 /// <remarks>
 /// <para>
 /// They aren't the local variables of the Java code, because that uses one and the same for things that have nothing to do with each
-/// other. <see cref="LocalVariableSplitter{TJvmVerifierSystem, TJvmType}"/> splits them up, so that each variable can have an exact type.
+/// other. So the verifier makes a new variable of each store, and one of several where instructions can load what any of them has stored. By that
+/// each variable can have an exact type.
 /// </para>
 /// <para>
 /// If two variables turn out to be the same, they are united, and one of them represents the other from then on. This is a union-find
@@ -112,7 +112,7 @@ sealed class CilVariables<TJvmVerifierSystem, TJvmType> : IDisposable
     /// </summary>
     /// <param name="type"></param>
     /// <returns></returns>
-    public bool IsOnEvaluationStack(VerificationType<TJvmType> type) => _types.GetKind(type) is not (JvmTypeKind.Top or JvmTypeKind.Uninitialized or JvmTypeKind.ReturnAddress);
+    public bool IsOnEvaluationStack(in VerificationType<TJvmType> type) => type.Kind is not (JvmTypeKind.Top or JvmTypeKind.Uninitialized or JvmTypeKind.ReturnAddress);
 
     /// <summary>
     /// Gets whether a value has to be stored in a CIL variable to keep it. In contrast to the others, "this" can always be loaded from the
@@ -120,7 +120,7 @@ sealed class CilVariables<TJvmVerifierSystem, TJvmType> : IDisposable
     /// </summary>
     /// <param name="type"></param>
     /// <returns></returns>
-    public bool IsStoredInVariable(VerificationType<TJvmType> type) => IsOnEvaluationStack(type) && _types.GetKind(type) != JvmTypeKind.UninitializedThis;
+    public bool IsStoredInVariable(in VerificationType<TJvmType> type) => type.Kind is >= JvmTypeKind.Int and <= JvmTypeKind.Object;
 
     #endregion
 
@@ -208,6 +208,24 @@ sealed class CilVariables<TJvmVerifierSystem, TJvmType> : IDisposable
         variable.Type = GetCommonType(variable.Type, Get(second).Type, mergedType);
         variable.LoadCount += Get(second).LoadCount;
         Get(second).Representative = first;
+    }
+
+    /// <summary>
+    /// Makes one variable of those of two values that arrive at a merge point.
+    /// </summary>
+    /// <param name="known">The variable at the merge point, or <see cref="CilVariable.None"/> if this is the first value that arrives.</param>
+    /// <param name="arriving"></param>
+    /// <param name="mergedType"></param>
+    /// <returns>The variable at the merge point.</returns>
+    public CilVariable Merge(CilVariable known, CilVariable arriving, in VerificationType<TJvmType> mergedType)
+    {
+        if (known.IsNone)
+            return arriving;
+
+        if (!known.Equals(arriving))
+            Unite(known, arriving, mergedType);
+
+        return known;
     }
 
     /// <summary>
@@ -302,6 +320,12 @@ sealed class CilVariables<TJvmVerifierSystem, TJvmType> : IDisposable
     /// </summary>
     /// <param name="variable"></param>
     public void AddLoad(CilVariable variable) => Get(GetRepresentative(variable)).LoadCount++;
+
+    /// <summary>
+    /// Notes that an instruction which loads a variable is never executed.
+    /// </summary>
+    /// <param name="variable"></param>
+    public void RemoveLoad(CilVariable variable) => Get(GetRepresentative(variable)).LoadCount--;
 
     /// <summary>
     /// Gets how many instructions of the Java code load a variable. If there are none, it doesn't matter what is stored in it.

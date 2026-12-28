@@ -1,20 +1,26 @@
 ﻿using System;
 
 using IKVM.ByteCode;
+using IKVM.CoreLib.Collections;
 using IKVM.CoreLib.Linking;
 using IKVM.CoreLib.Verification;
 
 namespace IKVM.CoreLib.CodeAnalysis;
 
 /// <summary>
-/// Decodes and verifies the methods of a class (JVMS 4.9 and 4.10), either by type checking (JVMS 4.10.1) or by type inference (JVMS
-/// 4.10.2).
+/// Verifies the methods of a class (JVMS 4.9 and 4.10), and notes for each instruction what the compiler needs to know about it: whether it can
+/// be executed, the types of all values, and the CIL variable for each local variable.
 /// </summary>
 /// <remarks>
 /// <para>
-/// Both go through the instructions from the first to the last one. One pass is enough, unless a branch backwards changes the types at a merge
-/// point that the pass has already left behind. With inferred types that is any other type, with declared ones an object that isn't known to
-/// have the declared type, or an int on the operand stack that isn't a boolean.
+/// All of that is found in one walk over the instructions, from the first one to the last. The walk carries the type state with it: what each local
+/// variable holds, and the operand stack. Every instruction changes it as the JVM specification says. Where control flow paths meet, the type state
+/// is merged into the merge point, and the walk goes on with what is known there. A second walk is only necessary if a branch backwards changes the
+/// types at a merge point that the walk has already passed.
+/// </para>
+/// <para>
+/// A class file since Java 6 declares the types at all merge points in stack map frames, and only has to be checked against them (type checking,
+/// JVMS 4.10.1). For older ones they are whatever arrives there (type inference, JVMS 4.10.2).
 /// </para>
 /// <para>
 /// One object verifies one method after the other. What it returns is only valid until the next one.
@@ -41,13 +47,21 @@ sealed partial class BytecodeVerifier<TJvmVerifierSystem, TJvmLinkerSystem, TJvm
     readonly TJvmType _hostClass;
     readonly ClassFile<TJvmLinkerSystem, TJvmType, TJvmMember, TJvmField, TJvmMethod> _classFile;
     readonly IJvmConstantPool _constantPool;
-
+    readonly VerificationTypeSystem<TJvmVerifierSystem, TJvmType> _types;
+    readonly CilVariables<TJvmVerifierSystem, TJvmType> _variables;
     readonly BytecodeDecoder _decoder;
+
+    /// <summary>
+    /// The notes about the method.
+    /// </summary>
     readonly MethodAnalysis<TJvmType> _analysis = new();
-    readonly TypeState _state;
-    readonly TypeStateMerger _merger;
-    readonly InstructionVerifier _instructions;
-    readonly StackMapTableReader _stackMapTable;
+
+    /// <summary>
+    /// The notes about each instruction, and about the end of the code.
+    /// </summary>
+    readonly ArrayBuilder<InstructionState> _states;
+
+    #region Method
 
     /// <summary>
     /// The method that is being verified, as the class file has it.
@@ -55,9 +69,87 @@ sealed partial class BytecodeVerifier<TJvmVerifierSystem, TJvmLinkerSystem, TJvm
     JvmMethod _method = null!;
 
     /// <summary>
-    /// The code of the method.
+    /// The instructions of the method.
     /// </summary>
     JvmCode _code = null!;
+
+    /// <summary>
+    /// The number of local variables (max_locals in JVMS 4.7.3).
+    /// </summary>
+    int _maxLocals;
+
+    /// <summary>
+    /// The greatest depth that the operand stack can have (max_stack in JVMS 4.7.3).
+    /// </summary>
+    int _maxStack;
+
+    /// <summary>
+    /// The types of the parameters, without the object of an instance method.
+    /// </summary>
+    TJvmType[] _parameterTypes = [];
+
+    /// <summary>
+    /// The type of the result, which can be void.
+    /// </summary>
+    VerificationType<TJvmType> _returnType;
+
+    /// <summary>
+    /// Whether the class file has to declare the types at all merge points.
+    /// </summary>
+    bool _usesTypeChecking;
+
+    #endregion
+
+    #region Type state
+
+    /// <summary>
+    /// The index of the instruction that the walk has reached.
+    /// </summary>
+    int _index;
+
+    /// <summary>
+    /// What the local variables hold.
+    /// </summary>
+    StoredValue<TJvmType>[] _locals = [];
+
+    /// <summary>
+    /// The number of the topmost value on the operand stack in <see cref="_stackEntries"/>, or 0 if the stack is empty.
+    /// </summary>
+    int _stack;
+
+    /// <summary>
+    /// All values that have been on the operand stack so far.
+    /// </summary>
+    readonly ArrayBuilder<OperandStackEntry<TJvmType>> _stackEntries;
+
+    /// <summary>
+    /// Whether anything leads to the instruction. After a goto or a return nothing does, until the next merge point (afterGoto in JVMS 4.10.1.6).
+    /// </summary>
+    bool _hasTypes;
+
+    /// <summary>
+    /// Whether the instruction can be executed if something leads to it. After a merge point that is unreachable
+    /// (<see cref="MergePoint.IsUnreachable"/>) it can't, but the code there has to be correct all the same.
+    /// </summary>
+    bool _isReachable;
+
+    /// <summary>
+    /// Whether this is a constructor that hasn't called another constructor yet.
+    /// </summary>
+    bool _isThisUninitialized;
+
+    /// <summary>
+    /// Whether a local variable has changed since they were last merged into the exception handlers.
+    /// </summary>
+    bool _haveLocalsChanged;
+
+    /// <summary>
+    /// Whether an object whose constructor hasn't been called yet has ever been in a local variable of the method. Java compilers don't store one,
+    /// so usually it isn't necessary to look for it. In a constructor it is "this".
+    /// </summary>
+    bool _hasStoredUninitialized;
+
+    #endregion
 
     /// <summary>
     /// Initializes a new instance.
@@ -75,13 +167,22 @@ sealed partial class BytecodeVerifier<TJvmVerifierSystem, TJvmLinkerSystem, TJvm
         _classFile = classFile;
         _constantPool = classFile;
 
-        Types = new(system, currentClass);
+        _types = new(system, currentClass);
+        _variables = new(_types);
         _decoder = new(classFile);
-        _state = new(this);
-        _merger = new(this);
-        _instructions = new(this);
-        _stackMapTable = new(this);
+        _states = _analysis.States;
+        _stackEntries = _analysis.StackEntries;
     }
+
+    /// <summary>
+    /// Gets what is known about the types of values.
+    /// </summary>
+    public VerificationTypeSystem<TJvmVerifierSystem, TJvmType> Types => _types;
+
+    /// <summary>
+    /// Gets the CIL variables of the method that was verified last.
+    /// </summary>
+    public CilVariables<TJvmVerifierSystem, TJvmType> Variables => _variables;
 
     /// <summary>
     /// Gets whether the method begins with an uninitialized "this". Only a constructor does, but not that of java.lang.Object, which has no
@@ -90,12 +191,7 @@ sealed partial class BytecodeVerifier<TJvmVerifierSystem, TJvmLinkerSystem, TJvm
     bool HasUninitializedThis => _method.IsConstructor && !_system.IsSameType(_currentClass, _system.TypeOfJavaLangObject);
 
     /// <summary>
-    /// Gets what is known about the types of values.
-    /// </summary>
-    public VerificationTypeSystem<TJvmVerifierSystem, TJvmType> Types { get; }
-
-    /// <summary>
-    /// Verifies a method and returns what is known about its code.
+    /// Verifies a method and returns the notes about it.
     /// </summary>
     /// <param name="method">The method as the class file has it.</param>
     /// <param name="member">The method in the type system, which knows the types of its parameters.</param>
@@ -125,15 +221,23 @@ sealed partial class BytecodeVerifier<TJvmVerifierSystem, TJvmLinkerSystem, TJvm
     /// </summary>
     /// <param name="method"></param>
     /// <param name="member"></param>
-    /// <param name="usesTypeChecking">Whether the class file has to declare the types at all branch targets.</param>
+    /// <param name="usesTypeChecking">Whether the class file has to declare the types at all merge points.</param>
     /// <returns></returns>
     MethodAnalysis<TJvmType> Verify(JvmMethod method, TJvmMethod member, bool usesTypeChecking)
     {
         _method = method;
+        _maxLocals = method.CodeAttribute.MaxLocals;
+        _maxStack = method.CodeAttribute.MaxStack;
         _code = _decoder.Decode(method);
+        _parameterTypes = _linker.GetParameters(member);
+        _returnType = _types.GetVerificationType(_linker.GetReturnType(member));
+        _usesTypeChecking = usesTypeChecking;
+        _hasStoredUninitialized = HasUninitializedThis;
         _analysis.Begin(method, _code);
-        _state.Begin(member);
-        _instructions.Begin(member);
+        _subroutineStackCounts.Clear();
+        _returnTargets.Clear();
+        if (_locals.Length < _maxLocals)
+            _locals = new StoredValue<TJvmType>[_maxLocals * 2];
 
         CheckExceptionTable();
 
@@ -142,17 +246,18 @@ sealed partial class BytecodeVerifier<TJvmVerifierSystem, TJvmLinkerSystem, TJvm
             throw new BytecodeVerificationException(0, "Bad instruction: jsr and ret can't be verified by type checking");
 
         if (usesTypeChecking)
-            _stackMapTable.Read();
+            ReadStackMapTable();
         else
             AddMergePoints();
 
-        // The first pass works with the types that a merge point has when the pass comes there. If a branch backwards has changed some of them
-        // afterwards, the final types of all merge points are found first. Then another pass records the results for them.
-        VerifyAllInstructions(usesTypeChecking);
-        while (_merger.NeedsAnotherPass)
+        // The first walk works with the types that a merge point has when the walk comes there. If a branch backwards has changed some of them
+        // afterwards, the final types of all merge points are found first. Then another walk makes the notes.
+        VerifyAllInstructions();
+        while (_needsAnotherWalk)
         {
             VerifyUntilStable();
-            VerifyAllInstructions(usesTypeChecking);
+            _analysis.ClearVariables();
+            VerifyAllInstructions();
         }
 
         if (_code.HasSubroutines)
@@ -168,11 +273,116 @@ sealed partial class BytecodeVerifier<TJvmVerifierSystem, TJvmLinkerSystem, TJvm
     {
         _decoder.Dispose();
         _analysis.Dispose();
-        _state.Dispose();
-        _stackMapTable.Dispose();
+        _variables.Dispose();
+        _frameLocals.Dispose();
+        _frameStack.Dispose();
     }
 
-    #region Exception table and merge points
+    #region Walk
+
+    /// <summary>
+    /// Goes through all instructions, from the first one to the last.
+    /// </summary>
+    void VerifyAllInstructions()
+    {
+        BeginWalk();
+        SetToMethodEntry();
+
+        // the end of the code counts, too, because it must not be reached
+        var end = _code.Count;
+        for (var i = 0; i <= end; i++)
+        {
+            if (_states[i].MergePoint is { } mergePoint)
+                PassMergePoint(mergePoint);
+
+            if (_hasTypes)
+                VerifyInstruction(i);
+            else if (_usesTypeChecking && i < end)
+                throw new BytecodeVerificationException(_code[i].Offset, "Expecting a stack map frame");
+        }
+    }
+
+    /// <summary>
+    /// Verifies an instruction and makes the notes about it.
+    /// </summary>
+    /// <param name="index"></param>
+    void VerifyInstruction(int index)
+    {
+        _index = index;
+        ref var state = ref _states[index];
+        state.IsReachable = _isReachable;
+        state.IsThisUninitialized = _isThisUninitialized;
+        state.ConversionCount = 0;
+        state.IncomingStack = _stack;
+
+        // the instruction may throw, so the handlers around it have to accept the local variables as they are now
+        if (_haveLocalsChanged || state.BeginsExceptionRange)
+            MergeIntoExceptionHandlers();
+
+        ref readonly var instruction = ref _code[index];
+        if (InstructionSignature.Find(instruction.OpCode) is { } signature)
+            ApplySignature(signature);
+        else
+            VerifyWithoutSignature(instruction);
+
+        state.OutgoingStack = _stack;
+        FollowControlFlow(instruction);
+    }
+
+    /// <summary>
+    /// Merges the type state into the merge points that an instruction branches to, and finds out whether the next instruction can follow it.
+    /// </summary>
+    /// <param name="instruction"></param>
+    void FollowControlFlow(in JvmInstruction instruction)
+    {
+        switch (instruction.OpCode)
+        {
+            case >= OpCode.Ifeq and <= OpCode.IfAcmpne or OpCode.IfNull or OpCode.IfNonNull:
+                MergeInto(instruction.BranchTarget);
+                break;
+            case OpCode.Goto or OpCode.Jsr:
+                MergeInto(instruction.BranchTarget);
+                _hasTypes = false;
+                break;
+            case OpCode.LookupSwitch:
+                MergeInto(_code.GetDefaultTarget(instruction));
+                foreach (var switchCase in _code.GetSwitchCases(instruction))
+                    MergeInto(switchCase.Target);
+
+                _hasTypes = false;
+                break;
+            case OpCode.Ret or OpCode.Athrow or >= OpCode.Ireturn and <= OpCode.Return:
+                _hasTypes = false;
+                break;
+        }
+    }
+
+    /// <summary>
+    /// Verifies the code after the merge points whose types have changed until none changes any more (the algorithm of JVMS 4.10.2.2). A walk over
+    /// all instructions for each change would take forever for some methods.
+    /// </summary>
+    void VerifyUntilStable()
+    {
+        while (FindChangedMergePoint() is { } mergePoint)
+        {
+            // only the types at the merge points count until the next walk over all instructions
+            _analysis.BeginPass();
+            EnterMergePoint(mergePoint);
+            _assignsVariables = false;
+
+            var index = mergePoint.InstructionIndex;
+            do
+                VerifyInstruction(index++);
+            while (_hasTypes && _states[index].MergePoint == null);
+
+            if (_hasTypes)
+                MergeInto(index);
+        }
+    }
+
+    #endregion
+
+    #region Exception table
 
     /// <summary>
     /// Finds out what each exception handler catches, and checks that these are subclasses of Throwable.
@@ -182,10 +392,10 @@ sealed partial class BytecodeVerifier<TJvmVerifierSystem, TJvmLinkerSystem, TJvm
         // the entries in the class file are more than those of the code if a subroutine that is never called has some
         foreach (var entry in _method.CodeAttribute.ExceptionTable)
         {
-            if (_method.CodeAttribute.MaxStack == 0)
+            if (_maxStack == 0)
                 throw new BytecodeVerificationException(entry.HandlerOffset, "Operand stack overflow");
 
-            if (entry.CatchType.IsNotNil && Types.GetClassAssignability(GetCaughtClass(entry.CatchType.Slot, entry.HandlerOffset), _system.TypeOfJavaLangThrowable) == Assignability.NotAssignable)
+            if (entry.CatchType.IsNotNil && _types.GetClassAssignability(GetCaughtClass(entry.CatchType.Slot, entry.HandlerOffset), _system.TypeOfJavaLangThrowable) == Assignability.NotAssignable)
                 throw new BytecodeVerificationException(entry.HandlerOffset, "Catch type is not a subclass of Throwable in exception handler");
         }
 
@@ -193,8 +403,8 @@ sealed partial class BytecodeVerifier<TJvmVerifierSystem, TJvmLinkerSystem, TJvm
         var caughtTypes = _analysis.CaughtTypes;
         for (var i = 0; i < exceptionTable.Length; i++)
         {
-            caughtTypes[i] = exceptionTable[i].CatchType == 0 ? Types.Throwable : new(_classFile.GetConstantPoolClassType(exceptionTable[i].CatchType));
-            _analysis[exceptionTable[i].Start].BeginsExceptionRange = true;
+            caughtTypes[i] = exceptionTable[i].CatchType == 0 ? _types.Throwable : _types.GetVerificationType(_classFile.GetConstantPoolClassType(exceptionTable[i].CatchType));
+            _states[exceptionTable[i].Start].BeginsExceptionRange = true;
         }
     }
 
@@ -212,162 +422,23 @@ sealed partial class BytecodeVerifier<TJvmVerifierSystem, TJvmLinkerSystem, TJvm
         return _classFile.GetConstantPoolClassType(constantIndex);
     }
 
-    /// <summary>
-    /// Adds a merge point for each instruction that a branch or an exception leads to.
-    /// </summary>
-    void AddMergePoints()
-    {
-        for (var i = 0; i <= _code.Count; i++)
-            if (_code.GetIncomingBranchCount(i) > 0)
-                _analysis.AddMergePoint(i, isDeclared: false);
-    }
-
     #endregion
 
-    #region Passes
+    #region Errors
 
     /// <summary>
-    /// Goes through all instructions from the first one to the last one.
+    /// Creates the exception for an error in the instruction that the walk has reached.
     /// </summary>
-    /// <param name="usesTypeChecking"></param>
-    void VerifyAllInstructions(bool usesTypeChecking)
-    {
-        _analysis.BeginPass();
-        _merger.BeginPass();
-        _state.SetToMethodEntry();
-
-        // the end of the code counts, too, because it must not be reached
-        for (var i = 0; i <= _code.Count; i++)
-        {
-            if (_analysis[i].MergePoint is { } mergePoint)
-                PassMergePoint(mergePoint);
-
-            if (_state.HasTypes)
-                VerifyInstruction(i);
-            else if (usesTypeChecking && i < _code.Count)
-                throw new BytecodeVerificationException(_code[i].Offset, "Expecting a stack map frame");
-        }
-    }
-
-    /// <summary>
-    /// Goes on at a merge point that comes next in the code.
-    /// </summary>
-    /// <param name="mergePoint"></param>
-    void PassMergePoint(MergePoint mergePoint)
-    {
-        if (_state.HasTypes)
-            _merger.MergeInto(mergePoint);
-
-        mergePoint.IsVisited = true;
-
-        // without types nothing has arrived here so far
-        if (mergePoint.HasTypes)
-            _merger.Enter(mergePoint);
-    }
-
-    /// <summary>
-    /// Verifies an instruction and records what is known about it.
-    /// </summary>
-    /// <param name="index"></param>
-    void VerifyInstruction(int index)
-    {
-        _state.InstructionIndex = index;
-
-        ref var state = ref _analysis[index];
-        state.IsReachable = _state.IsReachable;
-        state.IsThisUninitialized = _state.IsThisUninitialized;
-        state.ConversionCount = 0;
-        state.IncomingStackNode = _state.Stack.TopNode;
-
-        if (_state.HaveLocalsChanged || state.BeginsExceptionRange)
-            _merger.MergeIntoExceptionHandlers();
-
-        _instructions.Verify();
-        state.OutgoingStackNode = _state.Stack.TopNode;
-    }
-
-    /// <summary>
-    /// Verifies the code after the merge points whose types have changed until none changes any more (the algorithm of JVMS 4.10.2.2). A pass
-    /// over all instructions for each change would take forever for some methods.
-    /// </summary>
-    void VerifyUntilStable()
-    {
-        while (_merger.FindChanged() is { } mergePoint)
-        {
-            // only the types at the merge points count until the next pass over all instructions
-            _analysis.BeginPass();
-            _merger.Enter(mergePoint);
-
-            var index = mergePoint.InstructionIndex;
-            do
-                VerifyInstruction(index++);
-            while (_state.HasTypes && _analysis[index].MergePoint == null);
-
-            if (_state.HasTypes)
-                _merger.MergeInto(index);
-        }
-    }
-
-    /// <summary>
-    /// Replaces jsr and ret by goto. Every call of a subroutine has a copy of its own, so each of them always leads to the same
-    /// instruction.
-    /// </summary>
-    void ReplaceSubroutineInstructions()
-    {
-        for (var i = 0; i < _code.Count; i++)
-            if (_code[i].OpCode == OpCode.Jsr)
-                _code.Replace(i, JvmInstruction.CreateBranch(OpCode.Goto, _code[i].Offset, _code[i].BranchTarget));
-
-        foreach (var (index, target) in _instructions.ReturnTargets)
-            _code.Replace(index, JvmInstruction.CreateBranch(OpCode.Goto, _code[index].Offset, target));
-    }
-
-    #endregion
-
-    #region Fields and methods
-
-    /// <summary>
-    /// Gets the type of the field that a constant names.
-    /// </summary>
-    /// <param name="field"></param>
+    /// <param name="message"></param>
     /// <returns></returns>
-    TJvmType GetFieldType(ConstantPoolItemFieldref<TJvmLinkerSystem, TJvmType, TJvmMember, TJvmField, TJvmMethod> field)
-    {
-        // the class loader of the declaring class may not find the type of the field, even if that of the current class does
-        if (field.GetField() is { } member && _linker.GetFieldType(member) is var declaredType && _linker.IsUnloadable(declaredType))
-            return declaredType;
-
-        return field.GetFieldType()!;
-    }
+    BytecodeVerificationException CreateException(string message) => new(_code[_index].Offset, message);
 
     /// <summary>
-    /// Gets the type of the result of the method that a constant names.
+    /// Gets how an error message names a type.
     /// </summary>
-    /// <param name="method"></param>
+    /// <param name="type"></param>
     /// <returns></returns>
-    TJvmType GetReturnType(ConstantPoolItemMI<TJvmLinkerSystem, TJvmType, TJvmMember, TJvmField, TJvmMethod> method)
-    {
-        if (method.GetMethod() is { } member && _linker.GetReturnType(member) is var declaredType && _linker.IsUnloadable(declaredType))
-            return declaredType;
-
-        return method.GetRetType()!;
-    }
-
-    /// <summary>
-    /// Gets whether the current class can only use a field or method with its own objects, because a superclass in another package declares it
-    /// as protected (JVMS 4.10.1.8).
-    /// </summary>
-    /// <param name="member">The field or method, or <c>null</c> if there is none.</param>
-    /// <param name="referencedType">The class that the constant names.</param>
-    /// <returns></returns>
-    public bool IsProtectedInOtherPackage(TJvmMember? member, TJvmType referencedType) =>
-        member != null
-        && _linker.IsProtected(member)
-        && !_linker.IsStatic(member)
-        && !_linker.IsUnloadable(referencedType)
-        && _linker.IsSubTypeOf(_currentClass, referencedType)
-        && !_linker.IsAccessibleFrom(member, referencedType, _currentClass, referencedType)
-        && _linker.IsAccessibleFrom(member, referencedType, _currentClass, _currentClass);
+    string GetDisplayName(in VerificationType<TJvmType> type) => type.Kind == JvmTypeKind.Uninitialized ? $"uninitialized({_code[type.Instruction].Offset})" : _types.GetDisplayName(type);
 
     #endregion
 

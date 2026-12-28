@@ -157,7 +157,7 @@ partial class MethodCompiler<TCompilerSystem, TCompilingClass, TJvmVerifierSyste
     /// <param name="isThis">Whether the object is "this". Otherwise it is on the stack, and stays there.</param>
     void StoreInitializedObject(int index, bool isThis)
     {
-        foreach (var (constructorCall, variable) in _map.InitializedVariables.AsSpan())
+        foreach (var (constructorCall, variable) in _analysis.InitializedVariables.AsSpan())
         {
             if (constructorCall != index || _variables.GetLoadCount(variable) == 0)
                 continue;
@@ -198,7 +198,7 @@ partial class MethodCompiler<TCompilerSystem, TCompilingClass, TJvmVerifierSyste
         if (areAdjacent)
             DuplicateObject(copyCount);
         else
-            InsertObject(stack, deepest, uninitialized, new(constant.GetClassType()));
+            InsertObject(stack, deepest, uninitialized, _types.GetVerificationType(constant.GetClassType()!));
     }
 
     /// <summary>

@@ -1,4 +1,4 @@
-﻿namespace IKVM.CoreLib.Compiler2;
+﻿namespace IKVM.CoreLib.CodeAnalysis;
 
 /// <summary>
 /// A variable of the CIL: it holds one of the things that a local variable of the Java code is used for, or a value that the compiler needs
@@ -12,6 +12,11 @@ readonly record struct CilVariable(int Number)
     /// Stands for no variable.
     /// </summary>
     public static CilVariable None => default;
+
+    /// <summary>
+    /// Gets whether there is no variable.
+    /// </summary>
+    public bool IsNone => Number == 0;
 
     /// <summary>
     /// Gets the variable of a parameter.

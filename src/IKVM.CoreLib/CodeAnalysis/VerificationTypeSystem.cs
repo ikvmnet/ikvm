@@ -38,18 +38,25 @@ sealed class VerificationTypeSystem<TJvmVerifierSystem, TJvmType>
     {
         _system = system;
         _currentClass = currentClass;
-        CurrentClass = new(currentClass);
-        Int = new(system.TypeOfInt);
-        Boolean = new(system.TypeOfBoolean);
-        Float = new(system.TypeOfFloat);
-        Long = new(system.TypeOfLong);
-        Double = new(system.TypeOfDouble);
-        Null = new(system.TypeOfVerifierNull);
-        UninitializedThis = new(system.TypeOfVerifierUninitializedThis);
-        Throwable = new(system.TypeOfJavaLangThrowable);
+        CurrentClass = GetVerificationType(currentClass);
+        Int = GetVerificationType(system.TypeOfInt);
+        Boolean = GetVerificationType(system.TypeOfBoolean);
+        Float = GetVerificationType(system.TypeOfFloat);
+        Long = GetVerificationType(system.TypeOfLong);
+        Double = GetVerificationType(system.TypeOfDouble);
+        Null = new(JvmTypeKind.Null, system.TypeOfVerifierNull);
+        UninitializedThis = new(JvmTypeKind.UninitializedThis, default);
+        Throwable = GetVerificationType(system.TypeOfJavaLangThrowable);
     }
 
     #region Types
+
+    /// <summary>
+    /// Gets what is known about a value of a type.
+    /// </summary>
+    /// <param name="type">The type of a field, a parameter or a result, or a class that the code names.</param>
+    /// <returns></returns>
+    public VerificationType<TJvmType> GetVerificationType(TJvmType type) => new(_system.GetKind(type), type);
 
     /// <summary>
     /// Gets the type of the current class.
@@ -101,14 +108,14 @@ sealed class VerificationTypeSystem<TJvmVerifierSystem, TJvmType>
     /// </summary>
     /// <param name="index">The index of the instruction.</param>
     /// <returns></returns>
-    public VerificationType<TJvmType> GetUninitialized(int index) => new(_system.GetVerifierUninitializedType(index));
+    public VerificationType<TJvmType> GetUninitialized(int index) => new(JvmTypeKind.Uninitialized, default, index);
 
     /// <summary>
     /// Gets the type of the value that jsr pushes.
     /// </summary>
     /// <param name="returnTarget">The index of the instruction that ret goes on with, or 0 if the subroutine doesn't return.</param>
     /// <returns></returns>
-    public VerificationType<TJvmType> GetReturnAddress(int returnTarget) => new(_system.GetVerifierReturnAddressType(returnTarget));
+    public VerificationType<TJvmType> GetReturnAddress(int returnTarget) => new(JvmTypeKind.ReturnAddress, default, returnTarget);
 
     /// <summary>
     /// Gets the type of the values that the instructions of the JVM push for a kind.
@@ -135,63 +142,63 @@ sealed class VerificationTypeSystem<TJvmVerifierSystem, TJvmType>
     /// </summary>
     /// <param name="type"></param>
     /// <returns></returns>
-    public JvmTypeKind GetKind(VerificationType<TJvmType> type) => _system.GetKind(type.Type);
+    public JvmTypeKind GetKind(in VerificationType<TJvmType> type) => type.Kind;
 
     /// <summary>
     /// Gets whether no instruction can use a value.
     /// </summary>
     /// <param name="type"></param>
     /// <returns></returns>
-    public bool IsTop(VerificationType<TJvmType> type) => _system.IsNil(type.Type);
+    public bool IsTop(in VerificationType<TJvmType> type) => type.IsTop;
 
     /// <summary>
     /// Gets whether a value is an int for the instructions of the JVM: it is one, or a boolean, byte, char or short (JVMS 2.11.1).
     /// </summary>
     /// <param name="type"></param>
     /// <returns></returns>
-    public bool IsInt(VerificationType<TJvmType> type) => GetKind(type) is >= JvmTypeKind.Int and <= JvmTypeKind.Short;
+    public bool IsInt(in VerificationType<TJvmType> type) => type.IsInt;
 
     /// <summary>
     /// Gets whether a value is an object whose constructor has been executed, and not null.
     /// </summary>
     /// <param name="type"></param>
     /// <returns></returns>
-    public bool IsObject(VerificationType<TJvmType> type) => GetKind(type) == JvmTypeKind.Object;
+    public bool IsObject(in VerificationType<TJvmType> type) => type.IsObject;
 
     /// <summary>
     /// Gets whether a value is an object whose constructor has been executed, or null.
     /// </summary>
     /// <param name="type"></param>
     /// <returns></returns>
-    public bool IsObjectOrNull(VerificationType<TJvmType> type) => GetKind(type) is JvmTypeKind.Object or JvmTypeKind.Null;
+    public bool IsObjectOrNull(in VerificationType<TJvmType> type) => type.IsObjectOrNull;
 
     /// <summary>
     /// Gets whether a value is a reference, also one to an object whose constructor has not been executed yet.
     /// </summary>
     /// <param name="type"></param>
     /// <returns></returns>
-    public bool IsReference(VerificationType<TJvmType> type) => GetKind(type) is >= JvmTypeKind.Null and <= JvmTypeKind.UninitializedThis;
+    public bool IsReference(in VerificationType<TJvmType> type) => type.IsReference;
 
     /// <summary>
     /// Gets whether a value is a reference to an object whose constructor has not been executed yet.
     /// </summary>
     /// <param name="type"></param>
     /// <returns></returns>
-    public bool IsUninitialized(VerificationType<TJvmType> type) => GetKind(type) is JvmTypeKind.Uninitialized or JvmTypeKind.UninitializedThis;
+    public bool IsUninitialized(in VerificationType<TJvmType> type) => type.IsUninitialized;
 
     /// <summary>
     /// Gets whether a value is a long or a double. The JVM specification calls these types category 2 (JVMS 2.11.1).
     /// </summary>
     /// <param name="type"></param>
     /// <returns></returns>
-    public bool IsCategory2(VerificationType<TJvmType> type) => GetKind(type) is JvmTypeKind.Long or JvmTypeKind.Double;
+    public bool IsCategory2(in VerificationType<TJvmType> type) => type.IsCategory2;
 
     /// <summary>
     /// Gets how many local variables a value takes, and how much it adds to the depth of the operand stack (JVMS 2.6.1 and 2.6.2).
     /// </summary>
     /// <param name="type"></param>
     /// <returns></returns>
-    public int GetSize(VerificationType<TJvmType> type) => IsCategory2(type) ? 2 : 1;
+    public int GetSize(in VerificationType<TJvmType> type) => type.Size;
 
     /// <summary>
     /// Gets how much the arguments of a method add to the depth of the operand stack, without the object of an instance method.
@@ -202,25 +209,17 @@ sealed class VerificationTypeSystem<TJvmVerifierSystem, TJvmType>
     {
         var size = 0;
         foreach (var type in parameterTypes)
-            size += GetSize(new(type));
+            size += GetVerificationType(type).Size;
 
         return size;
     }
-
-    /// <summary>
-    /// Gets the instruction that a type of an uninitialized object or of a return address belongs to: the new that has created the object, or
-    /// the one that ret goes on with.
-    /// </summary>
-    /// <param name="type"></param>
-    /// <returns></returns>
-    public int GetInstruction(VerificationType<TJvmType> type) => _system.GetVerifierInstruction(type.Type!);
 
     /// <summary>
     /// Gets the type that the JVM computes with: int for boolean, byte, char and short, otherwise the same type (JVMS 2.11.1).
     /// </summary>
     /// <param name="type"></param>
     /// <returns></returns>
-    public VerificationType<TJvmType> ToComputationalType(VerificationType<TJvmType> type) => IsInt(type) ? Int : type;
+    public VerificationType<TJvmType> ToComputationalType(in VerificationType<TJvmType> type) => type.IsInt ? Int : type;
 
     /// <summary>
     /// Gets the type that a value has on the operand stack if it comes from a field, an array or a method of a type. Only of a boolean more is
@@ -228,7 +227,7 @@ sealed class VerificationTypeSystem<TJvmVerifierSystem, TJvmType>
     /// </summary>
     /// <param name="type"></param>
     /// <returns></returns>
-    public VerificationType<TJvmType> ToStackType(VerificationType<TJvmType> type) => GetKind(type) == JvmTypeKind.Boolean ? type : ToComputationalType(type);
+    public VerificationType<TJvmType> ToStackType(in VerificationType<TJvmType> type) => type.Kind == JvmTypeKind.Boolean ? type : ToComputationalType(type);
 
     /// <summary>
     /// Finds the form of an instruction such as dup_x1 that fits the values on the stack. Returns <c>null</c> if there is none.
@@ -241,7 +240,7 @@ sealed class VerificationTypeSystem<TJvmVerifierSystem, TJvmType>
         // a value that can't be used, or one that isn't there, has no size
         Span<int> sizes = stackalloc int[StackManagementForm.MaxValueCount];
         for (var i = 0; i < sizes.Length && i < stack.Count; i++)
-            sizes[i] = IsTop(stack[i].Type) ? 0 : GetSize(stack[i].Type);
+            sizes[i] = stack[i].Type.IsTop ? 0 : stack[i].Type.Size;
 
         return StackManagementForm.Find(opCode, sizes);
     }
@@ -256,12 +255,12 @@ sealed class VerificationTypeSystem<TJvmVerifierSystem, TJvmType>
     /// <param name="first"></param>
     /// <param name="second"></param>
     /// <returns></returns>
-    public bool IsSame(VerificationType<TJvmType> first, VerificationType<TJvmType> second)
+    public bool IsSame(in VerificationType<TJvmType> first, in VerificationType<TJvmType> second)
     {
-        if (_system.IsSameType(first.Type, second.Type))
-            return true;
+        if (first.Kind != second.Kind || first.Instruction != second.Instruction)
+            return false;
 
-        return IsObject(first) && IsObject(second) && IsUnchecked(first) == IsUnchecked(second) && IsSameUnloadable(GetClass(first), GetClass(second));
+        return !first.IsObject || first.IsUnchecked == second.IsUnchecked && IsSameClass(first.Type!, second.Type!);
     }
 
     /// <summary>
@@ -286,7 +285,7 @@ sealed class VerificationTypeSystem<TJvmVerifierSystem, TJvmType>
     /// </summary>
     /// <param name="type"></param>
     /// <returns></returns>
-    public TJvmType GetClass(VerificationType<TJvmType> type) => _system.GetVerifierCheckedType(type.Type!);
+    public TJvmType GetClass(in VerificationType<TJvmType> type) => type.Type!;
 
     /// <summary>
     /// Gets whether a value may be an object of another type, because the verifier has only been told that it has this one. The JVM
@@ -294,14 +293,14 @@ sealed class VerificationTypeSystem<TJvmVerifierSystem, TJvmType>
     /// </summary>
     /// <param name="type"></param>
     /// <returns></returns>
-    public bool IsUnchecked(VerificationType<TJvmType> type) => !IsTop(type) && _system.IsVerifierUncheckedType(type.Type!);
+    public bool IsUnchecked(in VerificationType<TJvmType> type) => type.IsUnchecked;
 
     /// <summary>
     /// Gets the type of an object for which <see cref="IsUnchecked"/> holds.
     /// </summary>
     /// <param name="type"></param>
     /// <returns></returns>
-    public VerificationType<TJvmType> AsUnchecked(VerificationType<TJvmType> type) => new(_system.GetVerifierUncheckedType(GetClass(type)));
+    public VerificationType<TJvmType> AsUnchecked(in VerificationType<TJvmType> type) => type.AsUnchecked();
 
     /// <summary>
     /// Gets the type that CIL can use for a class. .NET doesn't let it use one that the current class can't access. Then it is the nearest
@@ -347,12 +346,12 @@ sealed class VerificationTypeSystem<TJvmVerifierSystem, TJvmType>
     /// <param name="source"></param>
     /// <param name="target"></param>
     /// <returns></returns>
-    public Assignability GetAssignability(VerificationType<TJvmType> source, VerificationType<TJvmType> target)
+    public Assignability GetAssignability(in VerificationType<TJvmType> source, in VerificationType<TJvmType> target)
     {
-        if (IsObject(source) && IsObject(target))
-            return GetClassAssignability(GetClass(source), GetClass(target));
+        if (source.IsObject && target.IsObject)
+            return GetClassAssignability(source.Type!, target.Type!);
 
-        var isAssignable = IsSame(source, target) || IsInt(source) && IsInt(target) || IsObject(target) && GetKind(source) == JvmTypeKind.Null;
+        var isAssignable = IsSame(source, target) || source.IsInt && target.IsInt || target.IsObject && source.Kind == JvmTypeKind.Null;
         return isAssignable ? Assignability.Assignable : Assignability.NotAssignable;
     }
 
@@ -436,7 +435,7 @@ sealed class VerificationTypeSystem<TJvmVerifierSystem, TJvmType>
     /// <param name="first"></param>
     /// <param name="second"></param>
     /// <returns></returns>
-    public VerificationType<TJvmType> GetCommonSuperclass(VerificationType<TJvmType> first, VerificationType<TJvmType> second) => new(GetCommonSuperclass(GetClass(first), GetClass(second)));
+    public VerificationType<TJvmType> GetCommonSuperclass(VerificationType<TJvmType> first, VerificationType<TJvmType> second) => GetVerificationType(GetCommonSuperclass(first.Type!, second.Type!));
 
     /// <summary>
     /// Gets the first common superclass of two classes, or the one that is an interface if the other one implements it. If there is nothing
@@ -496,20 +495,20 @@ sealed class VerificationTypeSystem<TJvmVerifierSystem, TJvmType>
     /// </summary>
     /// <param name="type"></param>
     /// <returns></returns>
-    public bool IsArray(VerificationType<TJvmType> type) => IsObject(type) && IsArray(GetClass(type));
+    public bool IsArray(VerificationType<TJvmType> type) => type.IsObject && IsArray(type.Type!);
 
     /// <summary>
     /// Gets what the components of an array are, or <see cref="ArrayComponentKind.None"/> if the value is no array or null.
     /// </summary>
     /// <param name="type"></param>
     /// <returns></returns>
-    public ArrayComponentKind GetComponentKind(VerificationType<TJvmType> type)
+    public ArrayComponentKind GetComponentKind(in VerificationType<TJvmType> type)
     {
-        if (!IsObject(type))
+        if (!type.IsObject)
             return ArrayComponentKind.None;
 
         // the character after the bracket says what the components are
-        return _system.GetName(GetClass(type)) is ['[', var component, ..] ? component switch
+        return _system.GetName(type.Type!) is ['[', var component, ..] ? component switch
         {
             'Z' => ArrayComponentKind.Boolean,
             'B' => ArrayComponentKind.Byte,
@@ -528,13 +527,13 @@ sealed class VerificationTypeSystem<TJvmVerifierSystem, TJvmType>
     /// </summary>
     /// <param name="type">The type of the array, or null.</param>
     /// <returns></returns>
-    public VerificationType<TJvmType> GetLoadedComponentType(VerificationType<TJvmType> type)
+    public VerificationType<TJvmType> GetLoadedComponentType(in VerificationType<TJvmType> type)
     {
-        if (!IsObject(type))
+        if (!type.IsObject)
             return type;
 
-        var componentType = new VerificationType<TJvmType>(GetComponentType(GetClass(type)));
-        return IsUnchecked(type) ? AsUnchecked(componentType) : componentType;
+        var componentType = GetVerificationType(GetComponentType(type.Type!));
+        return type.IsUnchecked ? componentType.AsUnchecked() : componentType;
     }
 
     /// <summary>
@@ -586,10 +585,10 @@ sealed class VerificationTypeSystem<TJvmVerifierSystem, TJvmType>
     /// </summary>
     /// <param name="type"></param>
     /// <returns></returns>
-    public string GetDisplayName(VerificationType<TJvmType> type) => GetKind(type) switch
+    public string GetDisplayName(VerificationType<TJvmType> type) => type.Kind switch
     {
         JvmTypeKind.Top => "top",
-        JvmTypeKind.Object => _system.GetName(GetClass(type)),
+        JvmTypeKind.Object => _system.GetName(type.Type!),
         JvmTypeKind.UninitializedThis => "uninitializedThis",
         JvmTypeKind.ReturnAddress => "returnAddress",
         var kind => kind.ToString().ToLowerInvariant(),

@@ -31,7 +31,7 @@ sealed class MergePoint
     /// <summary>
     /// Gets the index of the first of its types among those of all merge points.
     /// </summary>
-    public int FirstTypeIndex { get; private set; }
+    public int FirstValueIndex { get; private set; }
 
     /// <summary>
     /// Gets the number of local variables from the first one to the last one that can be used here. Their types come first.
@@ -79,19 +79,19 @@ sealed class MergePoint
     public void Reset(int number, int instructionIndex, bool isDeclared)
     {
         (Number, InstructionIndex, IsDeclared) = (number, instructionIndex, isDeclared);
-        (FirstTypeIndex, LocalCount, StackCount) = (0, 0, 0);
+        (FirstValueIndex, LocalCount, StackCount) = (0, 0, 0);
         HasTypes = HasUnusableStackValue = IsThisUninitialized = IsUnreachable = IsChanged = IsVisited = false;
     }
 
     /// <summary>
     /// Says which types belong to the merge point.
     /// </summary>
-    /// <param name="firstTypeIndex"></param>
+    /// <param name="firstValueIndex"></param>
     /// <param name="localCount"></param>
     /// <param name="stackCount"></param>
-    public void SetTypes(int firstTypeIndex, int localCount, int stackCount)
+    public void SetValues(int firstValueIndex, int localCount, int stackCount)
     {
-        (FirstTypeIndex, LocalCount, StackCount) = (firstTypeIndex, localCount, stackCount);
+        (FirstValueIndex, LocalCount, StackCount) = (firstValueIndex, localCount, stackCount);
         HasTypes = true;
     }
 

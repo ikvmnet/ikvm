@@ -36,16 +36,21 @@ struct InstructionState
     public int FirstConversionIndex;
 
     /// <summary>
-    /// The node of the topmost value on the operand stack before the instruction is executed (<see cref="OperandStack{TJvmType}.TopNode"/>). 0
+    /// The number of the topmost value on the operand stack before the instruction is executed among all values of the method. 0
     /// means that the stack is empty. <see cref="MethodAnalysis{TJvmType}.GetIncomingStack"/> gets the stack.
     /// </summary>
-    public int IncomingStackNode;
+    public int IncomingStack;
 
     /// <summary>
-    /// The node of the topmost value on the operand stack that the instruction leaves to all instructions which can follow it. 0 means that
+    /// The number of the topmost value on the operand stack that the instruction leaves to all instructions which can follow it. 0 means that
     /// the stack is empty. <see cref="MethodAnalysis{TJvmType}.GetOutgoingStack"/> gets the stack.
     /// </summary>
-    public int OutgoingStackNode;
+    public int OutgoingStack;
+
+    /// <summary>
+    /// The CIL variable for the local variable that the instruction loads, stores or increments.
+    /// </summary>
+    public CilVariable Variable;
 
     /// <summary>
     /// The merge point at the instruction, or <c>null</c> if only the instruction before it leads here.
