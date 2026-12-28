@@ -31,7 +31,7 @@ sealed class BytecodeDecoder<TJvmClassSystem, TJvmClass, TJvmClassMethod> : IDis
     readonly TJvmClass _class;
     readonly ClassFormatVersion _version;
     readonly JvmCode _code = new();
-    readonly Func<int, int> _getBranchTarget;
+    readonly Func<BytecodeOffset, int> _getBranchTarget;
 
     /// <summary>
     /// The code in which every call of a subroutine has its own copy, if a method had some.
@@ -75,7 +75,7 @@ sealed class BytecodeDecoder<TJvmClassSystem, TJvmClass, TJvmClassMethod> : IDis
         _maxLocals = _system.GetMaxLocals(method);
         _code.Clear();
         DecodeInstructions();
-        _code.MapBranchTargets(_getBranchTarget);
+        _code.ResolveBranchTargets(_getBranchTarget);
         _code.ExceptionTable = DecodeExceptionTable();
 
         var code = _code;
@@ -157,11 +157,11 @@ sealed class BytecodeDecoder<TJvmClassSystem, TJvmClass, TJvmClassMethod> : IDis
                 break;
 
             case >= OpCode.Ifeq and <= OpCode.Goto or OpCode.IfNull or OpCode.IfNonNull or OpCode.GotoW:
-                _code.AddBranch(JvmInstruction.CreateBranch(opCode == OpCode.GotoW ? OpCode.Goto : opCode, offset, instruction.BranchTarget));
+                _code.AddBranch(JvmInstruction.CreateBranch(opCode == OpCode.GotoW ? OpCode.Goto : opCode, offset, instruction.BranchTarget.Value));
                 break;
             case OpCode.Jsr or OpCode.JsrW:
                 NoteSubroutine(offset);
-                _code.AddBranch(JvmInstruction.CreateBranch(OpCode.Jsr, offset, instruction.BranchTarget));
+                _code.AddBranch(JvmInstruction.CreateBranch(OpCode.Jsr, offset, instruction.BranchTarget.Value));
                 break;
             case OpCode.Ret:
                 NoteSubroutine(offset);
@@ -211,7 +211,7 @@ sealed class BytecodeDecoder<TJvmClassSystem, TJvmClass, TJvmClassMethod> : IDis
     /// <param name="offset"></param>
     /// <param name="constantIndex"></param>
     /// <param name="isCategory2">Whether the instruction is ldc2_w, which pushes values of type long and double. The others push all other values.</param>
-    void AddConstant(int offset, int constantIndex, bool isCategory2)
+    void AddConstant(BytecodeOffset offset, int constantIndex, bool isCategory2)
     {
         var kind = _system.GetConstantKind(_class, constantIndex);
         switch (kind)
@@ -247,7 +247,7 @@ sealed class BytecodeDecoder<TJvmClassSystem, TJvmClass, TJvmClassMethod> : IDis
     /// <param name="offset"></param>
     /// <param name="constantIndex"></param>
     /// <param name="secondOperand"></param>
-    void AddSymbolicReference(OpCode opCode, int offset, int constantIndex, int secondOperand = 0)
+    void AddSymbolicReference(OpCode opCode, BytecodeOffset offset, int constantIndex, int secondOperand = 0)
     {
         if (!CanReferTo(opCode, _system.GetConstantKind(_class, constantIndex)))
             throw CreateIllegalConstantException(offset, constantIndex);
@@ -312,7 +312,7 @@ sealed class BytecodeDecoder<TJvmClassSystem, TJvmClass, TJvmClassMethod> : IDis
     /// <param name="offset"></param>
     /// <param name="constantIndex"></param>
     /// <returns></returns>
-    static BytecodeVerificationException CreateIllegalConstantException(int offset, int constantIndex) => new(offset, $"Illegal type at constant pool entry {constantIndex}");
+    static BytecodeVerificationException CreateIllegalConstantException(BytecodeOffset offset, int constantIndex) => new(offset, $"Illegal type at constant pool entry {constantIndex}");
 
     #endregion
 
@@ -324,7 +324,7 @@ sealed class BytecodeDecoder<TJvmClassSystem, TJvmClass, TJvmClassMethod> : IDis
     /// <param name="opCode"></param>
     /// <param name="offset"></param>
     /// <param name="localIndex"></param>
-    void AddLocalAccess(OpCode opCode, int offset, int localIndex)
+    void AddLocalAccess(OpCode opCode, BytecodeOffset offset, int localIndex)
     {
         // values of type long and double take two local variables
         var isCategory2 = opCode is OpCode.Lload or OpCode.Dload or OpCode.Lstore or OpCode.Dstore;
@@ -341,14 +341,14 @@ sealed class BytecodeDecoder<TJvmClassSystem, TJvmClass, TJvmClassMethod> : IDis
     /// <param name="first">The general form for the type int. Those for the other types follow it.</param>
     /// <param name="offset"></param>
     /// <param name="number">The number of the opcode among those with a local variable.</param>
-    void AddLocalAccessInOpCode(OpCode first, int offset, int number) => AddLocalAccess((OpCode)((int)first + number / 4), offset, number % 4);
+    void AddLocalAccessInOpCode(OpCode first, BytecodeOffset offset, int number) => AddLocalAccess((OpCode)((int)first + number / 4), offset, number % 4);
 
     /// <summary>
     /// Throws if the method doesn't have a local variable.
     /// </summary>
     /// <param name="offset"></param>
     /// <param name="localIndex"></param>
-    void CheckLocalIndex(int offset, int localIndex)
+    void CheckLocalIndex(BytecodeOffset offset, int localIndex)
     {
         if (localIndex >= _maxLocals)
             throw new BytecodeVerificationException(offset, $"Illegal local variable number {localIndex}");
@@ -362,7 +362,7 @@ sealed class BytecodeDecoder<TJvmClassSystem, TJvmClass, TJvmClassMethod> : IDis
     /// Notes that the method contains jsr or ret, and throws if the version of the class file doesn't allow them any more.
     /// </summary>
     /// <param name="offset"></param>
-    void NoteSubroutine(int offset)
+    void NoteSubroutine(BytecodeOffset offset)
     {
         if (_version >= ClassFormatVersion.Java7)
             throw new BytecodeVerificationException(offset, "jsr and ret are not supported by this class file version");
@@ -382,7 +382,7 @@ sealed class BytecodeDecoder<TJvmClassSystem, TJvmClass, TJvmClassMethod> : IDis
         if (_version < ClassFormatVersion.Java7 && !instruction.HasZeroPadding)
             throw new BytecodeVerificationException(offset, "Nonzero padding byte in lookupswitch or tableswitch");
 
-        var first = _code.AddSwitchTarget(0, instruction.DefaultTarget);
+        var first = _code.AddSwitchTarget(0, instruction.DefaultTarget.Value);
         var count = instruction.CaseCount;
         var previousKey = 0;
         for (var i = 0; i < count; i++)
@@ -391,7 +391,7 @@ sealed class BytecodeDecoder<TJvmClassSystem, TJvmClass, TJvmClassMethod> : IDis
             if (i > 0 && key <= previousKey)
                 throw new BytecodeVerificationException(offset, "Bad lookupswitch instruction, the keys are not sorted");
 
-            _code.AddSwitchTarget(key, target);
+            _code.AddSwitchTarget(key, target.Value);
             previousKey = key;
         }
 
@@ -403,7 +403,7 @@ sealed class BytecodeDecoder<TJvmClassSystem, TJvmClass, TJvmClassMethod> : IDis
     /// </summary>
     /// <param name="offset"></param>
     /// <returns></returns>
-    int GetBranchTarget(int offset)
+    int GetBranchTarget(BytecodeOffset offset)
     {
         var index = _code.FindInstruction(offset);
         if (index < 0)
@@ -436,21 +436,21 @@ sealed class BytecodeDecoder<TJvmClassSystem, TJvmClass, TJvmClassMethod> : IDis
     /// <returns></returns>
     JvmExceptionTableEntry DecodeExceptionTableEntry(in ExceptionHandler entry)
     {
-        var start = _code.FindInstruction(entry.StartOffset);
+        var start = _code.FindInstruction(new(entry.StartOffset));
         if (start < 0)
-            throw new MalformedAttributeException(entry.StartOffset, $"Illegal exception table start_pc {entry.StartOffset}");
+            throw new MalformedAttributeException(new(entry.StartOffset), $"Illegal exception table start_pc {entry.StartOffset}");
 
         // an entry may extend up to the end of the code
-        var end = entry.EndOffset == _system.GetCode(_method).Length ? _code.Count : _code.FindInstruction(entry.EndOffset);
+        var end = entry.EndOffset == _system.GetCode(_method).Length ? _code.Count : _code.FindInstruction(new(entry.EndOffset));
         if (end < 0)
-            throw new MalformedAttributeException(entry.EndOffset, $"Illegal exception table end_pc {entry.EndOffset}");
+            throw new MalformedAttributeException(new(entry.EndOffset), $"Illegal exception table end_pc {entry.EndOffset}");
 
         if (start >= end)
-            throw new MalformedAttributeException(entry.StartOffset, "Invalid exception table range");
+            throw new MalformedAttributeException(new(entry.StartOffset), "Invalid exception table range");
 
-        var handler = _code.FindInstruction(entry.HandlerOffset);
+        var handler = _code.FindInstruction(new(entry.HandlerOffset));
         if (handler < 0)
-            throw new MalformedAttributeException(entry.HandlerOffset, $"Illegal exception table handler_pc {entry.HandlerOffset}");
+            throw new MalformedAttributeException(new(entry.HandlerOffset), $"Illegal exception table handler_pc {entry.HandlerOffset}");
 
         return new(start, end, handler, entry.CatchType.Slot);
     }

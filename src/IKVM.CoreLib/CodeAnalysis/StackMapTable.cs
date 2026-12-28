@@ -49,6 +49,6 @@ static class StackMapTable
     /// <param name="message"></param>
     /// <param name="isOutdated">Whether the attribute can be read, but doesn't fit the code.</param>
     /// <returns></returns>
-    public static MalformedAttributeException CreateFormatException(int offset, string message, bool isOutdated = false) => new(offset, $"StackMapTable format error: {message}", isOutdated);
+    public static MalformedAttributeException CreateFormatException(BytecodeOffset offset, string message, bool isOutdated = false) => new(offset, $"StackMapTable format error: {message}", isOutdated);
 
 }

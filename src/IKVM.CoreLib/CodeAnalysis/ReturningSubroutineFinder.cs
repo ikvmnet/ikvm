@@ -149,7 +149,7 @@ sealed class ReturningSubroutineFinder
     void Reach(int index, int localIndex)
     {
         if (++_stepCount > MaxStepCount)
-            throw new BytecodeVerificationException(0, "Too many exception handlers in a method with subroutines");
+            throw new BytecodeVerificationException(default, "Too many exception handlers in a method with subroutines");
 
         if (!_reached.TryGetValue(localIndex, out var reached) || reached[index])
             return;

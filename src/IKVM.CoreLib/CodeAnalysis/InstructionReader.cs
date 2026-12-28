@@ -65,7 +65,7 @@ ref struct InstructionReader
     /// <summary>
     /// Gets the offset of the instruction in the code. At the end of the code it is the length of the code.
     /// </summary>
-    public readonly int Offset => _offset;
+    public readonly BytecodeOffset Offset => new(_offset);
 
     /// <summary>
     /// Gets the opcode. For an instruction with the prefix wide it is the opcode after that.
@@ -117,7 +117,7 @@ ref struct InstructionReader
     /// <summary>
     /// Gets the offset of the instruction that a branch leads to.
     /// </summary>
-    public readonly int BranchTarget => _offset + (_opCode is OpCode.GotoW or OpCode.JsrW ? ReadInt32(1) : ReadInt16(1));
+    public readonly BytecodeOffset BranchTarget => new(_offset + (_opCode is OpCode.GotoW or OpCode.JsrW ? ReadInt32(1) : ReadInt16(1)));
 
     /// <summary>
     /// Gets whether the bytes are 0 that only fill the instruction: those before the operands of a switch, and the last ones of invokeinterface and
@@ -167,7 +167,7 @@ ref struct InstructionReader
     /// <summary>
     /// Gets the offset of the instruction that a switch leads to if no case matches.
     /// </summary>
-    public readonly int DefaultTarget => _offset + ReadInt32(SwitchPosition);
+    public readonly BytecodeOffset DefaultTarget => new(_offset + ReadInt32(SwitchPosition));
 
     /// <summary>
     /// Gets the number of cases of a switch, without the default.
@@ -179,12 +179,12 @@ ref struct InstructionReader
     /// </summary>
     /// <param name="index"></param>
     /// <returns></returns>
-    public readonly (int Key, int Target) GetCase(int index)
+    public readonly (int Key, BytecodeOffset Target) GetCase(int index)
     {
         var position = CasesPosition + CaseSize * index;
         return _opCode == OpCode.TableSwitch
-            ? (LowestKey + index, _offset + ReadInt32(position))
-            : (ReadInt32(position), _offset + ReadInt32(position + 4));
+            ? (LowestKey + index, new(_offset + ReadInt32(position)))
+            : (ReadInt32(position), new(_offset + ReadInt32(position + 4)));
     }
 
     #endregion
@@ -255,19 +255,19 @@ ref struct InstructionReader
             case OpCode.TableSwitch:
                 RequireBytes(CasesPosition);
                 if (LowestKey > HighestKey)
-                    throw new BytecodeVerificationException(_offset, "low must be less than or equal to high in tableswitch");
+                    throw new BytecodeVerificationException(Offset, "low must be less than or equal to high in tableswitch");
 
                 return GetSwitchSize((long)HighestKey - LowestKey + 1);
 
             case OpCode.LookupSwitch:
                 RequireBytes(CasesPosition);
                 if (PairCount < 0)
-                    throw new BytecodeVerificationException(_offset, "number of keys in lookupswitch less than 0");
+                    throw new BytecodeVerificationException(Offset, "number of keys in lookupswitch less than 0");
 
                 return GetSwitchSize(PairCount);
 
             default:
-                throw new BytecodeVerificationException(_offset, $"Bad instruction: {(byte)_opCode:x2}");
+                throw new BytecodeVerificationException(Offset, $"Bad instruction: {(byte)_opCode:x2}");
         }
     }
 
@@ -284,7 +284,7 @@ ref struct InstructionReader
         {
             >= OpCode.Iload and <= OpCode.Aload or >= OpCode.Istore and <= OpCode.Astore or OpCode.Ret => 4,
             OpCode.Iinc => 6,
-            _ => throw new BytecodeVerificationException(_offset, "Bad wide instruction"),
+            _ => throw new BytecodeVerificationException(Offset, "Bad wide instruction"),
         };
     }
 
@@ -302,7 +302,7 @@ ref struct InstructionReader
     readonly void RequireBytes(int count)
     {
         if (count > _code.Length - _offset)
-            throw new BytecodeVerificationException(_offset, "The code ends in the middle of an instruction");
+            throw new BytecodeVerificationException(Offset, "The code ends in the middle of an instruction");
     }
 
     #endregion

@@ -10,7 +10,7 @@ partial class MethodAnalyzer<TJvmClassSystem, TJvmVerifierSystem, TJvmLinkerSyst
     /// <summary>
     /// The number of values on the operand stack when a subroutine is called, by the bytecode offset of its first instruction.
     /// </summary>
-    readonly Dictionary<int, int> _subroutineStackCounts = [];
+    readonly Dictionary<BytecodeOffset, int> _subroutineStackCounts = [];
 
     /// <summary>
     /// The instruction that each ret goes on with.
@@ -60,7 +60,7 @@ partial class MethodAnalyzer<TJvmClassSystem, TJvmVerifierSystem, TJvmLinkerSyst
     /// <param name="instruction"></param>
     void CallSubroutine(in JvmInstruction instruction)
     {
-        int subroutine = _code[instruction.BranchTarget].Offset;
+        var subroutine = _code[instruction.BranchTarget].Offset;
         if (!_subroutineStackCounts.TryGetValue(subroutine, out var count))
             _subroutineStackCounts.Add(subroutine, count = _stackEntries[_stack].Count);
 

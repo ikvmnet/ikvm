@@ -31,7 +31,7 @@ partial class MethodAnalyzer<TJvmClassSystem, TJvmVerifierSystem, TJvmLinkerSyst
         BeginFrames();
 
         // each frame is one further than its offset_delta says, except for the first one
-        var offset = -1;
+        var offset = new BytecodeOffset(-1);
         var reader = new StackMapFrameReader(attribute.Span);
         for (int count = reader.ReadUInt16(); count > 0; count--)
         {
@@ -47,7 +47,7 @@ partial class MethodAnalyzer<TJvmClassSystem, TJvmVerifierSystem, TJvmLinkerSyst
                     AddFrameStackValue(ref reader, offset);
                     break;
                 case < StackMapTable.SameLocalsOneStackItemFrameExtended:
-                    throw StackMapTable.CreateFormatException(Math.Max(offset, 0), "reserved frame type");
+                    throw StackMapTable.CreateFormatException(new(Math.Max(offset.Value, 0)), "reserved frame type");
                 case StackMapTable.SameLocalsOneStackItemFrameExtended:
                     offset += reader.ReadUInt16() + 1;
                     AddFrameStackValue(ref reader, offset);
@@ -83,7 +83,7 @@ partial class MethodAnalyzer<TJvmClassSystem, TJvmVerifierSystem, TJvmLinkerSyst
         }
 
         if (!reader.IsAtEnd)
-            throw StackMapTable.CreateFormatException(0, "wrong attribute size");
+            throw StackMapTable.CreateFormatException(default, "wrong attribute size");
     }
 
     /// <summary>
@@ -101,7 +101,7 @@ partial class MethodAnalyzer<TJvmClassSystem, TJvmVerifierSystem, TJvmLinkerSyst
     /// </summary>
     /// <param name="reader"></param>
     /// <param name="offset">The bytecode offset of the frame.</param>
-    void AddFrameLocal(ref StackMapFrameReader reader, int offset)
+    void AddFrameLocal(ref StackMapFrameReader reader, BytecodeOffset offset)
     {
         var type = ReadVerificationType(ref reader, offset);
         if (_frameLocals.Count + type.Size > _maxLocals)
@@ -121,7 +121,7 @@ partial class MethodAnalyzer<TJvmClassSystem, TJvmVerifierSystem, TJvmLinkerSyst
     /// Removes the last local variable from the frame.
     /// </summary>
     /// <param name="offset">The bytecode offset of the frame.</param>
-    void RemoveLastFrameLocal(int offset)
+    void RemoveLastFrameLocal(BytecodeOffset offset)
     {
         if (_frameLocals.Count == 0)
             throw StackMapTable.CreateFormatException(offset, "chop_frame removes more locals than there are", isOutdated: true);
@@ -134,7 +134,7 @@ partial class MethodAnalyzer<TJvmClassSystem, TJvmVerifierSystem, TJvmLinkerSyst
     /// </summary>
     /// <param name="reader"></param>
     /// <param name="offset">The bytecode offset of the frame.</param>
-    void AddFrameStackValue(ref StackMapFrameReader reader, int offset)
+    void AddFrameStackValue(ref StackMapFrameReader reader, BytecodeOffset offset)
     {
         // an int counts as a boolean until a value arrives that isn't one
         var type = ReadVerificationType(ref reader, offset);
@@ -145,7 +145,7 @@ partial class MethodAnalyzer<TJvmClassSystem, TJvmVerifierSystem, TJvmLinkerSyst
     /// Adds a merge point for the frame.
     /// </summary>
     /// <param name="offset">The bytecode offset of the frame.</param>
-    void AddFrame(int offset)
+    void AddFrame(BytecodeOffset offset)
     {
         var depth = 0;
         var hasTop = false;
@@ -195,7 +195,7 @@ partial class MethodAnalyzer<TJvmClassSystem, TJvmVerifierSystem, TJvmLinkerSyst
     /// <param name="reader"></param>
     /// <param name="offset">The bytecode offset of the frame.</param>
     /// <returns></returns>
-    VerificationType<TJvmType> ReadVerificationType(ref StackMapFrameReader reader, int offset) => (VerificationTypeInfoKind)reader.ReadByte() switch
+    VerificationType<TJvmType> ReadVerificationType(ref StackMapFrameReader reader, BytecodeOffset offset) => (VerificationTypeInfoKind)reader.ReadByte() switch
     {
         VerificationTypeInfoKind.Top => VerificationType<TJvmType>.Top,
         VerificationTypeInfoKind.Integer => _types.Int,
@@ -205,7 +205,7 @@ partial class MethodAnalyzer<TJvmClassSystem, TJvmVerifierSystem, TJvmLinkerSyst
         VerificationTypeInfoKind.Null => _types.Null,
         VerificationTypeInfoKind.UninitializedThis => _types.UninitializedThis,
         VerificationTypeInfoKind.Object => _types.GetVerificationType(GetFrameClass(reader.ReadUInt16(), offset)),
-        VerificationTypeInfoKind.Uninitialized => GetUninitializedType(reader.ReadUInt16()),
+        VerificationTypeInfoKind.Uninitialized => GetUninitializedType(new(reader.ReadUInt16())),
         _ => throw StackMapTable.CreateFormatException(offset, "bad verification type"),
     };
 
@@ -215,7 +215,7 @@ partial class MethodAnalyzer<TJvmClassSystem, TJvmVerifierSystem, TJvmLinkerSyst
     /// <param name="constantIndex"></param>
     /// <param name="offset">The bytecode offset of the frame.</param>
     /// <returns></returns>
-    TJvmType GetFrameClass(int constantIndex, int offset)
+    TJvmType GetFrameClass(int constantIndex, BytecodeOffset offset)
     {
         if (_classSystem.GetConstantKind(_class, constantIndex) != ConstantKind.Class)
             throw StackMapTable.CreateFormatException(offset, "bad class index");
@@ -228,7 +228,7 @@ partial class MethodAnalyzer<TJvmClassSystem, TJvmVerifierSystem, TJvmLinkerSyst
     /// </summary>
     /// <param name="offset">The bytecode offset of the instruction.</param>
     /// <returns></returns>
-    VerificationType<TJvmType> GetUninitializedType(int offset)
+    VerificationType<TJvmType> GetUninitializedType(BytecodeOffset offset)
     {
         var index = _code.FindInstruction(offset);
         if (index < 0 || _code[index].OpCode != OpCode.New)

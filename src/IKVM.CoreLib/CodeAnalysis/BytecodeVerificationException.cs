@@ -13,7 +13,7 @@ sealed class BytecodeVerificationException : Exception
     /// </summary>
     /// <param name="offset">The bytecode offset of the instruction that is wrong.</param>
     /// <param name="message"></param>
-    public BytecodeVerificationException(int offset, string message) :
+    public BytecodeVerificationException(BytecodeOffset offset, string message) :
         base($"{message} (offset {offset})")
     {
 

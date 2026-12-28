@@ -14,7 +14,7 @@ sealed class MalformedAttributeException : Exception
     /// <param name="offset">The bytecode offset that the malformed part describes.</param>
     /// <param name="message"></param>
     /// <param name="isOutdated">Whether the attribute can be read, but doesn't fit the code.</param>
-    public MalformedAttributeException(int offset, string message, bool isOutdated = false) :
+    public MalformedAttributeException(BytecodeOffset offset, string message, bool isOutdated = false) :
         base($"{message} (offset {offset})")
     {
         IsOutdated = isOutdated;

@@ -255,8 +255,9 @@ partial class MethodCompiler<TCompilerSystem, TCompilingClass, TJvmClassSystem, 
             if (i >= combineEnd)
                 combineEnd = FindCombineEnd(i, end);
 
-            EmitLine(_code[i].Offset);
-            EmitScopes(_code[i].Offset);
+            var offset = _code[i].Offset;
+            EmitLine(offset);
+            EmitScopes(offset);
             i += CompileNext(i, combineEnd);
 
             // what comes next is entered like the target of a branch, so the values on the stack have to be where it expects them
@@ -309,12 +310,12 @@ partial class MethodCompiler<TCompilerSystem, TCompilingClass, TJvmClassSystem, 
             return 1;
 
         // if one of the instructions throws, the stack trace must have its line
-        var count = 1;
-        while (count < MaxPatternLength && index + count < combineEnd && _code[index + count].Offset < _lines.EndOffset)
-            count++;
+        var end = Math.Min(index + MaxPatternLength, combineEnd);
+        while (end > index + 1 && _code[end - 1].Offset >= _lines.EndOffset)
+            end--;
 
-        if (TryCombine(index, index + count) is > 0 and var combinedCount)
-            return combinedCount;
+        if (TryCombine(index, end) is > 0 and var count)
+            return count;
 
         CompileInstruction(index);
         return 1;
@@ -427,8 +428,8 @@ partial class MethodCompiler<TCompilerSystem, TCompilingClass, TJvmClassSystem, 
     void EmitFirstLine()
     {
         // if the first instruction has no line, it gets that of the next one which has
-        _lines.MoveTo(0);
-        while (_lines.Line == -1 && _lines.EndOffset != int.MaxValue)
+        _lines.MoveTo(default);
+        while (_lines.Line == -1 && _lines.HasNext)
             _lines.MoveTo(_lines.EndOffset);
 
         if (_lines.Line != -1)
@@ -439,7 +440,7 @@ partial class MethodCompiler<TCompilerSystem, TCompilingClass, TJvmClassSystem, 
     /// Writes which line an instruction belongs to, if it is another one than before.
     /// </summary>
     /// <param name="offset">The bytecode offset of the instruction.</param>
-    void EmitLine(int offset)
+    void EmitLine(BytecodeOffset offset)
     {
         if (_lines.MoveTo(offset))
             _il.SetLineNumber(_lines.Line);
@@ -458,7 +459,7 @@ partial class MethodCompiler<TCompilerSystem, TCompilingClass, TJvmClassSystem, 
     /// Ends the scope blocks that an instruction isn't in, and begins the others.
     /// </summary>
     /// <param name="offset">The bytecode offset of the instruction.</param>
-    void EmitScopes(int offset)
+    void EmitScopes(BytecodeOffset offset)
     {
         if (_scopes == null)
             return;

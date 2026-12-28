@@ -272,7 +272,7 @@ sealed class SubroutineInliner
                     continue;
 
                 if (entries.Count == MaxExceptionTableLength)
-                    throw new BytecodeVerificationException(0, "Too many exception handlers in copies of subroutines");
+                    throw new BytecodeVerificationException(default, "Too many exception handlers in copies of subroutines");
 
                 entries.Add(new(first, last + 1, copy.GetResultIndex(entry.Handler), entry.CatchType));
             }

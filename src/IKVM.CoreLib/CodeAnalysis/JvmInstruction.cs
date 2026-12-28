@@ -23,15 +23,22 @@ readonly record struct JvmInstruction
     /// </summary>
     const OpCode EndOfCode = (OpCode)0xff;
 
+    // ordered by their size, so that an instruction takes 16 bytes
+
+    /// <summary>
+    /// The second operand, or a constant of 64 bits.
+    /// </summary>
+    readonly long _secondOperand;
+
     /// <summary>
     /// The first operand. Its meaning depends on the opcode, so it is only read through the properties below.
     /// </summary>
     readonly int _operand;
 
     /// <summary>
-    /// The second operand, or a constant of 64 bits.
+    /// The value of <see cref="Offset"/>. It fits, because the code of a method has less than 65,536 bytes (JVMS 4.7.3).
     /// </summary>
-    readonly long _secondOperand;
+    readonly ushort _offset;
 
     /// <summary>
     /// Initializes a new instance.
@@ -41,11 +48,11 @@ readonly record struct JvmInstruction
     /// <param name="operand"></param>
     /// <param name="secondOperand"></param>
     /// <param name="constantKind"></param>
-    JvmInstruction(OpCode opCode, int offset, int operand = 0, long secondOperand = 0, ConstantKind constantKind = ConstantKind.Unknown)
+    JvmInstruction(OpCode opCode, BytecodeOffset offset, int operand = 0, long secondOperand = 0, ConstantKind constantKind = ConstantKind.Unknown)
     {
         OpCode = opCode;
         ConstantKind = constantKind;
-        Offset = (ushort)offset;
+        _offset = (ushort)offset.Value;
         _operand = operand;
         _secondOperand = secondOperand;
     }
@@ -58,14 +65,14 @@ readonly record struct JvmInstruction
     /// <param name="opCode"></param>
     /// <param name="offset"></param>
     /// <returns></returns>
-    public static JvmInstruction Create(OpCode opCode, int offset) => new(opCode, offset);
+    public static JvmInstruction Create(OpCode opCode, BytecodeOffset offset) => new(opCode, offset);
 
     /// <summary>
     /// Creates the element after the last instruction of a method, so that the following instruction can always be looked at.
     /// </summary>
     /// <param name="offset"></param>
     /// <returns></returns>
-    public static JvmInstruction CreateEndOfCode(int offset) => new(EndOfCode, offset);
+    public static JvmInstruction CreateEndOfCode(BytecodeOffset offset) => new(EndOfCode, offset);
 
     /// <summary>
     /// Creates an instruction that pushes an int.
@@ -73,7 +80,7 @@ readonly record struct JvmInstruction
     /// <param name="offset"></param>
     /// <param name="value"></param>
     /// <returns></returns>
-    public static JvmInstruction CreateInt32Constant(int offset, int value) => new(OpCode.Ldc, offset, operand: value, constantKind: ConstantKind.Integer);
+    public static JvmInstruction CreateInt32Constant(BytecodeOffset offset, int value) => new(OpCode.Ldc, offset, operand: value, constantKind: ConstantKind.Integer);
 
     /// <summary>
     /// Creates an instruction that pushes a float.
@@ -81,7 +88,7 @@ readonly record struct JvmInstruction
     /// <param name="offset"></param>
     /// <param name="bits">The bits of the float, because the value alone doesn't distinguish all NaNs.</param>
     /// <returns></returns>
-    public static JvmInstruction CreateSingleConstant(int offset, int bits) => new(OpCode.Ldc, offset, operand: bits, constantKind: ConstantKind.Float);
+    public static JvmInstruction CreateSingleConstant(BytecodeOffset offset, int bits) => new(OpCode.Ldc, offset, operand: bits, constantKind: ConstantKind.Float);
 
     /// <summary>
     /// Creates an instruction that pushes a long.
@@ -89,7 +96,7 @@ readonly record struct JvmInstruction
     /// <param name="offset"></param>
     /// <param name="value"></param>
     /// <returns></returns>
-    public static JvmInstruction CreateInt64Constant(int offset, long value) => new(OpCode.Ldc, offset, secondOperand: value, constantKind: ConstantKind.Long);
+    public static JvmInstruction CreateInt64Constant(BytecodeOffset offset, long value) => new(OpCode.Ldc, offset, secondOperand: value, constantKind: ConstantKind.Long);
 
     /// <summary>
     /// Creates an instruction that pushes a double.
@@ -97,7 +104,7 @@ readonly record struct JvmInstruction
     /// <param name="offset"></param>
     /// <param name="bits">The bits of the double.</param>
     /// <returns></returns>
-    public static JvmInstruction CreateDoubleConstant(int offset, long bits) => new(OpCode.Ldc, offset, secondOperand: bits, constantKind: ConstantKind.Double);
+    public static JvmInstruction CreateDoubleConstant(BytecodeOffset offset, long bits) => new(OpCode.Ldc, offset, secondOperand: bits, constantKind: ConstantKind.Double);
 
     /// <summary>
     /// Creates an instruction that pushes a constant which has to be resolved at run time, such as a class or a string.
@@ -106,7 +113,7 @@ readonly record struct JvmInstruction
     /// <param name="kind"></param>
     /// <param name="constantIndex"></param>
     /// <returns></returns>
-    public static JvmInstruction CreateResolvedConstant(int offset, ConstantKind kind, int constantIndex) => new(OpCode.Ldc, offset, operand: constantIndex, constantKind: kind);
+    public static JvmInstruction CreateResolvedConstant(BytecodeOffset offset, ConstantKind kind, int constantIndex) => new(OpCode.Ldc, offset, operand: constantIndex, constantKind: kind);
 
     /// <summary>
     /// Creates an instruction that loads or stores a local variable, or ret.
@@ -115,7 +122,7 @@ readonly record struct JvmInstruction
     /// <param name="offset"></param>
     /// <param name="localIndex"></param>
     /// <returns></returns>
-    public static JvmInstruction CreateLocalAccess(OpCode opCode, int offset, int localIndex) => new(opCode, offset, operand: localIndex);
+    public static JvmInstruction CreateLocalAccess(OpCode opCode, BytecodeOffset offset, int localIndex) => new(opCode, offset, operand: localIndex);
 
     /// <summary>
     /// Creates iinc.
@@ -124,7 +131,7 @@ readonly record struct JvmInstruction
     /// <param name="localIndex"></param>
     /// <param name="increment"></param>
     /// <returns></returns>
-    public static JvmInstruction CreateIncrement(int offset, int localIndex, int increment) => new(OpCode.Iinc, offset, operand: localIndex, secondOperand: increment);
+    public static JvmInstruction CreateIncrement(BytecodeOffset offset, int localIndex, int increment) => new(OpCode.Iinc, offset, operand: localIndex, secondOperand: increment);
 
     /// <summary>
     /// Creates a branch with a single target.
@@ -133,7 +140,7 @@ readonly record struct JvmInstruction
     /// <param name="offset"></param>
     /// <param name="target"></param>
     /// <returns></returns>
-    public static JvmInstruction CreateBranch(OpCode opCode, int offset, int target) => new(opCode, offset, operand: target);
+    public static JvmInstruction CreateBranch(OpCode opCode, BytecodeOffset offset, int target) => new(opCode, offset, operand: target);
 
     /// <summary>
     /// Creates jsr for a subroutine that returns.
@@ -142,7 +149,7 @@ readonly record struct JvmInstruction
     /// <param name="target">The index of the first instruction of the subroutine.</param>
     /// <param name="returnTarget">The index of the instruction that the subroutine returns to.</param>
     /// <returns></returns>
-    public static JvmInstruction CreateSubroutineCall(int offset, int target, int returnTarget) => new(OpCode.Jsr, offset, operand: target, secondOperand: returnTarget);
+    public static JvmInstruction CreateSubroutineCall(BytecodeOffset offset, int target, int returnTarget) => new(OpCode.Jsr, offset, operand: target, secondOperand: returnTarget);
 
     /// <summary>
     /// Creates a switch. The cases are stored in <see cref="JvmCode"/>.
@@ -151,7 +158,7 @@ readonly record struct JvmInstruction
     /// <param name="firstTarget">The index of the default target. The cases follow it.</param>
     /// <param name="caseCount">The number of cases, without the default.</param>
     /// <returns></returns>
-    public static JvmInstruction CreateSwitch(int offset, int firstTarget, int caseCount) => new(OpCode.LookupSwitch, offset, operand: firstTarget, secondOperand: caseCount);
+    public static JvmInstruction CreateSwitch(BytecodeOffset offset, int firstTarget, int caseCount) => new(OpCode.LookupSwitch, offset, operand: firstTarget, secondOperand: caseCount);
 
     /// <summary>
     /// Creates an instruction that refers to a class, a field, a method or a call site in the constant pool.
@@ -161,7 +168,7 @@ readonly record struct JvmInstruction
     /// <param name="constantIndex"></param>
     /// <param name="secondOperand">The number of dimensions of multianewarray, or the count operand of invokeinterface.</param>
     /// <returns></returns>
-    public static JvmInstruction CreateSymbolicReference(OpCode opCode, int offset, int constantIndex, int secondOperand = 0) => new(opCode, offset, operand: constantIndex, secondOperand: secondOperand);
+    public static JvmInstruction CreateSymbolicReference(OpCode opCode, BytecodeOffset offset, int constantIndex, int secondOperand = 0) => new(opCode, offset, operand: constantIndex, secondOperand: secondOperand);
 
     /// <summary>
     /// Creates newarray.
@@ -169,7 +176,7 @@ readonly record struct JvmInstruction
     /// <param name="offset"></param>
     /// <param name="componentKind"></param>
     /// <returns></returns>
-    public static JvmInstruction CreateNewArray(int offset, ArrayComponentKind componentKind) => new(OpCode.Newarray, offset, operand: (int)componentKind);
+    public static JvmInstruction CreateNewArray(BytecodeOffset offset, ArrayComponentKind componentKind) => new(OpCode.Newarray, offset, operand: (int)componentKind);
 
     /// <summary>
     /// Gets the same branch with another target.
@@ -194,7 +201,7 @@ readonly record struct JvmInstruction
     /// <summary>
     /// Gets the offset in the Code attribute at which the instruction starts.
     /// </summary>
-    public ushort Offset { get; }
+    public BytecodeOffset Offset => new(_offset);
 
     /// <summary>
     /// Gets whether this is the element after the last instruction, which must never be executed.

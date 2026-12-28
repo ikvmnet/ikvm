@@ -49,9 +49,9 @@ sealed class LocalVariableScopes<TJvmVerifierSystem, TJvmType>
         // "this" has a name without a local variable
         foreach (var entry in table)
             if (entry.Slot > 0 || isStatic)
-                _scopes.Add(new(entry.StartPc, entry.StartPc + entry.Length, entry.Slot, entry.Name.Slot));
+                _scopes.Add(new(new(entry.StartPc), new(entry.StartPc + entry.Length), entry.Slot, entry.Name.Slot));
 
-        _scopes.Sort(static (first, second) => (first.StartOffset, -first.EndOffset).CompareTo((second.StartOffset, -second.EndOffset)));
+        _scopes.Sort(static (first, second) => (first.StartOffset.Value, -first.EndOffset.Value).CompareTo((second.StartOffset.Value, -second.EndOffset.Value)));
         FindVariables();
         RemoveUnnecessaryScopes();
     }
@@ -61,7 +61,7 @@ sealed class LocalVariableScopes<TJvmVerifierSystem, TJvmType>
     /// </summary>
     /// <param name="offset">The bytecode offset of the instruction.</param>
     /// <returns>The scopes. The list is only valid until the next call.</returns>
-    public IReadOnlyList<LocalVariableScope> GetScopesAt(int offset)
+    public IReadOnlyList<LocalVariableScope> GetScopesAt(BytecodeOffset offset)
     {
         _scopesAtOffset.Clear();
         for (var i = 0; i < _scopes.Count && _scopes[i].StartOffset <= offset; i++)
@@ -81,7 +81,7 @@ sealed class LocalVariableScopes<TJvmVerifierSystem, TJvmType>
         for (var i = 0; i < _variables.ParameterCount; i++)
         {
             var parameter = CilVariable.FromParameter(i);
-            AddVariable(FindScope(_variables.GetOrigin(parameter).Index, 0, 0), parameter);
+            AddVariable(FindScope(_variables.GetOrigin(parameter).Index, default, default), parameter);
         }
 
         for (var i = 0; i < _code.Count; i++)
@@ -91,7 +91,7 @@ sealed class LocalVariableScopes<TJvmVerifierSystem, TJvmType>
                 continue;
 
             // the scope of a variable begins after the store that gives it its first value
-            int nextOffset = instruction.StoresLocal ? _code[i + 1].Offset : instruction.Offset;
+            var nextOffset = instruction.StoresLocal ? _code[i + 1].Offset : instruction.Offset;
             AddVariable(FindScope(instruction.LocalIndex, instruction.Offset, nextOffset), _analysis[i].Variable);
         }
 
@@ -107,7 +107,7 @@ sealed class LocalVariableScopes<TJvmVerifierSystem, TJvmType>
     /// <param name="offset">The bytecode offset of the instruction.</param>
     /// <param name="nextOffset">The highest offset at which the scope can begin, if it hasn't begun yet.</param>
     /// <returns>The index of the scope, or <c>null</c> if the class file doesn't say anything about the local variable.</returns>
-    int? FindScope(int localIndex, int offset, int nextOffset)
+    int? FindScope(int localIndex, BytecodeOffset offset, BytecodeOffset nextOffset)
     {
         int? next = null;
         for (var i = 0; i < _scopes.Count && _scopes[i].StartOffset <= nextOffset; i++)

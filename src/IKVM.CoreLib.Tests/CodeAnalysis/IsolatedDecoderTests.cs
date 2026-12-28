@@ -39,7 +39,7 @@ public class IsolatedDecoderTests
         var jvmClass = new FakeClass(ClassFormatVersion.Java8, new(ConstantKind.Class, "java.lang.Object"), new(ConstantKind.String), new(ConstantKind.Methodref, "toString"));
         var code = Decode(jvmClass, 1, 0x2a, 0xc7, 0, 8, 0x12, 2, 0xa7, 0, 7, 0x2a, 0xb6, 0, 3, 0xb0);
 
-        code.Select(i => ((int)i.Offset, i.OpCode)).Should().Equal((0, OpCode.Aload), (1, OpCode.IfNonNull), (4, OpCode.Ldc), (6, OpCode.Goto), (9, OpCode.Aload), (10, OpCode.InvokeVirtual), (13, OpCode.Areturn));
+        code.Select(i => (i.Offset.Value, i.OpCode)).Should().Equal((0, OpCode.Aload), (1, OpCode.IfNonNull), (4, OpCode.Ldc), (6, OpCode.Goto), (9, OpCode.Aload), (10, OpCode.InvokeVirtual), (13, OpCode.Areturn));
         code[0].LocalIndex.Should().Be(0);
         code[1].BranchTarget.Should().Be(4);
         code[2].ConstantIndex.Should().Be(2);

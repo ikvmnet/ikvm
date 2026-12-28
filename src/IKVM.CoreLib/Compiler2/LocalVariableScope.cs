@@ -11,7 +11,7 @@ namespace IKVM.CoreLib.Compiler2;
 /// <param name="LocalIndex"></param>
 /// <param name="NameConstant">The constant with the name of the variable.</param>
 /// <param name="Variable">The CIL variable with its value, or <see cref="CilVariable.None"/> if nothing is ever stored in it.</param>
-readonly record struct LocalVariableScope(int StartOffset, int EndOffset, int LocalIndex, int NameConstant, CilVariable Variable = default)
+readonly record struct LocalVariableScope(BytecodeOffset StartOffset, BytecodeOffset EndOffset, int LocalIndex, int NameConstant, CilVariable Variable = default)
 {
 
     /// <summary>
@@ -19,6 +19,6 @@ readonly record struct LocalVariableScope(int StartOffset, int EndOffset, int Lo
     /// </summary>
     /// <param name="offset">Its bytecode offset.</param>
     /// <returns></returns>
-    public bool Contains(int offset) => offset >= StartOffset && offset < EndOffset;
+    public bool Contains(BytecodeOffset offset) => offset >= StartOffset && offset < EndOffset;
 
 }

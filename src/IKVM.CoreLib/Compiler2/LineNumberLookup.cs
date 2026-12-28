@@ -1,6 +1,7 @@
 ﻿using System;
 
 using IKVM.ByteCode.Decoding;
+using IKVM.CoreLib.CodeAnalysis;
 using IKVM.CoreLib.Collections;
 
 namespace IKVM.CoreLib.Compiler2;
@@ -23,20 +24,25 @@ sealed class LineNumberLookup : IDisposable
     /// except for the instruction at this offset itself, for which it takes the first one.
     /// </param>
     /// <param name="Line"></param>
-    readonly record struct Entry(int Offset, int Index, int Line) : IComparable<Entry>
+    readonly record struct Entry(BytecodeOffset Offset, int Index, int Line) : IComparable<Entry>
     {
 
         /// <inheritdoc />
-        public int CompareTo(Entry other) => Offset != other.Offset ? Offset.CompareTo(other.Offset) : Index.CompareTo(other.Index);
+        public int CompareTo(Entry other) => Offset != other.Offset ? Offset.Value.CompareTo(other.Offset.Value) : Index.CompareTo(other.Index);
 
     }
+
+    /// <summary>
+    /// The end of the last line, which goes on up to the end of the method.
+    /// </summary>
+    static readonly BytecodeOffset s_endOfMethod = new(int.MaxValue);
 
     readonly ArrayBuilder<Entry> _entries = new();
 
     /// <summary>
     /// The bytecode offset at which the current line begins.
     /// </summary>
-    int _startOffset;
+    BytecodeOffset _startOffset;
 
     /// <summary>
     /// Gets the current line, or -1 if it is unknown.
@@ -46,7 +52,12 @@ sealed class LineNumberLookup : IDisposable
     /// <summary>
     /// Gets the bytecode offset at which the current line ends.
     /// </summary>
-    public int EndOffset { get; private set; }
+    public BytecodeOffset EndOffset { get; private set; }
+
+    /// <summary>
+    /// Gets whether another line begins where the current one ends.
+    /// </summary>
+    public bool HasNext => EndOffset != s_endOfMethod;
 
     /// <summary>
     /// Prepares for another method. No line is known before the first call of <see cref="MoveTo"/>.
@@ -58,16 +69,17 @@ sealed class LineNumberLookup : IDisposable
         var isSorted = true;
         foreach (var entry in table)
         {
-            isSorted &= _entries.Count == 0 || _entries[_entries.Count - 1].Offset <= entry.StartPc;
-            _entries.Add(new(entry.StartPc, _entries.Count, entry.LineNumber));
+            var offset = new BytecodeOffset(entry.StartPc);
+            isSorted &= _entries.Count == 0 || _entries[_entries.Count - 1].Offset <= offset;
+            _entries.Add(new(offset, _entries.Count, entry.LineNumber));
         }
 
         // the class file may contain them in any order
         if (!isSorted)
             _entries.Sort();
 
-        (_startOffset, Line) = (0, -1);
-        EndOffset = _entries.Count == 0 ? int.MaxValue : 0;
+        (_startOffset, Line) = (default, -1);
+        EndOffset = _entries.Count == 0 ? s_endOfMethod : default;
     }
 
     /// <summary>
@@ -75,7 +87,7 @@ sealed class LineNumberLookup : IDisposable
     /// </summary>
     /// <param name="offset">Its bytecode offset.</param>
     /// <returns>Whether another entry of the table covers it than the one before.</returns>
-    public bool MoveTo(int offset)
+    public bool MoveTo(BytecodeOffset offset)
     {
         if (offset >= _startOffset && offset < EndOffset)
             return false;
@@ -91,8 +103,8 @@ sealed class LineNumberLookup : IDisposable
                 high = middle;
         }
 
-        (_startOffset, Line) = low == 0 ? (0, -1) : (_entries[low - 1].Offset, _entries[low - 1].Line);
-        EndOffset = low == _entries.Count ? int.MaxValue : _entries[low].Offset;
+        (_startOffset, Line) = low == 0 ? (default, -1) : (_entries[low - 1].Offset, _entries[low - 1].Line);
+        EndOffset = low == _entries.Count ? s_endOfMethod : _entries[low].Offset;
         return true;
     }
 

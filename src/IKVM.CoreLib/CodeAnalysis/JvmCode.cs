@@ -111,17 +111,17 @@ sealed class JvmCode : IDisposable
     /// </summary>
     /// <param name="offset"></param>
     /// <returns></returns>
-    public int FindInstruction(int offset)
+    public int FindInstruction(BytecodeOffset offset)
     {
         int low = 0, high = Count - 1;
         while (low <= high)
         {
             var middle = (low + high) / 2;
-            int found = _instructions[middle].Offset;
-            if (found == offset)
+            var distance = offset.Value - _instructions[middle].Offset.Value;
+            if (distance == 0)
                 return middle;
 
-            if (found < offset)
+            if (distance > 0)
                 low = middle + 1;
             else
                 high = middle - 1;
@@ -189,16 +189,16 @@ sealed class JvmCode : IDisposable
     }
 
     /// <summary>
-    /// Changes what all branches and switches lead to.
+    /// Gives all branches and switches the indexes of the instructions that they lead to. Before that they have bytecode offsets as their targets.
     /// </summary>
-    /// <param name="getTarget">Gets the new target for the current one.</param>
-    public void MapBranchTargets(Func<int, int> getTarget)
+    /// <param name="getIndex">Gets the index of the instruction at an offset.</param>
+    public void ResolveBranchTargets(Func<BytecodeOffset, int> getIndex)
     {
         foreach (var index in _branches.AsSpan())
-            _instructions[index] = _instructions[index].WithBranchTarget(getTarget(_instructions[index].BranchTarget));
+            _instructions[index] = _instructions[index].WithBranchTarget(getIndex(new(_instructions[index].BranchTarget)));
 
         foreach (ref var target in _switchTargets.AsSpan())
-            target = target with { Target = getTarget(target.Target) };
+            target = target with { Target = getIndex(new(target.Target)) };
     }
 
     /// <summary>

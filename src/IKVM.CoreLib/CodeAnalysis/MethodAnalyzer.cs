@@ -255,7 +255,7 @@ sealed partial class MethodAnalyzer<TJvmClassSystem, TJvmVerifierSystem, TJvmLin
 
         // no stack map frame can describe what the local variables are in a subroutine that is called from several places
         if (usesTypeChecking && _code.HasSubroutines)
-            throw new BytecodeVerificationException(0, "Bad instruction: jsr and ret can't be verified by type checking");
+            throw new BytecodeVerificationException(default, "Bad instruction: jsr and ret can't be verified by type checking");
 
         if (usesTypeChecking)
             ReadStackMapTable();
@@ -405,10 +405,10 @@ sealed partial class MethodAnalyzer<TJvmClassSystem, TJvmVerifierSystem, TJvmLin
         foreach (var entry in _classSystem.GetExceptionTable(_method))
         {
             if (_maxStack == 0)
-                throw new BytecodeVerificationException(entry.HandlerOffset, "Operand stack overflow");
+                throw new BytecodeVerificationException(new(entry.HandlerOffset), "Operand stack overflow");
 
-            if (entry.CatchType.IsNotNil && _types.GetClassAssignability(GetCaughtClass(entry.CatchType.Slot, entry.HandlerOffset), _system.TypeOfJavaLangThrowable) == Assignability.NotAssignable)
-                throw new BytecodeVerificationException(entry.HandlerOffset, "Catch type is not a subclass of Throwable in exception handler");
+            if (entry.CatchType.IsNotNil && _types.GetClassAssignability(GetCaughtClass(entry.CatchType.Slot, new(entry.HandlerOffset)), _system.TypeOfJavaLangThrowable) == Assignability.NotAssignable)
+                throw new BytecodeVerificationException(new(entry.HandlerOffset), "Catch type is not a subclass of Throwable in exception handler");
         }
 
         var exceptionTable = _code.ExceptionTable;
@@ -426,7 +426,7 @@ sealed partial class MethodAnalyzer<TJvmClassSystem, TJvmVerifierSystem, TJvmLin
     /// <param name="constantIndex"></param>
     /// <param name="handlerOffset"></param>
     /// <returns></returns>
-    TJvmType GetCaughtClass(int constantIndex, int handlerOffset)
+    TJvmType GetCaughtClass(int constantIndex, BytecodeOffset handlerOffset)
     {
         if (_classSystem.GetConstantKind(_class, constantIndex) != ConstantKind.Class)
             throw new MalformedAttributeException(handlerOffset, $"Illegal exception table catch_type {constantIndex}");
