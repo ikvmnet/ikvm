@@ -1,5 +1,4 @@
 ﻿using System;
-using System.Buffers;
 
 using IKVM.ByteCode;
 using IKVM.CoreLib.Collections;
@@ -33,7 +32,7 @@ partial class BytecodeVerifier<TJvmVerifierSystem, TJvmLinkerSystem, TJvmType, T
 
         // each frame is one further than its offset_delta says, except for the first one
         var offset = -1;
-        var reader = new StackMapFrameReader(attribute.IsSingleSegment ? attribute.First.Span : attribute.ToArray());
+        var reader = new StackMapFrameReader(attribute.Span);
         for (int count = reader.ReadUInt16(); count > 0; count--)
         {
             var frameType = reader.ReadByte();

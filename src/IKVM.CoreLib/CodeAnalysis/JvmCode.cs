@@ -1,4 +1,5 @@
 ﻿using System;
+using System.Diagnostics;
 
 using IKVM.ByteCode;
 using IKVM.CoreLib.Collections;
@@ -17,6 +18,11 @@ sealed class JvmCode : IDisposable
     readonly ArrayBuilder<JvmInstruction> _instructions = new();
 
     /// <summary>
+    /// The indexes of the instructions that branch to a single target. With the targets of the switches these are all branches.
+    /// </summary>
+    readonly ArrayBuilder<int> _branches = new();
+
+    /// <summary>
     /// How many branches and exception handlers lead to each instruction. <see cref="CountIncomingBranches"/> fills this.
     /// </summary>
     readonly ArrayBuilder<byte> _incomingBranchCounts = new();
@@ -32,6 +38,7 @@ sealed class JvmCode : IDisposable
     public void Clear()
     {
         _instructions.Clear();
+        _branches.Clear();
         _incomingBranchCounts.Clear();
         _switchTargets.Clear();
         ExceptionTable = [];
@@ -44,6 +51,7 @@ sealed class JvmCode : IDisposable
     public void Dispose()
     {
         _instructions.Dispose();
+        _branches.Dispose();
         _incomingBranchCounts.Dispose();
         _switchTargets.Dispose();
     }
@@ -71,10 +79,24 @@ sealed class JvmCode : IDisposable
     public ReadOnlySpan<JvmInstruction> GetRange(int start, int end) => _instructions.AsSpan(start, end - start);
 
     /// <summary>
-    /// Appends an instruction.
+    /// Appends an instruction that isn't a branch with a single target. For those there is <see cref="AddBranch"/>.
     /// </summary>
     /// <param name="instruction"></param>
-    public void Add(in JvmInstruction instruction) => _instructions.Add(instruction);
+    public void Add(in JvmInstruction instruction)
+    {
+        Debug.Assert(!instruction.IsBranch);
+        _instructions.Add(instruction);
+    }
+
+    /// <summary>
+    /// Appends a branch with a single target.
+    /// </summary>
+    /// <param name="branch"></param>
+    public void AddBranch(in JvmInstruction branch)
+    {
+        _branches.Add(_instructions.Count);
+        _instructions.Add(branch);
+    }
 
     /// <summary>
     /// Replaces an instruction by another one.
@@ -172,9 +194,8 @@ sealed class JvmCode : IDisposable
     /// <param name="getTarget">Gets the new target for the current one.</param>
     public void MapBranchTargets(Func<int, int> getTarget)
     {
-        foreach (ref var instruction in _instructions.AsSpan())
-            if (instruction.IsBranch)
-                instruction = instruction.WithBranchTarget(getTarget(instruction.BranchTarget));
+        foreach (var index in _branches.AsSpan())
+            _instructions[index] = _instructions[index].WithBranchTarget(getTarget(_instructions[index].BranchTarget));
 
         foreach (ref var target in _switchTargets.AsSpan())
             target = target with { Target = getTarget(target.Target) };
@@ -196,18 +217,20 @@ sealed class JvmCode : IDisposable
         _incomingBranchCounts.Clear();
         _incomingBranchCounts.AddDefault(_instructions.Count);
 
-        for (var i = 0; i < _instructions.Count; i++)
+        foreach (var index in _branches.AsSpan())
         {
-            foreach (var target in GetBranchTargets(i))
-                AddIncomingBranch(target);
+            AddIncomingBranch(_instructions[index].BranchTarget);
 
             // a subroutine can return with any number of ret instructions, so its return target counts as if there were two
-            if (_instructions[i] is { OpCode: OpCode.Jsr, SubroutineReturnTarget: > 0 } jsr)
+            if (_instructions[index] is { OpCode: OpCode.Jsr, SubroutineReturnTarget: > 0 } jsr)
             {
                 AddIncomingBranch(jsr.SubroutineReturnTarget);
                 AddIncomingBranch(jsr.SubroutineReturnTarget);
             }
         }
+
+        foreach (var target in _switchTargets.AsSpan())
+            AddIncomingBranch(target.Target);
 
         foreach (var entry in ExceptionTable)
             AddIncomingBranch(entry.Handler);

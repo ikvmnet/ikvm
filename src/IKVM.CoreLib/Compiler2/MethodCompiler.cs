@@ -190,7 +190,7 @@ sealed partial class MethodCompiler<TCompilerSystem, TCompilingClass, TJvmVerifi
         var events = CompilerEventSource.Instance;
         var tracesMethods = events.TracesMethods();
         if (tracesMethods)
-            events.MethodStart(_classFile.Name, method.Name, method.Signature, (int)(method.JvmMethod?.CodeAttribute.Code.Length ?? 0));
+            events.MethodStart(_classFile.Name, method.Name, method.Signature, method.JvmMethod?.Code.Length ?? 0);
 
         // only a static initializer can get here without code, and the class file has already found that error
         events.VerifyStart();

@@ -1,5 +1,4 @@
 ﻿using System;
-using System.Buffers;
 
 using IKVM.ByteCode;
 using IKVM.ByteCode.Decoding;
@@ -9,8 +8,9 @@ namespace IKVM.CoreLib.CodeAnalysis;
 /// <summary>
 /// A method of a class file: its code, and what the class file says about the method. The types of its parameters come from the type system.
 /// </summary>
-/// <param name="CodeAttribute">The Code attribute, which has not been decoded yet.</param>
-sealed record class JvmMethod(CodeAttribute CodeAttribute)
+/// <param name="CodeAttribute">The Code attribute.</param>
+/// <param name="Code">The bytes of the instructions, which have not been decoded yet.</param>
+sealed record class JvmMethod(CodeAttribute CodeAttribute, ReadOnlyMemory<byte> Code)
 {
 
     /// <summary>
@@ -37,7 +37,7 @@ sealed record class JvmMethod(CodeAttribute CodeAttribute)
     /// Gets the content of the StackMapTable attribute, or null if there is none. It is only decoded by the verifier, because an error in
     /// it only concerns this method and not the whole class.
     /// </summary>
-    public ReadOnlySequence<byte>? StackMapTable { get; init; }
+    public ReadOnlyMemory<byte>? StackMapTable { get; init; }
 
     /// <summary>
     /// Gets the line numbers of the Java source. The table is empty if they aren't needed.

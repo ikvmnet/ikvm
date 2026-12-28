@@ -1,5 +1,4 @@
 ﻿using System;
-using System.Buffers;
 
 using IKVM.ByteCode;
 using IKVM.ByteCode.Decoding;
@@ -87,38 +86,20 @@ sealed class BytecodeDecoder : IDisposable
     /// </summary>
     void DecodeInstructions()
     {
-        var bytes = _method.CodeAttribute.Code;
-        var nextOffset = 0;
+        var reader = new InstructionReader(_method.Code.Span);
+        while (reader.Read())
+            DecodeInstruction(reader);
 
-        try
-        {
-            foreach (var instruction in new CodeDecoder(bytes))
-            {
-                nextOffset = instruction.Offset + (int)instruction.Data.Length;
-                DecodeInstruction(instruction);
-            }
-        }
-        catch (InvalidCodeException e)
-        {
-            // the message of the decoder doesn't name an opcode that doesn't exist
-            var opCode = (OpCode)bytes.Slice(nextOffset).First.Span[0];
-            throw new BytecodeVerificationException(nextOffset, opCode.IsValid() ? e.Message : $"Bad instruction: {(byte)opCode:x2}");
-        }
-
-        // the decoder stops at a wide prefix without an instruction, but doesn't report it
-        if (nextOffset < bytes.Length)
-            throw new BytecodeVerificationException(nextOffset, "The code ends in the middle of an instruction");
-
-        _code.Add(JvmInstruction.CreateEndOfCode(nextOffset));
+        _code.Add(JvmInstruction.CreateEndOfCode(reader.Offset));
     }
 
     /// <summary>
     /// Decodes an instruction and brings it into the canonical form.
     /// </summary>
-    /// <param name="instruction"></param>
-    void DecodeInstruction(in Instruction instruction)
+    /// <param name="instruction">A reader that stands at the instruction.</param>
+    void DecodeInstruction(in InstructionReader instruction)
     {
-        int offset = instruction.Offset;
+        var offset = instruction.Offset;
         var opCode = instruction.OpCode;
         switch (opCode)
         {
@@ -134,24 +115,18 @@ sealed class BytecodeDecoder : IDisposable
             case OpCode.Dconst0 or OpCode.Dconst1:
                 _code.Add(JvmInstruction.CreateDoubleConstant(offset, BitConverter.DoubleToInt64Bits((int)opCode - (int)OpCode.Dconst0)));
                 break;
-            case OpCode.Bipush:
-                _code.Add(JvmInstruction.CreateInt32Constant(offset, instruction.AsBipush().Value));
+            case OpCode.Bipush or OpCode.Sipush:
+                _code.Add(JvmInstruction.CreateInt32Constant(offset, instruction.Immediate));
                 break;
-            case OpCode.Sipush:
-                _code.Add(JvmInstruction.CreateInt32Constant(offset, instruction.AsSipush().Value));
-                break;
-            case OpCode.Ldc:
-                AddConstant(offset, instruction.AsLdc().Constant.Slot, isCategory2: false);
-                break;
-            case OpCode.LdcW:
-                AddConstant(offset, instruction.AsLdcW().Constant.Slot, isCategory2: false);
+            case OpCode.Ldc or OpCode.LdcW:
+                AddConstant(offset, instruction.ConstantIndex, isCategory2: false);
                 break;
             case OpCode.Ldc2W:
-                AddConstant(offset, instruction.AsLdc2W().Constant.Slot, isCategory2: true);
+                AddConstant(offset, instruction.ConstantIndex, isCategory2: true);
                 break;
 
             case >= OpCode.Iload and <= OpCode.Aload or >= OpCode.Istore and <= OpCode.Astore:
-                AddLocalAccess(opCode, offset, GetLocalIndex(instruction));
+                AddLocalAccess(opCode, offset, instruction.LocalIndex);
                 break;
             case >= OpCode.Iload0 and <= OpCode.Aload3:
                 AddLocalAccessInOpCode(OpCode.Iload, offset, (int)opCode - (int)OpCode.Iload0);
@@ -160,54 +135,45 @@ sealed class BytecodeDecoder : IDisposable
                 AddLocalAccessInOpCode(OpCode.Istore, offset, (int)opCode - (int)OpCode.Istore0);
                 break;
             case OpCode.Iinc:
-                var iinc = instruction.AsIinc();
-                CheckLocalIndex(offset, iinc.Local);
-                _code.Add(JvmInstruction.CreateIncrement(offset, iinc.Local, iinc.Value));
+                CheckLocalIndex(offset, instruction.LocalIndex);
+                _code.Add(JvmInstruction.CreateIncrement(offset, instruction.LocalIndex, instruction.Increment));
                 break;
 
             case >= OpCode.Ifeq and <= OpCode.Goto or OpCode.IfNull or OpCode.IfNonNull or OpCode.GotoW:
-                _code.Add(JvmInstruction.CreateBranch(opCode == OpCode.GotoW ? OpCode.Goto : opCode, offset, offset + GetBranchDistance(instruction)));
+                _code.AddBranch(JvmInstruction.CreateBranch(opCode == OpCode.GotoW ? OpCode.Goto : opCode, offset, instruction.BranchTarget));
                 break;
             case OpCode.Jsr or OpCode.JsrW:
                 NoteSubroutine(offset);
-                _code.Add(JvmInstruction.CreateBranch(OpCode.Jsr, offset, offset + GetBranchDistance(instruction)));
+                _code.AddBranch(JvmInstruction.CreateBranch(OpCode.Jsr, offset, instruction.BranchTarget));
                 break;
             case OpCode.Ret:
                 NoteSubroutine(offset);
-                AddLocalAccess(opCode, offset, instruction.AsRet().Local);
+                AddLocalAccess(opCode, offset, instruction.LocalIndex);
                 break;
-            case OpCode.TableSwitch:
-                CheckSwitchPadding(instruction);
-                AddSwitch(offset, instruction.AsTableSwitch());
-                break;
-            case OpCode.LookupSwitch:
-                CheckSwitchPadding(instruction);
-                AddSwitch(offset, instruction.AsLookupSwitch());
+            case OpCode.TableSwitch or OpCode.LookupSwitch:
+                AddSwitch(instruction);
                 break;
 
             case >= OpCode.GetStatic and <= OpCode.InvokeStatic or OpCode.New or OpCode.Anewarray or OpCode.Checkcast or OpCode.InstanceOf:
-                AddSymbolicReference(opCode, offset, GetConstantIndex(instruction));
+                AddSymbolicReference(opCode, offset, instruction.ConstantIndex);
                 break;
             case OpCode.InvokeInterface:
-                var invokeInterface = instruction.AsInvokeInterface();
-                if (invokeInterface.Zero != 0)
+                if (!instruction.HasZeroPadding)
                     throw new BytecodeVerificationException(offset, "Fourth operand byte of invokeinterface must be zero");
 
-                AddSymbolicReference(opCode, offset, invokeInterface.Method.Slot, invokeInterface.Count);
+                AddSymbolicReference(opCode, offset, instruction.ConstantIndex, secondOperand: instruction.InterfaceArgumentSize);
                 break;
             case OpCode.InvokeDynamic:
-                var invokeDynamic = instruction.AsInvokeDynamic();
-                if (invokeDynamic.Zero != 0 || invokeDynamic.Zero2 != 0)
+                if (!instruction.HasZeroPadding)
                     throw new BytecodeVerificationException(offset, "Third and fourth operand bytes of invokedynamic must be zero");
 
-                AddSymbolicReference(opCode, offset, invokeDynamic.Method.Slot);
+                AddSymbolicReference(opCode, offset, instruction.ConstantIndex);
                 break;
             case OpCode.Multianewarray:
-                var multianewarray = instruction.AsMultianewarray();
-                AddSymbolicReference(opCode, offset, multianewarray.Type.Slot, multianewarray.Dimensions);
+                AddSymbolicReference(opCode, offset, instruction.ConstantIndex, secondOperand: instruction.DimensionCount);
                 break;
             case OpCode.Newarray:
-                var componentKind = (ArrayComponentKind)instruction.AsNewarray().Value;
+                var componentKind = instruction.ComponentKind;
                 if (componentKind is < ArrayComponentKind.Boolean or > ArrayComponentKind.Long)
                     throw new BytecodeVerificationException(offset, $"Illegal newarray instruction, unknown type {(byte)componentKind}");
 
@@ -269,20 +235,8 @@ sealed class BytecodeDecoder : IDisposable
         if (!CanReferTo(opCode, _constantPool.GetKind(constantIndex)))
             throw CreateIllegalConstantException(offset, constantIndex);
 
-        var name = _constantPool.GetName(constantIndex);
-        switch (opCode)
-        {
-            case OpCode.New when name.StartsWith("[", StringComparison.Ordinal):
-                throw new BytecodeVerificationException(offset, "Illegal new instruction, the class is an array class");
-            case OpCode.Anewarray when GetDimensionCount(name) >= MaxDimensions:
-                throw new BytecodeVerificationException(offset, $"Illegal anewarray instruction, array has more than {MaxDimensions} dimensions");
-            case OpCode.Multianewarray when secondOperand == 0 || GetDimensionCount(name) < secondOperand:
-                throw new BytecodeVerificationException(offset, $"Illegal dimension in multianewarray instruction: {secondOperand}");
-
-            // only invokespecial can invoke a constructor, and no instruction can invoke a class initializer
-            case >= OpCode.InvokeVirtual and <= OpCode.InvokeDynamic when name.StartsWith("<", StringComparison.Ordinal) && !(opCode == OpCode.InvokeSpecial && name == StringConstants.INIT):
-                throw new BytecodeVerificationException(offset, $"Illegal call to internal method {name}");
-        }
+        if (FindNameError(opCode, constantIndex, secondOperand) is { } error)
+            throw new BytecodeVerificationException(offset, error);
 
         _code.Add(JvmInstruction.CreateSymbolicReference(opCode, offset, constantIndex, secondOperand));
     }
@@ -307,11 +261,33 @@ sealed class BytecodeDecoder : IDisposable
     };
 
     /// <summary>
+    /// Finds out whether an instruction can refer to a class or a method with that name. Gets what is wrong, or null.
+    /// </summary>
+    /// <param name="opCode"></param>
+    /// <param name="constantIndex"></param>
+    /// <param name="dimensionCount">The number of dimensions for multianewarray.</param>
+    /// <returns></returns>
+    string? FindNameError(OpCode opCode, int constantIndex, int dimensionCount) => opCode switch
+    {
+        OpCode.New when GetDimensionCount(constantIndex) > 0 => "Illegal new instruction, the class is an array class",
+        OpCode.Anewarray when GetDimensionCount(constantIndex) >= MaxDimensions => $"Illegal anewarray instruction, array has more than {MaxDimensions} dimensions",
+        OpCode.Multianewarray when dimensionCount == 0 || GetDimensionCount(constantIndex) < dimensionCount => $"Illegal dimension in multianewarray instruction: {dimensionCount}",
+
+        // only invokespecial can invoke a constructor, and no instruction can invoke a class initializer
+        >= OpCode.InvokeVirtual and <= OpCode.InvokeDynamic when _constantPool.GetName(constantIndex) is ['<', ..] name && !(opCode == OpCode.InvokeSpecial && name == StringConstants.INIT) => $"Illegal call to internal method {name}",
+        _ => null,
+    };
+
+    /// <summary>
     /// Gets the number of dimensions of an array class, or 0 for any other class.
     /// </summary>
-    /// <param name="className"></param>
+    /// <param name="constantIndex"></param>
     /// <returns></returns>
-    static int GetDimensionCount(string className) => className.Length - className.AsSpan().TrimStart('[').Length;
+    int GetDimensionCount(int constantIndex)
+    {
+        var name = _constantPool.GetName(constantIndex);
+        return name.Length - name.AsSpan().TrimStart('[').Length;
+    }
 
     /// <summary>
     /// Creates the exception for an instruction that refers to a constant of the wrong kind.
@@ -361,25 +337,6 @@ sealed class BytecodeDecoder : IDisposable
             throw new BytecodeVerificationException(offset, $"Illegal local variable number {localIndex}");
     }
 
-    /// <summary>
-    /// Gets the index of the local variable that an instruction loads or stores.
-    /// </summary>
-    /// <param name="instruction"></param>
-    /// <returns></returns>
-    static int GetLocalIndex(in Instruction instruction) => instruction.OpCode switch
-    {
-        OpCode.Iload => instruction.AsIload().Local,
-        OpCode.Lload => instruction.AsLload().Local,
-        OpCode.Fload => instruction.AsFload().Local,
-        OpCode.Dload => instruction.AsDload().Local,
-        OpCode.Aload => instruction.AsAload().Local,
-        OpCode.Istore => instruction.AsIstore().Local,
-        OpCode.Lstore => instruction.AsLstore().Local,
-        OpCode.Fstore => instruction.AsFstore().Local,
-        OpCode.Dstore => instruction.AsDstore().Local,
-        _ => instruction.AsAstore().Local,
-    };
-
     #endregion
 
     #region Control flow
@@ -397,81 +354,32 @@ sealed class BytecodeDecoder : IDisposable
     }
 
     /// <summary>
-    /// Adds a switch whose keys are consecutive.
+    /// Adds a switch. The canonical form is that of lookupswitch, whose keys have to be sorted.
     /// </summary>
-    /// <param name="offset"></param>
     /// <param name="instruction"></param>
-    void AddSwitch(int offset, in TableSwitchInstruction instruction)
+    void AddSwitch(in InstructionReader instruction)
     {
-        var first = _code.AddSwitchTarget(0, offset + instruction.DefaultTarget);
-        for (var i = 0; i < instruction.Cases.Count; i++)
-            _code.AddSwitchTarget(instruction.Low + i, offset + instruction.Cases[i]);
+        var offset = instruction.Offset;
 
-        _code.Add(JvmInstruction.CreateSwitch(offset, first, instruction.Cases.Count));
-    }
+        // only class files before Java 7 have this constraint
+        if (_method.ClassFileVersion < ClassFormatVersion.Java7 && !instruction.HasZeroPadding)
+            throw new BytecodeVerificationException(offset, "Nonzero padding byte in lookupswitch or tableswitch");
 
-    /// <summary>
-    /// Adds a switch with arbitrary keys, which have to be sorted.
-    /// </summary>
-    /// <param name="offset"></param>
-    /// <param name="instruction"></param>
-    void AddSwitch(int offset, in LookupSwitchInstruction instruction)
-    {
-        var first = _code.AddSwitchTarget(0, offset + instruction.DefaultTarget);
-        for (var i = 0; i < instruction.Cases.Count; i++)
+        var first = _code.AddSwitchTarget(0, instruction.DefaultTarget);
+        var count = instruction.CaseCount;
+        var previousKey = 0;
+        for (var i = 0; i < count; i++)
         {
-            if (i > 0 && instruction.Cases[i].Key <= instruction.Cases[i - 1].Key)
+            var (key, target) = instruction.GetCase(i);
+            if (i > 0 && key <= previousKey)
                 throw new BytecodeVerificationException(offset, "Bad lookupswitch instruction, the keys are not sorted");
 
-            _code.AddSwitchTarget(instruction.Cases[i].Key, offset + instruction.Cases[i].Target);
+            _code.AddSwitchTarget(key, target);
+            previousKey = key;
         }
 
-        _code.Add(JvmInstruction.CreateSwitch(offset, first, instruction.Cases.Count));
+        _code.Add(JvmInstruction.CreateSwitch(offset, first, count));
     }
-
-    /// <summary>
-    /// Throws if the bytes that align the operands of a switch aren't 0. Only class files before Java 7 have this constraint.
-    /// </summary>
-    /// <param name="instruction"></param>
-    void CheckSwitchPadding(in Instruction instruction)
-    {
-        if (_method.ClassFileVersion >= ClassFormatVersion.Java7)
-            return;
-
-        // the operands start at the next offset that is a multiple of 4
-        foreach (var padding in instruction.Data.Slice(1, 3 - instruction.Offset % 4).ToArray())
-            if (padding != 0)
-                throw new BytecodeVerificationException(instruction.Offset, "Nonzero padding byte in lookupswitch or tableswitch");
-    }
-
-    /// <summary>
-    /// Gets how far a branch goes, in bytes.
-    /// </summary>
-    /// <param name="instruction"></param>
-    /// <returns></returns>
-    static int GetBranchDistance(in Instruction instruction) => instruction.OpCode switch
-    {
-        OpCode.Ifeq => instruction.AsIfeq().Target,
-        OpCode.Ifne => instruction.AsIfne().Target,
-        OpCode.Iflt => instruction.AsIflt().Target,
-        OpCode.Ifge => instruction.AsIfge().Target,
-        OpCode.Ifgt => instruction.AsIfgt().Target,
-        OpCode.Ifle => instruction.AsIfle().Target,
-        OpCode.IfIcmpeq => instruction.AsIfIcmpeq().Target,
-        OpCode.IfIcmpne => instruction.AsIfIcmpne().Target,
-        OpCode.IfIcmplt => instruction.AsIfIcmplt().Target,
-        OpCode.IfIcmpge => instruction.AsIfIcmpge().Target,
-        OpCode.IfIcmpgt => instruction.AsIfIcmpgt().Target,
-        OpCode.IfIcmple => instruction.AsIfIcmple().Target,
-        OpCode.IfAcmpeq => instruction.AsIfAcmpeq().Target,
-        OpCode.IfAcmpne => instruction.AsIfAcmpne().Target,
-        OpCode.IfNull => instruction.AsIfNull().Target,
-        OpCode.IfNonNull => instruction.AsIfNonNull().Target,
-        OpCode.Goto => instruction.AsGoto().Target,
-        OpCode.GotoW => instruction.AsGotoW().Target,
-        OpCode.Jsr => instruction.AsJsr().Target,
-        _ => instruction.AsJsrW().Target,
-    };
 
     /// <summary>
     /// Gets the index of the instruction that a branch to a bytecode offset leads to.
@@ -516,7 +424,7 @@ sealed class BytecodeDecoder : IDisposable
             throw new MalformedAttributeException(entry.StartOffset, $"Illegal exception table start_pc {entry.StartOffset}");
 
         // an entry may extend up to the end of the code
-        var end = entry.EndOffset == _method.CodeAttribute.Code.Length ? _code.Count : _code.FindInstruction(entry.EndOffset);
+        var end = entry.EndOffset == _method.Code.Length ? _code.Count : _code.FindInstruction(entry.EndOffset);
         if (end < 0)
             throw new MalformedAttributeException(entry.EndOffset, $"Illegal exception table end_pc {entry.EndOffset}");
 
@@ -531,32 +439,5 @@ sealed class BytecodeDecoder : IDisposable
     }
 
     #endregion
-
-    /// <summary>
-    /// Gets the index of the constant that an instruction refers to, or 0 if it doesn't refer to any.
-    /// </summary>
-    /// <param name="instruction"></param>
-    /// <returns></returns>
-    public static int GetConstantIndex(in Instruction instruction) => instruction.OpCode switch
-    {
-        OpCode.Ldc => instruction.AsLdc().Constant.Slot,
-        OpCode.LdcW => instruction.AsLdcW().Constant.Slot,
-        OpCode.Ldc2W => instruction.AsLdc2W().Constant.Slot,
-        OpCode.GetStatic => instruction.AsGetStatic().Field.Slot,
-        OpCode.PutStatic => instruction.AsPutStatic().Field.Slot,
-        OpCode.GetField => instruction.AsGetField().Field.Slot,
-        OpCode.PutField => instruction.AsPutField().Field.Slot,
-        OpCode.InvokeVirtual => instruction.AsInvokeVirtual().Method.Slot,
-        OpCode.InvokeSpecial => instruction.AsInvokeSpecial().Method.Slot,
-        OpCode.InvokeStatic => instruction.AsInvokeStatic().Method.Slot,
-        OpCode.InvokeInterface => instruction.AsInvokeInterface().Method.Slot,
-        OpCode.InvokeDynamic => instruction.AsInvokeDynamic().Method.Slot,
-        OpCode.New => instruction.AsNew().Constant.Slot,
-        OpCode.Anewarray => instruction.AsAnewarray().Constant.Slot,
-        OpCode.Checkcast => instruction.AsCheckcast().Type.Slot,
-        OpCode.InstanceOf => instruction.AsInstanceOf().Type.Slot,
-        OpCode.Multianewarray => instruction.AsMultianewarray().Type.Slot,
-        _ => 0,
-    };
 
 }

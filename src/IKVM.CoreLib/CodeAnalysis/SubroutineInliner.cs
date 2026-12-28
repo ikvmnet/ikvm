@@ -94,7 +94,13 @@ sealed class SubroutineInliner
 
         foreach (var (copy, start, end) in _ranges)
             for (var i = start; i < end; i++)
-                _result.Add(CopyInstruction(copy, i));
+            {
+                var instruction = CopyInstruction(copy, i);
+                if (instruction.IsBranch)
+                    _result.AddBranch(instruction);
+                else
+                    _result.Add(instruction);
+            }
 
         _result.ExceptionTable = CopyExceptionTable();
     }
