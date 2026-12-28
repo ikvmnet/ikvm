@@ -950,6 +950,15 @@ namespace IKVM.Runtime
 
 #if !EXPORTER
 
+        /// <summary>
+        /// Gets whether the second compiler, <c>IKVM.CoreLib.Compiler2.MethodCompiler</c>, compiles the methods of this class loader.
+        /// </summary>
+#if IMPORTER
+        internal bool UseCompiler2 => (codegenoptions & CodeGenOptions.UseCompiler2) != 0;
+#else
+        internal bool UseCompiler2 => JVM.UseCompiler2;
+#endif
+
         internal ClassFileParseOptions ClassFileParseOptions
         {
             get
@@ -962,6 +971,8 @@ namespace IKVM.Runtime
                     cfp |= ClassFileParseOptions.TrustedAnnotations;
                 if (RemoveAsserts)
                     cfp |= ClassFileParseOptions.RemoveAssertions;
+                if (UseCompiler2)
+                    cfp |= ClassFileParseOptions.Compiler2;
                 return cfp;
 #else
                 var cfp = ClassFileParseOptions.LineNumberTable;
@@ -971,6 +982,8 @@ namespace IKVM.Runtime
                     cfp |= ClassFileParseOptions.RelaxedClassNameValidation;
                 if (this == Context.ClassLoaderFactory.bootstrapClassLoader)
                     cfp |= ClassFileParseOptions.TrustedAnnotations;
+                if (UseCompiler2)
+                    cfp |= ClassFileParseOptions.Compiler2;
 
                 return cfp;
 #endif

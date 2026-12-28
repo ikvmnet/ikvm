@@ -26,6 +26,12 @@ namespace IKVM.Runtime
         internal static bool RelaxedVerification = true;
         internal static bool AllowNonVirtualCalls;
         internal static readonly bool DisableEagerClassLoading = SafeGetEnvironmentVariable("IKVM_DISABLE_EAGER_CLASS_LOADING") != null;
+
+        /// <summary>
+        /// Whether the second compiler, <c>IKVM.CoreLib.Compiler2.MethodCompiler</c>, compiles the classes that are defined from now on.
+        /// It is still being tried out, so it is off by default. <c>IKVM_COMPILER2=true</c> in the environment turns it on.
+        /// </summary>
+        internal static bool UseCompiler2 = string.Equals(SafeGetEnvironmentVariable("IKVM_COMPILER2"), "true", StringComparison.OrdinalIgnoreCase);
 #endif
 
         /// <summary>

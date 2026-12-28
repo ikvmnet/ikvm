@@ -15,6 +15,7 @@ using IKVM.CoreLib.Verification;
 namespace IKVM.Tests.Runtime
 {
 
+    using StackMapTable = IKVM.CoreLib.CodeAnalysis.StackMapTable;
     using ClassFile = ClassFile<RuntimeJvmTypeSystem, RuntimeJavaType, RuntimeJavaMember, RuntimeJavaField, RuntimeJavaMethod>;
     using CodeInfo = CodeInfo<RuntimeJvmTypeSystem, RuntimeJavaType>;
     using LocalVarInfo = LocalVarInfo<RuntimeJvmTypeSystem, RuntimeJvmTypeSystem, RuntimeJavaType, RuntimeJavaMember, RuntimeJavaField, RuntimeJavaMethod>;
@@ -42,6 +43,7 @@ namespace IKVM.Tests.Runtime
     {
 
         readonly ClassFileBuilder builder;
+        readonly ushort majorVersion;
 
         public TestClassBuilder(string name, params string[] interfaces) :
             this(name, AccessFlag.Public, 49, interfaces)
@@ -62,6 +64,7 @@ namespace IKVM.Tests.Runtime
         TestClassBuilder(string name, string superName, AccessFlag flags, ushort majorVersion, string[] interfaces)
         {
             Name = name;
+            this.majorVersion = majorVersion;
             builder = new ClassFileBuilder(majorVersion, flags, name, superName);
             foreach (var i in interfaces)
                 builder.AddInterface(i);
@@ -108,11 +111,17 @@ namespace IKVM.Tests.Runtime
             var handlers = new List<(ushort Start, ushort End, ushort Handler, ClassConstantHandle CatchType)>();
             emit(new CodeBuilder(buffer), handlers);
 
+            // since Java 7 every exception handler needs a stack map frame
+            var needsFrames = majorVersion >= 51 && handlers.Count > 0;
+
             AttributeTableBuilder codeAttributeTable = null;
-            if (codeAttributes != null)
+            if (codeAttributes != null || needsFrames)
             {
                 codeAttributeTable = new AttributeTableBuilder(builder.Constants);
-                codeAttributes(codeAttributeTable);
+                if (needsFrames)
+                    AddHandlerFrames(codeAttributeTable, handlers);
+
+                codeAttributes?.Invoke(codeAttributeTable);
             }
 
             var attributes = new AttributeTableBuilder(builder.Constants);
@@ -123,6 +132,31 @@ namespace IKVM.Tests.Runtime
             }, codeAttributeTable);
 
             builder.AddMethod(flags, name, signature, attributes);
+        }
+
+        /// <summary>
+        /// Adds a StackMapTable attribute with a frame for each exception handler. The local variables are those at the beginning of the method, and
+        /// the exception is on the operand stack.
+        /// </summary>
+        /// <param name="attributes"></param>
+        /// <param name="handlers"></param>
+        void AddHandlerFrames(AttributeTableBuilder attributes, List<(ushort Start, ushort End, ushort Handler, ClassConstantHandle CatchType)> handlers)
+        {
+            var frames = handlers.Select(h => (h.Handler, Type: h.CatchType.IsNil ? Class("java/lang/Throwable") : h.CatchType)).Distinct().OrderBy(f => f.Handler).ToArray();
+
+            var table = new List<byte>();
+            writeUInt16(frames.Length);
+            for (int i = 0; i < frames.Length; i++)
+            {
+                table.Add(StackMapTable.SameLocalsOneStackItemFrameExtended);
+                writeUInt16(i == 0 ? frames[i].Handler : frames[i].Handler - frames[i - 1].Handler - 1);
+                table.Add((byte)VerificationTypeInfoKind.Object);
+                writeUInt16(frames[i].Type.Slot);
+            }
+
+            attributes.Attribute("StackMapTable", table.ToArray());
+
+            void writeUInt16(int value) => table.AddRange([(byte)(value >> 8), (byte)value]);
         }
 
         /// <summary>

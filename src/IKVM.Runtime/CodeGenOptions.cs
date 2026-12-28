@@ -41,6 +41,7 @@ namespace IKVM.Runtime
         NoRefEmitHelpers = 128,
         RemoveUnusedFields = 256,
         EmitSymbols = 512,
+        UseCompiler2 = 1024,
 
     }
 

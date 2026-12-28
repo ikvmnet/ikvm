@@ -53,6 +53,7 @@ namespace IKVM.Runtime
 {
 
     using Compiler = Compiler<RuntimeJvmTypeSystem, RuntimeByteCodeJavaType.FinishContext, RuntimeJvmTypeSystem, RuntimeJvmTypeSystem, RuntimeJavaType, RuntimeJavaMember, RuntimeJavaField, RuntimeJavaMethod, CodeEmitter, Type, FieldInfo, MethodBase>;
+    using MethodCompiler = IKVM.CoreLib.Compiler2.MethodCompiler<RuntimeJvmTypeSystem, RuntimeByteCodeJavaType.FinishContext, RuntimeJvmTypeSystem, RuntimeJvmTypeSystem, RuntimeJavaType, RuntimeJavaMember, RuntimeJavaField, RuntimeJavaMethod, CodeEmitter, Type, FieldInfo, MethodBase, CodeEmitterLabel, CodeEmitterLocal<Type>>;
 
     partial class RuntimeByteCodeJavaType
     {
@@ -65,6 +66,7 @@ namespace IKVM.Runtime
             readonly ClassFile classFile;
             readonly DynamicOrAotTypeWrapper wrapper;
             readonly TypeBuilder typeBuilder;
+            MethodCompiler methodCompiler;
             List<TypeBuilder> nestedTypeBuilders;
             MethodInfo callerIDMethod;
             List<Item> items;
@@ -331,7 +333,7 @@ namespace IKVM.Runtime
                     else if (m.IsConstructor)
                     {
                         hasConstructor = true;
-                        var ilGenerator = context.CodeEmitterFactory.Create(mb);
+                        var ilGenerator = CreateMethodEmitter(mb);
                         CompileMethodBody(mb, ilGenerator, i);
                     }
                     else
@@ -530,7 +532,7 @@ namespace IKVM.Runtime
 #endif
                             }
 
-                            var ilGenerator = context.CodeEmitterFactory.Create(mb);
+                            var ilGenerator = CreateMethodEmitter(mb);
                             if (!m.IsStatic && !m.IsPublic && classFile.IsInterface)
                             {
                                 // Java 8 non-virtual interface method that we compile as a static method,
@@ -560,7 +562,7 @@ namespace IKVM.Runtime
                         cb = ReflectUtil.DefineTypeInitializer(typeBuilder);
                         context.AttributeHelper.HideFromJava(cb);
                     }
-                    var ilGenerator = context.CodeEmitterFactory.Create(cb);
+                    var ilGenerator = CreateMethodEmitter(cb);
 
                     // before we call the base class initializer, we need to set the non-final static ConstantValue fields
                     EmitConstantValueInitialization(fields, ilGenerator);
@@ -578,6 +580,9 @@ namespace IKVM.Runtime
                     }
 
                 }
+
+                // all methods are compiled now, so another class can use the memory
+                methodCompiler?.Dispose();
 
                 // add all interfaces that we implement (including the magic ones) and handle ghost conversions
                 ImplementInterfaces(wrapper.Interfaces, new List<RuntimeJavaType>());
@@ -2047,7 +2052,12 @@ namespace IKVM.Runtime
                 if (classLoader.EmitSymbols && classFile.SourcePath != null)
                     ilGenerator.DefineSymbolDocument(classLoader.GetTypeWrapperFactory().ModuleBuilder, classFile.SourcePath, SymLanguageType.Java, Guid.Empty, SymDocumentType.Text);
 
-                Compiler.Compile(context.TypeSystem, this, host, wrapper, methods[methodIndex], classFile, m, ilGenerator, classLoader.EmitSymbols, classLoader.EmitStackTraceInfo, out var result);
+                CompileResult result;
+                if (UsesCompiler2)
+                    result = (methodCompiler ??= CreateMethodCompiler()).Compile(methods[methodIndex], m, ilGenerator);
+                else
+                    Compiler.Compile(context.TypeSystem, this, host, wrapper, methods[methodIndex], classFile, m, ilGenerator, classLoader.EmitSymbols, classLoader.EmitStackTraceInfo, out result);
+
                 switch (result.Error)
                 {
                     case VerifyException x:
@@ -2071,6 +2081,34 @@ namespace IKVM.Runtime
                     wrapper.lineNumberTables[methodIndex] = linenumbers;
                 }
 #endif // IMPORTER
+            }
+
+            /// <summary>
+            /// Gets whether the second compiler compiles the class. The class file has been read for it then.
+            /// </summary>
+            bool UsesCompiler2 => (classFile.Options & ClassFileParseOptions.Compiler2) != 0;
+
+            /// <summary>
+            /// Creates the emitter for the code that a compiler writes. The second compiler doesn't need a buffer.
+            /// </summary>
+            /// <param name="mb"></param>
+            /// <returns></returns>
+            CodeEmitter CreateMethodEmitter(MethodBuilder mb) => UsesCompiler2 ? context.CodeEmitterFactory.CreateDirect(mb) : context.CodeEmitterFactory.Create(mb);
+
+            /// <summary>
+            /// Creates the second compiler for the class. It compiles one method after the other.
+            /// </summary>
+            /// <returns></returns>
+            MethodCompiler CreateMethodCompiler()
+            {
+                var classLoader = wrapper.ClassLoader;
+                return new(context.TypeSystem, context.TypeSystem, this, wrapper, host, classFile, new()
+                {
+                    EmitsSymbols = classLoader.EmitSymbols,
+                    EmitsStackTraceInfo = classLoader.EmitStackTraceInfo,
+                    BindsDynamically = classLoader.DisableDynamicBinding == false,
+                    ChecksFinalStores = classLoader.StrictFinalFieldSemantics,
+                });
             }
 
             static bool IsCompatibleArgList(RuntimeJavaType[] caller, RuntimeJavaType[] callee)
@@ -2274,7 +2312,7 @@ namespace IKVM.Runtime
                 var initializer = ReflectUtil.DefineTypeInitializer(tb);
                 var mb = tb.DefineMethod("BootstrapStub", MethodAttributes.Static | MethodAttributes.PrivateScope, returnType.TypeAsSignatureType, args);
                 var site = new IndyCallSiteDefinition<FieldInfo, MethodBase>(fb, methodGetTarget, args.Length);
-                var stub = context.CodeEmitterFactory.Create(mb);
+                var stub = CreateMethodEmitter(mb);
                 writeStub(stub, site);
                 stub.DoEmit();
 
@@ -2327,7 +2365,22 @@ namespace IKVM.Runtime
 
             MethodBuilder DefineHelperMethod(string name, Type returnType, Type[] parameterTypes)
             {
-                return typeBuilder.DefineMethod(name, MethodAttributes.PrivateScope | MethodAttributes.Static, returnType, parameterTypes);
+                var method = typeBuilder.DefineMethod(name, MethodAttributes.PrivateScope | MethodAttributes.Static, returnType, parameterTypes);
+                RequestToken(method);
+                return method;
+            }
+
+            /// <summary>
+            /// Makes sure that a helper method has its metadata token. Otherwise it gets it when it is used for the first time, and
+            /// then .NET looks for the method by its name and signature. Several helpers can have the same ones, so a helper
+            /// that is never used would give its token to the next one.
+            /// </summary>
+            /// <param name="method"></param>
+            void RequestToken(MethodBuilder method)
+            {
+#if !IMPORTER
+                wrapper.GetMethodBaseToken(method);
+#endif
             }
 
             /// <inheritdoc />
@@ -2341,7 +2394,7 @@ namespace IKVM.Runtime
                     types[0] = types[0].MakeByRefType();
 
                 var mb = DefineHelperMethod("__<>MHC", returnType.TypeAsSignatureType, types);
-                var ilgen = context.CodeEmitterFactory.Create(mb);
+                var ilgen = CreateMethodEmitter(mb);
                 writeBody(ilgen);
                 ilgen.DoEmit();
                 return mb;
@@ -2394,6 +2447,7 @@ namespace IKVM.Runtime
                 {
                     var dmh = method.GetDefineMethodHelper();
                     var stub = dmh.DefineMethod(wrapper, typeBuilder, "__<>", MethodAttributes.PrivateScope);
+                    RequestToken(stub);
                     var ilgen = context.CodeEmitterFactory.Create(stub);
                     ilgen.Emit(OpCodes.Ldarg_0);
                     for (int i = 1; i <= dmh.ParameterCount; i++)

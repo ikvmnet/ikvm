@@ -16,6 +16,7 @@
         <None Remove="**\*.java" />
         <None Remove="Runtime\Vfs\VfsTestResource.txt" />
         <None Remove="Runtime\CompilerSnapshots\*.il" />
+        <None Remove="Runtime\Compiler2Snapshots\*.il" />
     </ItemGroup>
 
     <ItemGroup>
@@ -26,6 +27,7 @@
         <EmbeddedResource Include="**\*.java" />
         <EmbeddedResource Include="Runtime\Vfs\VfsTestResource.txt" />
         <EmbeddedResource Include="Runtime\CompilerSnapshots\*.il" LogicalName="CompilerSnapshots/%(Filename)%(Extension)" />
+        <EmbeddedResource Include="Runtime\Compiler2Snapshots\*.il" LogicalName="Compiler2Snapshots/%(Filename)%(Extension)" />
     </ItemGroup>
 
     <ItemGroup>
