@@ -17,6 +17,9 @@ on:
   release:
     types:
     - created
+  # pull requests and pushes only run part of the OpenJDK tests, and nothing on macOS, so run all of it once a day
+  schedule:
+  - cron: '23 5 * * *'
 
 # A new push to a pull request supersedes its earlier runs. Other events get a group of their own, so
 # pushes, releases and manual runs are never cancelled or held back.
@@ -53,7 +56,10 @@ jobs:
         echo "JAVA_HOME=/usr/lib/jvm/java-8-openjdk-amd64" >> $GITHUB_ENV
     - name: Build OpenJDK Test Harness
       if: steps.jtreg-build-stamp.outputs.files_exists != 'true'
-      run: WGET_OPTS='-U Mozilla/5.0' bash make/build-all.sh $JAVA_HOME && touch build/stamp
+      # the build downloads its dependencies from several sites, and wget gives up on a server error unless told otherwise
+      run: bash make/build-all.sh $JAVA_HOME && touch build/stamp
+      env:
+        WGET_OPTS: -U Mozilla/5.0 --tries=6 --waitretry=30 --retry-connrefused --retry-on-http-error=429,500,502,503,504
       working-directory: ext/jtreg
     - name: Package OpenJDK Test Harness
       run: zip -r /tmp/jtreg-build.zip build
@@ -401,142 +407,47 @@ jobs:
     needs:
     - build-ikvm
     runs-on: ubuntu-24.04
+    permissions:
+      contents: read
+      pull-requests: read
     outputs:
       matrix: ${{ steps.test-vars.outputs.matrix }}
+      filters: ${{ steps.test-vars.outputs.filters }}
     steps:
+    - name: Checkout Source
+      uses: actions/checkout@v7
+      with:
+        # the parent is needed to list the changed files
+        fetch-depth: 2
     - id: test-vars
       shell: pwsh
       env:
-        FULL_TEST: ${{ inputs.full_test }}
+        ALL_PLATFORMS: ${{ inputs.full_test }}
+        PR_NUMBER: ${{ github.event.pull_request.number }}
+        GH_TOKEN: ${{ github.token }}
       run: |
-        $sys = @(
-          "win-x64",
-          "linux-x64"
-        )
+        $params = @{ AllPlatforms = $env:ALL_PLATFORMS -eq 'true' }
 
-        if ($env:FULL_TEST -eq "true") {
-          $sys += @(
-            "linux-arm64",
-            "osx-x64",
-            "osx-arm64"
-          )
-        }
-        
-        $tfm = @(
-          "net472",
-          "net8.0"
-        )
-
-        if ($env:FULL_TEST -eq "true") {
-          $tfm += @( "net6.0" )
+        if ($env:GITHUB_EVENT_NAME -in 'pull_request', 'push') {
+          # a pull request is checked out as its merge into the base branch, so the first parent is the base
+          $params.ChangedFiles = @(git diff --name-only --no-renames HEAD^1 HEAD)
+          if ($LASTEXITCODE -ne 0) { throw 'could not list the changed files' }
+        } else {
+          $params.Full = $true
         }
 
-        $run = (
-          "IKVM.Reflection.Tests",
-          "IKVM.CoreLib.Tests",
-          "IKVM.Tests",
-          "IKVM.Java.Tests",
-          "IKVM.Tools.Exporter.Tests",
-          "IKVM.Tools.Importer.Tests",
-          "IKVM.Tools.Tests",
-          "IKVM.MSBuild.Tasks.Tests",
-          "IKVM.JTReg.TestAdapter.Tests"
-        )
-
-        foreach ($_ in (0..15)) {
-          $run += @("IKVM.OpenJDK.Tests?TestPartition=$_")
+        if ($env:PR_NUMBER) {
+          # ask for the labels, since the event only has those from when the run was first started
+          $labels = @(gh api "repos/$env:GITHUB_REPOSITORY/issues/$env:PR_NUMBER/labels" --jq '.[].name')
+          if ($LASTEXITCODE -ne 0) { throw 'could not get the labels of the pull request' }
+          if ($labels -contains 'full-test') { $params.Full = $true }
         }
 
-        $exclude = @(
-          @{
-            "tfm" = "net472"
-            "sys" = "linux-x64"
-          },
-          @{
-            "tfm" = "net472"
-            "sys" = "linux-arm64"
-          },
-          @{
-            "tfm" = "net472"
-            "sys" = "osx-x64"
-          },
-          @{
-            "tfm" = "net472"
-            "sys" = "osx-arm64"
-          }
-        )
-
-        $include = @(
-          @{
-            "run" = "IKVM.Tests"
-            "tfm" = "net8.0"
-            "sys" = "win-x86"
-          },
-          @{
-            "run" = "IKVM.Tests"
-            "tfm" = "net8.0"
-            "sys" = "osx-arm64"
-          },
-          @{
-            "run" = "IKVM.MSBuild.Tests"
-            "tfm" = "net10.0"
-            "sys" = "win-x64"
-          },
-          @{
-            "run" = "IKVM.NET.Sdk.Tests"
-            "tfm" = "net10.0"
-            "sys" = "win-x64"
-          }
-        )
-        
-        # add specific net10 tests
-        foreach ($_ in $sys) {
-          $include += @(
-            @{
-              "run" = "IKVM.CoreLib.Tests"
-              "tfm" = "net10.0"
-              "sys" = $_
-            },
-            @{
-              "run" = "IKVM.Tests"
-              "tfm" = "net10.0"
-              "sys" = $_
-            },
-            @{
-              "run" = "IKVM.MSBuild.Tasks.Tests"
-              "tfm" = "net10.0"
-              "sys" = $_
-            },
-            @{
-              "run" = "IKVM.Tools.Exporter.Tests"
-              "tfm" = "net10.0"
-              "sys" = $_
-            },
-            @{
-              "run" = "IKVM.Tools.Importer.Tests"
-              "tfm" = "net10.0"
-              "sys" = $_
-            },
-            @{
-              "run" = "IKVM.Tools.Tests"
-              "tfm" = "net10.0"
-              "sys" = $_
-            },
-            @{
-              "run" = "IKVM.JTReg.TestAdapter.Tests"
-              "tfm" = "net10.0"
-              "sys" = $_
-            }
-          )
-        }
-
-        "matrix=" + (@{
-          sys = $sys
-          tfm = $tfm
-          run = $run
-          include = $include
-          exclude = $exclude
-        } | ConvertTo-Json -Compress).Replace('"', "'") >> $env:GITHUB_OUTPUT
+        $vars = ./.github/scripts/Get-TestMatrix.ps1 @params
+        "matrix=" + ($vars.matrix | ConvertTo-Json -Compress -Depth 5) >> $env:GITHUB_OUTPUT
+        "filters=" + ($vars.filters | ConvertTo-Json -Compress) >> $env:GITHUB_OUTPUT
+        $vars.summary >> $env:GITHUB_STEP_SUMMARY
+        $vars.summary
   test:
     needs:
     - build-ikvm
@@ -728,13 +639,15 @@ jobs:
     - name: Execute Tests
       timeout-minutes: 120
       shell: pwsh
+      env:
+        TEST_FILTERS: ${{ needs.test-vars.outputs.filters }}
       run: |
         # assign powershell variables
         $run = "${{ matrix.run }}"
         $tfm = "${{ matrix.tfm }}"
         $sys = "${{ matrix.sys }}"
 
-        # suite name can contain filter expression after ?
+        # suite name can contain the name of a filter, or a filter expression, after ?
         $split = $run.IndexOf("?")
         if ($split -gt -1) {
             $tst = $run.Substring(0, $split)
@@ -772,7 +685,8 @@ jobs:
             }
 
             if ($qry -ne "" -and $qry -ne $null) {
-                $argl += @("--filter", $qry)
+                $filter = ($env:TEST_FILTERS | ConvertFrom-Json).$qry ?? $qry
+                $argl += @("--filter", $filter)
                 Add-Content $env:GITHUB_ENV "`nRET=TestResults--$tst-$qry--$tfm--$sys"
             } else {
                 Add-Content $env:GITHUB_ENV "`nRET=TestResults--$tst--$tfm--$sys"
@@ -808,6 +722,8 @@ jobs:
         path: ${{ env.TMPDIR }}/TestResults.tar.gz
   release:
     name: Release
+    # a scheduled run tests a commit whose own run has already published it
+    if: github.event_name != 'schedule'
     needs:
     - test
     runs-on: ubuntu-24.04
