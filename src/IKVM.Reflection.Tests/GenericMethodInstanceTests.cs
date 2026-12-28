@@ -2,6 +2,8 @@
 
 using FluentAssertions;
 
+using IKVM.Reflection.Emit;
+
 using Xunit;
 
 namespace IKVM.Reflection.Tests
@@ -81,6 +83,25 @@ namespace IKVM.Reflection.Tests
                 type.GetMethod(name).ContainsGenericParameters.Should().Be(runtime.GetMethod(name).ContainsGenericParameters, name);
 
             type.GetMethod("GenericMethod").MakeGenericMethod(u.Import(typeof(string))).ContainsGenericParameters.Should().Be(runtime.GetMethod("GenericMethod").MakeGenericMethod(typeof(string)).ContainsGenericParameters);
+        }
+
+        /// <summary>
+        /// Asking a constructor of a constructed generic type for its parameter types leaves those of the definition
+        /// alone, from which the definition's signature is made.
+        /// </summary>
+        /// <param name="tfm">The target framework of the universe's reference assemblies.</param>
+        [Theory]
+        [MemberData(nameof(Fixture.GetTargetFrameworkTestData), MemberType = typeof(Fixture))]
+        public void BindingParameterTypesLeavesDefinitionUnchanged(string tfm)
+        {
+            using var u = TestUniverse.Create(tfm);
+            var int32 = u.Import(typeof(int));
+            var type = u.DefineAssembly().DefineDynamicModule("Test", "Test.dll", false).DefineType("Type", TypeAttributes.Public);
+            var parameter = type.DefineGenericParameters("T")[0];
+            var constructor = type.DefineConstructor(MethodAttributes.Public, CallingConventions.Standard, [parameter]);
+
+            TypeBuilder.GetConstructor(type.MakeGenericType(int32), constructor).GetParameterTypes().Should().Equal(int32);
+            constructor.GetParameterTypes().Should().Equal(parameter);
         }
 
         /// <summary>

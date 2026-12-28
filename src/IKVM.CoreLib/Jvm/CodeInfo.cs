@@ -125,6 +125,16 @@ namespace IKVM.CoreLib.Jvm
             _state[handlerIndex].ClearFaultBlockException();
         }
 
+        /// <summary>
+        /// Clears the states once the method is compiled. A large array, or one that was promoted, can wait for a full
+        /// collection, and until then it would keep the stacks and locals it refers to alive.
+        /// </summary>
+        internal void Release()
+        {
+            if (_state != null)
+                Array.Clear(_state, 0, _state.Length);
+        }
+
     }
 
 }

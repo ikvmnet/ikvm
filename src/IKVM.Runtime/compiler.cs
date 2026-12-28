@@ -62,7 +62,8 @@ namespace IKVM.Runtime
         readonly bool debug;
         readonly bool keepAlive;
         readonly bool strictfp;
-        readonly bool emitLineNumbers;
+        readonly ushort[] lineNumbers;
+        InstructionFlags[] entryFlags;
         int[] scopeBegin;
         int[] scopeClose;
 
@@ -120,7 +121,7 @@ namespace IKVM.Runtime
                 var verifier = finish.Context.MethodAnalyzerFactory.Create(host, clazz, mw, classFile, m, classLoader);
                 exceptions = MethodAnalyzer.UntangleExceptionBlocks(finish.Context, classFile, m);
                 ma = verifier.GetCodeInfoAndErrors(exceptions, out harderrors);
-                localVars = new LocalVarInfo(ma, classFile, m, exceptions, mw, classLoader);
+                localVars = new LocalVarInfo(ma, m, exceptions, debug, debug ? EntryFlags : null);
             }
             finally
             {
@@ -129,13 +130,14 @@ namespace IKVM.Runtime
 
             if (m.LineNumberTable.Count > 0)
             {
-                if (classLoader.EmitSymbols)
+                var emitLineNumbers = false;
+                if (debug)
                 {
                     emitLineNumbers = true;
                 }
                 else if (classLoader.EmitStackTraceInfo)
                 {
-                    var flags = ComputePartialReachability(0, false);
+                    var flags = EntryFlags;
                     for (int i = 0; i < m.Instructions.Length; i++)
                     {
                         if ((flags[i] & InstructionFlags.Reachable) == 0)
@@ -165,6 +167,9 @@ namespace IKVM.Runtime
                         }
                     }
                 }
+
+                if (emitLineNumbers)
+                    lineNumbers = GetLineNumbersByPC(m.LineNumberTable);
             }
 
             var locals = localVars.GetAllLocalVars();
@@ -217,7 +222,7 @@ namespace IKVM.Runtime
             if (args.Length > (m.IsStatic ? 4 : 3) && m.ExceptionTable.Length != 0)
             {
                 bool[] workarounds = null;
-                var flags = ComputePartialReachability(0, false);
+                var flags = EntryFlags;
                 for (int i = 0; i < m.Instructions.Length; i++)
                 {
                     if ((flags[i] & InstructionFlags.Reachable) == 0)
@@ -570,6 +575,9 @@ namespace IKVM.Runtime
             }
             finally
             {
+                // the analysis results are not needed once the method is compiled
+                c.ma.Release();
+                c.localVars.Release();
                 Profiler.Leave("Compile");
             }
         }
@@ -778,13 +786,14 @@ namespace IKVM.Runtime
 
         void Compile(Block block, int startIndex)
         {
-            var flags = ComputePartialReachability(startIndex, true);
+            // without exception handlers no fault block can be skipped, so reachability from the entry is the same
+            var flags = startIndex == 0 && this.exceptions.Length == 0 ? EntryFlags : ComputePartialReachability(startIndex, true);
             var exceptions = GetExceptionTableFor(flags);
             var exceptionIndex = 0;
             // intrinsics and peephole optimizations patch upcoming instructions (e.g. to __nop) while emitting, and
-            // fault handlers are compiled once per exception table entry that targets them, so every pass works on
-            // its own copy to keep those patches from leaking into later compilations of the same bytecode
-            var code = (Instruction[])m.Instructions.Clone();
+            // fault handlers are compiled once per exception table entry that targets them, so a pass that patches
+            // works on its own copy to keep those patches from leaking into later compilations of the same bytecode
+            var code = new PassInstructions(m.Instructions);
             var blockStack = new Stack<Block>();
             var instructionIsForwardReachable = true;
             if (startIndex != 0)
@@ -995,17 +1004,11 @@ namespace IKVM.Runtime
                     block.MarkLabel(i);
                 }
 
-                if (emitLineNumbers)
+                if (lineNumbers != null)
                 {
-                    var table = m.LineNumberTable;
-                    for (int j = 0; j < table.Count; j++)
-                    {
-                        if (table[j].StartPc == code[i].PC && table[j].LineNumber != 0)
-                        {
-                            ilGenerator.SetLineNumber(table[j].LineNumber);
-                            break;
-                        }
-                    }
+                    var pc = instr.PC;
+                    if (pc < lineNumbers.Length && lineNumbers[pc] != 0)
+                        ilGenerator.SetLineNumber(lineNumbers[pc]);
                 }
 
                 if (keepAlive)
@@ -1216,11 +1219,14 @@ namespace IKVM.Runtime
                             var type = ma.GetRawStackType(i, argcount);
                             var thisType = ComputeThisType(type, method, instr.NormalizedOpCode);
 
-                            var eic = new EmitIntrinsicContext(method, finish, ilGenerator, ma, i, mw, classFile, code, flags);
-                            if (method.IsIntrinsic && method.EmitIntrinsic(eic))
+                            if (method.IsIntrinsic)
                             {
-                                nonleaf |= eic.NonLeaf;
-                                break;
+                                var eic = new EmitIntrinsicContext(method, finish, ilGenerator, ma, i, mw, classFile, code, flags);
+                                if (method.EmitIntrinsic(eic))
+                                {
+                                    nonleaf |= eic.NonLeaf;
+                                    break;
+                                }
                             }
 
                             nonleaf = true;
@@ -1261,7 +1267,7 @@ namespace IKVM.Runtime
                                 // the this reference is included in the argument list because it may also need to be cast
                                 var methodArgs = method.GetParameters();
                                 var args = new RuntimeJavaType[methodArgs.Length + 1];
-                                methodArgs.CopyTo(args, 1);
+                                methodArgs.AsSpan().CopyTo(args.AsSpan(1));
                                 if (instr.NormalizedOpCode == NormalizedOpCode.InvokeInterface || ghostSpecial)
                                     args[0] = method.DeclaringType;
                                 else
@@ -1320,7 +1326,7 @@ namespace IKVM.Runtime
                                             if (thisType.GetMethod("fillInStackTrace", "()Ljava.lang.Throwable;", true).DeclaringType == finish.Context.JavaBase.TypeOfjavaLangThrowable)
                                                 ilGenerator.Emit(OpCodes.Call, finish.Context.CompilerFactory.SuppressFillInStackTraceMethod);
                                             if ((flags[i + 1] & InstructionFlags.BranchTarget) == 0)
-                                                code[i + 1].PatchOpCode(NormalizedOpCode.AthrowNoUnmap);
+                                                code.PatchOpCode(i + 1, NormalizedOpCode.AthrowNoUnmap);
                                         }
                                     }
 
@@ -1379,18 +1385,8 @@ namespace IKVM.Runtime
 
                                         var locals = localVars.GetLocalVarsForInvokeSpecial(i);
                                         for (int j = 0; j < locals.Length; j++)
-                                        {
                                             if (locals[j] != null)
-                                            {
-                                                if (locals[j].builder == null)
-                                                {
-                                                    // for invokespecial the resulting type can never be null
-                                                    locals[j].builder = ilGenerator.DeclareLocal(GetLocalBuilderType(locals[j].type));
-                                                }
-                                                ilGenerator.Emit(OpCodes.Ldloc, newobj);
-                                                ilGenerator.Emit(OpCodes.Stloc, locals[j].builder);
-                                            }
-                                        }
+                                                StoreInitializedObject(locals[j], j, newobj);
                                     }
                                     else
                                     {
@@ -1414,15 +1410,8 @@ namespace IKVM.Runtime
                                     method.EmitCall(ilGenerator);
                                     var locals = localVars.GetLocalVarsForInvokeSpecial(i);
                                     for (int j = 0; j < locals.Length; j++)
-                                    {
                                         if (locals[j] != null)
-                                        {
-                                            // for invokespecial the resulting type can never be null
-                                            locals[j].builder ??= ilGenerator.DeclareLocal(GetLocalBuilderType(locals[j].type));
-                                            ilGenerator.Emit(OpCodes.Ldarg_0);
-                                            ilGenerator.Emit(OpCodes.Stloc, locals[j].builder);
-                                        }
-                                    }
+                                            StoreInitializedObject(locals[j], j, null);
                                 }
                             }
                             else
@@ -3819,6 +3808,29 @@ namespace IKVM.Runtime
             return v;
         }
 
+        /// <summary>
+        /// Stores an object whose constructor just ran in a local that held it before.
+        /// </summary>
+        /// <param name="v">The local.</param>
+        /// <param name="slot">The slot of the local.</param>
+        /// <param name="newobj">The local that has the new object, or <c>null</c> if the object is 'this'.</param>
+        void StoreInitializedObject(LocalVar v, int slot, CodeEmitterLocal newobj)
+        {
+            // for invokespecial the resulting type can never be null
+            if (v.isArg == false)
+                v.builder ??= ilGenerator.DeclareLocal(GetLocalBuilderType(v.type));
+
+            if (newobj == null)
+                ilGenerator.Emit(OpCodes.Ldarg_0);
+            else
+                ilGenerator.Emit(OpCodes.Ldloc, newobj);
+
+            if (v.isArg)
+                ilGenerator.EmitStarg(m.ArgMap[slot]);
+            else
+                ilGenerator.Emit(OpCodes.Stloc, v.builder);
+        }
+
         LocalVar StoreLocal(int instructionIndex)
         {
             var v = localVars.GetLocalVar(instructionIndex);
@@ -3880,6 +3892,9 @@ namespace IKVM.Runtime
 
         ExceptionTableEntry[] GetExceptionTableFor(InstructionFlags[] flags)
         {
+            if (exceptions.Length == 0)
+                return [];
+
             var list = new List<ExceptionTableEntry>();
 
             // return only reachable exception handlers (because the code gen depends on that)
@@ -3893,6 +3908,35 @@ namespace IKVM.Runtime
 
             return list.ToArray();
         }
+
+        /// <summary>
+        /// Builds the line number of each bytecode offset that starts a line, so that emitting an instruction does
+        /// not scan the whole table. An offset takes the first entry in table order with a non-zero line number, and
+        /// offsets that start no line are zero.
+        /// </summary>
+        /// <param name="table">The method's line number table.</param>
+        /// <returns>The line numbers, indexed by bytecode offset up to the last offset in the table.</returns>
+        static ushort[] GetLineNumbersByPC(LineNumberTable table)
+        {
+            var length = 0;
+            for (int i = 0; i < table.Count; i++)
+                length = Math.Max(length, table[i].StartPc + 1);
+
+            // filled from the end, so that the first entry for an offset is the one kept
+            var lines = new ushort[length];
+            for (int i = table.Count - 1; i >= 0; i--)
+                if (table[i].LineNumber != 0)
+                    lines[table[i].StartPc] = table[i].LineNumber;
+
+            return lines;
+        }
+
+        /// <summary>
+        /// Gets the reachability of the instructions from the method entry, through every exception handler. The
+        /// instructions and the exception table do not change once they are analyzed, so it is computed once and
+        /// shared by everything that reads it.
+        /// </summary>
+        InstructionFlags[] EntryFlags => entryFlags ??= ComputePartialReachability(0, false);
 
         InstructionFlags[] ComputePartialReachability(int initialInstructionIndex, bool skipFaultBlocks)
         {

@@ -56,7 +56,7 @@ namespace IKVM.CoreLib.Jvm
         protected readonly InstructionState<TTypeSystem, TType, TMember, TField, TMethod>[] _state;
         readonly bool _isMethodKnown;
         readonly TType? _returnType;
-        readonly Dictionary<int, VerificationType<TType>> _newTypes = new Dictionary<int, VerificationType<TType>>();
+        VerificationType<TType>[]?[]? _handlerStacks;
 
         /// <summary>
         /// Initializes a new instance.
@@ -210,7 +210,6 @@ namespace IKVM.CoreLib.Jvm
 
         protected void AnalyzeTypeFlow()
         {
-            var s = new InstructionState<TTypeSystem, TType, TMember, TField, TMethod>(_typeSystem, _state, _classFileMethod.MaxLocals, _classFileMethod.MaxStack);
             var done = false;
             var instructions = _classFileMethod.Instructions;
 
@@ -234,7 +233,7 @@ namespace IKVM.CoreLib.Jvm
                                     MergeExceptionHandler(j, ref _state[i]);
 
                             // copy current frame to this frame
-                            _state[i].CopyTo(ref s);
+                            var s = _state[i].Copy();
 
                             var inst = instructions[i];
                             switch (inst.NormalizedOpCode)
@@ -740,17 +739,11 @@ namespace IKVM.CoreLib.Jvm
                                 case NormalizedOpCode.New:
                                     {
                                         // mark the type, so that we can ascertain that it is a "new object"
-                                        if (!_newTypes.TryGetValue(i, out var type))
-                                        {
-                                            var classType = GetConstantPoolClassType(inst.Arg1);
-                                            if (_typeSystem.GetArrayRank(classType) > 0)
-                                                throw new VerifyException("Illegal use of array type");
+                                        var classType = GetConstantPoolClassType(inst.Arg1);
+                                        if (_typeSystem.GetArrayRank(classType) > 0)
+                                            throw new VerifyException("Illegal use of array type");
 
-                                            type = VerificationType<TType>.Uninitialized(classType, i);
-                                            _newTypes[i] = type;
-                                        }
-
-                                        s.PushType(type);
+                                        s.PushType(VerificationType<TType>.Uninitialized(classType, i));
                                         break;
                                     }
                                 case NormalizedOpCode.Multianewarray:
@@ -1221,22 +1214,33 @@ namespace IKVM.CoreLib.Jvm
 
         void MergeExceptionHandler(int exceptionIndex, ref InstructionState<TTypeSystem, TType, TMember, TField, TMethod> curr)
         {
-            var idx = _classFileMethod.ExceptionTable[exceptionIndex].HandlerIndex;
-            var exp = curr.CopyLocals();
+            var entry = _classFileMethod.ExceptionTable[exceptionIndex];
 
-            var catchType = _classFileMethod.ExceptionTable[exceptionIndex].CatchType;
-            if (catchType.IsNil)
-            {
-                exp.PushType(VerificationType<TType>.FaultBlockException(_typeSystem.TypeOfJavaLangThrowable, idx));
-            }
-            else
-            {
-                // TODO if the exception type is unloadable we should consider pushing
-                // Throwable as the type and recording a loader constraint
-                exp.PushType(GetConstantPoolClassType(catchType));
-            }
+            // every instruction the entry covers enters the handler with the same stack, so it is created once and shared
+            _handlerStacks ??= new VerificationType<TType>[]?[_classFileMethod.ExceptionTable.Length];
+            _state[entry.HandlerIndex] += curr.EnterHandler(_handlerStacks[exceptionIndex] ??= CreateHandlerStack(entry));
+        }
 
-            _state[idx] += exp;
+        /// <summary>
+        /// Creates the stack at entry to an exception handler, which holds only the exception.
+        /// </summary>
+        /// <param name="entry"></param>
+        /// <returns></returns>
+        /// <exception cref="VerifyException"></exception>
+        VerificationType<TType>[] CreateHandlerStack(ExceptionTableEntry entry)
+        {
+            // TODO if the exception type is unloadable we should consider pushing
+            // Throwable as the type and recording a loader constraint
+            var exception = entry.CatchType.IsNil
+                ? VerificationType<TType>.FaultBlockException(_typeSystem.TypeOfJavaLangThrowable, entry.HandlerIndex)
+                : InstructionState<TTypeSystem, TType, TMember, TField, TMethod>.GetVerificationType(_typeSystem, GetConstantPoolClassType(entry.CatchType));
+
+            if (_classFileMethod.MaxStack == 0)
+                throw new VerifyException("Stack overflow");
+
+            var stack = new VerificationType<TType>[_classFileMethod.MaxStack];
+            stack[0] = exception;
+            return stack;
         }
 
         // this verification pass must run on the unmodified bytecode stream

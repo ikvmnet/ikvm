@@ -86,6 +86,39 @@ namespace IKVM.CoreLib.Tests.Linking
             }
         }
 
+        /// <summary>
+        /// Builds a class 'pkg.Subject' whose constant pool has a long and a double, which take two slots each, before the
+        /// given UTF-8 constant.
+        /// </summary>
+        static byte[] BuildSubject(string constant)
+        {
+            var builder = new ClassFileBuilder(49, AccessFlag.Public, "pkg/Subject", "java/lang/Object");
+            builder.Constants.GetOrAddLong(0x0102030405060708);
+            builder.Constants.GetOrAddDouble(1.5);
+            builder.Constants.GetOrAddUtf8(constant);
+            var buffer = new BlobBuilder();
+            builder.Serialize(buffer);
+            return buffer.ToArray();
+        }
+
+        [TestMethod]
+        [DataRow("IKVM.NET.Assembly", true)]
+        [DataRow("IKVM.NET.Assembl", false)]
+        [DataRow("IKVM.NET.Assembly2", false)]
+        [DataRow("ikvm.net.assembly", false)]
+        [DataRow("IKVM.NET.Assembl\u00FF", false)]
+        [DataRow("", false)]
+        public void GetClassNameTellsStubsFromClasses(string constant, bool expected)
+        {
+            // the class does not have to start at the start of the array
+            var bytes = BuildSubject(constant);
+            var buffer = new byte[bytes.Length + 8];
+            bytes.CopyTo(buffer, 4);
+
+            ClassFile.GetClassName(buffer, 4, bytes.Length, out var isstub).Should().Be("pkg.Subject");
+            isstub.Should().Be(expected);
+        }
+
     }
 
 }

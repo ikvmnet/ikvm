@@ -38,11 +38,11 @@ namespace IKVM.Runtime
         internal readonly int OpcodeIndex;
         internal readonly RuntimeJavaMethod Caller;
         internal readonly ClassFile ClassFile;
-        internal readonly Instruction[] Code;
+        internal readonly PassInstructions Code;
         internal readonly InstructionFlags[] Flags;
         internal bool NonLeaf = true;
 
-        internal EmitIntrinsicContext(RuntimeJavaMethod method, RuntimeByteCodeJavaType.FinishContext context, CodeEmitter ilgen, CodeInfo ma, int opcodeIndex, RuntimeJavaMethod caller, ClassFile classFile, Instruction[] code, InstructionFlags[] flags)
+        internal EmitIntrinsicContext(RuntimeJavaMethod method, RuntimeByteCodeJavaType.FinishContext context, CodeEmitter ilgen, CodeInfo ma, int opcodeIndex, RuntimeJavaMethod caller, ClassFile classFile, PassInstructions code, InstructionFlags[] flags)
         {
             this.Method = method;
             this.Context = context;
@@ -125,7 +125,7 @@ namespace IKVM.Runtime
 
         internal void PatchOpCode(int offset, NormalizedOpCode opc)
         {
-            Code[OpcodeIndex + offset].PatchOpCode(opc);
+            Code.PatchOpCode(OpcodeIndex + offset, opc);
         }
 
     }

@@ -1,4 +1,6 @@
-﻿using FluentAssertions;
+﻿using System.IO;
+
+using FluentAssertions;
 
 using Xunit;
 
@@ -46,6 +48,30 @@ namespace IKVM.Reflection.Tests
             module.GetType(name, false, false)?.FullName.Should().Be(expected);
             if (expected == null)
                 module.GetType(name, false, false).Should().BeNull();
+        }
+
+        /// <summary>
+        /// Checks that a type which the module only forwards is found by its full name, and so is a type without a
+        /// namespace. Both are among the names that a lookup is tested against before the name is split.
+        /// </summary>
+        [Fact]
+        public void GetTypeFindsForwardedTypesAndTypesWithoutNamespace()
+        {
+            using var u = TestUniverse.Create(Fixture.HostTargetFramework);
+            var fixture = u.Universe.LoadFile(Fixture.GetAssemblyPath(Fixture.HostTargetFramework)).ManifestModule;
+            fixture.GetType("System.Collections.Generic.List`1", false, false)!.FullName.Should().Be("System.Collections.Generic.List`1");
+
+            var assembly = u.DefineAssembly();
+            var module = assembly.DefineDynamicModule("Test", "Test.dll", false);
+            module.DefineType("Global", TypeAttributes.Public).CreateType();
+            module.DefineType("Some.Global", TypeAttributes.Public).CreateType();
+            assembly.Save("Test.dll");
+
+            using var reader = TestUniverse.Create(Fixture.HostTargetFramework);
+            var read = reader.Universe.LoadFile(Path.Combine(u.TempPath, "Test.dll")).ManifestModule;
+            read.GetType("Global", false, false)!.FullName.Should().Be("Global");
+            read.GetType("Some.Global", false, false)!.FullName.Should().Be("Some.Global");
+            read.GetType(".Global", false, false).Should().BeNull();
         }
 
     }

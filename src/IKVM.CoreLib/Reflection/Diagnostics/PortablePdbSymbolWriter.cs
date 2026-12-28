@@ -170,8 +170,12 @@ namespace IKVM.Reflection.Diagnostics
             readonly StandaloneSignatureHandle _localSignatureHandle;
             List<SequencePoint> _sequencePoints;
             List<Scope> _scopes;
-            Stack<Scope> _scopeStack;
 
+            /// <summary>
+            /// Initializes a new instance.
+            /// </summary>
+            /// <param name="token">The metadata token of the method.</param>
+            /// <param name="localSignatureHandle">The local variable signature of the method body.</param>
             internal Method(int token, StandaloneSignatureHandle localSignatureHandle)
             {
                 _token = token;
@@ -199,35 +203,16 @@ namespace IKVM.Reflection.Diagnostics
             public IReadOnlyList<Scope> Scopes => (IReadOnlyList<Scope>)_scopes ?? Array.Empty<Scope>();
 
             /// <summary>
-            /// Gets the innermost open scope, or <see langword="null"/> if no scope is open.
-            /// </summary>
-            internal Scope CurrentScope => _scopeStack is { Count: > 0 } ? _scopeStack.Peek() : null;
-
-            /// <summary>
             /// Adds a sequence point to the method.
             /// </summary>
             /// <param name="sequencePoint">The sequence point.</param>
             internal void AddSequencePoint(SequencePoint sequencePoint) => (_sequencePoints ??= []).Add(sequencePoint);
 
             /// <summary>
-            /// Opens a scope, nested in the current scope or at the top level of the method.
+            /// Adds a scope at the top level of the method.
             /// </summary>
-            /// <param name="scope">The scope to open.</param>
-            internal void OpenScope(Scope scope)
-            {
-                if (CurrentScope is { } parent)
-                    parent.AddScope(scope);
-                else
-                    (_scopes ??= []).Add(scope);
-
-                (_scopeStack ??= new()).Push(scope);
-            }
-
-            /// <summary>
-            /// Closes the innermost open scope.
-            /// </summary>
-            /// <returns>The closed scope, or <see langword="null"/> if no scope is open.</returns>
-            internal Scope CloseScope() => _scopeStack is { Count: > 0 } ? _scopeStack.Pop() : null;
+            /// <param name="scope">The scope.</param>
+            internal void AddScope(Scope scope) => (_scopes ??= []).Add(scope);
 
         }
 
@@ -313,6 +298,21 @@ namespace IKVM.Reflection.Diagnostics
         Method _currentMethod;
 
         /// <summary>
+        /// The scopes open in the current method, innermost on top. It is cleared whenever a method is opened.
+        /// </summary>
+        readonly Stack<Scope> _scopeStack = new();
+
+        /// <summary>
+        /// A builder reused for the blobs written for each method, whose contents the metadata builder copies.
+        /// </summary>
+        readonly BlobBuilder _blob = new();
+
+        /// <summary>
+        /// The number of scopes opened in all methods, which is the number of rows of the <c>LocalScope</c> table.
+        /// </summary>
+        int _scopeCount;
+
+        /// <summary>
         /// The metadata token of the user entry point, or 0 if none has been set.
         /// </summary>
         int _userEntryPoint;
@@ -369,6 +369,7 @@ namespace IKVM.Reflection.Diagnostics
         public virtual void OpenMethod(SymbolToken method)
         {
             Debug.Assert(ModuleBuilder.IsPseudoToken(method.GetToken()) == false);
+            _scopeStack.Clear();
             _currentMethod = new Method(method.GetToken(), default);
         }
 
@@ -380,6 +381,7 @@ namespace IKVM.Reflection.Diagnostics
         public virtual void OpenMethod(SymbolToken method, StandaloneSignatureHandle localSignatureHandle)
         {
             Debug.Assert(ModuleBuilder.IsPseudoToken(method.GetToken()) == false);
+            _scopeStack.Clear();
             _currentMethod = new Method(method.GetToken(), localSignatureHandle);
         }
 
@@ -415,7 +417,14 @@ namespace IKVM.Reflection.Diagnostics
             if (_currentMethod == null)
                 throw new InvalidOperationException("No open method.");
 
-            _currentMethod.OpenScope(new Scope(startOffset));
+            var scope = new Scope(startOffset);
+            if (_scopeStack.Count > 0)
+                _scopeStack.Peek().AddScope(scope);
+            else
+                _currentMethod.AddScope(scope);
+
+            _scopeStack.Push(scope);
+            _scopeCount++;
             return 0;
         }
 
@@ -429,7 +438,7 @@ namespace IKVM.Reflection.Diagnostics
             if (_currentMethod == null)
                 throw new InvalidOperationException("No open method.");
 
-            var scope = _currentMethod.CurrentScope ?? throw new InvalidOperationException("No open scope.");
+            var scope = _scopeStack.Count > 0 ? _scopeStack.Peek() : throw new InvalidOperationException("No open scope.");
             scope.AddNamespace(fullName);
         }
 
@@ -453,7 +462,7 @@ namespace IKVM.Reflection.Diagnostics
                 throw new InvalidOperationException("No open method.");
 
             // a Portable PDB records only the name and the slot, which is the first address of a local
-            var scope = _currentMethod.CurrentScope ?? throw new InvalidOperationException("No open scope.");
+            var scope = _scopeStack.Count > 0 ? _scopeStack.Peek() : throw new InvalidOperationException("No open scope.");
             scope.AddLocal(name, addr1);
         }
 
@@ -467,7 +476,7 @@ namespace IKVM.Reflection.Diagnostics
             if (_currentMethod == null)
                 throw new InvalidOperationException("No open method.");
 
-            var scope = _currentMethod.CloseScope() ?? throw new InvalidOperationException("No open scope.");
+            var scope = _scopeStack.Count > 0 ? _scopeStack.Pop() : throw new InvalidOperationException("No open scope.");
             scope.Close(endOffset);
         }
 
@@ -512,6 +521,11 @@ namespace IKVM.Reflection.Diagnostics
 
             if (_methods != null)
             {
+                // every method and every scope gets a row; the tables are sized first, because growing by doubling
+                // copies the large tables of a large module several times
+                metadata.SetCapacity(TableIndex.MethodDebugInformation, _methods.Count);
+                metadata.SetCapacity(TableIndex.LocalScope, _scopeCount);
+
                 var documentCache = new Dictionary<Document, DocumentHandle>();
                 foreach (var method in _methods)
                     WriteMethod(metadata, method, documentCache);
@@ -548,10 +562,17 @@ namespace IKVM.Reflection.Diagnostics
         /// </summary>
         /// <param name="sequencePoints">The sequence points to examine.</param>
         /// <returns>The document shared by all of the sequence points, or <see langword="null"/> if they are in more than one document or there are none.</returns>
-        Document GetSingleDocument(IEnumerable<SequencePoint> sequencePoints)
+        Document GetSingleDocument(IReadOnlyList<SequencePoint> sequencePoints)
         {
-            var s = sequencePoints.Select(i => i.Document).Distinct().Take(2).ToList();
-            return s.Count == 1 ? s[0] : null;
+            if (sequencePoints.Count == 0)
+                return null;
+
+            var document = sequencePoints[0].Document;
+            for (var i = 1; i < sequencePoints.Count; i++)
+                if (sequencePoints[i].Document != document)
+                    return null;
+
+            return document;
         }
 
         /// <summary>
@@ -569,21 +590,62 @@ namespace IKVM.Reflection.Diagnostics
             if (method.SequencePoints.Count == 0)
                 return;
 
-            var buf = new BlobBuilder();
+            var buf = _blob;
+            buf.Clear();
             var enc = new SequencePointEncoder(buf);
 
             // the local signature of the method body, which is nil for a method without locals
             enc.LocalSignature(method.LocalSignatureHandle);
 
-            // add the sequence points recorded on the method
-            foreach (var (document, offset, startLine, endLine, startColumn, endColumn) in ExpandSequencePoints(method.SequencePoints).OrderBy(i => i.Offset))
+            // add the sequence points recorded on the method, in offset order; they are nearly always defined in that
+            // order already, so they are only sorted when they are not
+            if (IsInOffsetOrder(method.SequencePoints))
             {
-                var doc = GetOrWriteDocument(metadata, document, documentCache);
-                enc.SequencePoint(doc, offset, startLine, startColumn, endLine, endColumn, ref previousDocument);
+                foreach (var sequencePoint in method.SequencePoints)
+                {
+                    // a document is only written once a point refers to it
+                    if (sequencePoint.Offsets.Length == 0)
+                        continue;
+
+                    var doc = GetOrWriteDocument(metadata, sequencePoint.Document, documentCache);
+                    for (var j = 0; j < sequencePoint.Offsets.Length; j++)
+                        enc.SequencePoint(doc, sequencePoint.Offsets[j], sequencePoint.Lines[j], sequencePoint.Columns[j], sequencePoint.EndLines[j], sequencePoint.EndColumns[j], ref previousDocument);
+                }
+            }
+            else
+            {
+                foreach (var (document, offset, startLine, endLine, startColumn, endColumn) in ExpandSequencePoints(method.SequencePoints).OrderBy(i => i.Offset))
+                {
+                    var doc = GetOrWriteDocument(metadata, document, documentCache);
+                    enc.SequencePoint(doc, offset, startLine, startColumn, endLine, endColumn, ref previousDocument);
+                }
             }
 
             // add sequence points blob
             sequencePointHandle = metadata.GetOrAddBlob(buf);
+        }
+
+        /// <summary>
+        /// Returns whether the offsets of the sequence points never decrease, taken in the order they were defined.
+        /// </summary>
+        /// <param name="sequencePoints">The sequence point groups recorded on a method.</param>
+        /// <returns><see langword="true"/> if sorting the points by offset would leave them in the same order.</returns>
+        static bool IsInOffsetOrder(IReadOnlyList<SequencePoint> sequencePoints)
+        {
+            var previous = int.MinValue;
+            for (var i = 0; i < sequencePoints.Count; i++)
+            {
+                var offsets = sequencePoints[i].Offsets;
+                for (var j = 0; j < offsets.Length; j++)
+                {
+                    if (offsets[j] < previous)
+                        return false;
+
+                    previous = offsets[j];
+                }
+            }
+
+            return true;
         }
 
         /// <summary>
@@ -639,8 +701,28 @@ namespace IKVM.Reflection.Diagnostics
         /// <param name="method">The method whose scopes are written.</param>
         void WriteScopes(MetadataBuilder metadata, Method method)
         {
-            foreach (var scope in method.Scopes.OrderBy(i => i.StartOffset).ThenByDescending(i => i.EndOffset - i.StartOffset))
+            foreach (var scope in InScopeOrder(method.Scopes))
                 WriteScope(metadata, method, scope);
+        }
+
+        /// <summary>
+        /// Returns the scopes ordered by start offset and then outermost first, keeping scopes that compare equal in
+        /// the order they were opened. Scopes are opened in that order nearly always, so the list itself is returned
+        /// unless sorting would change it.
+        /// </summary>
+        /// <param name="scopes">The scopes to order.</param>
+        /// <returns>The scopes in the order the <c>LocalScope</c> table requires.</returns>
+        static IEnumerable<Scope> InScopeOrder(IReadOnlyList<Scope> scopes)
+        {
+            for (var i = 1; i < scopes.Count; i++)
+            {
+                var a = scopes[i - 1];
+                var b = scopes[i];
+                if (a.StartOffset > b.StartOffset || (a.StartOffset == b.StartOffset && a.EndOffset - a.StartOffset < b.EndOffset - b.StartOffset))
+                    return scopes.OrderBy(s => s.StartOffset).ThenByDescending(s => s.EndOffset - s.StartOffset);
+            }
+
+            return scopes;
         }
 
         /// <summary>
@@ -664,7 +746,8 @@ namespace IKVM.Reflection.Diagnostics
             var importScope = default(ImportScopeHandle);
             if (scope.Namespaces.Count > 0)
             {
-                var buf = new BlobBuilder();
+                var buf = _blob;
+                buf.Clear();
                 var enc = new ImportsEncoder(buf);
 
                 // add namespace imports
@@ -679,8 +762,9 @@ namespace IKVM.Reflection.Diagnostics
             // for a scope without any is where the next scope's begin
             var variableList = MetadataTokens.LocalVariableHandle(metadata.GetRowCount(TableIndex.LocalVariable) + 1);
             var constantList = MetadataTokens.LocalConstantHandle(metadata.GetRowCount(TableIndex.LocalConstant) + 1);
-            foreach (var kvp in scope.Locals.OrderBy(i => i.Value))
-                metadata.AddLocalVariable(LocalVariableAttributes.None, kvp.Value, metadata.GetOrAddString(kvp.Key));
+            if (scope.Locals.Count > 0)
+                foreach (var kvp in InSlotOrder(scope.Locals))
+                    metadata.AddLocalVariable(LocalVariableAttributes.None, kvp.Value, metadata.GetOrAddString(kvp.Key));
 
             // add scope
             metadata.AddLocalScope(
@@ -692,8 +776,28 @@ namespace IKVM.Reflection.Diagnostics
                 scope.EndOffset - scope.StartOffset);
 
             // repeat for children scopes
-            foreach (var nestedScope in scope.Scopes.OrderBy(i => i.StartOffset).ThenByDescending(i => i.EndOffset - i.StartOffset))
+            foreach (var nestedScope in InScopeOrder(scope.Scopes))
                 WriteScope(metadata, method, nestedScope, importScope);
+        }
+
+        /// <summary>
+        /// Returns the local variables ordered by slot, keeping variables in the same slot in the order they were
+        /// declared. The variables are nearly always declared in slot order, so they are only sorted when they are not.
+        /// </summary>
+        /// <param name="locals">The local variables of a scope, by name, with their slots.</param>
+        /// <returns>The local variables in slot order.</returns>
+        static IEnumerable<KeyValuePair<string, int>> InSlotOrder(IReadOnlyDictionary<string, int> locals)
+        {
+            var previous = int.MinValue;
+            foreach (var kvp in locals)
+            {
+                if (kvp.Value < previous)
+                    return locals.OrderBy(i => i.Value);
+
+                previous = kvp.Value;
+            }
+
+            return locals;
         }
 
         #region Not Implemented
