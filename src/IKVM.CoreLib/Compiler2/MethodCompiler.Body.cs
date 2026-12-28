@@ -5,6 +5,7 @@ using System.Reflection.Metadata;
 using IKVM.ByteCode;
 using IKVM.ByteCode.Decoding;
 using IKVM.CoreLib.CodeAnalysis;
+using IKVM.CoreLib.Collections;
 using IKVM.CoreLib.Compiler;
 
 namespace IKVM.CoreLib.Compiler2;
@@ -17,16 +18,6 @@ namespace IKVM.CoreLib.Compiler2;
 /// </remarks>
 partial class MethodCompiler<TCompilerSystem, TCompilingClass, TJvmClassSystem, TJvmVerifierSystem, TJvmLinkerSystem, TJvmClass, TJvmClassMethod, TJvmType, TJvmMember, TJvmField, TJvmMethod, TCodeEmitter, TClrType, TClrField, TClrMethod, TLabel, TLocal>
 {
-
-    /// <summary>
-    /// The scopes of the source's variables, or <c>null</c> if there is no debugger that shows them.
-    /// </summary>
-    LocalVariableScopes<TJvmVerifierSystem, TJvmType>? _scopes;
-
-    /// <summary>
-    /// The scopes that the current instruction is in, the outer ones first.
-    /// </summary>
-    readonly List<LocalVariableScope> _openScopes = [];
 
     /// <summary>
     /// The lines of the source. There are none if neither a debugger nor a stack trace needs those of the method.
@@ -120,18 +111,33 @@ partial class MethodCompiler<TCompilerSystem, TCompilingClass, TJvmClassSystem, 
     #region Arguments
 
     /// <summary>
-    /// Finds the parameters whose arguments have to be converted before the code can work with them.
+    /// For each argument whether it has to be converted before the code can work with it.
     /// </summary>
-    void FindConvertedParameters()
+    readonly ArrayBuilder<bool> _areArgumentsConverted = new();
+
+    /// <summary>
+    /// Finds the arguments that have to be converted before the code can work with them.
+    /// </summary>
+    void FindConvertedArguments()
     {
+        _areArgumentsConverted.Clear();
+        _areArgumentsConverted.AddDefault(FirstParameterIndex + _parameterTypes.Length);
+
         // in the methods of a ghost interface, "this" is the address of a value with the object in it
-        if (!_classSystem.IsStatic(_method) && _system.IsGhost(_currentClass))
-            _variables.SetConverted(0);
+        if (!_classSystem.IsStatic(_method))
+            _areArgumentsConverted[0] = _system.IsGhost(_currentClass);
 
         for (var i = 0; i < _parameterTypes.Length; i++)
-            if (_system.IsUnloadable(_parameterTypes[i]) || NeedsConversionFromSignature(_parameterTypes[i]))
-                _variables.SetConverted(FirstParameterIndex + i);
+            _areArgumentsConverted[FirstParameterIndex + i] = _system.IsUnloadable(_parameterTypes[i]) || NeedsConversionFromSignature(_parameterTypes[i]);
     }
+
+    /// <summary>
+    /// Gets whether the values of a CIL variable stay in an argument. They do if it is a parameter that needn't be converted.
+    /// </summary>
+    /// <param name="variable"></param>
+    /// <param name="argumentIndex"></param>
+    /// <returns></returns>
+    bool IsArgument(CilVariable variable, out int argumentIndex) => _variables.IsParameter(variable, out argumentIndex) && !_areArgumentsConverted[argumentIndex];
 
     /// <summary>
     /// Gets the index of the argument for the first parameter. In an instance method "this" comes before it.
@@ -143,10 +149,10 @@ partial class MethodCompiler<TCompilerSystem, TCompilingClass, TJvmClassSystem, 
     /// </summary>
     void StoreArguments()
     {
-        for (var i = 0; i < _variables.ParameterCount; i++)
+        for (var i = 0; i < _areArgumentsConverted.Count; i++)
         {
             var variable = CilVariable.FromParameter(i);
-            if (_variables.GetLoadCount(variable) == 0 || _variables.IsArgument(variable, out _))
+            if (_variables.GetLoadCount(variable) == 0 || IsArgument(variable, out _))
                 continue;
 
             _il.EmitLdarg(i);
@@ -186,16 +192,16 @@ partial class MethodCompiler<TCompilerSystem, TCompilingClass, TJvmClassSystem, 
     /// </summary>
     void CompileLocked()
     {
-        var lockedClass = _variables.AddWithValue(new(VariableOriginKind.LockedClass), VerificationType<TJvmType>.Top);
         _system.EmitClassLiteral(_currentClass, _il);
         _il.Emit(ILOpCode.Dup);
-        EmitStore(lockedClass);
+        var lockedClass = GetLocal(new(VariableOriginKind.LockedClass), VerificationType<TJvmType>.Top);
+        _il.Emit(ILOpCode.Stloc, lockedClass);
         EmitCall(HelperMethod.MonitorEnter);
 
         _il.BeginExceptionBlock();
         CompileItems();
         _il.BeginFinallyBlock();
-        EmitLoad(lockedClass);
+        _il.Emit(ILOpCode.Ldloc, lockedClass);
         EmitCall(HelperMethod.MonitorExit);
         _il.Emit(ILOpCode.Endfinally);
         _il.EndExceptionBlock();
@@ -451,9 +457,57 @@ partial class MethodCompiler<TCompilerSystem, TCompilingClass, TJvmClassSystem, 
     #region Scopes
 
     /// <summary>
-    /// Gives the local variables their names, if there is a debugger that shows them.
+    /// The variables of the source, or <c>null</c> if there is no debugger that shows them.
     /// </summary>
-    void FindScopes() => _scopes = _options.EmitsSymbols && _classSystem.GetLocalVariableTable(_method) is { Count: > 0 } table ? new(_analysis, _variables, table, _classSystem.IsStatic(_method)) : null;
+    LocalVariableScopes<TJvmVerifierSystem, TJvmType>? _namedVariables;
+
+    /// <summary>
+    /// The scopes that are written, in the order in which they begin. An outer one comes before those in it.
+    /// </summary>
+    readonly List<LocalVariableScope> _scopes = [];
+
+    /// <summary>
+    /// The scopes that the current instruction is in, the outer ones first.
+    /// </summary>
+    readonly List<LocalVariableScope> _currentScopes = [];
+
+    /// <summary>
+    /// The scopes whose blocks have begun and haven't ended yet, the outer ones first.
+    /// </summary>
+    readonly List<LocalVariableScope> _openScopes = [];
+
+    /// <summary>
+    /// Gives the CIL variables names, if there is a debugger that shows them.
+    /// </summary>
+    void NameVariables() => _namedVariables = _options.EmitsSymbols && _classSystem.GetLocalVariableTable(_method) is { Count: > 0 } table ? new(_analysis, _variables, table, _classSystem.IsStatic(_method)) : null;
+
+    /// <summary>
+    /// Finds the scopes that have to be written. A variable that nothing is stored in needs none, and neither does a parameter that stays an argument,
+    /// because its name is in the signature.
+    /// </summary>
+    void ResetScopes()
+    {
+        _openScopes.Clear();
+        _scopes.Clear();
+        if (_namedVariables == null)
+            return;
+
+        foreach (var scope in _namedVariables.Scopes)
+            if (scope.Variable != CilVariable.None && !IsArgument(scope.Variable, out _))
+                _scopes.Add(scope);
+    }
+
+    /// <summary>
+    /// Sets <see cref="_currentScopes"/> to those that an instruction is in.
+    /// </summary>
+    /// <param name="offset">The bytecode offset of the instruction.</param>
+    void FindCurrentScopes(BytecodeOffset offset)
+    {
+        _currentScopes.Clear();
+        for (var i = 0; i < _scopes.Count && _scopes[i].StartOffset <= offset; i++)
+            if (_scopes[i].Contains(offset))
+                _currentScopes.Add(_scopes[i]);
+    }
 
     /// <summary>
     /// Ends the scope blocks that an instruction isn't in, and begins the others.
@@ -461,21 +515,21 @@ partial class MethodCompiler<TCompilerSystem, TCompilingClass, TJvmClassSystem, 
     /// <param name="offset">The bytecode offset of the instruction.</param>
     void EmitScopes(BytecodeOffset offset)
     {
-        if (_scopes == null)
+        if (_scopes.Count == 0)
             return;
 
         // Scope blocks have to be nested. The ranges in the class file needn't be, so sometimes a block ends and begins again at the same place.
-        var scopes = _scopes.GetScopesAt(offset);
+        FindCurrentScopes(offset);
         var common = 0;
-        while (common < _openScopes.Count && common < scopes.Count && _openScopes[common] == scopes[common])
+        while (common < _openScopes.Count && common < _currentScopes.Count && _openScopes[common] == _currentScopes[common])
             common++;
 
         EndScopes(common);
-        for (var i = common; i < scopes.Count; i++)
+        for (var i = common; i < _currentScopes.Count; i++)
         {
             _il.BeginScope();
-            _il.SetLocalName(GetLocal(scopes[i].Variable), _classFile.GetConstantPoolUtf8String(new((ushort)scopes[i].NameConstant)));
-            _openScopes.Add(scopes[i]);
+            _il.SetLocalName(GetLocal(_currentScopes[i].Variable), _classFile.GetConstantPoolUtf8String(new((ushort)_currentScopes[i].NameConstant)));
+            _openScopes.Add(_currentScopes[i]);
         }
     }
 

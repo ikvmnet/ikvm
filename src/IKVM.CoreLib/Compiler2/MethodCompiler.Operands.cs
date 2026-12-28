@@ -144,7 +144,7 @@ partial class MethodCompiler<TCompilerSystem, TCompilingClass, TJvmClassSystem, 
         if (stackIndex < 0)
             return;
 
-        var spilled = Spill(stack, stackIndex);
+        Spill(stack, stackIndex);
         if (checksDeepest)
         {
             _il.Emit(ILOpCode.Dup);
@@ -154,7 +154,7 @@ partial class MethodCompiler<TCompilerSystem, TCompilingClass, TJvmClassSystem, 
         EmitConversion(_conversions[stackIndex]);
         for (stackIndex--; stackIndex >= 0; stackIndex--)
         {
-            Reload(stack[stackIndex], spilled[stackIndex]);
+            Reload(stack[stackIndex]);
             EmitConversion(_conversions[stackIndex]);
         }
     }

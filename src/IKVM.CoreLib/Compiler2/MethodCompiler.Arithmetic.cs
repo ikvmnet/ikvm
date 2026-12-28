@@ -218,13 +218,13 @@ partial class MethodCompiler<TCompilerSystem, TCompilingClass, TJvmClassSystem, 
             _ => (JvmTypeKind.Double, 1),
         };
 
-        // both are loaded twice
+        // both are loaded twice, and the second one is on top
         var type = _types.GetType(kind);
-        var first = _variables.AddWithValue(new(VariableOriginKind.ComparedNumber, 0), type);
-        var second = _variables.AddWithValue(new(VariableOriginKind.ComparedNumber, 1), type);
-        EmitStore(second);
-        EmitStore(first);
-        _il.EmitCompare(GetLocal(first), GetLocal(second), valueForNaN);
+        var second = GetLocal(new(VariableOriginKind.ComparedNumber, 1), type);
+        var first = GetLocal(new(VariableOriginKind.ComparedNumber, 0), type);
+        _il.Emit(ILOpCode.Stloc, second);
+        _il.Emit(ILOpCode.Stloc, first);
+        _il.EmitCompare(first, second, valueForNaN);
     }
 
 }

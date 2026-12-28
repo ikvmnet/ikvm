@@ -29,11 +29,6 @@ sealed class LocalVariableScopes<TJvmVerifierSystem, TJvmType>
     readonly List<LocalVariableScope> _scopes = [];
 
     /// <summary>
-    /// What <see cref="GetScopesAt"/> has returned last.
-    /// </summary>
-    readonly List<LocalVariableScope> _scopesAtOffset = [];
-
-    /// <summary>
     /// Initializes a new instance.
     /// </summary>
     /// <param name="analysis"></param>
@@ -53,23 +48,13 @@ sealed class LocalVariableScopes<TJvmVerifierSystem, TJvmType>
 
         _scopes.Sort(static (first, second) => (first.StartOffset.Value, -first.EndOffset.Value).CompareTo((second.StartOffset.Value, -second.EndOffset.Value)));
         FindVariables();
-        RemoveUnnecessaryScopes();
     }
 
     /// <summary>
-    /// Gets the scopes that an instruction is in, the outer ones first.
+    /// Gets the scopes in the order in which they begin, an outer one before those in it. Some have no CIL variable, because nothing is ever stored
+    /// in them.
     /// </summary>
-    /// <param name="offset">The bytecode offset of the instruction.</param>
-    /// <returns>The scopes. The list is only valid until the next call.</returns>
-    public IReadOnlyList<LocalVariableScope> GetScopesAt(BytecodeOffset offset)
-    {
-        _scopesAtOffset.Clear();
-        for (var i = 0; i < _scopes.Count && _scopes[i].StartOffset <= offset; i++)
-            if (_scopes[i].Contains(offset))
-                _scopesAtOffset.Add(_scopes[i]);
-
-        return _scopesAtOffset;
-    }
+    public IReadOnlyList<LocalVariableScope> Scopes => _scopes;
 
     #region Finding the variables
 
@@ -139,17 +124,6 @@ sealed class LocalVariableScopes<TJvmVerifierSystem, TJvmType>
             _scopes[i] = _scopes[i] with { Variable = variable };
         else
             _variables.UniteNamed(_scopes[i].Variable, variable);
-    }
-
-    /// <summary>
-    /// Removes the scopes that say nothing about a local variable of the method: nothing is stored in it, or it is a parameter, whose name is in
-    /// the signature.
-    /// </summary>
-    void RemoveUnnecessaryScopes()
-    {
-        for (var i = _scopes.Count - 1; i >= 0; i--)
-            if (_scopes[i].Variable == CilVariable.None || _variables.IsArgument(_scopes[i].Variable, out _))
-                _scopes.RemoveAt(i);
     }
 
     #endregion

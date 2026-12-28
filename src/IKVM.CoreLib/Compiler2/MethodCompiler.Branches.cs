@@ -35,12 +35,6 @@ partial class MethodCompiler<TCompilerSystem, TCompilingClass, TJvmClassSystem, 
     readonly ArrayBuilder<InstructionLabel> _labels = new();
 
     /// <summary>
-    /// The values of the stack that have been spilled before an instruction at the border of a try block, by the index of the instruction. A merge
-    /// point has CIL variables of its own for them.
-    /// </summary>
-    readonly Dictionary<int, SpilledValues> _spilledAtBorder = [];
-
-    /// <summary>
     /// The index of the instruction whose label has already been written, because a try block begins with it.
     /// </summary>
     int? _markedInstruction;
@@ -59,7 +53,6 @@ partial class MethodCompiler<TCompilerSystem, TCompilingClass, TJvmClassSystem, 
         _labels.Clear();
         _labels.AddDefault(_code.Count + 1);
         _markedInstruction = null;
-        _spilledAtBorder.Clear();
     }
 
     #region Labels
@@ -105,8 +98,8 @@ partial class MethodCompiler<TCompilerSystem, TCompilingClass, TJvmClassSystem, 
     #region Falling through
 
     /// <summary>
-    /// Goes on at a merge point, or at the first instruction of a try block: writes the label, and loads the values that have been stored
-    /// in CIL variables for it.
+    /// Goes on at a merge point, or after the border of a try block: writes the label, and loads the values of the stack that have been stored in
+    /// variables.
     /// </summary>
     /// <param name="index"></param>
     void EnterInstruction(int index)
@@ -117,14 +110,14 @@ partial class MethodCompiler<TCompilerSystem, TCompilingClass, TJvmClassSystem, 
         if (_analysis[index].MergePoint is { } mergePoint)
         {
             LoadStackAt(mergePoint);
+            return;
         }
-        else if (_spilledAtBorder.TryGetValue(index, out var spilled))
-        {
-            var stack = _analysis.GetIncomingStack(index);
-            var entries = GetEntries(stack, stack.Count);
-            for (var i = entries.Length - 1 - _omittedExceptionCount; i >= 0; i--)
-                Reload(entries[i], spilled[i]);
-        }
+
+        // the instruction before is in another try block, so FallThroughTo has spilled everything
+        var stack = _analysis.GetIncomingStack(index);
+        var entries = GetEntries(stack, stack.Count);
+        for (var i = entries.Length - 1 - _omittedExceptionCount; i >= 0; i--)
+            Reload(entries[i]);
     }
 
     /// <summary>
@@ -137,7 +130,7 @@ partial class MethodCompiler<TCompilerSystem, TCompilingClass, TJvmClassSystem, 
         if (_analysis[index].MergePoint is { } mergePoint)
             StoreStackFor(mergePoint, stack);
         else if (CountOnEvaluationStack(stack) > 0)
-            _spilledAtBorder[index] = Spill(stack, stack.Count);
+            Spill(stack, stack.Count);
 
         if (_layout.Blocks.LeavesTryBlock(index - 1, index))
             _il.Emit(ILOpCode.Leave, GetLabel(index));

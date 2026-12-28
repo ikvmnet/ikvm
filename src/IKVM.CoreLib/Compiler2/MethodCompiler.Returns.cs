@@ -48,9 +48,9 @@ partial class MethodCompiler<TCompilerSystem, TCompilingClass, TJvmClassSystem, 
     bool _hasReturnLabel;
 
     /// <summary>
-    /// The CIL variable with the result, if the method returns from inside of a try block.
+    /// Whether the method has a result, which is in the local variable of <see cref="GetReturnLocal"/> at the <see cref="_returnLabel"/>.
     /// </summary>
-    CilVariable _returnVariable;
+    bool _hasReturnValue;
 
     /// <summary>
     /// Writes a return.
@@ -73,32 +73,31 @@ partial class MethodCompiler<TCompilerSystem, TCompilingClass, TJvmClassSystem, 
         {
             _hasReturnLabel = true;
             _returnLabel = _il.DefineLabel();
-            _returnVariable = hasValue ? AddReturnVariable() : CilVariable.None;
+            _hasReturnValue = hasValue;
         }
 
         if (hasValue)
-            EmitStore(_returnVariable);
+            _il.Emit(ILOpCode.Stloc, GetReturnLocal());
 
         _il.Emit(ILOpCode.Leave, _returnLabel);
     }
 
     /// <summary>
-    /// Adds a CIL variable for the result of the method.
+    /// Gets the local variable for the result of the method.
     /// </summary>
     /// <returns></returns>
-    CilVariable AddReturnVariable() => _variables.AddWithValue(new(VariableOriginKind.ReturnValue), _types.GetVerificationType(_returnType));
+    TLocal GetReturnLocal() => GetLocal(new(VariableOriginKind.ReturnValue), _types.GetVerificationType(_returnType));
 
     /// <summary>
     /// Writes the place where the method returns from inside of all try blocks.
     /// </summary>
     void EmitSharedReturn()
     {
-        var hasValue = _returnVariable != CilVariable.None;
         _il.MarkLabel(_returnLabel);
-        if (hasValue)
-            EmitLoad(_returnVariable);
+        if (_hasReturnValue)
+            _il.Emit(ILOpCode.Ldloc, GetReturnLocal());
 
-        EmitReturn(hasValue, LastInstruction.Other);
+        EmitReturn(_hasReturnValue, LastInstruction.Other);
     }
 
     /// <summary>
@@ -112,15 +111,14 @@ partial class MethodCompiler<TCompilerSystem, TCompilingClass, TJvmClassSystem, 
         if (count == 0)
             return;
 
-        var variable = hasValue ? AddReturnVariable() : CilVariable.None;
         if (hasValue)
-            EmitStore(variable);
+            _il.Emit(ILOpCode.Stloc, GetReturnLocal());
 
         for (; count > 0; count--)
             _il.Emit(ILOpCode.Pop);
 
         if (hasValue)
-            EmitLoad(variable);
+            _il.Emit(ILOpCode.Ldloc, GetReturnLocal());
     }
 
     /// <summary>

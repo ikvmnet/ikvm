@@ -66,7 +66,7 @@ partial class MethodCompiler<TCompilerSystem, TCompilingClass, TJvmClassSystem, 
     /// <param name="variable"></param>
     void EmitLoad(CilVariable variable)
     {
-        if (_variables.IsArgument(variable, out var argumentIndex))
+        if (IsArgument(variable, out var argumentIndex))
             _il.EmitLdarg(argumentIndex);
         else
             _il.Emit(ILOpCode.Ldloc, GetLocal(variable));
@@ -78,7 +78,7 @@ partial class MethodCompiler<TCompilerSystem, TCompilingClass, TJvmClassSystem, 
     /// <param name="variable"></param>
     void EmitStore(CilVariable variable)
     {
-        if (_variables.IsArgument(variable, out var argumentIndex))
+        if (IsArgument(variable, out var argumentIndex))
             _il.EmitStarg(argumentIndex);
         else
             _il.Emit(ILOpCode.Stloc, GetLocal(variable));
@@ -101,6 +101,22 @@ partial class MethodCompiler<TCompilerSystem, TCompilingClass, TJvmClassSystem, 
 
         return _sharedLocals[number - 1].Local;
     }
+
+    /// <summary>
+    /// Gets the local variable for a value of the operand stack that has to leave the evaluation stack for a while. For the same position and the
+    /// same type it is always the same one.
+    /// </summary>
+    /// <param name="entry"></param>
+    /// <returns></returns>
+    TLocal GetLocal(in OperandStackEntry<TJvmType> entry) => GetLocal(new(VariableOriginKind.OperandStack, entry.Count - 1), entry.Type);
+
+    /// <summary>
+    /// Gets the local variable for an origin and for values of a type. It is declared if there is none yet.
+    /// </summary>
+    /// <param name="origin"></param>
+    /// <param name="type"></param>
+    /// <returns></returns>
+    TLocal GetLocal(VariableOrigin origin, VerificationType<TJvmType> type) => GetSharedLocal(origin, GetLocalType(type));
 
     /// <summary>
     /// Gets the local variable for an origin and a type. It is declared if there is none yet.
@@ -134,13 +150,13 @@ partial class MethodCompiler<TCompilerSystem, TCompilingClass, TJvmClassSystem, 
     TLocal GetTemporary(TClrType type) => GetSharedLocal(new(VariableOriginKind.Temporary), type);
 
     /// <summary>
-    /// Gets the type of a local variable for values of a type.
+    /// Gets the type of a local variable for values of a type. If nobody has checked that an object really is of its class, any object can be there.
     /// </summary>
     /// <param name="type"></param>
     /// <returns></returns>
-    TClrType GetLocalType(VerificationType<TJvmType> type) => _types.GetKind(type) switch
+    TClrType GetLocalType(VerificationType<TJvmType> type) => type.Kind switch
     {
-        JvmTypeKind.Object => _system.TypeAsLocalOrStackType(_types.GetAccessibleClass(_types.GetClass(type))),
+        JvmTypeKind.Object when !type.IsUnchecked => _system.TypeAsLocalOrStackType(_types.GetAccessibleClass(_types.GetClass(type))),
         >= JvmTypeKind.Int and <= JvmTypeKind.Double => _system.TypeAsLocalOrStackType(_types.ToComputationalType(type).Type!),
         _ => _system.GetCoreType(CoreType.Object),
     };

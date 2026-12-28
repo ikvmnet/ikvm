@@ -59,16 +59,13 @@ sealed class CilVariables<TJvmVerifierSystem, TJvmType> : IDisposable
 
     }
 
-    /// <summary>
-    /// A parameter of the method.
-    /// </summary>
-    /// <param name="Type">The type in the signature.</param>
-    /// <param name="IsConverted">Whether the argument has to be converted before the code can work with it.</param>
-    readonly record struct Parameter(VerificationType<TJvmType> Type, bool IsConverted);
-
     readonly VerificationTypeSystem<TJvmVerifierSystem, TJvmType> _types;
     readonly ArrayBuilder<Variable> _variables = new();
-    readonly ArrayBuilder<Parameter> _parameters = new();
+
+    /// <summary>
+    /// The types of the parameters in the signature of the method. In an instance method "this" is the first one.
+    /// </summary>
+    readonly ArrayBuilder<VerificationType<TJvmType>> _parameterTypes = new();
 
     /// <summary>
     /// Initializes a new instance.
@@ -84,7 +81,7 @@ sealed class CilVariables<TJvmVerifierSystem, TJvmType> : IDisposable
     /// </summary>
     public void Clear()
     {
-        _parameters.Clear();
+        _parameterTypes.Clear();
         _variables.Clear();
         _variables.Add(default);        // for CilVariable.None
     }
@@ -94,14 +91,14 @@ sealed class CilVariables<TJvmVerifierSystem, TJvmType> : IDisposable
     /// </summary>
     public void Dispose()
     {
-        _parameters.Dispose();
+        _parameterTypes.Dispose();
         _variables.Dispose();
     }
 
     /// <summary>
     /// Gets the number of parameters. Their variables are the first ones.
     /// </summary>
-    public int ParameterCount => _parameters.Count;
+    public int ParameterCount => _parameterTypes.Count;
 
     #region Values of the Java code
 
@@ -134,7 +131,7 @@ sealed class CilVariables<TJvmVerifierSystem, TJvmType> : IDisposable
     /// <returns></returns>
     public CilVariable AddParameter(VerificationType<TJvmType> type, int localIndex)
     {
-        _parameters.Add(new(type, IsConverted: false));
+        _parameterTypes.Add(type);
         return AddWithValue(new(VariableOriginKind.LocalVariable, localIndex), type);
     }
 
@@ -401,25 +398,19 @@ sealed class CilVariables<TJvmVerifierSystem, TJvmType> : IDisposable
     }
 
     /// <summary>
-    /// Notes that a parameter has to be converted before the code can work with it.
-    /// </summary>
-    /// <param name="index">The index of its argument.</param>
-    public void SetConverted(int index) => _parameters[index] = _parameters[index] with { IsConverted = true };
-
-    /// <summary>
-    /// Gets whether a variable is a parameter whose value can stay in the argument. It can't if it has to be converted, or if the code also
-    /// stores values that don't fit into it, such as an int into a short.
+    /// Gets whether a variable is a parameter and all of its values fit into the argument. They don't if the code also stores others, such as an int
+    /// into a short.
     /// </summary>
     /// <param name="variable"></param>
     /// <param name="argumentIndex"></param>
     /// <returns></returns>
-    public bool IsArgument(CilVariable variable, out int argumentIndex)
+    public bool IsParameter(CilVariable variable, out int argumentIndex)
     {
         variable = GetRepresentative(variable);
 
         // the variables of the parameters are the first ones
         argumentIndex = variable.Number - CilVariable.FromParameter(0).Number;
-        return argumentIndex < _parameters.Count && !_parameters[argumentIndex].IsConverted && _types.IsSame(_parameters[argumentIndex].Type, Get(variable).Type);
+        return argumentIndex < _parameterTypes.Count && _types.IsSame(_parameterTypes[argumentIndex], Get(variable).Type);
     }
 
     #endregion

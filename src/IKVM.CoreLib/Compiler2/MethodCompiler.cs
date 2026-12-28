@@ -266,7 +266,7 @@ sealed partial class MethodCompiler<TCompilerSystem, TCompilingClass, TJvmClassS
     }
 
     /// <summary>
-    /// Finds out what the CIL of a method needs besides its variables: their scopes, the try blocks and the order of the instructions.
+    /// Finds out what the CIL of a method needs besides its variables: their names, the try blocks and the order of the instructions.
     /// </summary>
     /// <returns>An error if there would be too many try blocks, otherwise <c>null</c>.</returns>
     LinkingException? Prepare()
@@ -277,10 +277,8 @@ sealed partial class MethodCompiler<TCompilerSystem, TCompilingClass, TJvmClassS
         if (_analysis.UsesAssertionStatus)
             new AssertionRemover(_analysis, _isAssertionStatus, _removeInstruction).Remove();
 
-        // a parameter that isn't converted needs no scope, and an exception that a debugger shows can't be left to a fault handler. So the order
-        // of these three matters
-        FindConvertedParameters();
-        FindScopes();
+        // an exception that a debugger shows can't be left to a fault handler, so the variables get their names before the try blocks are made
+        NameVariables();
         try
         {
             MethodLayoutBuilder.Build(_analysis, _getStoredLoadCount, _layout);
@@ -322,7 +320,8 @@ sealed partial class MethodCompiler<TCompilerSystem, TCompilingClass, TJvmClassS
         _localNumbers.Clear();
         ResetLabels();
         ResetLines();
-        _openScopes.Clear();
+        FindConvertedArguments();
+        ResetScopes();
         _omittedExceptionCount = 0;
         _dropsUnmappedException = false;
         _removedMergePoint = null;
@@ -340,6 +339,7 @@ sealed partial class MethodCompiler<TCompilerSystem, TCompilingClass, TJvmClassS
         _localNumbers.Dispose();
         _sharedLocals.Dispose();
         _labels.Dispose();
+        _areArgumentsConverted.Dispose();
         _conversions.Dispose();
         _entries.Dispose();
         _lines.Dispose();

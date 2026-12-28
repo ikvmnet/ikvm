@@ -61,15 +61,26 @@ partial class MethodCompiler<TCompilerSystem, TCompilingClass, TJvmClassSystem, 
     /// <param name="variable"></param>
     void PushFrom(VerificationType<TJvmType> type, CilVariable variable)
     {
-        if (!_variables.IsOnEvaluationStack(type))
-            return;
-
-        if (_types.GetKind(type) == JvmTypeKind.UninitializedThis)
-            _il.EmitLdarg(0);
-        else if (_types.GetKind(type) == JvmTypeKind.Null)
-            _il.Emit(ILOpCode.Ldnull);
-        else
+        if (!TryPushWithoutVariable(type))
             EmitLoad(variable);
+    }
+
+    /// <summary>
+    /// Pushes a value again if its type already says what it is: null, or the object that a constructor is executed on. For a value that isn't on
+    /// the evaluation stack there is nothing to push.
+    /// </summary>
+    /// <param name="type">The type of the value.</param>
+    /// <returns><c>false</c> if the value has to be loaded from a variable.</returns>
+    bool TryPushWithoutVariable(VerificationType<TJvmType> type)
+    {
+        if (type.Kind == JvmTypeKind.Null)
+            _il.Emit(ILOpCode.Ldnull);
+        else if (type.Kind == JvmTypeKind.UninitializedThis)
+            _il.EmitLdarg(0);
+        else
+            return !_variables.IsOnEvaluationStack(type);
+
+        return true;
     }
 
     #endregion
@@ -103,44 +114,31 @@ partial class MethodCompiler<TCompilerSystem, TCompilingClass, TJvmClassSystem, 
     }
 
     /// <summary>
-    /// Pops the topmost values into new CIL variables.
+    /// Pops the topmost values into local variables. A value that can be repeated isn't stored.
     /// </summary>
     /// <param name="stack">The operand stack with the values.</param>
     /// <param name="count">How many values are popped.</param>
-    /// <returns></returns>
-    SpilledValues Spill(OperandStack<TJvmType> stack, int count)
+    void Spill(OperandStack<TJvmType> stack, int count)
     {
-        var entries = GetEntries(stack, count);
-        var first = CilVariable.None;
-        for (var i = 0; i < count; i++)
-        {
-            var variable = _variables.AddWithValue(new(VariableOriginKind.OperandStack, stack.Count - 1 - i), entries[i].Type);
-            if (i == 0)
-                first = variable;
-        }
-
-        var spilled = new SpilledValues(first);
-        for (var i = 0; i < count; i++)
-            PopInto(entries[i].Type, CanBeRepeated(entries[i]) ? CilVariable.None : spilled[i]);
-
-        return spilled;
+        foreach (var entry in GetEntries(stack, count))
+            if (_variables.IsStoredInVariable(entry.Type) && !CanBeRepeated(entry))
+                _il.Emit(ILOpCode.Stloc, GetLocal(entry));
+            else if (_variables.IsOnEvaluationStack(entry.Type))
+                _il.Emit(ILOpCode.Pop);
     }
 
     /// <summary>
     /// Pushes a value again that <see cref="Spill"/> has popped.
     /// </summary>
     /// <param name="entry"></param>
-    /// <param name="variable"></param>
-    void Reload(in OperandStackEntry<TJvmType> entry, CilVariable variable)
+    void Reload(in OperandStackEntry<TJvmType> entry)
     {
-        if (!CanBeRepeated(entry))
-            PushFrom(entry.Type, variable);
-        else if (IsThis(entry))
+        if (IsThis(entry))
             EmitLoad(CilVariable.FromParameter(0));
-        else if (GetProducer(entry) is { OpCode: OpCode.Ldc } constant)
+        else if (GetProducer(entry) is { IsNumericConstant: true } constant)
             EmitNumber(constant);
-        else
-            _il.Emit(ILOpCode.Ldnull);
+        else if (!TryPushWithoutVariable(entry.Type))
+            _il.Emit(ILOpCode.Ldloc, GetLocal(entry));
     }
 
     /// <summary>
@@ -229,9 +227,9 @@ partial class MethodCompiler<TCompilerSystem, TCompilingClass, TJvmClassSystem, 
         }
         else
         {
-            var spilled = Spill(stack, popCount);
+            Spill(stack, popCount);
             foreach (var stackIndex in form.Pushed)
-                Reload(stack[stackIndex], spilled[stackIndex]);
+                Reload(stack[stackIndex]);
         }
     }
 

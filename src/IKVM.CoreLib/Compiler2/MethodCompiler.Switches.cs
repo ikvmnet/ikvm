@@ -50,8 +50,8 @@ partial class MethodCompiler<TCompilerSystem, TCompilingClass, TJvmClassSystem, 
         }
         else
         {
-            var value = _variables.AddWithValue(new(VariableOriginKind.OperandStack, _analysis.GetOutgoingStack(index).Count), _types.Int);
-            EmitStore(value);
+            var value = GetLocal(_analysis.GetIncomingStack(index).Top);
+            _il.Emit(ILOpCode.Stloc, value);
             CompileCases(index, cases, defaultLabel, value);
         }
 
@@ -94,14 +94,14 @@ partial class MethodCompiler<TCompilerSystem, TCompilingClass, TJvmClassSystem, 
     /// <param name="index">The index of the switch.</param>
     /// <param name="cases"></param>
     /// <param name="defaultLabel"></param>
-    /// <param name="value">The CIL variable with the value.</param>
-    void CompileCases(int index, ReadOnlySpan<JvmSwitchCase> cases, TLabel defaultLabel, CilVariable value)
+    /// <param name="value">The local variable with the value.</param>
+    void CompileCases(int index, ReadOnlySpan<JvmSwitchCase> cases, TLabel defaultLabel, TLocal value)
     {
         if (cases.Length <= MaxComparisons)
         {
             foreach (var (key, target) in cases)
             {
-                EmitLoad(value);
+                _il.Emit(ILOpCode.Ldloc, value);
                 _il.EmitLdc_I4(key);
                 _il.Emit(ILOpCode.Beq, GetSwitchLabel(index, target));
             }
@@ -112,14 +112,14 @@ partial class MethodCompiler<TCompilerSystem, TCompilingClass, TJvmClassSystem, 
 
         if (IsDense(cases))
         {
-            EmitLoad(value);
+            _il.Emit(ILOpCode.Ldloc, value);
             CompileJumpTable(index, cases, defaultLabel);
             return;
         }
 
         var middle = cases.Length / 2;
         var upperHalf = _il.DefineLabel();
-        EmitLoad(value);
+        _il.Emit(ILOpCode.Ldloc, value);
         _il.EmitLdc_I4(cases[middle].Key);
         _il.Emit(ILOpCode.Bge, upperHalf);
         CompileCases(index, cases.Slice(0, middle), defaultLabel, value);

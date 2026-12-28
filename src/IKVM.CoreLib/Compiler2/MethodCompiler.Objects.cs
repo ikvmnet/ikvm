@@ -223,16 +223,16 @@ partial class MethodCompiler<TCompilerSystem, TCompilingClass, TJvmClassSystem, 
     /// <param name="type">The type of the object.</param>
     void InsertObject(OperandStack<TJvmType> stack, int count, VerificationType<TJvmType> uninitialized, VerificationType<TJvmType> type)
     {
-        var createdObject = _variables.AddWithValue(new(VariableOriginKind.OperandStack, stack.Count), type);
-        EmitStore(createdObject);
+        var createdObject = GetLocal(new(VariableOriginKind.OperandStack, stack.Count), type);
+        _il.Emit(ILOpCode.Stloc, createdObject);
 
-        var spilled = Spill(stack, count);
+        Spill(stack, count);
         var entries = GetEntries(stack, count);
         for (var i = count - 1; i >= 0; i--)
             if (_types.IsSame(entries[i].Type, uninitialized))
-                EmitLoad(createdObject);
+                _il.Emit(ILOpCode.Ldloc, createdObject);
             else
-                Reload(entries[i], spilled[i]);
+                Reload(entries[i]);
     }
 
     #endregion
