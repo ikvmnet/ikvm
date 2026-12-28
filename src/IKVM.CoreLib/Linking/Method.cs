@@ -30,7 +30,7 @@ namespace IKVM.CoreLib.Linking
 
     internal sealed partial class Method<TJvmLinkerSystem, TJvmType, TJvmMember, TJvmField, TJvmMethod> : FieldOrMethod<TJvmLinkerSystem, TJvmType, TJvmMember, TJvmField, TJvmMethod>
         where TJvmLinkerSystem : struct, IJvmLinkerSystem<TJvmType, TJvmMember, TJvmField, TJvmMethod>
-        where TJvmType : class
+        where TJvmType : notnull
         where TJvmMember : class
         where TJvmField : class, TJvmMember
         where TJvmMethod : class, TJvmMember

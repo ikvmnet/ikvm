@@ -32,7 +32,7 @@ namespace IKVM.CoreLib.Linking
     /// </summary>
     sealed class ConstantPoolItemDouble<TJvmLinkerSystem, TJvmType, TJvmMember, TJvmField, TJvmMethod> : ConstantPoolItem<TJvmLinkerSystem, TJvmType, TJvmMember, TJvmField, TJvmMethod>
         where TJvmLinkerSystem : struct, IJvmLinkerSystem<TJvmType, TJvmMember, TJvmField, TJvmMethod>
-        where TJvmType : class
+        where TJvmType : notnull
         where TJvmMember : class
         where TJvmField : class, TJvmMember
         where TJvmMethod : class, TJvmMember

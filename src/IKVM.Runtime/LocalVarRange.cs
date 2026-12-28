@@ -5,7 +5,7 @@
 /// </summary>
 /// <typeparam name="TJvmType">The representation of a JVM type.</typeparam>
 readonly struct LocalVarRange<TJvmType>
-    where TJvmType : class
+    where TJvmType : notnull
 {
 
     /// <summary>

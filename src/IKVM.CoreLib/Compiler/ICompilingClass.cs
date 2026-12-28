@@ -27,7 +27,7 @@ namespace IKVM.CoreLib.Compiler;
 /// <typeparam name="TClrField">The representation of a .NET field.</typeparam>
 /// <typeparam name="TClrMethod">The representation of a .NET method or constructor.</typeparam>
 internal interface ICompilingClass<TJvmType, TJvmMethod, TCodeEmitter, TClrType, TClrField, TClrMethod>
-    where TJvmType : class
+    where TJvmType : notnull
     where TJvmMethod : class
     where TCodeEmitter : class
     where TClrType : notnull

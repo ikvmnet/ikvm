@@ -29,7 +29,7 @@ namespace IKVM.CoreLib.Verification
 
     readonly struct CodeInfo<TJvmVerifierSystem, TJvmType>
         where TJvmVerifierSystem : struct, IJvmVerifierSystem<TJvmType>
-        where TJvmType : class
+        where TJvmType : notnull
     {
 
         readonly TJvmVerifierSystem _typeSystem;
@@ -123,7 +123,7 @@ namespace IKVM.CoreLib.Verification
         {
             return type.Kind switch
             {
-                VerificationTypeKind.Top => null,
+                VerificationTypeKind.Top => default,
                 VerificationTypeKind.Int => _typeSystem.TypeOfInt,
                 VerificationTypeKind.Float => _typeSystem.TypeOfFloat,
                 VerificationTypeKind.Long => _typeSystem.TypeOfLong,

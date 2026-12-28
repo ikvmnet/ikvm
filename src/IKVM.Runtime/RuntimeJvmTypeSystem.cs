@@ -102,6 +102,12 @@ namespace IKVM.Runtime
         public RuntimeJavaType CreateUnloadableType(string name) => new RuntimeUnloadableJavaType(_context, name);
 
         /// <inheritdoc />
+        public bool IsNil(RuntimeJavaType type) => type == null;
+
+        /// <inheritdoc />
+        public bool IsSameType(RuntimeJavaType type, RuntimeJavaType other) => type == other;
+
+        /// <inheritdoc />
         public string GetName(RuntimeJavaType type) => type.Name;
 
         /// <inheritdoc />

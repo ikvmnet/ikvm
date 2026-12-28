@@ -30,7 +30,7 @@ namespace IKVM.CoreLib.Linking
 
     internal sealed class ConstantPoolItemInterfaceMethodref<TJvmLinkerSystem, TJvmType, TJvmMember, TJvmField, TJvmMethod> : ConstantPoolItemMI<TJvmLinkerSystem, TJvmType, TJvmMember, TJvmField, TJvmMethod>
         where TJvmLinkerSystem : struct, IJvmLinkerSystem<TJvmType, TJvmMember, TJvmField, TJvmMethod>
-        where TJvmType : class
+        where TJvmType : notnull
         where TJvmMember : class
         where TJvmField : class, TJvmMember
         where TJvmMethod : class, TJvmMember
@@ -53,9 +53,9 @@ namespace IKVM.CoreLib.Linking
             base.Link(thisType, mode);
 
             var wrapper = GetClassType();
-            if (wrapper != null)
+            var ts = ClassFile.TypeSystem;
+            if (ts.IsNil(wrapper) == false)
             {
-                var ts = ClassFile.TypeSystem;
 
                 if (!ts.IsUnloadable(wrapper))
                     _method = ts.GetInterfaceMethod(wrapper, Name, Signature);

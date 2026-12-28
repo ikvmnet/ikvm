@@ -33,7 +33,7 @@ namespace IKVM.CoreLib.Linking
 
     struct Code<TJvmLinkerSystem, TJvmType, TJvmMember, TJvmField, TJvmMethod>
         where TJvmLinkerSystem : struct, IJvmLinkerSystem<TJvmType, TJvmMember, TJvmField, TJvmMethod>
-        where TJvmType : class
+        where TJvmType : notnull
         where TJvmMember : class
         where TJvmField : class, TJvmMember
         where TJvmMethod : class, TJvmMember

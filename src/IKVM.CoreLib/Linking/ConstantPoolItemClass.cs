@@ -36,7 +36,7 @@ namespace IKVM.CoreLib.Linking
         ConstantPoolItem<TJvmLinkerSystem, TJvmType, TJvmMember, TJvmField, TJvmMethod>,
         IEquatable<ConstantPoolItemClass<TJvmLinkerSystem, TJvmType, TJvmMember, TJvmField, TJvmMethod>>
         where TJvmLinkerSystem : struct, IJvmLinkerSystem<TJvmType, TJvmMember, TJvmField, TJvmMethod>
-        where TJvmType : class
+        where TJvmType : notnull
         where TJvmMember : class
         where TJvmField : class, TJvmMember
         where TJvmMethod : class, TJvmMember
@@ -153,7 +153,8 @@ namespace IKVM.CoreLib.Linking
         /// <inheritdoc />
         public override void MarkLinkRequired()
         {
-            _javaType ??= ClassFile.TypeSystem.TypeOfVerifierNull;
+            if (ClassFile.TypeSystem.IsNil(_javaType))
+                _javaType = ClassFile.TypeSystem.TypeOfVerifierNull;
         }
 
         internal void LinkSelf(TJvmType thisType)
@@ -166,7 +167,7 @@ namespace IKVM.CoreLib.Linking
         {
             var ts = ClassFile.TypeSystem;
 
-            if (ReferenceEquals(_javaType, ts.TypeOfVerifierNull))
+            if (ts.IsSameType(_javaType, ts.TypeOfVerifierNull))
             {
                 var tw = ts.LoadType(thisType, _name, mode | LoadMode.WarnClassNotFound);
 

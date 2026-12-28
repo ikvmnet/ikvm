@@ -94,6 +94,10 @@ readonly struct FakeCompilerSystem :
 
     #region Types
 
+    public bool IsNil(TestJavaType type) => _context.Jvm.IsNil(type);
+
+    public bool IsSameType(TestJavaType type, TestJavaType other) => _context.Jvm.IsSameType(type, other);
+
     public string GetSignatureName(TestJavaType type) => _context.Jvm.GetSignatureName(type);
 
     public bool IsUnloadable(TestJavaType type) => _context.Jvm.IsUnloadable(type);

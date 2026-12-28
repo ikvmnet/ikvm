@@ -21,7 +21,7 @@ namespace IKVM.Runtime;
 /// <typeparam name="TClrField">The representation of a .NET field.</typeparam>
 /// <typeparam name="TClrMethod">The representation of a .NET method or constructor.</typeparam>
 sealed class LocalVarScopes<TJvmType, TClrType, TClrField, TClrMethod>
-    where TJvmType : class
+    where TJvmType : notnull
     where TClrType : notnull
     where TClrField : class
     where TClrMethod : class

@@ -103,7 +103,7 @@ namespace IKVM.CoreLib.Linking
 
         internal void Read<TJvmLinkerSystem, TJvmType, TJvmMember, TJvmField, TJvmMethod>(IKVM.ByteCode.Decoding.Instruction instruction, ClassFile<TJvmLinkerSystem, TJvmType, TJvmMember, TJvmField, TJvmMethod> classFile)
             where TJvmLinkerSystem : struct, IJvmLinkerSystem<TJvmType, TJvmMember, TJvmField, TJvmMethod>
-            where TJvmType : class
+            where TJvmType : notnull
             where TJvmMember : class
             where TJvmField : class, TJvmMember
             where TJvmMethod : class, TJvmMember

@@ -34,7 +34,7 @@ namespace IKVM.CoreLib.Linking
     /// </summary>
     internal sealed class ConstantPoolItemFieldref<TJvmLinkerSystem, TJvmType, TJvmMember, TJvmField, TJvmMethod> : ConstantPoolItemFMI<TJvmLinkerSystem, TJvmType, TJvmMember, TJvmField, TJvmMethod>
         where TJvmLinkerSystem : struct, IJvmLinkerSystem<TJvmType, TJvmMember, TJvmField, TJvmMethod>
-        where TJvmType : class
+        where TJvmType : notnull
         where TJvmMember : class
         where TJvmField : class, TJvmMember
         where TJvmMethod : class, TJvmMember
@@ -68,11 +68,11 @@ namespace IKVM.CoreLib.Linking
             base.Link(thisType, mode);
 
             lock (this)
-                if (_fieldJavaType != null)
+                if (ClassFile.TypeSystem.IsNil(_fieldJavaType) == false)
                     return;
 
             var wrapper = GetClassType();
-            if (wrapper == null)
+            if (ClassFile.TypeSystem.IsNil(wrapper))
                 return;
 
             var ts = ClassFile.TypeSystem;
@@ -89,7 +89,7 @@ namespace IKVM.CoreLib.Linking
 
             lock (this)
             {
-                if (_fieldJavaType == null)
+                if (ts.IsNil(_fieldJavaType))
                 {
                     _fieldJavaType = fld;
                     _field = fw;

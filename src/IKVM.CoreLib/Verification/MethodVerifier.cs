@@ -47,7 +47,7 @@ namespace IKVM.CoreLib.Verification
     internal class MethodVerifier<TJvmVerifierSystem, TJvmLinkerSystem, TJvmType, TJvmMember, TJvmField, TJvmMethod>
         where TJvmVerifierSystem : struct, IJvmVerifierSystem<TJvmType>
         where TJvmLinkerSystem : struct, IJvmLinkerSystem<TJvmType, TJvmMember, TJvmField, TJvmMethod>
-        where TJvmType : class
+        where TJvmType : notnull
         where TJvmMember : class
         where TJvmField : class, TJvmMember
         where TJvmMethod : class, TJvmMember
@@ -86,7 +86,7 @@ namespace IKVM.CoreLib.Verification
             _type = type ?? throw new ArgumentNullException(nameof(type));
             _classFile = classFile ?? throw new ArgumentNullException(nameof(classFile));
             _classFileMethod = classFileMethod;
-            _isMethodKnown = returnType != null;
+            _isMethodKnown = typeSystem.IsNil(returnType) == false;
             _returnType = returnType;
             _state = new InstructionState<TJvmVerifierSystem, TJvmType>[classFileMethod.Instructions.Length];
 
@@ -163,25 +163,47 @@ namespace IKVM.CoreLib.Verification
 
         /// <summary>
         /// Returns the type the result of a call to an intrinsic method has, if it is more precise than its declared
-        /// return type, or <c>null</c>.
+        /// return type, or nil.
         /// </summary>
         /// <param name="cpi">The method being invoked.</param>
         /// <param name="state">The state before the call, with the arguments on the stack.</param>
         /// <returns></returns>
         protected virtual TJvmType? GetIntrinsicReturnType(ConstantPoolItemMI<TJvmLinkerSystem, TJvmType, TJvmMember, TJvmField, TJvmMethod> cpi, ref InstructionState<TJvmVerifierSystem, TJvmType> state)
         {
-            return null;
+            return default;
         }
 
         TJvmType ArrayOf(TJvmType elementType) => _typeSystem.MakeArrayType(elementType, 1);
+
+        /// <summary>
+        /// Gets whether the class that declares the method names an interface as one of those that it implements.
+        /// </summary>
+        /// <param name="type"></param>
+        /// <returns></returns>
+        bool IsDirectInterface(TJvmType? type)
+        {
+            foreach (var interfaceType in _typeSystem.GetInterfaces(_type))
+                if (_typeSystem.IsSameType(interfaceType, type))
+                    return true;
+
+            return false;
+        }
 
         protected bool IsUnloadable(VerificationType<TJvmType> type) => type.IsReference && _typeSystem.IsUnloadable(type.Type);
 
         bool IsNullOrUnloadable(VerificationType<TJvmType> type) => type.IsNull || IsUnloadable(type);
 
-        bool IsCategory2(TJvmType type) => type == _typeSystem.TypeOfLong || type == _typeSystem.TypeOfDouble;
+        bool IsVoid(TJvmType? type) => _typeSystem.IsSameType(type, _typeSystem.TypeOfVoid);
 
-        bool IsIntOnStack(TJvmType type) => type == _typeSystem.TypeOfInt || type == _typeSystem.TypeOfBoolean || type == _typeSystem.TypeOfByte || type == _typeSystem.TypeOfChar || type == _typeSystem.TypeOfShort;
+        bool IsLong(TJvmType? type) => _typeSystem.IsSameType(type, _typeSystem.TypeOfLong);
+
+        bool IsFloat(TJvmType? type) => _typeSystem.IsSameType(type, _typeSystem.TypeOfFloat);
+
+        bool IsDouble(TJvmType? type) => _typeSystem.IsSameType(type, _typeSystem.TypeOfDouble);
+
+        bool IsCategory2(TJvmType type) => IsLong(type) || IsDouble(type);
+
+        bool IsIntOnStack(TJvmType type) => _typeSystem.IsPrimitive(type) && !IsVoid(type) && !IsLong(type) && !IsFloat(type) && !IsDouble(type);
 
         /// <summary>
         /// Replaces 'ldc' instructions with 'ldc_nothrow' pseudo instructions.
@@ -307,7 +329,7 @@ namespace IKVM.CoreLib.Verification
                                         s.PopInt();
 
                                         var type = s.PopArrayType();
-                                        if (!IsNullOrUnloadable(type) && type.Type != ArrayOf(_typeSystem.TypeOfByte) && type.Type != ArrayOf(_typeSystem.TypeOfBoolean))
+                                        if (!IsNullOrUnloadable(type) && !_typeSystem.IsSameType(type.Type, ArrayOf(_typeSystem.TypeOfByte)) && !_typeSystem.IsSameType(type.Type, ArrayOf(_typeSystem.TypeOfBoolean)))
                                             throw new VerifyException();
 
                                         s.PushInt();
@@ -319,7 +341,7 @@ namespace IKVM.CoreLib.Verification
                                         s.PopInt();
 
                                         var type = s.PopArrayType();
-                                        if (!IsNullOrUnloadable(type) && type.Type != ArrayOf(_typeSystem.TypeOfByte) && type.Type != ArrayOf(_typeSystem.TypeOfBoolean))
+                                        if (!IsNullOrUnloadable(type) && !_typeSystem.IsSameType(type.Type, ArrayOf(_typeSystem.TypeOfByte)) && !_typeSystem.IsSameType(type.Type, ArrayOf(_typeSystem.TypeOfBoolean)))
                                             throw new VerifyException();
 
                                         break;
@@ -581,7 +603,9 @@ namespace IKVM.CoreLib.Verification
                                         var retType = cpi.GetRetType()!;
 
                                         // the runtime may know a more precise return type for an intrinsic
-                                        retType = GetIntrinsicReturnType(cpi, ref s) ?? retType;
+                                        var intrinsicType = GetIntrinsicReturnType(cpi, ref s);
+                                        if (_typeSystem.IsNil(intrinsicType) == false)
+                                            retType = intrinsicType;
 
                                         s.MultiPopAnyType(cpi.GetArgTypes()!.Length);
 
@@ -613,17 +637,17 @@ namespace IKVM.CoreLib.Verification
                                             }
                                         }
 
-                                        if (retType != _typeSystem.TypeOfVoid)
+                                        if (IsVoid(retType) == false)
                                         {
                                             if (cpi.GetMethod() is { } method && _typeSystem.IsUnloadable(_classFile.TypeSystem.GetReturnType(method)))
                                             {
                                                 s.PushType(_classFile.TypeSystem.GetReturnType(method));
                                             }
-                                            else if (retType == _typeSystem.TypeOfDouble)
+                                            else if (IsDouble(retType))
                                             {
                                                 s.PushExtendedDouble();
                                             }
-                                            else if (retType == _typeSystem.TypeOfFloat)
+                                            else if (IsFloat(retType))
                                             {
                                                 s.PushExtendedFloat();
                                             }
@@ -641,13 +665,13 @@ namespace IKVM.CoreLib.Verification
                                         s.MultiPopAnyType(cpi.GetArgTypes()!.Length);
 
                                         var retType = cpi.GetRetType()!;
-                                        if (retType != _typeSystem.TypeOfVoid)
+                                        if (IsVoid(retType) == false)
                                         {
-                                            if (retType == _typeSystem.TypeOfDouble)
+                                            if (IsDouble(retType))
                                             {
                                                 s.PushExtendedDouble();
                                             }
-                                            else if (retType == _typeSystem.TypeOfFloat)
+                                            else if (IsFloat(retType))
                                             {
                                                 s.PushExtendedFloat();
                                             }
@@ -965,7 +989,7 @@ namespace IKVM.CoreLib.Verification
                                     // mw is null if we're called from IsSideEffectFreeStaticInitializer
                                     if (_isMethodKnown)
                                     {
-                                        if (_returnType != _typeSystem.TypeOfVoid)
+                                        if (IsVoid(_returnType) == false)
                                             throw new VerifyException("Wrong return type in function");
 
                                         // if we're a constructor, make sure we called the base class constructor
@@ -990,26 +1014,26 @@ namespace IKVM.CoreLib.Verification
                                 case NormalizedOpCode.Ireturn:
                                     {
                                         s.PopInt();
-                                        if (!IsIntOnStack(_returnType!))
+                                        if (!_isMethodKnown || !IsIntOnStack(_returnType!))
                                             throw new VerifyException("Wrong return type in function");
 
                                         break;
                                     }
                                 case NormalizedOpCode.Lreturn:
                                     s.PopLong();
-                                    if (_returnType != _typeSystem.TypeOfLong)
+                                    if (IsLong(_returnType) == false)
                                         throw new VerifyException("Wrong return type in function");
 
                                     break;
                                 case NormalizedOpCode.Freturn:
                                     s.PopFloat();
-                                    if (_returnType != _typeSystem.TypeOfFloat)
+                                    if (IsFloat(_returnType) == false)
                                         throw new VerifyException("Wrong return type in function");
 
                                     break;
                                 case NormalizedOpCode.Dreturn:
                                     s.PopDouble();
-                                    if (_returnType != _typeSystem.TypeOfDouble)
+                                    if (IsDouble(_returnType) == false)
                                         throw new VerifyException("Wrong return type in function");
 
                                     break;
@@ -1300,11 +1324,11 @@ namespace IKVM.CoreLib.Verification
                 // but invokespecial can only invoke methods in the current interface or a directly implemented interface
                 if (invoke == NormalizedOpCode.InvokeSpecial && cpi is ConstantPoolItemInterfaceMethodref<TJvmLinkerSystem, TJvmType, TJvmMember, TJvmField, TJvmMethod>)
                 {
-                    if (cpi.GetClassType() == _host)
+                    if (_typeSystem.IsSameType(cpi.GetClassType(), _host))
                     {
                         // ok
                     }
-                    else if (cpi.GetClassType() != _type && Array.IndexOf(_typeSystem.GetInterfaces(_type), cpi.GetClassType()) == -1)
+                    else if (!_typeSystem.IsSameType(cpi.GetClassType(), _type) && !IsDirectInterface(cpi.GetClassType()))
                     {
                         throw new VerifyException("Bad invokespecial instruction: interface method reference is in an indirect superinterface.");
                     }
@@ -1342,7 +1366,7 @@ namespace IKVM.CoreLib.Verification
                 {
                     var type = stack.PopType();
                     var isnew = type.IsUninitializedNew;
-                    if ((isnew && type.Type != cpi.GetClassType()) || (type.IsUninitializedThis && cpi.GetClassType() != _typeSystem.GetBaseType(_type) && cpi.GetClassType() != _type) || (!isnew && !type.IsUninitializedThis))
+                    if ((isnew && !_typeSystem.IsSameType(type.Type, cpi.GetClassType())) || (type.IsUninitializedThis && !_typeSystem.IsSameType(cpi.GetClassType(), _typeSystem.GetBaseType(_type)) && !_typeSystem.IsSameType(cpi.GetClassType(), _type)) || (!isnew && !type.IsUninitializedThis))
                     {
                         // TODO oddly enough, Java fails verification for the class without
                         // even running the constructor, so maybe constructors are always
@@ -1373,7 +1397,7 @@ namespace IKVM.CoreLib.Verification
                             {
                                 // ok
                             }
-                            else if (_host != null && _typeSystem.IsSubTypeOf(refType.Type!, _host))
+                            else if (_typeSystem.IsNil(_host) == false && _typeSystem.IsSubTypeOf(refType.Type!, _host))
                             {
                                 // ok
                             }
@@ -1389,7 +1413,7 @@ namespace IKVM.CoreLib.Verification
                             {
                                 // ok
                             }
-                            else if (_host != null && _typeSystem.IsSubTypeOf(_host, targetType))
+                            else if (_typeSystem.IsNil(_host) == false && _typeSystem.IsSubTypeOf(_host, targetType))
                             {
                                 // ok
                             }

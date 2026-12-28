@@ -84,7 +84,7 @@ sealed partial class Compiler<TCompilerSystem, TCompilingClass, TJvmVerifierSyst
             {
                 // no need to convert
             }
-            else if (fieldType == system.TypeOfDouble)
+            else if (system.IsSameType(fieldType, system.TypeOfDouble))
             {
                 ilGenerator.Emit(OpCodes.Conv_R8);
             }

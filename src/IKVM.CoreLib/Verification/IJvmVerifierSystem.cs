@@ -1,4 +1,6 @@
-﻿using IKVM.CoreLib.Linking;
+﻿using System.Diagnostics.CodeAnalysis;
+
+using IKVM.CoreLib.Linking;
 
 namespace IKVM.CoreLib.Verification;
 
@@ -13,7 +15,7 @@ namespace IKVM.CoreLib.Verification;
 /// </remarks>
 /// <typeparam name="TJvmType">The representation of a JVM type.</typeparam>
 internal interface IJvmVerifierSystem<TJvmType>
-    where TJvmType : class
+    where TJvmType : notnull
 {
 
     /// <summary>
@@ -115,6 +117,22 @@ internal interface IJvmVerifierSystem<TJvmType>
     /// <param name="name"></param>
     /// <returns></returns>
     TJvmType CreateUnloadableType(string name);
+
+    /// <summary>
+    /// Gets whether there is no type, because the value is the default of <typeparamref name="TJvmType"/>.
+    /// </summary>
+    /// <param name="type"></param>
+    /// <returns></returns>
+    bool IsNil([NotNullWhen(false)] TJvmType? type);
+
+    /// <summary>
+    /// Gets whether two types are the same, which is also the case if both are nil. Unloadable types with the same name need not be the
+    /// same.
+    /// </summary>
+    /// <param name="type"></param>
+    /// <param name="other"></param>
+    /// <returns></returns>
+    bool IsSameType(TJvmType? type, TJvmType? other);
 
     /// <summary>
     /// Gets the name of the type.

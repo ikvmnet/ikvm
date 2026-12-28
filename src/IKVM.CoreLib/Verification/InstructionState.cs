@@ -31,7 +31,7 @@ namespace IKVM.CoreLib.Verification
 
     struct InstructionState<TJvmVerifierSystem, TJvmType>
         where TJvmVerifierSystem : struct, IJvmVerifierSystem<TJvmType>
-        where TJvmType : class
+        where TJvmType : notnull
     {
 
         enum ShareFlags : byte
@@ -150,7 +150,7 @@ namespace IKVM.CoreLib.Verification
             {
                 var type1 = s._stack[i];
                 var type2 = s2._stack[i];
-                if (type1 == type2)
+                if (IsSame(s1._method.TypeSystem, type1, type2))
                 {
                     // perfect match, nothing to do
                 }
@@ -170,7 +170,7 @@ namespace IKVM.CoreLib.Verification
                     if (baseType.IsTop)
                         throw new VerifyException(string.Format("cannot merge {0} and {1}", type1, type2));
 
-                    if (type1 != baseType)
+                    if (IsSame(s1._method.TypeSystem, type1, baseType) == false)
                     {
                         s.StackCopyOnWrite();
                         s._stack[i] = baseType;
@@ -188,7 +188,7 @@ namespace IKVM.CoreLib.Verification
                 var type = s._locals[i];
                 var type2 = s2._locals[i];
                 var baseType = FindCommonBaseType(s1._method.TypeSystem, s1._method.States, type, type2);
-                if (type != baseType)
+                if (IsSame(s1._method.TypeSystem, type, baseType) == false)
                 {
                     s.LocalsCopyOnWrite();
                     s._locals[i] = baseType;
@@ -230,7 +230,7 @@ namespace IKVM.CoreLib.Verification
         internal static VerificationType<TJvmType> FindCommonBaseType(TJvmVerifierSystem typeSystem, InstructionState<TJvmVerifierSystem, TJvmType>[] states, VerificationType<TJvmType> type1, VerificationType<TJvmType> type2)
         {
             // types are equal
-            if (type1 == type2)
+            if (IsSame(typeSystem, type1, type2))
                 return type1;
 
             // only references have a common type, null among them; an object whose constructor has not run is not one yet
@@ -259,7 +259,7 @@ namespace IKVM.CoreLib.Verification
 
             // merging java.lang.Object with another reference can only result in java.lang.Object
             var obj = VerificationType<TJvmType>.Reference(typeSystem.TypeOfJavaLangObject);
-            if (type1 == obj || type2 == obj)
+            if (IsSame(typeSystem, type1, obj) || IsSame(typeSystem, type2, obj))
                 return obj;
 
             var tw1 = type1.Type!;
@@ -310,9 +310,21 @@ namespace IKVM.CoreLib.Verification
             return VerificationType<TJvmType>.Reference(FindCommonBaseTypeHelper(typeSystem, tw1, tw2));
         }
 
+        /// <summary>
+        /// Gets whether two verification types are the same, with the same annotations.
+        /// </summary>
+        /// <param name="typeSystem"></param>
+        /// <param name="type1"></param>
+        /// <param name="type2"></param>
+        /// <returns></returns>
+        static bool IsSame(TJvmVerifierSystem typeSystem, in VerificationType<TJvmType> type1, in VerificationType<TJvmType> type2)
+        {
+            return type1.Kind == type2.Kind && type1.Flags == type2.Flags && type1.Index == type2.Index && typeSystem.IsSameType(type1.Type, type2.Type);
+        }
+
         static TJvmType FindCommonBaseTypeHelper(TJvmVerifierSystem typeSystem, TJvmType type1, TJvmType type2)
         {
-            if (type1 == type2)
+            if (typeSystem.IsSameType(type1, type2))
                 return type1;
 
             // NOTE according to a paper by Alessandro Coglio & Allen Goldberg titled
@@ -335,16 +347,16 @@ namespace IKVM.CoreLib.Verification
                 return typeSystem.ImplementsInterface(type1, type2) ? type2 : typeSystem.TypeOfJavaLangObject;
 
             var st1 = new Stack<TJvmType>();
-            for (TJvmType? t = type1; t != null; t = typeSystem.GetBaseType(t))
+            for (TJvmType? t = type1; typeSystem.IsNil(t) == false; t = typeSystem.GetBaseType(t))
                 st1.Push(t);
 
             var st2 = new Stack<TJvmType>();
-            for (TJvmType? t = type2; t != null; t = typeSystem.GetBaseType(t))
+            for (TJvmType? t = type2; typeSystem.IsNil(t) == false; t = typeSystem.GetBaseType(t))
                 st2.Push(t);
 
             // pop each item off of the stacks until they do not match
             var type = typeSystem.TypeOfJavaLangObject;
-            while (st1.Count > 0 && st2.Count > 0 && st1.Peek() == st2.Peek())
+            while (st1.Count > 0 && st2.Count > 0 && typeSystem.IsSameType(st1.Peek(), st2.Peek()))
             {
                 type = st1.Pop();
                 st2.Pop();
@@ -388,7 +400,7 @@ namespace IKVM.CoreLib.Verification
 
         internal void GetLocalInt(int index)
         {
-            if (GetLocalType(index) != VerificationType<TJvmType>.Int)
+            if (GetLocalType(index).IsInt == false)
                 throw new VerifyException("Invalid local type");
         }
 
@@ -399,7 +411,7 @@ namespace IKVM.CoreLib.Verification
 
         internal void GetLocalLong(int index)
         {
-            if (GetLocalType(index) != VerificationType<TJvmType>.Long)
+            if (GetLocalType(index).IsLong == false)
                 throw new VerifyException("incorrect local type, not long");
         }
 
@@ -629,25 +641,25 @@ namespace IKVM.CoreLib.Verification
         /// <exception cref="ArgumentException">The type is 'void', which no value has.</exception>
         internal static VerificationType<TJvmType> GetVerificationType(TJvmVerifierSystem typeSystem, TJvmType type)
         {
-            if (type == null)
+            if (typeSystem.IsNil(type))
                 throw new ArgumentNullException(nameof(type));
 
             if (typeSystem.IsPrimitive(type))
             {
-                if (type == typeSystem.TypeOfLong)
+                if (typeSystem.IsSameType(type, typeSystem.TypeOfLong))
                     return VerificationType<TJvmType>.Long;
-                if (type == typeSystem.TypeOfFloat)
+                if (typeSystem.IsSameType(type, typeSystem.TypeOfFloat))
                     return VerificationType<TJvmType>.Float;
-                if (type == typeSystem.TypeOfDouble)
+                if (typeSystem.IsSameType(type, typeSystem.TypeOfDouble))
                     return VerificationType<TJvmType>.Double;
-                if (type == typeSystem.TypeOfVoid)
+                if (typeSystem.IsSameType(type, typeSystem.TypeOfVoid))
                     throw new ArgumentException($"No value can have the type {typeSystem.GetName(type)}.", nameof(type));
 
                 // boolean, byte, char, short and int are all ints on the stack
                 return VerificationType<TJvmType>.Int;
             }
 
-            if (type == typeSystem.TypeOfVerifierNull)
+            if (typeSystem.IsSameType(type, typeSystem.TypeOfVerifierNull))
                 return VerificationType<TJvmType>.Null;
 
             return VerificationType<TJvmType>.Reference(type);
@@ -741,10 +753,10 @@ namespace IKVM.CoreLib.Verification
             }
             else if (type.IsPrimitive == false)
             {
-                if (type.IsReference && type.Type == baseType)
+                if (type.IsReference && typeSystem.IsSameType(type.Type, baseType))
                     return type;
 
-                if (baseType == typeSystem.TypeOfJavaLangObject)
+                if (typeSystem.IsSameType(baseType, typeSystem.TypeOfJavaLangObject))
                     return type;
 
                 if (IsUnloadable(typeSystem, type) || typeSystem.IsUnloadable(baseType))
@@ -813,7 +825,7 @@ namespace IKVM.CoreLib.Verification
 
             for (int i = 0; i < _locals.Length; i++)
             {
-                if (_locals[i] == type)
+                if (IsSame(_method.TypeSystem, _locals[i], type))
                 {
                     LocalsCopyOnWrite();
                     _locals[i] = initType;
@@ -822,7 +834,7 @@ namespace IKVM.CoreLib.Verification
 
             for (int i = 0; i < _stackLen; i++)
             {
-                if (_stack[i] == type)
+                if (IsSame(_method.TypeSystem, _stack[i], type))
                 {
                     StackCopyOnWrite();
                     _stack[i] = initType;

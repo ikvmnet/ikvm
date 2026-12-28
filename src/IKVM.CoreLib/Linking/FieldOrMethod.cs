@@ -32,7 +32,7 @@ namespace IKVM.CoreLib.Linking
 
     internal abstract class FieldOrMethod<TJvmLinkerSystem, TJvmType, TJvmMember, TJvmField, TJvmMethod> : IEquatable<FieldOrMethod<TJvmLinkerSystem, TJvmType, TJvmMember, TJvmField, TJvmMethod>>
         where TJvmLinkerSystem : struct, IJvmLinkerSystem<TJvmType, TJvmMember, TJvmField, TJvmMethod>
-        where TJvmType : class
+        where TJvmType : notnull
         where TJvmMember : class
         where TJvmField : class, TJvmMember
         where TJvmMethod : class, TJvmMember

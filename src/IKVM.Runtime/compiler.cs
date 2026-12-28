@@ -63,7 +63,7 @@ namespace IKVM.Runtime
         where TCompilingClass : class, ICompilingClass<TJvmType, TJvmMethod, TCodeEmitter, TClrType, TClrField, TClrMethod>
         where TJvmVerifierSystem : struct, IJvmVerifierSystem<TJvmType>
         where TJvmLinkerSystem : struct, IJvmLinkerSystem<TJvmType, TJvmMember, TJvmField, TJvmMethod>
-        where TJvmType : class
+        where TJvmType : notnull
         where TJvmMember : class
         where TJvmField : class, TJvmMember
         where TJvmMethod : class, TJvmMember
@@ -120,7 +120,7 @@ namespace IKVM.Runtime
             if (system.IsConstructor(mw))
             {
                 var finalize = system.GetMethod(clazz, StringConstants.FINALIZE, StringConstants.SIG_VOID, true);
-                keepAlive = finalize != null && system.GetDeclaringType(finalize) != system.TypeOfJavaLangObject && system.GetDeclaringType(finalize) != system.TypeOfCliSystemObject && system.GetDeclaringType(finalize) != system.TypeOfJavaLangThrowable && system.GetDeclaringType(finalize) != system.TypeOfCliSystemException;
+                keepAlive = finalize != null && !system.IsSameType(system.GetDeclaringType(finalize), system.TypeOfJavaLangObject) && !system.IsSameType(system.GetDeclaringType(finalize), system.TypeOfCliSystemObject) && !system.IsSameType(system.GetDeclaringType(finalize), system.TypeOfJavaLangThrowable) && !system.IsSameType(system.GetDeclaringType(finalize), system.TypeOfCliSystemException);
             }
 
             replacedMethodWrappers = system.GetReplacedMethods(mw);
@@ -171,11 +171,11 @@ namespace IKVM.Runtime
                         {
                             // storing a field in the current object cannot throw
                         }
-                        else if (m.Instructions[i].NormalizedOpCode == NormalizedOpCode.GetStatic && classFile.GetFieldref(checked((ushort)m.Instructions[i].Arg1)).GetClassType() == clazz)
+                        else if (m.Instructions[i].NormalizedOpCode == NormalizedOpCode.GetStatic && system.IsSameType(classFile.GetFieldref(checked((ushort)m.Instructions[i].Arg1)).GetClassType(), clazz))
                         {
                             // loading a field from the current class cannot throw
                         }
-                        else if (m.Instructions[i].NormalizedOpCode == NormalizedOpCode.PutStatic && classFile.GetFieldref(checked((ushort)m.Instructions[i].Arg1)).GetClassType() == clazz)
+                        else if (m.Instructions[i].NormalizedOpCode == NormalizedOpCode.PutStatic && system.IsSameType(classFile.GetFieldref(checked((ushort)m.Instructions[i].Arg1)).GetClassType(), clazz))
                         {
                             // storing a field to the current class cannot throw
                         }
@@ -212,7 +212,7 @@ namespace IKVM.Runtime
                         tw = args[arg - 1];
                     }
 
-                    if (!system.IsUnloadable(tw) && (ma.ToType(v.type) != tw || !ilGenerator.IsSameType(system.TypeAsLocalOrStackType(tw), system.TypeAsSignatureType(tw))))
+                    if (!system.IsUnloadable(tw) && (!system.IsSameType(ma.ToType(v.type), tw) || !ilGenerator.IsSameType(system.TypeAsLocalOrStackType(tw), system.TypeAsSignatureType(tw))))
                     {
                         v.builder = ilGenerator.DeclareLocal(GetLocalBuilderType(v.type));
                         v.isArg = false;
@@ -881,7 +881,7 @@ namespace IKVM.Runtime
                             ilGenerator.EmitLdc_I4(mapFlags | 1);
                             ilGenerator.Emit(OpCodes.Call, system.GetHelperMethod(GenericHelperMethod.MapException, excType));
                         }
-                        else if (exceptionTypeWrapper == system.TypeOfJavaLangThrowable)
+                        else if (system.IsSameType(exceptionTypeWrapper, system.TypeOfJavaLangThrowable))
                         {
                             ilGenerator.EmitLdc_I4(mapFlags);
                             ilGenerator.Emit(OpCodes.Call, system.GetHelperMethod(GenericHelperMethod.MapException, system.GetCoreType(CoreType.Exception)));
@@ -1075,7 +1075,7 @@ namespace IKVM.Runtime
                             {
                                 // no need to convert
                             }
-                            else if (tw == system.TypeOfDouble)
+                            else if (system.IsSameType(tw, system.TypeOfDouble))
                             {
                                 ilGenerator.Emit(OpCodes.Conv_R8);
                             }
@@ -1110,7 +1110,7 @@ namespace IKVM.Runtime
                             {
                                 // no need to convert
                             }
-                            else if (tw == system.TypeOfDouble)
+                            else if (system.IsSameType(tw, system.TypeOfDouble))
                             {
                                 ilGenerator.Emit(OpCodes.Conv_R8);
                             }
@@ -1157,7 +1157,7 @@ namespace IKVM.Runtime
                         {
                             var handle = new InvokeDynamicConstantHandle((ushort)instr.Arg1);
                             var cpi = classFile.GetInvokeDynamic(handle);
-                            CastInterfaceArgs(null, cpi.GetArgTypes(), i, false);
+                            CastInterfaceArgs(default, cpi.GetArgTypes(), i, false);
                             if (!compilingClass.EmitLambdaMetafactory(ilGenerator, handle))
                             {
                                 EmitInvokeDynamic(cpi);
@@ -1297,7 +1297,7 @@ namespace IKVM.Runtime
                                         // test, because cli.System.Exception overrides fillInStackTrace.
                                         if (code[i + 1].NormalizedOpCode == NormalizedOpCode.Athrow)
                                         {
-                                            if (system.GetDeclaringType(system.GetMethod(thisType, "fillInStackTrace", "()Ljava.lang.Throwable;", true)) == system.TypeOfJavaLangThrowable)
+                                            if (system.IsSameType(system.GetDeclaringType(system.GetMethod(thisType, "fillInStackTrace", "()Ljava.lang.Throwable;", true)), system.TypeOfJavaLangThrowable))
                                                 ilGenerator.Emit(OpCodes.Call, system.GetHelperMethod(HelperMethod.SuppressFillInStackTrace));
                                             if ((flags[i + 1] & InstructionFlags.BranchTarget) == 0)
                                                 code.PatchOpCode(i + 1, NormalizedOpCode.AthrowNoUnmap);
@@ -1605,7 +1605,7 @@ namespace IKVM.Runtime
                                 EmitDynamicClassLiteral(wrapper);
                                 ilGenerator.Emit(OpCodes.Call, system.GetHelperMethod(HelperMethod.DynamicNewCheckOnly));
                             }
-                            else if (wrapper != clazz && RequiresExplicitClassInit(wrapper, i + 1, flags))
+                            else if (!system.IsSameType(wrapper, clazz) && RequiresExplicitClassInit(wrapper, i + 1, flags))
                             {
                                 // trigger cctor (as the spec requires)
                                 system.EmitRunClassConstructor(wrapper, ilGenerator);
@@ -2451,11 +2451,11 @@ namespace IKVM.Runtime
             {
                 // no need to convert
             }
-            else if (returnType == system.TypeOfDouble)
+            else if (system.IsSameType(returnType, system.TypeOfDouble))
             {
                 ilGenerator.Emit(OpCodes.Conv_R8);
             }
-            else if (returnType == system.TypeOfFloat)
+            else if (system.IsSameType(returnType, system.TypeOfFloat))
             {
                 ilGenerator.Emit(OpCodes.Conv_R4);
             }
@@ -2564,7 +2564,7 @@ namespace IKVM.Runtime
                 {
                     var cpi = classFile.GetMethodref(code[index].Arg1);
                     var mw = cpi.GetMethodForInvokespecial();
-                    return !system.IsConstructor(mw) || system.GetDeclaringType(mw) != tw;
+                    return !system.IsConstructor(mw) || !system.IsSameType(system.GetDeclaringType(mw), tw);
                 }
                 if ((flags[index] & InstructionFlags.BranchTarget) != 0
                     || OpCodeMetaData.IsBranch(code[index].NormalizedOpCode)
@@ -2610,7 +2610,7 @@ namespace IKVM.Runtime
                     }
                     else if (system.IsNonPrimitiveValueType(args[i]))
                     {
-                        if (i == 0 && instanceMethod && declaringType != args[i])
+                        if (i == 0 && instanceMethod && !system.IsSameType(declaringType, args[i]))
                         {
                             // no cast needed because we're calling an inherited method
                         }
@@ -2727,7 +2727,7 @@ namespace IKVM.Runtime
                                 if (i == 0 && instanceMethod)
                                 {
                                     // we only need to unbox if the method was actually declared on the value type
-                                    if (declaringType == args[i])
+                                    if (system.IsSameType(declaringType, args[i]))
                                         ilGenerator.Emit(OpCodes.Unbox, system.GetClrType(args[i]));
                                 }
                                 else
@@ -2749,7 +2749,7 @@ namespace IKVM.Runtime
 
         bool NeedsInterfaceDownCast(TJvmType tw, TJvmType arg)
         {
-            if (tw == system.TypeOfVerifierNull)
+            if (system.IsSameType(tw, system.TypeOfVerifierNull))
                 return false;
 
             if (!system.IsAccessibleFrom(tw, clazz))
@@ -2765,7 +2765,7 @@ namespace IKVM.Runtime
             {
                 for (int i = 0; i < replacedMethodWrappers.Length; i++)
                 {
-                    if (system.GetDeclaringType(replacedMethodWrappers[i]) == cpi.GetClassType()
+                    if (system.IsSameType(system.GetDeclaringType(replacedMethodWrappers[i]), cpi.GetClassType())
                         && system.GetName(replacedMethodWrappers[i]) == cpi.Name
                         && system.GetSignature(replacedMethodWrappers[i]) == cpi.Signature)
                     {

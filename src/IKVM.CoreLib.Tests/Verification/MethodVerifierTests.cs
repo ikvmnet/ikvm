@@ -198,6 +198,21 @@ namespace IKVM.CoreLib.Tests.Verification
             Verifying("()V", 1, 0, code => code.Iconst0().Ireturn()).Should().Throw<VerifyException>().WithMessage("Wrong return type in function *");
         }
 
+        /// <summary>
+        /// ikvmc looks at a static initializer before the method exists, so the verifier doesn't know what it returns.
+        /// </summary>
+        [TestMethod]
+        public void ReturningIntFromUnknownMethodFails()
+        {
+            var builder = new SubjectBuilder();
+            builder.AddMethod(AccessFlag.Static, "<clinit>", "()V", 1, 0, (code, handlers) => code.Iconst0().Ireturn());
+            var typeSystem = new TestJvmTypeSystem(false, Subject);
+            var classFile = builder.Link(typeSystem);
+            var verifier = new MethodVerifier(typeSystem, null, Subject, classFile, GetMethod(classFile, "<clinit>", "()V"), null, null);
+
+            verifier.Invoking(i => i.Verify()).Should().Throw<VerifyException>().WithMessage("Wrong return type in function *");
+        }
+
         [TestMethod]
         public void ReturningVoidFromIntMethodFails()
         {

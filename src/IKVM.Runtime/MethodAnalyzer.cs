@@ -387,7 +387,7 @@ namespace IKVM.Runtime
 
         internal static InstructionFlags[] ComputePartialReachability<TJvmVerifierSystem, TJvmType>(CodeInfo<TJvmVerifierSystem, TJvmType> codeInfo, Instruction[] instructions, UntangledExceptionTable exceptions, int initialInstructionIndex, bool skipFaultBlocks)
             where TJvmVerifierSystem : struct, IJvmVerifierSystem<TJvmType>
-            where TJvmType : class
+            where TJvmType : notnull
         {
             var flags = new InstructionFlags[instructions.Length];
             flags[initialInstructionIndex] |= InstructionFlags.Reachable;
@@ -397,7 +397,7 @@ namespace IKVM.Runtime
 
         static void UpdatePartialReachability<TJvmVerifierSystem, TJvmType>(InstructionFlags[] flags, CodeInfo<TJvmVerifierSystem, TJvmType> codeInfo, Instruction[] instructions, UntangledExceptionTable exceptions, bool skipFaultBlocks)
             where TJvmVerifierSystem : struct, IJvmVerifierSystem<TJvmType>
-            where TJvmType : class
+            where TJvmType : notnull
         {
             var done = false;
 

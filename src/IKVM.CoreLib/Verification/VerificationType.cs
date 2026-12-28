@@ -1,6 +1,6 @@
 ﻿using System;
+using System.Collections.Generic;
 using System.Diagnostics.CodeAnalysis;
-using System.Runtime.CompilerServices;
 
 namespace IKVM.CoreLib.Verification
 {
@@ -80,7 +80,7 @@ namespace IKVM.CoreLib.Verification
     /// </summary>
     /// <typeparam name="TJvmType">The representation of a JVM type in the type system.</typeparam>
     internal readonly struct VerificationType<TJvmType> : IEquatable<VerificationType<TJvmType>>
-        where TJvmType : class
+        where TJvmType : notnull
     {
 
         /// <summary>
@@ -110,7 +110,7 @@ namespace IKVM.CoreLib.Verification
         /// <summary>
         /// Gets the type of the receiver of a constructor before it has called another constructor.
         /// </summary>
-        public static VerificationType<TJvmType> UninitializedThis => new(VerificationTypeKind.Uninitialized, VerificationTypeFlags.None, null, UninitializedThisIndex);
+        public static VerificationType<TJvmType> UninitializedThis => new(VerificationTypeKind.Uninitialized, VerificationTypeFlags.None, default, UninitializedThisIndex);
 
         /// <summary>
         /// Gets a reference to an initialized object of the given type.
@@ -177,7 +177,7 @@ namespace IKVM.CoreLib.Verification
         /// <param name="flags"></param>
         /// <param name="type"></param>
         /// <param name="index"></param>
-        VerificationType(VerificationTypeKind kind, VerificationTypeFlags flags = VerificationTypeFlags.None, TJvmType? type = null, int index = 0)
+        VerificationType(VerificationTypeKind kind, VerificationTypeFlags flags = VerificationTypeFlags.None, TJvmType? type = default, int index = 0)
         {
             _kind = kind;
             _flags = flags;
@@ -286,7 +286,7 @@ namespace IKVM.CoreLib.Verification
         /// <inheritdoc />
         public bool Equals(VerificationType<TJvmType> other)
         {
-            return _kind == other._kind && _flags == other._flags && _index == other._index && ReferenceEquals(_type, other._type);
+            return _kind == other._kind && _flags == other._flags && _index == other._index && EqualityComparer<TJvmType?>.Default.Equals(_type, other._type);
         }
 
         /// <inheritdoc />
@@ -298,7 +298,7 @@ namespace IKVM.CoreLib.Verification
         /// <inheritdoc />
         public override int GetHashCode()
         {
-            return HashCode.Combine(_kind, _flags, _index, _type is null ? 0 : RuntimeHelpers.GetHashCode(_type));
+            return HashCode.Combine(_kind, _flags, _index, _type is null ? 0 : EqualityComparer<TJvmType?>.Default.GetHashCode(_type));
         }
 
         /// <inheritdoc />

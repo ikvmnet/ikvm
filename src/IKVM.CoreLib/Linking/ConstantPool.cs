@@ -17,7 +17,7 @@ namespace IKVM.CoreLib.Linking
     /// <typeparam name="TJvmMethod"></typeparam>
     internal struct ConstantPool<TJvmLinkerSystem, TJvmType, TJvmMember, TJvmField, TJvmMethod>
         where TJvmLinkerSystem : struct, IJvmLinkerSystem<TJvmType, TJvmMember, TJvmField, TJvmMethod>
-        where TJvmType : class
+        where TJvmType : notnull
         where TJvmMember : class
         where TJvmField : class, TJvmMember
         where TJvmMethod : class, TJvmMember
@@ -144,7 +144,7 @@ namespace IKVM.CoreLib.Linking
                                 if (cpp is TJvmType clazz)
                                     _items[i] = new ConstantPoolItemClass<TJvmLinkerSystem, TJvmType, TJvmMember, TJvmField, TJvmMethod>(_classFile, _classFile.TypeSystem.GetName(clazz), clazz);
                                 else if (cpp is string name)
-                                    _items[i] = new ConstantPoolItemClass<TJvmLinkerSystem, TJvmType, TJvmMember, TJvmField, TJvmMethod>(_classFile, string.Intern(name.Replace('/', '.')), null);
+                                    _items[i] = new ConstantPoolItemClass<TJvmLinkerSystem, TJvmType, TJvmMember, TJvmField, TJvmMethod>(_classFile, string.Intern(name.Replace('/', '.')), default);
                                 else
                                     throw new ClassFormatException("Illegal class patch at {0} in class file {1}", i, inputClassName);
 

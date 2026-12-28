@@ -29,7 +29,7 @@ namespace IKVM.CoreLib.Verification
 
     struct StackState<TJvmVerifierSystem, TJvmType>
         where TJvmVerifierSystem : struct, IJvmVerifierSystem<TJvmType>
-        where TJvmType : class
+        where TJvmType : notnull
     {
 
         readonly InstructionState<TJvmVerifierSystem, TJvmType>[] _state;

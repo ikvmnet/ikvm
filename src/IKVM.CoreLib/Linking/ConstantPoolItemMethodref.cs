@@ -33,7 +33,7 @@ namespace IKVM.CoreLib.Linking
     /// </summary>
     internal sealed class ConstantPoolItemMethodref<TJvmLinkerSystem, TJvmType, TJvmMember, TJvmField, TJvmMethod> : ConstantPoolItemMI<TJvmLinkerSystem, TJvmType, TJvmMember, TJvmField, TJvmMethod>
         where TJvmLinkerSystem : struct, IJvmLinkerSystem<TJvmType, TJvmMember, TJvmField, TJvmMethod>
-        where TJvmType : class
+        where TJvmType : notnull
         where TJvmMember : class
         where TJvmField : class, TJvmMember
         where TJvmMethod : class, TJvmMember
@@ -58,7 +58,7 @@ namespace IKVM.CoreLib.Linking
             var ts = ClassFile.TypeSystem;
 
             var javaType = GetClassType();
-            if (javaType != null && ts.IsUnloadable(javaType) == false)
+            if (ts.IsNil(javaType) == false && ts.IsUnloadable(javaType) == false)
             {
                 _method = ts.GetMethod(javaType, Name, Signature, !ReferenceEquals(Name, StringConstants.INIT));
                 if (_method != null)
@@ -67,7 +67,7 @@ namespace IKVM.CoreLib.Linking
                 if (Name != StringConstants.INIT &&
                     ts.IsInterface(thisJavaType) == false &&
                     (ts.AllowNonVirtualCalls == false || (ts.GetAccessFlags(thisJavaType) & ClassFileAccessFlags.Super) == ClassFileAccessFlags.Super) &&
-                    thisJavaType != javaType &&
+                    ts.IsSameType(thisJavaType, javaType) == false &&
                     ts.IsSubTypeOf(thisJavaType, javaType))
                 {
                     _invokespecialMethod = ts.GetMethod(ts.GetBaseType(thisJavaType)!, Name, Signature, true);

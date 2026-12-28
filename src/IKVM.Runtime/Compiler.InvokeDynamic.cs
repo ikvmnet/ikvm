@@ -171,7 +171,7 @@ sealed partial class Compiler<TCompilerSystem, TCompilingClass, TJvmVerifierSyst
         int extraArgs = parameters.Length - 3;
         int fixedArgs;
         int varArgs;
-        if (extraArgs == 1 && system.IsArray(parameters[3]) && system.GetElementType(parameters[3]) == system.TypeOfJavaLangObject)
+        if (extraArgs == 1 && system.IsArray(parameters[3]) && system.IsSameType(system.GetElementType(parameters[3]), system.TypeOfJavaLangObject))
         {
             fixedArgs = 0;
             varArgs = bsm.Arguments.Count - fixedArgs;
@@ -254,7 +254,7 @@ sealed partial class Compiler<TCompilerSystem, TCompilingClass, TJvmVerifierSyst
             _ => throw new InvalidOperationException(),
         };
 
-        if (constType != targetType)
+        if (!system.IsSameType(constType, targetType))
         {
             ilgen.EmitLdc_I4(1);
             ilgen.Emit(OpCodes.Stloc, wrapException);
@@ -288,22 +288,22 @@ sealed partial class Compiler<TCompilerSystem, TCompilingClass, TJvmVerifierSyst
 
     TJvmType GetWrapperType(TJvmType tw, out string unbox)
     {
-        if (tw == system.TypeOfInt)
+        if (system.IsSameType(tw, system.TypeOfInt))
         {
             unbox = "intValue";
             return system.LoadClassCritical("java.lang.Integer");
         }
-        else if (tw == system.TypeOfLong)
+        else if (system.IsSameType(tw, system.TypeOfLong))
         {
             unbox = "longValue";
             return system.LoadClassCritical("java.lang.Long");
         }
-        else if (tw == system.TypeOfFloat)
+        else if (system.IsSameType(tw, system.TypeOfFloat))
         {
             unbox = "floatValue";
             return system.LoadClassCritical("java.lang.Float");
         }
-        else if (tw == system.TypeOfDouble)
+        else if (system.IsSameType(tw, system.TypeOfDouble))
         {
             unbox = "doubleValue";
             return system.LoadClassCritical("java.lang.Double");

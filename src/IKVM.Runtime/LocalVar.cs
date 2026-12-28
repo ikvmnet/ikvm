@@ -28,7 +28,7 @@ namespace IKVM.Runtime
 {
 
     sealed class LocalVar<TJvmType>
-        where TJvmType : class
+        where TJvmType : notnull
 	{
 
 		internal bool isArg;

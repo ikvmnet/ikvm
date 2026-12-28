@@ -75,6 +75,10 @@ namespace IKVM.CoreLib.Tests.Linking
 
         public TestJavaType CreateUnloadableType(string name) => new TestJavaType(name, isUnloadable: true);
 
+        public bool IsNil(TestJavaType? type) => type == null;
+
+        public bool IsSameType(TestJavaType? type, TestJavaType? other) => type == other;
+
         public string GetName(TestJavaType type) => type.Name;
 
         public string GetSignatureName(TestJavaType type) => type.SignatureName;

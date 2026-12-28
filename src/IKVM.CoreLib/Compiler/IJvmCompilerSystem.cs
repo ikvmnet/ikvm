@@ -1,4 +1,5 @@
 ﻿using System.Collections.Generic;
+using System.Diagnostics.CodeAnalysis;
 
 using IKVM.CoreLib.Linking;
 using IKVM.CoreLib.Runtime;
@@ -44,7 +45,7 @@ internal interface IJvmCompilerSystem<TCompilingClass, TJvmVerifierSystem, TJvmL
     where TCompilingClass : class
     where TJvmVerifierSystem : struct, IJvmVerifierSystem<TJvmType>
     where TJvmLinkerSystem : struct, IJvmLinkerSystem<TJvmType, TJvmMember, TJvmField, TJvmMethod>
-    where TJvmType : class
+    where TJvmType : notnull
     where TJvmMember : class
     where TJvmField : class, TJvmMember
     where TJvmMethod : class, TJvmMember
@@ -154,6 +155,17 @@ internal interface IJvmCompilerSystem<TCompilingClass, TJvmVerifierSystem, TJvmL
     #endregion
 
     #region Types
+
+    /// <summary>
+    /// Gets whether there is no type, because the value is the default of <typeparamref name="TJvmType"/>.
+    /// </summary>
+    bool IsNil([NotNullWhen(false)] TJvmType? type);
+
+    /// <summary>
+    /// Gets whether two types are the same, which is also the case if both are nil. Unloadable types with the same name need not be the
+    /// same.
+    /// </summary>
+    bool IsSameType(TJvmType? type, TJvmType? other);
 
     /// <summary>
     /// Gets the name of the type as it appears in a field descriptor, such as 'I' or 'Ljava/lang/String;' with dots in place of slashes.
