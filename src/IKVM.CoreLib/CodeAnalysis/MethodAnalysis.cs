@@ -27,6 +27,12 @@ class MethodAnalysis : IDisposable
     public JvmCode Code { get; set; } = null!;
 
     /// <summary>
+    /// Gets or sets the scopes of the variables of the source, in the order in which they begin. An outer one comes before those in it. There are none
+    /// if no debugger shows them. A scope without a CIL variable is one that nothing is ever stored in.
+    /// </summary>
+    public LocalVariableScope[] Scopes { get; set; } = [];
+
+    /// <summary>
     /// Gets what is known about each instruction, and about the end of the code.
     /// </summary>
     public ArrayBuilder<InstructionState> States { get; } = new();

@@ -38,7 +38,7 @@ public abstract class VerifierTestBase : BytecodeTestBase
         var classFile = Link(ClassFileParseOptions.Compiler2, definition);
         var (method, member) = GetMethod(classFile, definition);
         var code = new BytecodeDecoder(TypeSystem, new(classFile)).Decode(new(method));
-        return new MethodAnalyzer(TypeSystem, TypeSystem, new(classFile), member.DeclaringType, HostClass, classFile).Analyze(code, new(method), member.Parameters, member.ReturnType);
+        return new MethodAnalyzer(TypeSystem, TypeSystem, new(classFile), member.DeclaringType, HostClass, classFile, namesVariables: false).Analyze(code, new(method), member.Parameters, member.ReturnType);
     }
 
     /// <summary>

@@ -137,7 +137,7 @@ interface IJvmClassSystem<TJvmClass, TJvmClassMethod>
     LineNumberTable GetLineNumberTable(TJvmClassMethod method);
 
     /// <summary>
-    /// Gets the local variables of the Java source. The table is empty if no debugger needs them.
+    /// Gets the local variables of the Java source. The table is empty if the class file doesn't contain them, or if they haven't been read.
     /// </summary>
     /// <param name="method"></param>
     /// <returns></returns>

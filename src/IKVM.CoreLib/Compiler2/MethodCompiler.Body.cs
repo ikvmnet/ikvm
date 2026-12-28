@@ -457,11 +457,6 @@ partial class MethodCompiler<TCompilerSystem, TCompilingClass, TJvmClassSystem, 
     #region Scopes
 
     /// <summary>
-    /// The variables of the source, or <c>null</c> if there is no debugger that shows them.
-    /// </summary>
-    LocalVariableScopes<TJvmVerifierSystem, TJvmType>? _namedVariables;
-
-    /// <summary>
     /// The scopes that are written, in the order in which they begin. An outer one comes before those in it.
     /// </summary>
     readonly List<LocalVariableScope> _scopes = [];
@@ -477,11 +472,6 @@ partial class MethodCompiler<TCompilerSystem, TCompilingClass, TJvmClassSystem, 
     readonly List<LocalVariableScope> _openScopes = [];
 
     /// <summary>
-    /// Gives the CIL variables names, if there is a debugger that shows them.
-    /// </summary>
-    void NameVariables() => _namedVariables = _options.EmitsSymbols && _classSystem.GetLocalVariableTable(_method) is { Count: > 0 } table ? new(_analysis, _variables, table, _classSystem.IsStatic(_method)) : null;
-
-    /// <summary>
     /// Finds the scopes that have to be written. A variable that nothing is stored in needs none, and neither does a parameter that stays an argument,
     /// because its name is in the signature.
     /// </summary>
@@ -489,10 +479,7 @@ partial class MethodCompiler<TCompilerSystem, TCompilingClass, TJvmClassSystem, 
     {
         _openScopes.Clear();
         _scopes.Clear();
-        if (_namedVariables == null)
-            return;
-
-        foreach (var scope in _namedVariables.Scopes)
+        foreach (var scope in _analysis.Scopes)
             if (scope.Variable != CilVariable.None && !IsArgument(scope.Variable, out _))
                 _scopes.Add(scope);
     }

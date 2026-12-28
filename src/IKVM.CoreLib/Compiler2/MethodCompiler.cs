@@ -18,9 +18,9 @@ namespace IKVM.CoreLib.Compiler2;
 /// <item><see cref="BytecodeDecoder{TJvmClassSystem, TJvmClass, TJvmClassMethod}"/> decodes the Java code.</item>
 /// <item>
 /// <see cref="MethodAnalyzer{TJvmClassSystem, TJvmVerifierSystem, TJvmLinkerSystem, TJvmClass, TJvmClassMethod, TJvmType, TJvmMember, TJvmField, TJvmMethod}"/> verifies it. On the way
-/// it finds out the types of all values and which variables the CIL needs. If the class is compiled without assertions, it removes them.
+/// it finds out the types of all values and which variables the CIL needs. It gives these names if there is a debugger that shows them, and removes the
+/// assertions if the class is compiled without them.
 /// </item>
-/// <item><see cref="LocalVariableScopes{TJvmVerifierSystem, TJvmType}"/> gives them names, if there is a debugger that shows them.</item>
 /// <item><see cref="MethodLayoutBuilder"/> turns the exception table into try blocks.</item>
 /// <item>Then this class writes the CIL, one instruction of the Java code after the other. Each of its files is about one topic.</item>
 /// </list>
@@ -172,7 +172,7 @@ sealed partial class MethodCompiler<TCompilerSystem, TCompilingClass, TJvmClassS
         _options = options;
 
         _decoder = new(classSystem, jvmClass);
-        _analyzer = new(classSystem, verifierSystem, jvmClass, currentClass, hostClass, classFile);
+        _analyzer = new(classSystem, verifierSystem, jvmClass, currentClass, hostClass, classFile, options.EmitsSymbols);
         _types = _analyzer.Types;
         _variables = _analyzer.Variables;
         _getStoredLoadCount = instruction => _variables.GetLoadCount(_analysis[instruction].Variable);
@@ -256,7 +256,7 @@ sealed partial class MethodCompiler<TCompilerSystem, TCompilingClass, TJvmClassS
     }
 
     /// <summary>
-    /// Finds out what the CIL of a method needs besides its variables: their names, the try blocks and the order of the instructions.
+    /// Finds out what the CIL of a method needs besides its variables: the try blocks and the order of the instructions.
     /// </summary>
     /// <returns>An error if there would be too many try blocks, otherwise <c>null</c>.</returns>
     LinkingException? Prepare()
@@ -264,8 +264,6 @@ sealed partial class MethodCompiler<TCompilerSystem, TCompilingClass, TJvmClassS
         _isLambdaForm = _classSystem.IsLambdaForm(_method);
         _code = _analysis.Code;
 
-        // an exception that a debugger shows can't be left to a fault handler, so the variables get their names before the try blocks are made
-        NameVariables();
         try
         {
             MethodLayoutBuilder.Build(_analysis, _getStoredLoadCount, _layout);

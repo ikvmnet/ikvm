@@ -167,7 +167,8 @@ sealed partial class MethodAnalyzer<TJvmClassSystem, TJvmVerifierSystem, TJvmLin
     /// <param name="currentClass">Its class in the type system.</param>
     /// <param name="hostClass">The class that lends it its access rights, or nil if it doesn't come from Unsafe.defineAnonymousClass.</param>
     /// <param name="classFile">The same class file, which has been linked. It says which types, fields and methods its constants stand for.</param>
-    public MethodAnalyzer(TJvmClassSystem classSystem, TJvmVerifierSystem system, TJvmClass jvmClass, TJvmType currentClass, TJvmType? hostClass, ClassFile<TJvmLinkerSystem, TJvmType, TJvmMember, TJvmField, TJvmMethod> classFile)
+    /// <param name="namesVariables">Whether there is a debugger that shows the variables of the source.</param>
+    public MethodAnalyzer(TJvmClassSystem classSystem, TJvmVerifierSystem system, TJvmClass jvmClass, TJvmType currentClass, TJvmType? hostClass, ClassFile<TJvmLinkerSystem, TJvmType, TJvmMember, TJvmField, TJvmMethod> classFile, bool namesVariables)
     {
         _classSystem = classSystem;
         _system = system;
@@ -177,6 +178,7 @@ sealed partial class MethodAnalyzer<TJvmClassSystem, TJvmVerifierSystem, TJvmLin
         _currentClass = currentClass;
         _hostClass = system.IsNil(hostClass) ? currentClass : hostClass;
         _classFile = classFile;
+        _namesVariables = namesVariables;
 
         _types = new(system, currentClass);
         _variables = new(_types);
@@ -278,7 +280,12 @@ sealed partial class MethodAnalyzer<TJvmClassSystem, TJvmVerifierSystem, TJvmLin
         if (_assertionStatusAccesses.Count > 0)
             RemoveAssertions();
 
+        _scopes.Clear();
+        if (_namesVariables)
+            NameVariables();
+
         _analysis.Code = _code;
+        _analysis.Scopes = [.. _scopes];
         return _analysis;
     }
 
