@@ -75,7 +75,7 @@ partial class MethodCompiler<TCompilerSystem, TCompilingClass, TJvmClassSystem, 
             EmitSharedReturn();
 
         // The generator leaves every block with a branch to the place after it. That is never reached, but there has to be an instruction.
-        var needsBranchTarget = !_hasReturnLabel && (LocksClass || _layout.Items[_layout.Items.Count - 1] is LayoutTryEnd);
+        var needsBranchTarget = !_hasReturnLabel && (LocksClass || _layout.Items[_layout.Items.Count - 1].Kind == LayoutItemKind.TryEnd);
 
         // The generators of .NET 8 and of ikvmc compute the size of the stack from what is pushed, and forget the exception that a catch handler
         // only drops. With ldnull they count one value.
@@ -96,8 +96,8 @@ partial class MethodCompiler<TCompilerSystem, TCompilingClass, TJvmClassSystem, 
     {
         // the last instructions of a fault handler, which load and throw the exception, belong to no range, because an endfinally replaces them
         foreach (var item in _layout.Items)
-            if (item is LayoutInstructions(var start, var end))
-                for (var i = start; i < end; i++)
+            if (item.Kind == LayoutItemKind.Instructions)
+                for (var i = item.Start; i < item.End; i++)
                     if (_analysis[i].IsReachable && PushesValue(i))
                         return true;
 
@@ -207,30 +207,33 @@ partial class MethodCompiler<TCompilerSystem, TCompilingClass, TJvmClassSystem, 
     void CompileItems()
     {
         for (_layoutIndex = 0; _layoutIndex < _layout.Items.Count; _layoutIndex++)
-            switch (_layout.Items[_layoutIndex])
+        {
+            var item = _layout.Items[_layoutIndex];
+            switch (item.Kind)
             {
-                case LayoutInstructions(var start, var end):
-                    CompileInstructions(start, end);
+                case LayoutItemKind.Instructions:
+                    CompileInstructions(item.Start, item.End);
                     break;
-                case LayoutTryBegin(var index):
-                    MarkInstruction(index);
+                case LayoutItemKind.TryBegin:
+                    MarkInstruction(item.Start);
                     _il.BeginExceptionBlock();
                     break;
-                case LayoutCatch(var handler, var catchType):
-                    CompileCatch(handler, catchType);
+                case LayoutItemKind.Catch:
+                    CompileCatch(item.Start, item.CatchType);
                     break;
-                case LayoutFaultBegin(var handler, var isFinally):
-                    BeginFaultHandler(handler, isFinally);
+                case LayoutItemKind.FaultBegin or LayoutItemKind.FinallyBegin:
+                    BeginFaultHandler(item);
                     break;
-                case LayoutFaultExit(var index):
-                    EndFaultHandler(index);
+                case LayoutItemKind.FaultExit:
+                    EndFaultHandler(item.Start);
                     break;
-                case LayoutTryEnd:
+                case LayoutItemKind.TryEnd:
                     _il.EndExceptionBlock();
                     break;
                 default:
                     throw new InvalidOperationException();
             }
+        }
     }
 
     /// <summary>
@@ -343,14 +346,15 @@ partial class MethodCompiler<TCompilerSystem, TCompilingClass, TJvmClassSystem, 
     /// <summary>
     /// Begins a fault or finally handler. Its instructions follow.
     /// </summary>
-    /// <param name="handler"></param>
-    /// <param name="isFinally"></param>
-    void BeginFaultHandler(FaultHandler handler, bool isFinally)
+    /// <param name="item"></param>
+    void BeginFaultHandler(LayoutItem item)
     {
-        ClearLabels(handler.Start, handler.End);
-        _omittedExceptionCount = handler.KeepsExceptionOnStack ? 1 : 0;
+        ClearLabels(item.Start, item.End);
 
-        if (isFinally)
+        // if the Java code hasn't stored the exception, it is the only value on the stack, and .NET doesn't give it to the handler
+        _omittedExceptionCount = _analysis.GetIncomingStack(item.Start).Count;
+
+        if (item.Kind == LayoutItemKind.FinallyBegin)
             _il.BeginFinallyBlock();
         else
             _il.BeginFaultBlock();

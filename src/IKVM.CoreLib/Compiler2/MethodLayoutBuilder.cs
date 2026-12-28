@@ -83,7 +83,7 @@ sealed class MethodLayoutBuilder
         else
         {
             layout.Clear();
-            layout.Items.Add(new LayoutInstructions(0, analysis.Code.Count));
+            layout.Items.Add(new(LayoutItemKind.Instructions, 0, analysis.Code.Count));
         }
 
         layout.SetPassesStackInVariables(EmptyStackFinder.Find(analysis, layout.Blocks));
@@ -169,18 +169,18 @@ sealed class MethodLayoutBuilder
             }
 
             for (var depth = _blocks[block].Depth; depth < _blocks[target].Depth; depth++)
-                _items.Add(new LayoutTryBegin(i));
+                _items.Add(new(LayoutItemKind.TryBegin, i));
 
             block = target;
             if (currentHandler != null && currentHandler.RethrowsAt(_code, i))
             {
-                _items.Add(new LayoutFaultExit(i));
+                _items.Add(new(LayoutItemKind.FaultExit, i));
                 i += currentHandler.RethrowLength;
                 continue;
             }
 
             var rangeEnd = FindRangeEnd(i, end, block, currentHandler);
-            _items.Add(new LayoutInstructions(i, rangeEnd));
+            _items.Add(new(LayoutItemKind.Instructions, i, rangeEnd));
             _instructionCount += rangeEnd - i;
             i = rangeEnd;
         }
@@ -218,19 +218,19 @@ sealed class MethodLayoutBuilder
             var entry = _blocks.GetEntry(block);
             if (!_faultHandlers.TryGetValue(entry.Handler, out var handler))
             {
-                _items.Add(new LayoutCatch(entry.Handler, entry.CatchType));
-                _items.Add(new LayoutTryEnd());
+                _items.Add(new(LayoutItemKind.Catch, entry.Handler, CatchType: entry.CatchType));
+                _items.Add(new(LayoutItemKind.TryEnd));
                 continue;
             }
 
-            _items.Add(new LayoutFaultBegin(handler, _synchronizedBlocks.Contains(block)));
+            _items.Add(new(_synchronizedBlocks.Contains(block) ? LayoutItemKind.FinallyBegin : LayoutItemKind.FaultBegin, handler.Start, handler.End));
 
             _nestedHandlerCount++;
             if (IsTooMuch || !TryAdd(handler.Start, handler.End, _blocks.GetBlock(handler.Handler), handler))
                 return false;
 
             _nestedHandlerCount--;
-            _items.Add(new LayoutTryEnd());
+            _items.Add(new(LayoutItemKind.TryEnd));
         }
 
         return true;
