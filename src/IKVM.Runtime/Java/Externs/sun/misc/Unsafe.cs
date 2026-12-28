@@ -35,6 +35,9 @@ namespace IKVM.Java.Externs.sun.misc
             /// <param name="type"></param>
             public ArrayDelegateRef(RuntimeJavaType type)
             {
+                // until it is finished, an array type may still have the .NET type from when its elements were being compiled
+                type.Finish();
+
                 volatileGetter = new Lazy<Delegate>(() => CreateGetArrayVolatileDelegate(type), true);
                 volatilePutter = new Lazy<Delegate>(() => CreatePutArrayVolatileDelegate(type), true);
                 compareExchange = new Lazy<Delegate>(() => CreateCompareExchangeArrayDelegate(type), true);
@@ -2497,7 +2500,7 @@ namespace IKVM.Java.Externs.sun.misc
             return Expression.Lambda<Func<object[], long, object, object, object>>(
                 Expression.Call(
                     compareAndSwapArrayMethodInfo.MakeGenericMethod(tw.TypeAsTBD),
-                    Expression.Convert(p, tw.MakeArrayType(1).TypeAsTBD),
+                    Expression.Convert(p, RuntimeArrayJavaType.MakeArrayType(tw.TypeAsTBD, 1)),
                     i,
                     Expression.Convert(v, tw.TypeAsTBD),
                     Expression.Convert(e, tw.TypeAsTBD)),

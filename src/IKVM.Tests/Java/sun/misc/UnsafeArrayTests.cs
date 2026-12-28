@@ -36,6 +36,7 @@ namespace IKVM.Tests.Java.sun.misc
         [DataRow("testSubClassArrayAsClassArray")]
         [DataRow("testExactStringArray")]
         [DataRow("testObjectArrayOfArrays")]
+        [DataRow("testClassArrayOfArrays")]
         public void CanOperateOnArray(string name)
         {
             try

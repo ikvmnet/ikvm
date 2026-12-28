@@ -150,4 +150,14 @@ public final class UnsafeArrayTests {
         testObjectArrayReference(new String[2][], new String[1], new String[1], new String[1]);
     }
 
+    public static void testClassArrayOfArrays() {
+        TestClass[][] a = new TestClass[2][];
+        TestClass[] v1 = new TestClass[1];
+        TestClass[] v2 = new TestClass[1];
+        TestClass[] v3 = new TestSubClass[1];
+        testObjectArrayReference(a, v1, v2, v3);
+        U.putObjectVolatile((Object[]) a, offset(1), v2);
+        check(a[1] == v2, "putObjectVolatile should modify");
+    }
+
 }
