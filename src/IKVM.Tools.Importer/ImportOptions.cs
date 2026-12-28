@@ -146,6 +146,11 @@ namespace IKVM.Tools.Importer
         public bool StrictFinalFieldSemantics { get; set; } = false;
 
         /// <summary>
+        /// Compiles the methods with the second compiler, which is still being tried out.
+        /// </summary>
+        public bool UseCompiler2 { get; set; } = false;
+
+        /// <summary>
         /// List of warning Diagnostic types that should not issue warnings.
         /// </summary>
         public Diagnostic[]? NoWarn { get; set; }

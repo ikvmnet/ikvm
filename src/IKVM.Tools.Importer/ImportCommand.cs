@@ -192,6 +192,10 @@ namespace IKVM.Tools.Importer
                 aliases: ["-strictfinalfieldsemantics"],
                 description: " Don't allow final fields to be modified outside of initializer methods."));
 
+            Add(UseCompiler2Option = new Option<bool>(
+                aliases: ["-compiler2"],
+                description: "Compile the methods with the second compiler, which is still being tried out."));
+
             Add(PrivatePackageOption = new Option<string[]>(
                 aliases: ["-privatepackage"],
                 description: "Mark all classes with a package name starting with <prefix> as internal to the assembly."));
@@ -422,6 +426,8 @@ namespace IKVM.Tools.Importer
         public Option<bool> CompressResourcesOption { get; set; }
 
         public Option<bool> StrictFinalFieldSemanticsOption { get; set; }
+
+        public Option<bool> UseCompiler2Option { get; set; }
 
         public Option<string[]> PrivatePackageOption { get; set; }
 

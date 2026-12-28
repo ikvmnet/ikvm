@@ -148,6 +148,9 @@ namespace IKVM.Tools.Importer
             if (context.ParseResult.GetValueForOption(command.StrictFinalFieldSemanticsOption) is true)
                 options.StrictFinalFieldSemantics = true;
 
+            if (context.ParseResult.GetValueForOption(command.UseCompiler2Option) is true)
+                options.UseCompiler2 = true;
+
             if (context.ParseResult.GetValueForOption(command.PrivatePackageOption) is string[] _privatepackages)
                 options.PrivatePackages = AppendArray(options.PrivatePackages, _privatepackages);
 

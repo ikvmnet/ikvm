@@ -562,6 +562,9 @@ namespace IKVM.Tools.Importer
             if (options.StrictFinalFieldSemantics)
                 compilerOptions.codegenoptions |= CodeGenOptions.StrictFinalFieldSemantics;
 
+            if (options.UseCompiler2)
+                compilerOptions.codegenoptions |= CodeGenOptions.UseCompiler2;
+
             if (options.PrivatePackages != null)
                 foreach (var prefix in options.PrivatePackages)
                     ArrayAppend(ref compilerOptions.privatePackages, prefix);

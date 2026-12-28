@@ -4,6 +4,7 @@ using System.IO;
 using System.IO.Compression;
 using System.Linq;
 using System.Reflection.Metadata;
+using System.Reflection.Metadata.Ecma335;
 using System.Reflection.PortableExecutable;
 using System.Text.Json;
 using System.Threading;
@@ -318,6 +319,149 @@ namespace IKVM.Tools.Importer.Tests
 
             // an initializer that only stores zero does nothing, and is left out
             initialized.Should().BeEquivalentTo("CopiesConstant");
+        }
+
+        [TestMethod]
+        public async Task SecondCompilerIsOnlyUsedWithItsOption()
+        {
+            // javac writes the code of the finally block twice. The first compiler makes one block of it again, the second one doesn't
+            var j = CompileInitializedClass("static int x; static int f() { try { return x; } finally { x = 1; } }");
+
+            async Task<ExceptionRegionKind> ImportAsync(params string[] options)
+            {
+                var (ret, diagnostics) = await ImportWithDiagnosticsAsync(j, options);
+                ret.Should().Be(0);
+                diagnostics.Should().BeEmpty();
+
+                using var pe = new PEReader(File.OpenRead(Path.ChangeExtension(j, ".dll")));
+                var md = pe.GetMetadataReader();
+                var method = md.MethodDefinitions.Select(md.GetMethodDefinition).Single(i => md.GetString(i.Name) == "f");
+                return pe.GetMethodBody(method.RelativeVirtualAddress).ExceptionRegions.Single().Kind;
+            }
+
+            (await ImportAsync()).Should().Be(ExceptionRegionKind.Finally);
+            (await ImportAsync("-compiler2")).Should().Be(ExceptionRegionKind.Fault);
+        }
+
+        [TestMethod]
+        [DataRow(new string[0])]
+        [DataRow(new[] { "-compiler2" })]
+        public async Task EmptyHandlerHasRoomForException(string[] options)
+        {
+            var j = CompileInitializedClass("static void g() throws InterruptedException { } static void f() { try { g(); } catch (InterruptedException e) { } }");
+            var (ret, _) = await ImportWithDiagnosticsAsync(j, options);
+            ret.Should().Be(0);
+
+            using var pe = new PEReader(File.OpenRead(Path.ChangeExtension(j, ".dll")));
+            var md = pe.GetMetadataReader();
+            var method = md.MethodDefinitions.Select(md.GetMethodDefinition).Single(i => md.GetString(i.Name) == "f");
+            pe.GetMethodBody(method.RelativeVirtualAddress).MaxStack.Should().BeGreaterThan(0);
+        }
+
+        [TestMethod]
+        [DataRow(new string[0])]
+        [DataRow(new[] { "-compiler2" })]
+        public async Task CallsAreReplacedByMapXml(string[] options)
+        {
+            // the instruction names Derived, although the method is declared by Base
+            var c = new InMemoryCompiler([new InMemoryCodeUnit("test.Calls", """
+                package test;
+                public class Calls {
+                    static class Base { static String inherited() { return ""; } }
+                    static class Derived extends Base { }
+                    static Object call() { return Derived.inherited(); }
+                    static Object create() { return new Derived(); }
+                }
+                """)]);
+            c.Compile();
+            var j = Path.Combine(Path.GetTempPath(), Guid.NewGuid().ToString("n") + ".jar");
+            c.WriteJar(j);
+
+            var map = Path.ChangeExtension(j, ".xml");
+            File.WriteAllText(map, """
+                <root xmlns="http://ikvm.net/schemas/mapxml">
+                    <assembly>
+                        <class name="test.Calls">
+                            <method name="call" sig="()Ljava.lang.Object;">
+                                <replace-method-call class="test.Calls$Derived" name="inherited" sig="()Ljava.lang.String;">
+                                    <code><ldstr value="instead of the call" /></code>
+                                </replace-method-call>
+                            </method>
+                            <method name="create" sig="()Ljava.lang.Object;">
+                                <replace-method-call class="test.Calls$Derived" name="&lt;init&gt;" sig="()V">
+                                    <code><ldstr value="instead of the object" /></code>
+                                </replace-method-call>
+                            </method>
+                        </class>
+                    </assembly>
+                </root>
+                """);
+
+            var (ret, _) = await ImportWithDiagnosticsAsync(j, [$"-remap:{map}", .. options]);
+            ret.Should().Be(0);
+
+            using var pe = new PEReader(File.OpenRead(Path.ChangeExtension(j, ".dll")));
+            var md = pe.GetMetadataReader();
+            var strings = new List<string>();
+            for (var i = MetadataTokens.UserStringHandle(1); i.IsNil == false; i = md.GetNextHandle(i))
+                strings.Add(md.GetUserString(i));
+
+            strings.Should().Contain("instead of the call").And.Contain("instead of the object");
+        }
+
+        [TestMethod]
+        [DataRow(new string[0])]
+        [DataRow(new[] { "-compiler2" })]
+        public async Task BodyOfMapXmlCanEndWithExceptionBlock(string[] options)
+        {
+            var j = CompileInitializedClass("static void f() { }");
+            var map = Path.ChangeExtension(j, ".xml");
+            File.WriteAllText(map, """
+                <root xmlns="http://ikvm.net/schemas/mapxml">
+                    <assembly>
+                        <class name="test.Initialized">
+                            <method name="f" sig="()V">
+                                <body>
+                                    <exceptionBlock>
+                                        <try><ldnull /><throw /></try>
+                                        <catch class="java.lang.RuntimeException"><throw /></catch>
+                                    </exceptionBlock>
+                                </body>
+                            </method>
+                        </class>
+                    </assembly>
+                </root>
+                """);
+
+            var (ret, _) = await ImportWithDiagnosticsAsync(j, [$"-remap:{map}", .. options]);
+            ret.Should().Be(0);
+
+            // the block is left with a branch to the place after it, so something has to be there
+            using var pe = new PEReader(File.OpenRead(Path.ChangeExtension(j, ".dll")));
+            var md = pe.GetMetadataReader();
+            var method = md.MethodDefinitions.Select(md.GetMethodDefinition).Single(i => md.GetString(i.Name) == "f");
+            var body = pe.GetMethodBody(method.RelativeVirtualAddress);
+            var region = body.ExceptionRegions.Single();
+            body.GetILReader().Length.Should().BeGreaterThan(region.HandlerOffset + region.HandlerLength);
+        }
+
+        [TestMethod]
+        [DataRow(new string[0])]
+        [DataRow(new[] { "-compiler2" })]
+        public async Task StaticInitializerThatReturnsIntIsOnlyReported(string[] options)
+        {
+            var builder = new ClassFileBuilder(new ClassFormatVersion(49, 0), AccessFlag.Public | AccessFlag.Super, "test/BadInitializer", "java/lang/Object");
+            var code = new IKVM.ByteCode.Buffers.BlobBuilder();
+            new CodeBuilder(code).Iconst0().Ireturn();
+            builder.AddMethod(AccessFlag.Static, "<clinit>", "()V", new AttributeTableBuilder(builder.Constants).Code(1, 0, code, e => { }, null));
+
+            var buffer = new IKVM.ByteCode.Buffers.BlobBuilder();
+            builder.Serialize(buffer);
+
+            // the static initializer is verified once before the method exists
+            var (ret, diagnostics) = await ImportWithDiagnosticsAsync(WriteJar(new() { ["test/BadInitializer.class"] = buffer.ToArray() }), options);
+            ret.Should().Be(0);
+            diagnostics.Should().ContainSingle(i => i.Id == 119).Which.Args.Should().Contain("test.BadInitializer.<clinit>()V");
         }
 
         [TestMethod]
