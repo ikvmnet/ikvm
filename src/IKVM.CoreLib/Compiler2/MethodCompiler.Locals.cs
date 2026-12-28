@@ -1,0 +1,148 @@
+﻿using System.Reflection.Metadata;
+
+using IKVM.CoreLib.CodeAnalysis;
+using IKVM.CoreLib.Collections;
+using IKVM.CoreLib.Compiler;
+
+namespace IKVM.CoreLib.Compiler2;
+
+/// <remarks>
+/// <para>
+/// Local variables: each CIL variable gets its place when it is used for the first time, an argument or a local variable of .NET. Those with
+/// the same origin and type share a local variable, because they are never in use at the same time. Code that isn't optimized keeps all local
+/// variables in its stack frame, and a stack overflow ends the process.
+/// </para>
+/// </remarks>
+partial class MethodCompiler<TCompilerSystem, TCompilingClass, TJvmVerifierSystem, TJvmLinkerSystem, TJvmType, TJvmMember, TJvmField, TJvmMethod, TCodeEmitter, TClrType, TClrField, TClrMethod, TLabel, TLocal>
+{
+
+    /// <summary>
+    /// A local variable of .NET.
+    /// </summary>
+    /// <param name="Origin">What the CIL variables that use it are in the Java code.</param>
+    /// <param name="Type"></param>
+    /// <param name="Local"></param>
+    readonly record struct SharedLocal(VariableOrigin Origin, TClrType Type, TLocal Local);
+
+    readonly ArrayBuilder<SharedLocal> _sharedLocals = new();
+
+    /// <summary>
+    /// For each CIL variable the position of its local variable in <see cref="_sharedLocals"/>, beginning with 1, or 0 if it has none yet.
+    /// </summary>
+    readonly ArrayBuilder<int> _localNumbers = new();
+
+    /// <summary>
+    /// Writes the store of the topmost value in a local variable of the Java code. If no instruction loads it, the value is dropped.
+    /// </summary>
+    /// <param name="type">The type of the value.</param>
+    /// <param name="variable"></param>
+    void CompileLocalStore(VerificationType<TJvmType> type, CilVariable variable)
+    {
+        if (_variables.GetLoadCount(variable) == 0)
+            variable = _types.GetKind(type) == JvmTypeKind.Null ? _variables.FindVariableToClear(variable) : CilVariable.None;
+
+        PopInto(type, variable);
+    }
+
+    /// <summary>
+    /// Writes iinc.
+    /// </summary>
+    /// <param name="variable"></param>
+    /// <param name="increment"></param>
+    void CompileIncrement(CilVariable variable, int increment)
+    {
+        if (_variables.GetLoadCount(variable) == 0)
+            return;
+
+        EmitLoad(variable);
+        _il.EmitLdc_I4(increment);
+        _il.Emit(ILOpCode.Add);
+        EmitStore(variable);
+    }
+
+    /// <summary>
+    /// Writes an instruction that loads the value of a CIL variable.
+    /// </summary>
+    /// <param name="variable"></param>
+    void EmitLoad(CilVariable variable)
+    {
+        if (_variables.IsArgument(variable, out var argumentIndex))
+            _il.EmitLdarg(argumentIndex);
+        else
+            _il.Emit(ILOpCode.Ldloc, GetLocal(variable));
+    }
+
+    /// <summary>
+    /// Writes an instruction that pops a value into a CIL variable.
+    /// </summary>
+    /// <param name="variable"></param>
+    void EmitStore(CilVariable variable)
+    {
+        if (_variables.IsArgument(variable, out var argumentIndex))
+            _il.EmitStarg(argumentIndex);
+        else
+            _il.Emit(ILOpCode.Stloc, GetLocal(variable));
+    }
+
+    /// <summary>
+    /// Gets the local variable that a CIL variable becomes.
+    /// </summary>
+    /// <param name="variable">A variable that isn't an argument.</param>
+    /// <returns></returns>
+    TLocal GetLocal(CilVariable variable)
+    {
+        variable = _variables.GetRepresentative(variable);
+        if (variable.Number >= _localNumbers.Count)
+            _localNumbers.AddDefault(variable.Number + 1 - _localNumbers.Count);
+
+        ref var number = ref _localNumbers[variable.Number];
+        if (number == 0)
+            number = FindOrDeclareLocal(_variables.GetOrigin(variable), GetLocalType(_variables.GetType(variable))) + 1;
+
+        return _sharedLocals[number - 1].Local;
+    }
+
+    /// <summary>
+    /// Gets the local variable for an origin and a type. It is declared if there is none yet.
+    /// </summary>
+    /// <param name="origin"></param>
+    /// <param name="type"></param>
+    /// <returns></returns>
+    TLocal GetSharedLocal(VariableOrigin origin, TClrType type) => _sharedLocals[FindOrDeclareLocal(origin, type)].Local;
+
+    /// <summary>
+    /// Finds the position of a local variable in <see cref="_sharedLocals"/>. It is declared if there is none yet.
+    /// </summary>
+    /// <param name="origin"></param>
+    /// <param name="type"></param>
+    /// <returns></returns>
+    int FindOrDeclareLocal(VariableOrigin origin, TClrType type)
+    {
+        for (var i = 0; i < _sharedLocals.Count; i++)
+            if (_sharedLocals[i].Origin == origin && _il.IsSameType(_sharedLocals[i].Type, type))
+                return i;
+
+        _sharedLocals.Add(new(origin, type, _il.DeclareLocal(type)));
+        return _sharedLocals.Count - 1;
+    }
+
+    /// <summary>
+    /// Gets a local variable for a value that is only needed for a few instructions.
+    /// </summary>
+    /// <param name="type"></param>
+    /// <returns></returns>
+    TLocal GetTemporary(TClrType type) => GetSharedLocal(new(VariableOriginKind.Temporary), type);
+
+    /// <summary>
+    /// Gets the type of a local variable for values of a type.
+    /// </summary>
+    /// <param name="type"></param>
+    /// <returns></returns>
+    TClrType GetLocalType(VerificationType<TJvmType> type) => _types.GetKind(type) switch
+    {
+        JvmTypeKind.Object => _system.TypeAsLocalOrStackType(_types.GetAccessibleClass(_types.GetClass(type))),
+        >= JvmTypeKind.Int and <= JvmTypeKind.Double => _system.TypeAsLocalOrStackType(_types.ToComputationalType(type).Type!),
+        _ => _system.GetCoreType(CoreType.Object),
+    };
+
+}

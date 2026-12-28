@@ -17,8 +17,8 @@ namespace IKVM.CoreLib.Compiler;
 /// </para>
 /// <para>
 /// The methods of the class share these. A <c>Get</c> member returns what the class has already, or defines it. A
-/// <c>Define</c> member defines something new each time, so the compiler notes the result in a value of
-/// <see cref="GetValue"/> if other code can use it too.
+/// <c>Define</c> member defines something new each time, so the compiler has to note the result if other code can use it
+/// too. The existing compiler does that in a value of <see cref="GetValue"/>.
 /// </para>
 /// </remarks>
 /// <typeparam name="TJvmType">The representation of a JVM type.</typeparam>

@@ -1,0 +1,491 @@
+﻿using System;
+using System.Collections.Generic;
+using System.Reflection.Metadata;
+
+using IKVM.ByteCode;
+using IKVM.ByteCode.Decoding;
+using IKVM.CoreLib.CodeAnalysis;
+using IKVM.CoreLib.Compiler;
+
+namespace IKVM.CoreLib.Compiler2;
+
+/// <remarks>
+/// <para>
+/// The body of a method: its arguments, the order of its instructions, its try blocks with their handlers, and what a debugger or a stack
+/// trace needs.
+/// </para>
+/// </remarks>
+partial class MethodCompiler<TCompilerSystem, TCompilingClass, TJvmVerifierSystem, TJvmLinkerSystem, TJvmType, TJvmMember, TJvmField, TJvmMethod, TCodeEmitter, TClrType, TClrField, TClrMethod, TLabel, TLocal>
+{
+
+    /// <summary>
+    /// The scopes of the source's variables, or <c>null</c> if there is no debugger that shows them.
+    /// </summary>
+    LocalVariableScopes<TJvmVerifierSystem, TJvmType>? _scopes;
+
+    /// <summary>
+    /// The scopes that the current instruction is in, the outer ones first.
+    /// </summary>
+    readonly List<LocalVariableScope> _openScopes = [];
+
+    /// <summary>
+    /// The lines of the source. There are none if neither a debugger nor a stack trace needs those of the method.
+    /// </summary>
+    readonly LineNumberLookup _lines = new();
+
+    /// <summary>
+    /// The index of the item of the layout that is being written.
+    /// </summary>
+    int _layoutIndex;
+
+    /// <summary>
+    /// The first instruction of the range that is being written. No try block begins or ends between it and the current one.
+    /// </summary>
+    int _rangeStart;
+
+    /// <summary>
+    /// The index after the last instruction of the range.
+    /// </summary>
+    int _rangeEnd;
+
+    /// <summary>
+    /// Gets whether .NET locks another object for a synchronized method than Java, so that the method has to do it itself: a static one locks
+    /// the java.lang.Class of its class.
+    /// </summary>
+    bool LocksClass => _analysis.Method.IsStatic && _analysis.Method.IsSynchronized;
+
+    /// <summary>
+    /// Writes the method.
+    /// </summary>
+    void CompileBody()
+    {
+        if (_options.EmitsSymbols)
+            EmitFirstLine();
+
+        StoreArguments();
+
+        if (LocksClass)
+            CompileLocked();
+        else
+            CompileItems();
+
+        EndScopes(0);
+
+        if (_hasReturnLabel)
+            EmitSharedReturn();
+
+        // The generator leaves every block with a branch to the place after it. That is never reached, but there has to be an instruction.
+        var needsBranchTarget = !_hasReturnLabel && (LocksClass || _layout.Items[_layout.Items.Count - 1] is LayoutTryEnd);
+
+        // The generators of .NET 8 and of ikvmc compute the size of the stack from what is pushed, and forget the exception that a catch handler
+        // only drops. With ldnull they count one value.
+        var needsStackSize = _dropsUnmappedException && !PushesValue();
+
+        if (needsBranchTarget || needsStackSize)
+        {
+            _il.Emit(ILOpCode.Ldnull);
+            _il.Emit(ILOpCode.Throw);
+        }
+    }
+
+    /// <summary>
+    /// Gets whether one of the instructions that have been written pushes a value, so that every generator computes a stack size of at least 1.
+    /// </summary>
+    /// <returns></returns>
+    bool PushesValue()
+    {
+        // the last instructions of a fault handler, which load and throw the exception, belong to no range, because an endfinally replaces them
+        foreach (var item in _layout.Items)
+            if (item is LayoutInstructions(var start, var end))
+                for (var i = start; i < end; i++)
+                    if (_analysis[i].IsReachable && PushesValue(i))
+                        return true;
+
+        return false;
+    }
+
+    /// <summary>
+    /// Gets whether the CIL of an instruction pushes a value. The load of an object whose constructor hasn't been called yet doesn't.
+    /// </summary>
+    /// <param name="index"></param>
+    /// <returns></returns>
+    bool PushesValue(int index)
+    {
+        if (_code[index].LoadsLocal)
+            return _variables.IsOnEvaluationStack(_analysis.GetOutgoingStack(index).Top.Type);
+
+        return _code[index].OpCode is OpCode.AconstNull or OpCode.Ldc or OpCode.GetStatic;
+    }
+
+    #region Arguments
+
+    /// <summary>
+    /// Finds the parameters whose arguments have to be converted before the code can work with them.
+    /// </summary>
+    void FindConvertedParameters()
+    {
+        // in the methods of a ghost interface, "this" is the address of a value with the object in it
+        if (!_analysis.Method.IsStatic && _system.IsGhost(_currentClass))
+            _variables.SetConverted(0);
+
+        for (var i = 0; i < _parameterTypes.Length; i++)
+            if (_system.IsUnloadable(_parameterTypes[i]) || NeedsConversionFromSignature(_parameterTypes[i]))
+                _variables.SetConverted(FirstParameterIndex + i);
+    }
+
+    /// <summary>
+    /// Gets the index of the argument for the first parameter. In an instance method "this" comes before it.
+    /// </summary>
+    int FirstParameterIndex => _analysis.Method.IsStatic ? 0 : 1;
+
+    /// <summary>
+    /// Stores the arguments that can't stay where they are, if the code uses them.
+    /// </summary>
+    void StoreArguments()
+    {
+        for (var i = 0; i < _variables.ParameterCount; i++)
+        {
+            var variable = CilVariable.FromParameter(i);
+            if (_variables.GetLoadCount(variable) == 0 || _variables.IsArgument(variable, out _))
+                continue;
+
+            _il.EmitLdarg(i);
+            ConvertParameter(i);
+            EmitStore(variable);
+        }
+    }
+
+    /// <summary>
+    /// Writes what brings an argument of the method into the form that Java code works with.
+    /// </summary>
+    /// <param name="index">The index of the argument. "This" is the first one.</param>
+    void ConvertParameter(int index)
+    {
+        if (index < FirstParameterIndex)
+        {
+            if (_system.IsGhost(_currentClass))
+                _il.Emit(ILOpCode.Ldfld, _system.GetGhostRefField(_currentClass));
+
+            return;
+        }
+
+        // the class loader of the caller may have found another class with the name of one that can't be loaded here
+        var type = _parameterTypes[index - FirstParameterIndex];
+        if (_system.IsUnloadable(type))
+            EmitDynamicCast(_il, type);
+        else
+            _system.EmitConvSignatureTypeToStackType(type, _il);
+    }
+
+    #endregion
+
+    #region Layout
+
+    /// <summary>
+    /// Writes the instructions of a static synchronized method.
+    /// </summary>
+    void CompileLocked()
+    {
+        var lockedClass = _variables.AddWithValue(new(VariableOriginKind.LockedClass), VerificationType<TJvmType>.Top);
+        _system.EmitClassLiteral(_currentClass, _il);
+        _il.Emit(ILOpCode.Dup);
+        EmitStore(lockedClass);
+        EmitCall(HelperMethod.MonitorEnter);
+
+        _il.BeginExceptionBlock();
+        CompileItems();
+        _il.BeginFinallyBlock();
+        EmitLoad(lockedClass);
+        EmitCall(HelperMethod.MonitorExit);
+        _il.Emit(ILOpCode.Endfinally);
+        _il.EndExceptionBlock();
+    }
+
+    /// <summary>
+    /// Writes the instructions in the order of the layout, with the borders of the try blocks.
+    /// </summary>
+    void CompileItems()
+    {
+        for (_layoutIndex = 0; _layoutIndex < _layout.Items.Count; _layoutIndex++)
+            switch (_layout.Items[_layoutIndex])
+            {
+                case LayoutInstructions(var start, var end):
+                    CompileInstructions(start, end);
+                    break;
+                case LayoutTryBegin(var index):
+                    MarkInstruction(index);
+                    _il.BeginExceptionBlock();
+                    break;
+                case LayoutCatch(var handler, var catchType):
+                    CompileCatch(handler, catchType);
+                    break;
+                case LayoutFaultBegin(var handler, var isFinally):
+                    BeginFaultHandler(handler, isFinally);
+                    break;
+                case LayoutFaultExit(var index):
+                    EndFaultHandler(index);
+                    break;
+                case LayoutTryEnd:
+                    _il.EndExceptionBlock();
+                    break;
+                default:
+                    throw new InvalidOperationException();
+            }
+    }
+
+    /// <summary>
+    /// Writes a range of instructions that no try block begins or ends in.
+    /// </summary>
+    /// <param name="start"></param>
+    /// <param name="end"></param>
+    void CompileInstructions(int start, int end)
+    {
+        (_rangeStart, _rangeEnd) = (start, end);
+        var combineEnd = start;
+        for (var i = start; i < end;)
+        {
+            // something else than the instruction before leads here
+            if (i == start || IsMergePoint(i))
+                EnterInstruction(i);
+
+            // the instructions that may be combined have all been written
+            if (i >= combineEnd)
+                combineEnd = FindCombineEnd(i, end);
+
+            EmitLine(_code[i].Offset);
+            EmitScopes(_code[i].Offset);
+            i += CompileNext(i, combineEnd);
+
+            // what comes next is entered like the target of a branch, so the values on the stack have to be where it expects them
+            if (_code[i - 1].CanFallThrough && (i == end || IsMergePoint(i)))
+                FallThroughTo(i);
+
+            // skip what is never executed
+            while (i < end && !_analysis[i].IsReachable)
+                i++;
+        }
+    }
+
+    /// <summary>
+    /// Gets whether several control flow paths lead to an instruction.
+    /// </summary>
+    /// <param name="index"></param>
+    /// <returns></returns>
+    bool IsMergePoint(int index) => _analysis[index].MergePoint != null && index != _removedMergePoint;
+
+    /// <summary>
+    /// Finds the end of the instructions that may be combined with one: nothing leads between them, and none of them has operands which have
+    /// to be converted first.
+    /// </summary>
+    /// <param name="index"></param>
+    /// <param name="end"></param>
+    /// <returns></returns>
+    int FindCombineEnd(int index, int end)
+    {
+        var next = index + 1;
+        while (next < end && _analysis[next].MergePoint == null && _analysis[next].ConversionCount == 0)
+            next++;
+
+        return next;
+    }
+
+    /// <summary>
+    /// Writes an instruction, or several that .NET can execute as one.
+    /// </summary>
+    /// <param name="index"></param>
+    /// <param name="combineEnd">The index after the last instruction that may be combined with this one.</param>
+    /// <returns>How many instructions have been written.</returns>
+    int CompileNext(int index, int combineEnd)
+    {
+        // a finally handler releases the lock instead of this instruction and the monitorexit after it
+        if (_layout.RemovedReleases.Contains(index))
+            return 2;
+
+        // the value has never come here
+        if (IsStackValueDropped(index))
+            return 1;
+
+        // if one of the instructions throws, the stack trace must have its line
+        var count = 1;
+        while (count < MaxPatternLength && index + count < combineEnd && _code[index + count].Offset < _lines.EndOffset)
+            count++;
+
+        if (TryCombine(index, index + count) is > 0 and var combinedCount)
+            return combinedCount;
+
+        CompileInstruction(index);
+        return 1;
+    }
+
+    #endregion
+
+    #region Exception handlers
+
+    /// <summary>
+    /// Writes a catch handler. It only stores the exception for the handler of the Java code, which is ordinary code elsewhere, and leaves the
+    /// try block.
+    /// </summary>
+    /// <param name="handler">The index of the first instruction of the handler.</param>
+    /// <param name="catchType">The index of the constant for the class of exceptions, or 0 if all are caught.</param>
+    void CompileCatch(int handler, int catchType)
+    {
+        var type = catchType == 0 ? _system.TypeOfJavaLangThrowable : _classFile.GetConstantPoolClassType(catchType);
+        var isDropped = IsStackValueDropped(handler);
+        BeginCatchBlock(type, isDropped);
+        if (isDropped)
+            _il.Emit(ILOpCode.Pop);
+        else
+            EmitStore(_map.GetStackValues(_analysis[handler].MergePoint!)[0]);
+
+        _il.Emit(ILOpCode.Leave, GetLabel(handler));
+    }
+
+    /// <summary>
+    /// Begins a fault or finally handler. Its instructions follow.
+    /// </summary>
+    /// <param name="handler"></param>
+    /// <param name="isFinally"></param>
+    void BeginFaultHandler(FaultHandler handler, bool isFinally)
+    {
+        ClearLabels(handler.Start, handler.End);
+        _omittedExceptionCount = handler.KeepsExceptionOnStack ? 1 : 0;
+
+        if (isFinally)
+            _il.BeginFinallyBlock();
+        else
+            _il.BeginFaultBlock();
+    }
+
+    /// <summary>
+    /// Writes the end of a fault or finally handler. .NET throws the exception again.
+    /// </summary>
+    /// <param name="index">The index of the instruction with which the Java code does it.</param>
+    void EndFaultHandler(int index)
+    {
+        EnterInstruction(index);
+        EmitLine(_code[index].Offset);
+        EmitScopes(_code[index].Offset);
+        KeepThisAlive(index);
+        _il.Emit(ILOpCode.Endfinally);
+        _omittedExceptionCount = 0;
+    }
+
+    #endregion
+
+    #region Lines
+
+    /// <summary>
+    /// Finds out whether the lines of the method are needed, and prepares <see cref="_lines"/>.
+    /// </summary>
+    void ResetLines()
+    {
+        // if nothing can throw, no stack trace ever contains one of the lines
+        var needsLines = _options.EmitsSymbols || _options.EmitsStackTraceInfo && CanThrow();
+        _lines.Begin(needsLines ? _analysis.Method.LineNumberTable : LineNumberTable.Empty);
+    }
+
+    /// <summary>
+    /// Gets whether an instruction of the method can throw an exception, so that a stack trace may contain one of its lines.
+    /// </summary>
+    /// <returns></returns>
+    bool CanThrow()
+    {
+        for (var i = 0; i < _code.Count; i++)
+            if (_analysis[i].IsReachable && CanThrow(i))
+                return true;
+
+        return false;
+    }
+
+    /// <summary>
+    /// Gets whether an instruction can throw an exception.
+    /// </summary>
+    /// <param name="index"></param>
+    /// <returns></returns>
+    bool CanThrow(int index)
+    {
+        ref readonly var instruction = ref _code[index];
+        return instruction.OpCode switch
+        {
+            OpCode.Ldc => !instruction.IsNumericConstant && !IsString(instruction),
+            OpCode.GetField => !IsThis(_analysis.GetIncomingStack(index)[0]) || !IsSimpleFieldAccess(instruction),
+            OpCode.PutField => !IsThis(_analysis.GetIncomingStack(index)[1]) || !IsSimpleFieldAccess(instruction),
+            OpCode.GetStatic or OpCode.PutStatic => !IsSimpleFieldAccess(instruction),
+            _ when instruction.IsBranch || instruction.IsSwitch || instruction.IsReturn => false,
+            _ => !instruction.AffectsOnlyFrame,
+        };
+    }
+
+    /// <summary>
+    /// Writes the first line of the method. Visual Studio can only step into a method if its first instruction has a line, and the method may
+    /// begin with something that the Java code doesn't contain.
+    /// </summary>
+    void EmitFirstLine()
+    {
+        // if the first instruction has no line, it gets that of the next one which has
+        _lines.MoveTo(0);
+        while (_lines.Line == -1 && _lines.EndOffset != int.MaxValue)
+            _lines.MoveTo(_lines.EndOffset);
+
+        if (_lines.Line != -1)
+            _il.SetLineNumber(_lines.Line);
+    }
+
+    /// <summary>
+    /// Writes which line an instruction belongs to, if it is another one than before.
+    /// </summary>
+    /// <param name="offset">The bytecode offset of the instruction.</param>
+    void EmitLine(int offset)
+    {
+        if (_lines.MoveTo(offset))
+            _il.SetLineNumber(_lines.Line);
+    }
+
+    #endregion
+
+    #region Scopes
+
+    /// <summary>
+    /// Gives the local variables their names, if there is a debugger that shows them.
+    /// </summary>
+    void FindScopes() => _scopes = _options.EmitsSymbols && _analysis.Method.LocalVariableTable.Count > 0 ? new(_analysis, _variables, _map) : null;
+
+    /// <summary>
+    /// Ends the scope blocks that an instruction isn't in, and begins the others.
+    /// </summary>
+    /// <param name="offset">The bytecode offset of the instruction.</param>
+    void EmitScopes(int offset)
+    {
+        if (_scopes == null)
+            return;
+
+        // Scope blocks have to be nested. The ranges in the class file needn't be, so sometimes a block ends and begins again at the same place.
+        var scopes = _scopes.GetScopesAt(offset);
+        var common = 0;
+        while (common < _openScopes.Count && common < scopes.Count && _openScopes[common] == scopes[common])
+            common++;
+
+        EndScopes(common);
+        for (var i = common; i < scopes.Count; i++)
+        {
+            _il.BeginScope();
+            _il.SetLocalName(GetLocal(scopes[i].Variable), _classFile.GetConstantPoolUtf8String(new((ushort)scopes[i].NameConstant)));
+            _openScopes.Add(scopes[i]);
+        }
+    }
+
+    /// <summary>
+    /// Ends the inner scope blocks until only a number of them is left.
+    /// </summary>
+    /// <param name="count"></param>
+    void EndScopes(int count)
+    {
+        for (var i = _openScopes.Count; i > count; i--)
+            _il.EndScope();
+
+        _openScopes.RemoveRange(count, _openScopes.Count - count);
+    }
+
+    #endregion
+
+}
