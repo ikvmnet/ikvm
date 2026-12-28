@@ -81,7 +81,7 @@ namespace IKVM.Reflection.Writer
         /// <param name="fileKind">The kind of image to write.</param>
         /// <param name="portableExecutableKind">The nature of the code in the image.</param>
         /// <param name="imageFileMachine">The platform the image targets.</param>
-        /// <param name="nativeResources">The unmanaged resources to place in the image.</param>
+        /// <param name="nativeResources">The unmanaged resources to place in the image, or <see langword="null"/> if it has none.</param>
         /// <param name="entryPoint">The entry point of the image, or <see langword="null"/> if it has none.</param>
         internal static void WriteModule(StrongNameKeyPair keyPair, byte[] publicKey, IKVM.Reflection.Emit.ModuleBuilder module, IKVM.Reflection.Emit.PEFileKinds fileKind, PortableExecutableKinds portableExecutableKind, ImageFileMachine imageFileMachine, ModuleResourceSectionBuilder nativeResources, MethodInfo entryPoint) =>
             WriteModule(keyPair, publicKey, module, fileKind, portableExecutableKind, imageFileMachine, nativeResources, entryPoint, null, null, null, null);
@@ -96,7 +96,7 @@ namespace IKVM.Reflection.Writer
         /// <param name="fileKind">The kind of image to write.</param>
         /// <param name="portableExecutableKind">The nature of the code in the image.</param>
         /// <param name="imageFileMachine">The platform the image targets.</param>
-        /// <param name="nativeResources">The unmanaged resources to place in the image.</param>
+        /// <param name="nativeResources">The unmanaged resources to place in the image, or <see langword="null"/> if it has none.</param>
         /// <param name="entryPoint">The entry point of the image, or <see langword="null"/> if it has none.</param>
         /// <param name="peFileName">The file name of the image, or <see langword="null"/> to use the module's fully qualified name.</param>
         /// <param name="peStream">The stream that receives the image, or <see langword="null"/> to create the file named by <paramref name="peFileName"/>.</param>
@@ -139,7 +139,7 @@ namespace IKVM.Reflection.Writer
         /// <param name="fileKind">The kind of image to write.</param>
         /// <param name="portableExecutableKind">The nature of the code in the image.</param>
         /// <param name="imageFileMachine">The platform the image targets.</param>
-        /// <param name="nativeResources">The unmanaged resources to place in the image.</param>
+        /// <param name="nativeResources">The unmanaged resources to place in the image, or <see langword="null"/> if it has none.</param>
         /// <param name="entryPoint">The entry point of the image, or <see langword="null"/> if it has none.</param>
         /// <param name="peFileName">The file name of the image, used to derive the PDB file name.</param>
         /// <param name="peStream">The stream that receives the image.</param>
@@ -250,7 +250,7 @@ namespace IKVM.Reflection.Writer
                 rootBuilder,
                 module.ILStream,
                 managedResources: module.ResourceStream,
-                nativeResources: nativeResources.Count > 0 ? nativeResources : null,
+                nativeResources: nativeResources is { Count: > 0 } ? nativeResources : null,
                 debugDirectoryBuilder: debugBuilder,
                 strongNameSignatureSize: strongNameSignatureSize,
                 entryPoint: entryPoint != null ? (MethodDefinitionHandle)MetadataTokens.EntityHandle(entryPoint.GetCurrentToken()) : default,
