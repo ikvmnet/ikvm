@@ -1,5 +1,6 @@
 ﻿using System.Collections.Generic;
 
+using IKVM.ByteCode.Decoding;
 using IKVM.CoreLib.CodeAnalysis;
 
 namespace IKVM.CoreLib.Compiler2;
@@ -37,15 +38,17 @@ sealed class LocalVariableScopes<TJvmVerifierSystem, TJvmType>
     /// </summary>
     /// <param name="analysis"></param>
     /// <param name="variables">The CIL variables of the method. Those that a debugger shows get a name.</param>
-    public LocalVariableScopes(MethodAnalysis analysis, CilVariables<TJvmVerifierSystem, TJvmType> variables)
+    /// <param name="table">The LocalVariableTable attribute of the method.</param>
+    /// <param name="isStatic">Whether the method is static.</param>
+    public LocalVariableScopes(MethodAnalysis analysis, CilVariables<TJvmVerifierSystem, TJvmType> variables, LocalVariableTable table, bool isStatic)
     {
         _analysis = analysis;
         _code = analysis.Code;
         _variables = variables;
 
         // "this" has a name without a local variable
-        foreach (var entry in analysis.Method.LocalVariableTable)
-            if (entry.Slot > 0 || analysis.Method.IsStatic)
+        foreach (var entry in table)
+            if (entry.Slot > 0 || isStatic)
                 _scopes.Add(new(entry.StartPc, entry.StartPc + entry.Length, entry.Slot, entry.Name.Slot));
 
         _scopes.Sort(static (first, second) => (first.StartOffset, -first.EndOffset).CompareTo((second.StartOffset, -second.EndOffset)));

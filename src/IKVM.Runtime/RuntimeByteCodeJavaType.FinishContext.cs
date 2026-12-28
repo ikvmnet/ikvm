@@ -53,7 +53,7 @@ namespace IKVM.Runtime
 {
 
     using Compiler = Compiler<RuntimeJvmTypeSystem, RuntimeByteCodeJavaType.FinishContext, RuntimeJvmTypeSystem, RuntimeJvmTypeSystem, RuntimeJavaType, RuntimeJavaMember, RuntimeJavaField, RuntimeJavaMethod, CodeEmitter, Type, FieldInfo, MethodBase>;
-    using MethodCompiler = IKVM.CoreLib.Compiler2.MethodCompiler<RuntimeJvmTypeSystem, RuntimeByteCodeJavaType.FinishContext, RuntimeJvmTypeSystem, RuntimeJvmTypeSystem, RuntimeJavaType, RuntimeJavaMember, RuntimeJavaField, RuntimeJavaMethod, CodeEmitter, Type, FieldInfo, MethodBase, CodeEmitterLabel, CodeEmitterLocal<Type>>;
+    using MethodCompiler = IKVM.CoreLib.Compiler2.MethodCompiler<RuntimeJvmTypeSystem, RuntimeByteCodeJavaType.FinishContext, RuntimeJvmTypeSystem, RuntimeJvmTypeSystem, RuntimeJvmTypeSystem, RuntimeJvmClass, RuntimeJvmClassMethod, RuntimeJavaType, RuntimeJavaMember, RuntimeJavaField, RuntimeJavaMethod, CodeEmitter, Type, FieldInfo, MethodBase, CodeEmitterLabel, CodeEmitterLocal<Type>>;
 
     partial class RuntimeByteCodeJavaType
     {
@@ -2054,7 +2054,7 @@ namespace IKVM.Runtime
 
                 CompileResult result;
                 if (UsesCompiler2)
-                    result = (methodCompiler ??= CreateMethodCompiler()).Compile(methods[methodIndex], m, ilGenerator);
+                    result = (methodCompiler ??= CreateMethodCompiler()).Compile(methods[methodIndex], new(m), ilGenerator);
                 else
                     Compiler.Compile(context.TypeSystem, this, host, wrapper, methods[methodIndex], classFile, m, ilGenerator, classLoader.EmitSymbols, classLoader.EmitStackTraceInfo, out result);
 
@@ -2102,7 +2102,7 @@ namespace IKVM.Runtime
             MethodCompiler CreateMethodCompiler()
             {
                 var classLoader = wrapper.ClassLoader;
-                return new(context.TypeSystem, context.TypeSystem, this, wrapper, host, classFile, new()
+                return new(context.TypeSystem, context.TypeSystem, context.TypeSystem, this, new(classFile), wrapper, host, classFile, new()
                 {
                     EmitsSymbols = classLoader.EmitSymbols,
                     EmitsStackTraceInfo = classLoader.EmitStackTraceInfo,

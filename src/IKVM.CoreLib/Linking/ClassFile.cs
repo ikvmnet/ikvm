@@ -699,7 +699,7 @@ namespace IKVM.CoreLib.Linking
         /// <summary>
         /// Gets the constant pool.
         /// </summary>
-        internal ConstantPool<TJvmLinkerSystem, TJvmType, TJvmMember, TJvmField, TJvmMethod> Constants => _constants;
+        internal ref readonly ConstantPool<TJvmLinkerSystem, TJvmType, TJvmMember, TJvmField, TJvmMethod> Constants => ref _constants;
 
         void CheckDuplicates<T>(T[] members, string msg)
             where T : IEquatable<T>

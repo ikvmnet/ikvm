@@ -1,0 +1,84 @@
+﻿using System.Linq;
+
+using FluentAssertions;
+
+using IKVM.ByteCode;
+using IKVM.CoreLib.CodeAnalysis;
+
+using Microsoft.VisualStudio.TestTools.UnitTesting;
+
+namespace IKVM.CoreLib.Tests.CodeAnalysis;
+
+/// <summary>
+/// The decoder on its own, without a class file and without types. All that it needs comes from a <see cref="FakeClassSystem"/>.
+/// </summary>
+[TestClass]
+public class IsolatedDecoderTests
+{
+
+    /// <summary>
+    /// Decodes a method and lists its instructions, without the end of the code.
+    /// </summary>
+    /// <param name="jvmClass"></param>
+    /// <param name="maxLocals"></param>
+    /// <param name="code"></param>
+    /// <returns></returns>
+    static JvmInstruction[] Decode(FakeClass jvmClass, int maxLocals, params byte[] code)
+    {
+        using var decoder = new BytecodeDecoder<FakeClassSystem, FakeClass, FakeClassMethod>(default, jvmClass);
+        var instructions = decoder.Decode(new(code, maxLocals));
+        return instructions.GetRange(0, instructions.Count).ToArray();
+    }
+
+    /// <summary>
+    /// <c>return o == null ? "none" : o.toString();</c>
+    /// </summary>
+    [TestMethod]
+    public void ConditionalExpression()
+    {
+        var jvmClass = new FakeClass(ClassFormatVersion.Java8, new(ConstantKind.Class, "java.lang.Object"), new(ConstantKind.String), new(ConstantKind.Methodref, "toString"));
+        var code = Decode(jvmClass, 1, 0x2a, 0xc7, 0, 8, 0x12, 2, 0xa7, 0, 7, 0x2a, 0xb6, 0, 3, 0xb0);
+
+        code.Select(i => ((int)i.Offset, i.OpCode)).Should().Equal((0, OpCode.Aload), (1, OpCode.IfNonNull), (4, OpCode.Ldc), (6, OpCode.Goto), (9, OpCode.Aload), (10, OpCode.InvokeVirtual), (13, OpCode.Areturn));
+        code[0].LocalIndex.Should().Be(0);
+        code[1].BranchTarget.Should().Be(4);
+        code[2].ConstantIndex.Should().Be(2);
+        code[3].BranchTarget.Should().Be(6);
+        code[5].ConstantIndex.Should().Be(3);
+    }
+
+    /// <summary>
+    /// iconst_5, bipush 5 and an ldc of 5 become the same instruction.
+    /// </summary>
+    [TestMethod]
+    public void SameConstantInThreeForms()
+    {
+        var code = Decode(new(ClassFormatVersion.Java8, new FakeConstant(ConstantKind.Integer, Bits: 5)), 0, (byte)OpCode.Iconst5, (byte)OpCode.Bipush, 5, (byte)OpCode.Ldc, 1);
+
+        code.Select(i => (i.OpCode, i.Int32Constant)).Should().Equal(Enumerable.Repeat((OpCode.Ldc, (int?)5), 3));
+    }
+
+    /// <summary>
+    /// The class file has no such constant, or it is of the wrong kind.
+    /// </summary>
+    /// <param name="constantIndex"></param>
+    [TestMethod]
+    [DataRow((byte)1)]
+    [DataRow((byte)2)]
+    public void WrongConstantFails(byte constantIndex)
+    {
+        var jvmClass = new FakeClass(ClassFormatVersion.Java8, new FakeConstant(ConstantKind.Fieldref, "count"));
+
+        FluentActions.Invoking(() => Decode(jvmClass, 0, (byte)OpCode.InvokeStatic, 0, constantIndex)).Should().Throw<BytecodeVerificationException>().WithMessage($"Illegal type at constant pool entry {constantIndex} (offset 0)");
+    }
+
+    /// <summary>
+    /// The method has fewer local variables.
+    /// </summary>
+    [TestMethod]
+    public void WrongLocalVariableFails()
+    {
+        FluentActions.Invoking(() => Decode(new(ClassFormatVersion.Java8), 1, (byte)OpCode.Iload, 1)).Should().Throw<BytecodeVerificationException>().WithMessage("* (offset 0)");
+    }
+
+}

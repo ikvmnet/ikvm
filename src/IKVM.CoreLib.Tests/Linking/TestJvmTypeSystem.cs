@@ -13,7 +13,7 @@ using IKVM.CoreLib.Verification;
 namespace IKVM.CoreLib.Tests.Linking
 {
 
-    readonly struct TestJvmTypeSystem : IJvmLinkerSystem<TestJavaType, TestJavaMember, TestJavaField, TestJavaMethod>, IJvmVerifierSystem<TestJavaType>
+    readonly partial struct TestJvmTypeSystem : IJvmLinkerSystem<TestJavaType, TestJavaMember, TestJavaField, TestJavaMethod>, IJvmVerifierSystem<TestJavaType>
     {
 
         static readonly ConcurrentDictionary<int, TestJavaType> s_uninitializedTypes = new();

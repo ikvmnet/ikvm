@@ -21,11 +21,6 @@ class MethodAnalysis : IDisposable
     int _mergePointCount;
 
     /// <summary>
-    /// Gets the method.
-    /// </summary>
-    public JvmMethod Method { get; private set; } = null!;
-
-    /// <summary>
     /// Gets the instructions. There is no jsr and no ret among those that can be executed: each is a goto now, because every call of a
     /// subroutine has a copy of its own.
     /// </summary>
@@ -57,11 +52,9 @@ class MethodAnalysis : IDisposable
     /// <summary>
     /// Prepares for another method. What was known about the previous one is discarded.
     /// </summary>
-    /// <param name="method"></param>
     /// <param name="code"></param>
-    public virtual void Begin(JvmMethod method, JvmCode code)
+    public virtual void Begin(JvmCode code)
     {
-        Method = method;
         Code = code;
         UsesAssertionStatus = false;
 

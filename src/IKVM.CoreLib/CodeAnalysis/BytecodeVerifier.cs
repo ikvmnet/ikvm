@@ -26,30 +26,38 @@ namespace IKVM.CoreLib.CodeAnalysis;
 /// One object verifies one method after the other. What it returns is only valid until the next one.
 /// </para>
 /// </remarks>
-/// <typeparam name="TJvmVerifierSystem">What answers the questions about classes.</typeparam>
+/// <typeparam name="TJvmClassSystem">What answers the questions about the class file.</typeparam>
+/// <typeparam name="TJvmVerifierSystem">What answers the questions about types.</typeparam>
 /// <typeparam name="TJvmLinkerSystem">What the class file has been linked with. It answers the questions about fields and methods.</typeparam>
+/// <typeparam name="TJvmClass">The representation of a class file.</typeparam>
+/// <typeparam name="TJvmClassMethod">The representation of a method in a class file.</typeparam>
 /// <typeparam name="TJvmType">The representation of a JVM type.</typeparam>
 /// <typeparam name="TJvmMember">The common representation of JVM fields and methods.</typeparam>
 /// <typeparam name="TJvmField">The representation of a JVM field.</typeparam>
 /// <typeparam name="TJvmMethod">The representation of a JVM method.</typeparam>
-sealed partial class BytecodeVerifier<TJvmVerifierSystem, TJvmLinkerSystem, TJvmType, TJvmMember, TJvmField, TJvmMethod> : IDisposable
+sealed partial class BytecodeVerifier<TJvmClassSystem, TJvmVerifierSystem, TJvmLinkerSystem, TJvmClass, TJvmClassMethod, TJvmType, TJvmMember, TJvmField, TJvmMethod> : IDisposable
+    where TJvmClassSystem : struct, IJvmClassSystem<TJvmClass, TJvmClassMethod>
     where TJvmVerifierSystem : struct, IJvmVerifierSystem<TJvmType>
     where TJvmLinkerSystem : struct, IJvmLinkerSystem<TJvmType, TJvmMember, TJvmField, TJvmMethod>
+    where TJvmClass : struct
+    where TJvmClassMethod : struct
     where TJvmType : notnull
     where TJvmMember : class
     where TJvmField : class, TJvmMember
     where TJvmMethod : class, TJvmMember
 {
 
+    readonly TJvmClassSystem _classSystem;
     readonly TJvmVerifierSystem _system;
     readonly TJvmLinkerSystem _linker;
+    readonly TJvmClass _class;
+    readonly ClassFormatVersion _version;
     readonly TJvmType _currentClass;
     readonly TJvmType _hostClass;
     readonly ClassFile<TJvmLinkerSystem, TJvmType, TJvmMember, TJvmField, TJvmMethod> _classFile;
-    readonly IJvmConstantPool _constantPool;
     readonly VerificationTypeSystem<TJvmVerifierSystem, TJvmType> _types;
     readonly CilVariables<TJvmVerifierSystem, TJvmType> _variables;
-    readonly BytecodeDecoder _decoder;
+    readonly BytecodeDecoder<TJvmClassSystem, TJvmClass, TJvmClassMethod> _decoder;
 
     /// <summary>
     /// The notes about the method.
@@ -66,7 +74,7 @@ sealed partial class BytecodeVerifier<TJvmVerifierSystem, TJvmLinkerSystem, TJvm
     /// <summary>
     /// The method that is being verified, as the class file has it.
     /// </summary>
-    JvmMethod _method = null!;
+    TJvmClassMethod _method;
 
     /// <summary>
     /// The instructions of the method.
@@ -154,22 +162,26 @@ sealed partial class BytecodeVerifier<TJvmVerifierSystem, TJvmLinkerSystem, TJvm
     /// <summary>
     /// Initializes a new instance.
     /// </summary>
+    /// <param name="classSystem"></param>
     /// <param name="system"></param>
-    /// <param name="currentClass">The class whose methods are verified.</param>
+    /// <param name="jvmClass">The class file whose methods are verified.</param>
+    /// <param name="currentClass">Its class in the type system.</param>
     /// <param name="hostClass">The class that lends it its access rights, or nil if it doesn't come from Unsafe.defineAnonymousClass.</param>
-    /// <param name="classFile">The class file, which has been linked.</param>
-    public BytecodeVerifier(TJvmVerifierSystem system, TJvmType currentClass, TJvmType? hostClass, ClassFile<TJvmLinkerSystem, TJvmType, TJvmMember, TJvmField, TJvmMethod> classFile)
+    /// <param name="classFile">The same class file, which has been linked. It says which types, fields and methods its constants stand for.</param>
+    public BytecodeVerifier(TJvmClassSystem classSystem, TJvmVerifierSystem system, TJvmClass jvmClass, TJvmType currentClass, TJvmType? hostClass, ClassFile<TJvmLinkerSystem, TJvmType, TJvmMember, TJvmField, TJvmMethod> classFile)
     {
+        _classSystem = classSystem;
         _system = system;
         _linker = classFile.TypeSystem;
+        _class = jvmClass;
+        _version = classSystem.GetVersion(jvmClass);
         _currentClass = currentClass;
         _hostClass = system.IsNil(hostClass) ? currentClass : hostClass;
         _classFile = classFile;
-        _constantPool = classFile;
 
         _types = new(system, currentClass);
         _variables = new(_types);
-        _decoder = new(classFile);
+        _decoder = new(classSystem, jvmClass);
         _states = _analysis.States;
         _stackEntries = _analysis.StackEntries;
     }
@@ -188,7 +200,7 @@ sealed partial class BytecodeVerifier<TJvmVerifierSystem, TJvmLinkerSystem, TJvm
     /// Gets whether the method begins with an uninitialized "this". Only a constructor does, but not that of java.lang.Object, which has no
     /// superclass whose constructor would have to be called first.
     /// </summary>
-    bool HasUninitializedThis => _method.IsConstructor && !_system.IsSameType(_currentClass, _system.TypeOfJavaLangObject);
+    bool HasUninitializedThis => _classSystem.IsConstructor(_method) && !_system.IsSameType(_currentClass, _system.TypeOfJavaLangObject);
 
     /// <summary>
     /// Verifies a method and returns the notes about it.
@@ -198,17 +210,17 @@ sealed partial class BytecodeVerifier<TJvmVerifierSystem, TJvmLinkerSystem, TJvm
     /// <returns></returns>
     /// <exception cref="MalformedAttributeException">The exception table or the StackMapTable attribute can't be read.</exception>
     /// <exception cref="BytecodeVerificationException">The code is wrong.</exception>
-    public MethodAnalysis<TJvmType> Verify(JvmMethod method, TJvmMethod member)
+    public MethodAnalysis<TJvmType> Verify(TJvmClassMethod method, TJvmMethod member)
     {
         // older class files have no stack map frames, which type checking needs
-        if (method.ClassFileVersion < ClassFormatVersion.Java6)
+        if (_version < ClassFormatVersion.Java6)
             return Verify(method, member, usesTypeChecking: false);
 
         try
         {
             return Verify(method, member, usesTypeChecking: true);
         }
-        catch (Exception e) when (method.ClassFileVersion < ClassFormatVersion.Java7 && e is BytecodeVerificationException or MalformedAttributeException { IsOutdated: true })
+        catch (Exception e) when (_version < ClassFormatVersion.Java7 && e is BytecodeVerificationException or MalformedAttributeException { IsOutdated: true })
         {
             // Some tools that didn't know the frames of Java 6 yet left wrong ones behind when they changed a class file. For this version a
             // JVM may ignore them (JVMS 4.10).
@@ -223,17 +235,17 @@ sealed partial class BytecodeVerifier<TJvmVerifierSystem, TJvmLinkerSystem, TJvm
     /// <param name="member"></param>
     /// <param name="usesTypeChecking">Whether the class file has to declare the types at all merge points.</param>
     /// <returns></returns>
-    MethodAnalysis<TJvmType> Verify(JvmMethod method, TJvmMethod member, bool usesTypeChecking)
+    MethodAnalysis<TJvmType> Verify(TJvmClassMethod method, TJvmMethod member, bool usesTypeChecking)
     {
         _method = method;
-        _maxLocals = method.CodeAttribute.MaxLocals;
-        _maxStack = method.CodeAttribute.MaxStack;
+        _maxLocals = _classSystem.GetMaxLocals(method);
+        _maxStack = _classSystem.GetMaxStack(method);
         _code = _decoder.Decode(method);
         _parameterTypes = _linker.GetParameters(member);
         _returnType = _types.GetVerificationType(_linker.GetReturnType(member));
         _usesTypeChecking = usesTypeChecking;
         _hasStoredUninitialized = HasUninitializedThis;
-        _analysis.Begin(method, _code);
+        _analysis.Begin(_code);
         _subroutineStackCounts.Clear();
         _returnTargets.Clear();
         if (_locals.Length < _maxLocals)
@@ -390,7 +402,7 @@ sealed partial class BytecodeVerifier<TJvmVerifierSystem, TJvmLinkerSystem, TJvm
     void CheckExceptionTable()
     {
         // the entries in the class file are more than those of the code if a subroutine that is never called has some
-        foreach (var entry in _method.CodeAttribute.ExceptionTable)
+        foreach (var entry in _classSystem.GetExceptionTable(_method))
         {
             if (_maxStack == 0)
                 throw new BytecodeVerificationException(entry.HandlerOffset, "Operand stack overflow");
@@ -416,7 +428,7 @@ sealed partial class BytecodeVerifier<TJvmVerifierSystem, TJvmLinkerSystem, TJvm
     /// <returns></returns>
     TJvmType GetCaughtClass(int constantIndex, int handlerOffset)
     {
-        if (_constantPool.GetKind(constantIndex) != ConstantKind.Class)
+        if (_classSystem.GetConstantKind(_class, constantIndex) != ConstantKind.Class)
             throw new MalformedAttributeException(handlerOffset, $"Illegal exception table catch_type {constantIndex}");
 
         return _classFile.GetConstantPoolClassType(constantIndex);

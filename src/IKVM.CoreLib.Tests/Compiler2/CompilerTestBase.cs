@@ -21,7 +21,7 @@ using Label = System.Reflection.Emit.Label;
 
 namespace IKVM.CoreLib.Tests.Compiler2;
 
-using MethodCompiler = MethodCompiler<TestCompilerSystem, TestCompilingClass, TestJvmTypeSystem, TestJvmTypeSystem, TestJavaType, TestJavaMember, TestJavaField, TestJavaMethod, TestCodeGenerator, Type, FieldInfo, MethodBase, Label, LocalBuilder>;
+using MethodCompiler = MethodCompiler<TestCompilerSystem, TestCompilingClass, TestJvmTypeSystem, TestJvmTypeSystem, TestJvmTypeSystem, TestJvmClass, TestJvmClassMethod, TestJavaType, TestJavaMember, TestJavaField, TestJavaMethod, TestCodeGenerator, Type, FieldInfo, MethodBase, Label, LocalBuilder>;
 
 /// <summary>
 /// Compiles methods to real .NET methods. The JIT compiles each of them, so that a test fails if the CIL isn't correct.
@@ -59,20 +59,20 @@ public abstract class CompilerTestBase : BytecodeTestBase
 
         var system = new TestCompilerSystem(TypeSystem, Settings);
         var compilingClass = new TestCompilingClass(type, system);
-        using var compiler = new MethodCompiler(system, TypeSystem, compilingClass, TypeSystem.LoadType(TestTypes.Object, classFile.Name, LoadMode.Link), Settings.HostClass, classFile, Settings.Options);
+        using var compiler = new MethodCompiler(system, TypeSystem, TypeSystem, compilingClass, new(classFile), TypeSystem.LoadType(TestTypes.Object, classFile.Name, LoadMode.Link), Settings.HostClass, classFile, Settings.Options);
 
         var compiled = new Func<MethodInfo, CompiledMethod>[definitions.Length];
         for (var i = 0; i < definitions.Length; i++)
         {
             var (method, member) = GetMethod(classFile, definitions[i]);
             var il = defineMethod("m" + i, member);
-            var result = compiler.Compile(member, method, il);
+            var result = compiler.Compile(member, new(method), il);
             var (cil, stubs, warnings) = (il.List(), compilingClass.Stubs, compilingClass.Warnings.ToArray());
             compiled[i] = clrMethod => new(clrMethod, cil, il.Locals, stubs, warnings, result.Error);
 
             // nothing may be left in the compiler of a method that it has compiled before
             var secondIL = defineMethod("again" + i, member);
-            compiler.Compile(member, method, secondIL);
+            compiler.Compile(member, new(method), secondIL);
             if (stubs.Count == 0)
                 secondIL.List().Should().Equal(cil);
         }

@@ -16,7 +16,7 @@ namespace IKVM.CoreLib.Compiler2;
 /// </para>
 /// <list type="number">
 /// <item>
-/// <see cref="BytecodeVerifier{TJvmVerifierSystem, TJvmLinkerSystem, TJvmType, TJvmMember, TJvmField, TJvmMethod}"/> decodes and verifies the
+/// <see cref="BytecodeVerifier{TJvmClassSystem, TJvmVerifierSystem, TJvmLinkerSystem, TJvmClass, TJvmClassMethod, TJvmType, TJvmMember, TJvmField, TJvmMethod}"/> decodes and verifies the
 /// Java code. On the way it finds out the types of all values and which variables the CIL needs.
 /// </item>
 /// <item><see cref="AssertionRemover"/> removes assertions, if the class is compiled without them.</item>
@@ -45,8 +45,11 @@ namespace IKVM.CoreLib.Compiler2;
 /// </remarks>
 /// <typeparam name="TCompilerSystem">What answers the compiler's questions about Java types and about .NET.</typeparam>
 /// <typeparam name="TCompilingClass">The class that is being compiled.</typeparam>
+/// <typeparam name="TJvmClassSystem">What answers the questions about the class file.</typeparam>
 /// <typeparam name="TJvmVerifierSystem">What answers the verifier's questions.</typeparam>
 /// <typeparam name="TJvmLinkerSystem">What the class file has been linked with.</typeparam>
+/// <typeparam name="TJvmClass">The representation of a class file.</typeparam>
+/// <typeparam name="TJvmClassMethod">The representation of a method in a class file.</typeparam>
 /// <typeparam name="TJvmType">The representation of a JVM type.</typeparam>
 /// <typeparam name="TJvmMember">The common representation of JVM fields and methods.</typeparam>
 /// <typeparam name="TJvmField">The representation of a JVM field.</typeparam>
@@ -57,11 +60,14 @@ namespace IKVM.CoreLib.Compiler2;
 /// <typeparam name="TClrMethod">The representation of a .NET method or constructor.</typeparam>
 /// <typeparam name="TLabel">The label of a place in the CIL.</typeparam>
 /// <typeparam name="TLocal">A local variable in the CIL.</typeparam>
-sealed partial class MethodCompiler<TCompilerSystem, TCompilingClass, TJvmVerifierSystem, TJvmLinkerSystem, TJvmType, TJvmMember, TJvmField, TJvmMethod, TCodeEmitter, TClrType, TClrField, TClrMethod, TLabel, TLocal> : IDisposable
+sealed partial class MethodCompiler<TCompilerSystem, TCompilingClass, TJvmClassSystem, TJvmVerifierSystem, TJvmLinkerSystem, TJvmClass, TJvmClassMethod, TJvmType, TJvmMember, TJvmField, TJvmMethod, TCodeEmitter, TClrType, TClrField, TClrMethod, TLabel, TLocal> : IDisposable
     where TCompilerSystem : struct, IJvmCompilerSystem<TCompilingClass, TJvmVerifierSystem, TJvmLinkerSystem, TJvmType, TJvmMember, TJvmField, TJvmMethod, TCodeEmitter, TClrType, TClrField, TClrMethod>, IClrCompilerSystem<TCodeEmitter, TClrType, TClrMethod>
     where TCompilingClass : class, ICompilingClass<TJvmType, TJvmMethod, TCodeEmitter, TClrType, TClrField, TClrMethod>
+    where TJvmClassSystem : struct, IJvmClassSystem<TJvmClass, TJvmClassMethod>
     where TJvmVerifierSystem : struct, Verification.IJvmVerifierSystem<TJvmType>
     where TJvmLinkerSystem : struct, IJvmLinkerSystem<TJvmType, TJvmMember, TJvmField, TJvmMethod>
+    where TJvmClass : struct
+    where TJvmClassMethod : struct
     where TJvmType : notnull
     where TJvmMember : class
     where TJvmField : class, TJvmMember
@@ -73,6 +79,7 @@ sealed partial class MethodCompiler<TCompilerSystem, TCompilingClass, TJvmVerifi
 {
 
     readonly TCompilerSystem _system;
+    readonly TJvmClassSystem _classSystem;
     readonly TJvmLinkerSystem _linker;
     readonly TCompilingClass _compilingClass;
     readonly TJvmType _currentClass;
@@ -80,7 +87,7 @@ sealed partial class MethodCompiler<TCompilerSystem, TCompilingClass, TJvmVerifi
     readonly ClassFile<TJvmLinkerSystem, TJvmType, TJvmMember, TJvmField, TJvmMethod> _classFile;
     readonly CompilerOptions _options;
 
-    readonly BytecodeVerifier<TJvmVerifierSystem, TJvmLinkerSystem, TJvmType, TJvmMember, TJvmField, TJvmMethod> _verifier;
+    readonly BytecodeVerifier<TJvmClassSystem, TJvmVerifierSystem, TJvmLinkerSystem, TJvmClass, TJvmClassMethod, TJvmType, TJvmMember, TJvmField, TJvmMethod> _verifier;
     readonly VerificationTypeSystem<TJvmVerifierSystem, TJvmType> _types;
     readonly CilVariables<TJvmVerifierSystem, TJvmType> _variables;
 
@@ -107,6 +114,11 @@ sealed partial class MethodCompiler<TCompilerSystem, TCompilingClass, TJvmVerifi
     /// The method that is being compiled, in the type system.
     /// </summary>
     TJvmMethod _member = null!;
+
+    /// <summary>
+    /// The method that is being compiled, in the class file.
+    /// </summary>
+    TJvmClassMethod _method;
 
     /// <summary>
     /// The types of the parameters of the method, without the object of an instance method.
@@ -150,15 +162,18 @@ sealed partial class MethodCompiler<TCompilerSystem, TCompilingClass, TJvmVerifi
     /// Initializes a new instance.
     /// </summary>
     /// <param name="system"></param>
+    /// <param name="classSystem"></param>
     /// <param name="verifierSystem"></param>
     /// <param name="compilingClass"></param>
-    /// <param name="currentClass">The class whose methods are compiled.</param>
+    /// <param name="jvmClass">The class file whose methods are compiled.</param>
+    /// <param name="currentClass">Its class in the type system.</param>
     /// <param name="hostClass">The class that lends it its access rights, or nil if it doesn't come from Unsafe.defineAnonymousClass.</param>
-    /// <param name="classFile">The class file, which has been linked.</param>
+    /// <param name="classFile">The same class file, which has been linked. It says which types, fields and methods its constants stand for.</param>
     /// <param name="options"></param>
-    public MethodCompiler(TCompilerSystem system, TJvmVerifierSystem verifierSystem, TCompilingClass compilingClass, TJvmType currentClass, TJvmType? hostClass, ClassFile<TJvmLinkerSystem, TJvmType, TJvmMember, TJvmField, TJvmMethod> classFile, CompilerOptions options)
+    public MethodCompiler(TCompilerSystem system, TJvmClassSystem classSystem, TJvmVerifierSystem verifierSystem, TCompilingClass compilingClass, TJvmClass jvmClass, TJvmType currentClass, TJvmType? hostClass, ClassFile<TJvmLinkerSystem, TJvmType, TJvmMember, TJvmField, TJvmMethod> classFile, CompilerOptions options)
     {
         _system = system;
+        _classSystem = classSystem;
         _linker = classFile.TypeSystem;
         _compilingClass = compilingClass;
         _currentClass = currentClass;
@@ -166,7 +181,7 @@ sealed partial class MethodCompiler<TCompilerSystem, TCompilingClass, TJvmVerifi
         _classFile = classFile;
         _options = options;
 
-        _verifier = new(verifierSystem, currentClass, hostClass, classFile);
+        _verifier = new(classSystem, verifierSystem, jvmClass, currentClass, hostClass, classFile);
         _types = _verifier.Types;
         _variables = _verifier.Variables;
         _isAssertionStatus = constantIndex => _classFile.IsDisabledAssertionStatus(_classFile.GetFieldref((ushort)constantIndex));
@@ -185,22 +200,24 @@ sealed partial class MethodCompiler<TCompilerSystem, TCompilingClass, TJvmVerifi
     /// <param name="method">The method in the class file.</param>
     /// <param name="il">What the CIL is written to. It can contain code already, which comes first.</param>
     /// <returns></returns>
-    public CompileResult Compile(TJvmMethod member, Method<TJvmLinkerSystem, TJvmType, TJvmMember, TJvmField, TJvmMethod> method, TCodeEmitter il)
+    public CompileResult Compile(TJvmMethod member, TJvmClassMethod method, TCodeEmitter il)
     {
+        _member = member;
+        _method = method;
+
         var events = CompilerEventSource.Instance;
         var tracesMethods = events.TracesMethods();
         if (tracesMethods)
-            events.MethodStart(_classFile.Name, method.Name, method.Signature, method.JvmMethod?.Code.Length ?? 0);
+            events.MethodStart(_classFile.Name, _system.GetName(member), _system.GetSignature(member), _classSystem.GetCode(method).Length);
 
-        // only a static initializer can get here without code, and the class file has already found that error
         events.VerifyStart();
-        var error = method.JvmMethod is { } jvmMethod ? Verify(member, jvmMethod) : new VerifyException(method.VerifyError);
+        var error = Verify();
         events.VerifyStop();
 
         if (error == null)
         {
             events.AnalyzeStart();
-            error = Analyze(member, method.IsLambdaFormCompiled);
+            error = Analyze();
             events.AnalyzeStop();
         }
 
@@ -222,16 +239,18 @@ sealed partial class MethodCompiler<TCompilerSystem, TCompilingClass, TJvmVerifi
     }
 
     /// <summary>
-    /// Verifies a method.
+    /// Verifies the method.
     /// </summary>
-    /// <param name="member"></param>
-    /// <param name="method"></param>
     /// <returns>What is wrong with the code, or <c>null</c> if it is correct.</returns>
-    LinkingException? Verify(TJvmMethod member, JvmMethod method)
+    LinkingException? Verify()
     {
+        // the class file has been refused if any other method than a static initializer has no code
+        if (_classSystem.GetCode(_method).IsEmpty)
+            return new VerifyException($"Class {_classFile.Name}, method {_system.GetName(_member)} signature {_system.GetSignature(_member)}: No Code attribute");
+
         try
         {
-            _analysis = _verifier.Verify(method, member);
+            _analysis = _verifier.Verify(_method, _member);
             return null;
         }
         catch (MalformedAttributeException e)
@@ -247,15 +266,12 @@ sealed partial class MethodCompiler<TCompilerSystem, TCompilingClass, TJvmVerifi
     /// <summary>
     /// Finds out what the CIL of a method needs besides its variables: their scopes, the try blocks and the order of the instructions.
     /// </summary>
-    /// <param name="member"></param>
-    /// <param name="isLambdaForm"></param>
     /// <returns>An error if there would be too many try blocks, otherwise <c>null</c>.</returns>
-    LinkingException? Analyze(TJvmMethod member, bool isLambdaForm)
+    LinkingException? Analyze()
     {
-        _member = member;
-        _parameterTypes = _linker.GetParameters(member);
-        _returnType = _linker.GetReturnType(member);
-        _isLambdaForm = isLambdaForm;
+        _parameterTypes = _linker.GetParameters(_member);
+        _returnType = _linker.GetReturnType(_member);
+        _isLambdaForm = _classSystem.IsLambdaForm(_method);
         _code = _analysis.Code;
 
         if (_analysis.UsesAssertionStatus)
@@ -344,7 +360,7 @@ sealed partial class MethodCompiler<TCompilerSystem, TCompilingClass, TJvmVerifi
     /// <param name="entry"></param>
     /// <returns></returns>
     bool IsThis(in OperandStackEntry<TJvmType> entry) =>
-        !_analysis.Method.IsStatic
+        !_classSystem.IsStatic(_method)
         && !_code.StoresIntoLocal0
         && GetProducer(entry) is { OpCode: ByteCode.OpCode.Aload, LocalIndex: 0 }
         && _types.IsObject(entry.Type);

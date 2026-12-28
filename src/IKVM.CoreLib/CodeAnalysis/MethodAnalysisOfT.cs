@@ -27,9 +27,9 @@ sealed class MethodAnalysis<TJvmType> : MethodAnalysis
     readonly ArrayBuilder<VerificationType<TJvmType>> _caughtTypes = new();
 
     /// <inheritdoc />
-    public override void Begin(JvmMethod method, JvmCode code)
+    public override void Begin(JvmCode code)
     {
-        base.Begin(method, code);
+        base.Begin(code);
         _mergePointValues.Clear();
         _caughtTypes.Clear();
         _caughtTypes.AddDefault(code.ExceptionTable.Length);

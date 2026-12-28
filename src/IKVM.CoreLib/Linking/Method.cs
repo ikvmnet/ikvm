@@ -117,7 +117,7 @@ namespace IKVM.CoreLib.Linking
 
                             code.Read(classFile, this, codeAttribute);
                             if ((classFile.Options & ClassFileParseOptions.Compiler2) != 0)
-                                JvmMethod = ReadJvmMethod(codeAttribute);
+                                MarkCodeConstants();
 
                             break;
                         }

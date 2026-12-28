@@ -15,7 +15,7 @@ namespace IKVM.CoreLib.Compiler2;
 /// trace needs.
 /// </para>
 /// </remarks>
-partial class MethodCompiler<TCompilerSystem, TCompilingClass, TJvmVerifierSystem, TJvmLinkerSystem, TJvmType, TJvmMember, TJvmField, TJvmMethod, TCodeEmitter, TClrType, TClrField, TClrMethod, TLabel, TLocal>
+partial class MethodCompiler<TCompilerSystem, TCompilingClass, TJvmClassSystem, TJvmVerifierSystem, TJvmLinkerSystem, TJvmClass, TJvmClassMethod, TJvmType, TJvmMember, TJvmField, TJvmMethod, TCodeEmitter, TClrType, TClrField, TClrMethod, TLabel, TLocal>
 {
 
     /// <summary>
@@ -52,7 +52,7 @@ partial class MethodCompiler<TCompilerSystem, TCompilingClass, TJvmVerifierSyste
     /// Gets whether .NET locks another object for a synchronized method than Java, so that the method has to do it itself: a static one locks
     /// the java.lang.Class of its class.
     /// </summary>
-    bool LocksClass => _analysis.Method.IsStatic && _analysis.Method.IsSynchronized;
+    bool LocksClass => _classSystem.IsStatic(_method) && _classSystem.IsSynchronized(_method);
 
     /// <summary>
     /// Writes the method.
@@ -125,7 +125,7 @@ partial class MethodCompiler<TCompilerSystem, TCompilingClass, TJvmVerifierSyste
     void FindConvertedParameters()
     {
         // in the methods of a ghost interface, "this" is the address of a value with the object in it
-        if (!_analysis.Method.IsStatic && _system.IsGhost(_currentClass))
+        if (!_classSystem.IsStatic(_method) && _system.IsGhost(_currentClass))
             _variables.SetConverted(0);
 
         for (var i = 0; i < _parameterTypes.Length; i++)
@@ -136,7 +136,7 @@ partial class MethodCompiler<TCompilerSystem, TCompilingClass, TJvmVerifierSyste
     /// <summary>
     /// Gets the index of the argument for the first parameter. In an instance method "this" comes before it.
     /// </summary>
-    int FirstParameterIndex => _analysis.Method.IsStatic ? 0 : 1;
+    int FirstParameterIndex => _classSystem.IsStatic(_method) ? 0 : 1;
 
     /// <summary>
     /// Stores the arguments that can't stay where they are, if the code uses them.
@@ -381,7 +381,7 @@ partial class MethodCompiler<TCompilerSystem, TCompilingClass, TJvmVerifierSyste
     {
         // if nothing can throw, no stack trace ever contains one of the lines
         var needsLines = _options.EmitsSymbols || _options.EmitsStackTraceInfo && CanThrow();
-        _lines.Begin(needsLines ? _analysis.Method.LineNumberTable : LineNumberTable.Empty);
+        _lines.Begin(needsLines ? _classSystem.GetLineNumberTable(_method) : LineNumberTable.Empty);
     }
 
     /// <summary>
@@ -448,7 +448,7 @@ partial class MethodCompiler<TCompilerSystem, TCompilingClass, TJvmVerifierSyste
     /// <summary>
     /// Gives the local variables their names, if there is a debugger that shows them.
     /// </summary>
-    void FindScopes() => _scopes = _options.EmitsSymbols && _analysis.Method.LocalVariableTable.Count > 0 ? new(_analysis, _variables) : null;
+    void FindScopes() => _scopes = _options.EmitsSymbols && _classSystem.GetLocalVariableTable(_method) is { Count: > 0 } table ? new(_analysis, _variables, table, _classSystem.IsStatic(_method)) : null;
 
     /// <summary>
     /// Ends the scope blocks that an instruction isn't in, and begins the others.

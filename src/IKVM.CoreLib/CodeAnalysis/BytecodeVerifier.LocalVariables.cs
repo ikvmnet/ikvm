@@ -2,7 +2,7 @@
 
 namespace IKVM.CoreLib.CodeAnalysis;
 
-partial class BytecodeVerifier<TJvmVerifierSystem, TJvmLinkerSystem, TJvmType, TJvmMember, TJvmField, TJvmMethod>
+partial class BytecodeVerifier<TJvmClassSystem, TJvmVerifierSystem, TJvmLinkerSystem, TJvmClass, TJvmClassMethod, TJvmType, TJvmMember, TJvmField, TJvmMethod>
 {
 
     /// <summary>
@@ -26,7 +26,7 @@ partial class BytecodeVerifier<TJvmVerifierSystem, TJvmLinkerSystem, TJvmType, T
         Array.Clear(_locals, 0, _maxLocals);
 
         var localIndex = 0;
-        if (!_method.IsStatic)
+        if (!_classSystem.IsStatic(_method))
         {
             // until another constructor has been called, "this" can only be loaded from the argument
             var variable = _variables.AddParameter(_types.CurrentClass, localIndex);

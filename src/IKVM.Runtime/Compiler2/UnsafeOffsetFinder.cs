@@ -68,11 +68,11 @@ sealed class UnsafeOffsetFinder
     public string FindFieldName(ConstantPoolItemFieldref offsetField)
     {
         var initializer = Array.Find(_classFile.Methods, static method => method.IsClassInitializer);
-        if (initializer?.JvmMethod == null)
+        if (initializer == null || initializer.CodeBytes.IsEmpty)
             return null;
 
-        using var decoder = new BytecodeDecoder(_classFile);
-        var code = decoder.Decode(initializer.JvmMethod);
+        using var decoder = new BytecodeDecoder<RuntimeJvmTypeSystem, RuntimeJvmClass, RuntimeJvmClassMethod>(_type.Context.TypeSystem, new(_classFile));
+        var code = decoder.Decode(new(initializer));
         for (var i = 0; i + StatementLength <= code.Count; i++)
         {
             var isStatement = code.GetRange(i, i + StatementLength) is

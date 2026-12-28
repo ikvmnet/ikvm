@@ -13,7 +13,13 @@ namespace IKVM.CoreLib.CodeAnalysis;
 /// <remarks>
 /// One object decodes one method of the class after the other.
 /// </remarks>
-sealed class BytecodeDecoder : IDisposable
+/// <typeparam name="TJvmClassSystem">What answers the questions about the class file.</typeparam>
+/// <typeparam name="TJvmClass">The representation of a class file.</typeparam>
+/// <typeparam name="TJvmClassMethod">The representation of a method in a class file.</typeparam>
+sealed class BytecodeDecoder<TJvmClassSystem, TJvmClass, TJvmClassMethod> : IDisposable
+    where TJvmClassSystem : struct, IJvmClassSystem<TJvmClass, TJvmClassMethod>
+    where TJvmClass : struct
+    where TJvmClassMethod : struct
 {
 
     /// <summary>
@@ -21,7 +27,9 @@ sealed class BytecodeDecoder : IDisposable
     /// </summary>
     const int MaxDimensions = 255;
 
-    readonly IJvmConstantPool _constantPool;
+    readonly TJvmClassSystem _system;
+    readonly TJvmClass _class;
+    readonly ClassFormatVersion _version;
     readonly JvmCode _code = new();
     readonly Func<int, int> _getBranchTarget;
 
@@ -33,15 +41,23 @@ sealed class BytecodeDecoder : IDisposable
     /// <summary>
     /// The method that is being decoded.
     /// </summary>
-    JvmMethod _method = null!;
+    TJvmClassMethod _method;
+
+    /// <summary>
+    /// The number of local variables of the method.
+    /// </summary>
+    int _maxLocals;
 
     /// <summary>
     /// Initializes a new instance.
     /// </summary>
-    /// <param name="constantPool">The constant pool of the class that the methods belong to.</param>
-    public BytecodeDecoder(IJvmConstantPool constantPool)
+    /// <param name="system"></param>
+    /// <param name="jvmClass">The class file that the methods belong to.</param>
+    public BytecodeDecoder(TJvmClassSystem system, TJvmClass jvmClass)
     {
-        _constantPool = constantPool;
+        _system = system;
+        _class = jvmClass;
+        _version = system.GetVersion(jvmClass);
         _getBranchTarget = GetBranchTarget;
     }
 
@@ -53,9 +69,10 @@ sealed class BytecodeDecoder : IDisposable
     /// <exception cref="BytecodeVerificationException"></exception>
     /// <exception cref="MalformedAttributeException">The exception table names an offset at which no instruction begins, or an empty
     /// range.</exception>
-    public JvmCode Decode(JvmMethod method)
+    public JvmCode Decode(TJvmClassMethod method)
     {
         _method = method;
+        _maxLocals = _system.GetMaxLocals(method);
         _code.Clear();
         DecodeInstructions();
         _code.MapBranchTargets(_getBranchTarget);
@@ -86,7 +103,7 @@ sealed class BytecodeDecoder : IDisposable
     /// </summary>
     void DecodeInstructions()
     {
-        var reader = new InstructionReader(_method.Code.Span);
+        var reader = new InstructionReader(_system.GetCode(_method));
         while (reader.Read())
             DecodeInstruction(reader);
 
@@ -196,25 +213,25 @@ sealed class BytecodeDecoder : IDisposable
     /// <param name="isCategory2">Whether the instruction is ldc2_w, which pushes values of type long and double. The others push all other values.</param>
     void AddConstant(int offset, int constantIndex, bool isCategory2)
     {
-        var kind = _constantPool.GetKind(constantIndex);
+        var kind = _system.GetConstantKind(_class, constantIndex);
         switch (kind)
         {
             case ConstantKind.Integer when !isCategory2:
-                _code.Add(JvmInstruction.CreateInt32Constant(offset, _constantPool.GetInt32Bits(constantIndex)));
+                _code.Add(JvmInstruction.CreateInt32Constant(offset, _system.GetInt32Bits(_class, constantIndex)));
                 break;
             case ConstantKind.Float when !isCategory2:
-                _code.Add(JvmInstruction.CreateSingleConstant(offset, _constantPool.GetInt32Bits(constantIndex)));
+                _code.Add(JvmInstruction.CreateSingleConstant(offset, _system.GetInt32Bits(_class, constantIndex)));
                 break;
             case ConstantKind.Long when isCategory2:
-                _code.Add(JvmInstruction.CreateInt64Constant(offset, _constantPool.GetInt64Bits(constantIndex)));
+                _code.Add(JvmInstruction.CreateInt64Constant(offset, _system.GetInt64Bits(_class, constantIndex)));
                 break;
             case ConstantKind.Double when isCategory2:
-                _code.Add(JvmInstruction.CreateDoubleConstant(offset, _constantPool.GetInt64Bits(constantIndex)));
+                _code.Add(JvmInstruction.CreateDoubleConstant(offset, _system.GetInt64Bits(_class, constantIndex)));
                 break;
 
             case ConstantKind.String when !isCategory2:
-            case ConstantKind.Class when !isCategory2 && _method.ClassFileVersion >= ClassFormatVersion.Java5:
-            case ConstantKind.MethodType or ConstantKind.MethodHandle when !isCategory2 && _method.ClassFileVersion >= ClassFormatVersion.Java7:
+            case ConstantKind.Class when !isCategory2 && _version >= ClassFormatVersion.Java5:
+            case ConstantKind.MethodType or ConstantKind.MethodHandle when !isCategory2 && _version >= ClassFormatVersion.Java7:
                 _code.Add(JvmInstruction.CreateResolvedConstant(offset, kind, constantIndex));
                 break;
 
@@ -232,7 +249,7 @@ sealed class BytecodeDecoder : IDisposable
     /// <param name="secondOperand"></param>
     void AddSymbolicReference(OpCode opCode, int offset, int constantIndex, int secondOperand = 0)
     {
-        if (!CanReferTo(opCode, _constantPool.GetKind(constantIndex)))
+        if (!CanReferTo(opCode, _system.GetConstantKind(_class, constantIndex)))
             throw CreateIllegalConstantException(offset, constantIndex);
 
         if (FindNameError(opCode, constantIndex, secondOperand) is { } error)
@@ -253,7 +270,7 @@ sealed class BytecodeDecoder : IDisposable
         OpCode.InvokeVirtual => kind == ConstantKind.Methodref,
 
         // since Java 8, interfaces can have methods that these two invoke
-        OpCode.InvokeSpecial or OpCode.InvokeStatic => kind == ConstantKind.Methodref || kind == ConstantKind.InterfaceMethodref && _method.ClassFileVersion >= ClassFormatVersion.Java8,
+        OpCode.InvokeSpecial or OpCode.InvokeStatic => kind == ConstantKind.Methodref || kind == ConstantKind.InterfaceMethodref && _version >= ClassFormatVersion.Java8,
 
         OpCode.InvokeInterface => kind == ConstantKind.InterfaceMethodref,
         OpCode.InvokeDynamic => kind == ConstantKind.InvokeDynamic,
@@ -274,7 +291,7 @@ sealed class BytecodeDecoder : IDisposable
         OpCode.Multianewarray when dimensionCount == 0 || GetDimensionCount(constantIndex) < dimensionCount => $"Illegal dimension in multianewarray instruction: {dimensionCount}",
 
         // only invokespecial can invoke a constructor, and no instruction can invoke a class initializer
-        >= OpCode.InvokeVirtual and <= OpCode.InvokeDynamic when _constantPool.GetName(constantIndex) is ['<', ..] name && !(opCode == OpCode.InvokeSpecial && name == StringConstants.INIT) => $"Illegal call to internal method {name}",
+        >= OpCode.InvokeVirtual and <= OpCode.InvokeDynamic when _system.GetConstantName(_class, constantIndex) is ['<', ..] name && !(opCode == OpCode.InvokeSpecial && name == StringConstants.INIT) => $"Illegal call to internal method {name}",
         _ => null,
     };
 
@@ -285,7 +302,7 @@ sealed class BytecodeDecoder : IDisposable
     /// <returns></returns>
     int GetDimensionCount(int constantIndex)
     {
-        var name = _constantPool.GetName(constantIndex);
+        var name = _system.GetConstantName(_class, constantIndex);
         return name.Length - name.AsSpan().TrimStart('[').Length;
     }
 
@@ -333,7 +350,7 @@ sealed class BytecodeDecoder : IDisposable
     /// <param name="localIndex"></param>
     void CheckLocalIndex(int offset, int localIndex)
     {
-        if (localIndex >= _method.CodeAttribute.MaxLocals)
+        if (localIndex >= _maxLocals)
             throw new BytecodeVerificationException(offset, $"Illegal local variable number {localIndex}");
     }
 
@@ -347,7 +364,7 @@ sealed class BytecodeDecoder : IDisposable
     /// <param name="offset"></param>
     void NoteSubroutine(int offset)
     {
-        if (_method.ClassFileVersion >= ClassFormatVersion.Java7)
+        if (_version >= ClassFormatVersion.Java7)
             throw new BytecodeVerificationException(offset, "jsr and ret are not supported by this class file version");
 
         _code.HasSubroutines = true;
@@ -362,7 +379,7 @@ sealed class BytecodeDecoder : IDisposable
         var offset = instruction.Offset;
 
         // only class files before Java 7 have this constraint
-        if (_method.ClassFileVersion < ClassFormatVersion.Java7 && !instruction.HasZeroPadding)
+        if (_version < ClassFormatVersion.Java7 && !instruction.HasZeroPadding)
             throw new BytecodeVerificationException(offset, "Nonzero padding byte in lookupswitch or tableswitch");
 
         var first = _code.AddSwitchTarget(0, instruction.DefaultTarget);
@@ -401,7 +418,7 @@ sealed class BytecodeDecoder : IDisposable
     /// <returns></returns>
     JvmExceptionTableEntry[] DecodeExceptionTable()
     {
-        var table = _method.CodeAttribute.ExceptionTable;
+        var table = _system.GetExceptionTable(_method);
         if (table.Count == 0)
             return [];
 
@@ -424,7 +441,7 @@ sealed class BytecodeDecoder : IDisposable
             throw new MalformedAttributeException(entry.StartOffset, $"Illegal exception table start_pc {entry.StartOffset}");
 
         // an entry may extend up to the end of the code
-        var end = entry.EndOffset == _method.Code.Length ? _code.Count : _code.FindInstruction(entry.EndOffset);
+        var end = entry.EndOffset == _system.GetCode(_method).Length ? _code.Count : _code.FindInstruction(entry.EndOffset);
         if (end < 0)
             throw new MalformedAttributeException(entry.EndOffset, $"Illegal exception table end_pc {entry.EndOffset}");
 

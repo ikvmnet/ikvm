@@ -50,9 +50,10 @@ namespace IKVM.CoreLib.Linking
         internal LocalVariableTable _localVariableTable;
 
         /// <summary>
-        /// The attribute, if the instructions and the exception table haven't been read yet.
+        /// The attribute as it is in the class file. It is only kept with <see cref="ClassFileParseOptions.Compiler2"/>. Then the instructions and
+        /// the exception table are only read when something asks for them.
         /// </summary>
-        CodeAttribute? _unreadAttribute;
+        internal CodeAttribute? _attribute;
 
         /// <summary>
         /// Populates the <see cref="Code"/> structure from the given <see cref="CodeAttribute"/>.
@@ -89,7 +90,7 @@ namespace IKVM.CoreLib.Linking
 
                 // the second compiler reads the instructions itself, so only a few methods need them here
                 if ((classFile.Options & ClassFileParseOptions.Compiler2) != 0)
-                    _unreadAttribute = attribute;
+                    _attribute = attribute;
                 else
                     ReadInstructions(classFile, attribute);
 
@@ -171,10 +172,8 @@ namespace IKVM.CoreLib.Linking
         /// <param name="classFile"></param>
         internal void ReadUnreadInstructions(ClassFile<TJvmLinkerSystem, TJvmType, TJvmMember, TJvmField, TJvmMethod> classFile)
         {
-            if (_unreadAttribute is not { } attribute)
+            if (_instructions != null || _attribute is not { } attribute)
                 return;
-
-            _unreadAttribute = null;
 
             try
             {

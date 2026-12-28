@@ -17,7 +17,7 @@ namespace IKVM.CoreLib.Compiler2;
 /// afterwards.
 /// </para>
 /// </remarks>
-partial class MethodCompiler<TCompilerSystem, TCompilingClass, TJvmVerifierSystem, TJvmLinkerSystem, TJvmType, TJvmMember, TJvmField, TJvmMethod, TCodeEmitter, TClrType, TClrField, TClrMethod, TLabel, TLocal>
+partial class MethodCompiler<TCompilerSystem, TCompilingClass, TJvmClassSystem, TJvmVerifierSystem, TJvmLinkerSystem, TJvmClass, TJvmClassMethod, TJvmType, TJvmMember, TJvmField, TJvmMethod, TCodeEmitter, TClrType, TClrField, TClrMethod, TLabel, TLocal>
 {
 
     /// <summary>
@@ -340,7 +340,7 @@ partial class MethodCompiler<TCompilerSystem, TCompilingClass, TJvmVerifierSyste
     /// <param name="index"></param>
     void KeepThisAlive(int index)
     {
-        if (!_analysis.Method.IsConstructor || _analysis[index].IsThisUninitialized)
+        if (!_classSystem.IsConstructor(_method) || _analysis[index].IsThisUninitialized)
             return;
 
         if (!(_keepsThisAlive ??= HasFinalizer()))

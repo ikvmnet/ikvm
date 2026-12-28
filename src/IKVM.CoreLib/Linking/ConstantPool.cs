@@ -28,6 +28,11 @@ namespace IKVM.CoreLib.Linking
         readonly string[] _utf8items;
 
         /// <summary>
+        /// The kind of each constant. A patch doesn't change it: a class stays a class, and another object takes the place of a string.
+        /// </summary>
+        readonly ConstantKind[] _kinds;
+
+        /// <summary>
         /// Initializes a new instance.
         /// </summary>
         /// <param name="classFile"></param>
@@ -39,6 +44,7 @@ namespace IKVM.CoreLib.Linking
             _classFile = classFile ?? throw new ArgumentNullException(nameof(classFile));
             _items = new ConstantPoolItem<TJvmLinkerSystem, TJvmType, TJvmMember, TJvmField, TJvmMethod>[decoder.Constants.SlotCount];
             _utf8items = new string[decoder.Constants.SlotCount];
+            _kinds = new ConstantKind[decoder.Constants.SlotCount];
 
             Read(decoder);
         }
@@ -52,6 +58,7 @@ namespace IKVM.CoreLib.Linking
         {
             foreach (var handle in decoder.Constants)
             {
+                _kinds[handle.Slot] = handle.Kind;
                 switch (handle.Kind)
                 {
                     case ConstantKind.Class:
@@ -245,6 +252,53 @@ namespace IKVM.CoreLib.Linking
         /// Gets the total count of constant slots.
         /// </summary>
         public readonly int SlotCount => _items.Length;
+
+        /// <summary>
+        /// Gets the kind of a constant, or <see cref="ConstantKind.Unknown"/> if there is none with this index.
+        /// </summary>
+        /// <param name="index"></param>
+        /// <returns></returns>
+        public readonly ConstantKind GetKind(int index) => index < _kinds.Length ? _kinds[index] : ConstantKind.Unknown;
+
+        /// <summary>
+        /// Gets the value of an int constant, or the bits of a float constant.
+        /// </summary>
+        /// <param name="index"></param>
+        /// <returns></returns>
+        /// <exception cref="ArgumentException"></exception>
+        public readonly int GetInt32Bits(int index) => _items[index] switch
+        {
+            ConstantPoolItemInteger<TJvmLinkerSystem, TJvmType, TJvmMember, TJvmField, TJvmMethod> constant => constant.Value,
+            ConstantPoolItemFloat<TJvmLinkerSystem, TJvmType, TJvmMember, TJvmField, TJvmMethod> constant => BitConverter.ToInt32(BitConverter.GetBytes(constant.Value), 0),
+            _ => throw new ArgumentException("The constant is neither an int nor a float.", nameof(index)),
+        };
+
+        /// <summary>
+        /// Gets the value of a long constant, or the bits of a double constant.
+        /// </summary>
+        /// <param name="index"></param>
+        /// <returns></returns>
+        /// <exception cref="ArgumentException"></exception>
+        public readonly long GetInt64Bits(int index) => _items[index] switch
+        {
+            ConstantPoolItemLong<TJvmLinkerSystem, TJvmType, TJvmMember, TJvmField, TJvmMethod> constant => constant.Value,
+            ConstantPoolItemDouble<TJvmLinkerSystem, TJvmType, TJvmMember, TJvmField, TJvmMethod> constant => BitConverter.DoubleToInt64Bits(constant.Value),
+            _ => throw new ArgumentException("The constant is neither a long nor a double.", nameof(index)),
+        };
+
+        /// <summary>
+        /// Gets the name of the class, field, method or call site that a constant stands for.
+        /// </summary>
+        /// <param name="index"></param>
+        /// <returns></returns>
+        /// <exception cref="ArgumentException"></exception>
+        public readonly string GetName(int index) => _items[index] switch
+        {
+            ConstantPoolItemClass<TJvmLinkerSystem, TJvmType, TJvmMember, TJvmField, TJvmMethod> constant => constant.Name,
+            ConstantPoolItemFMI<TJvmLinkerSystem, TJvmType, TJvmMember, TJvmField, TJvmMethod> constant => constant.Name,
+            ConstantPoolItemInvokeDynamic<TJvmLinkerSystem, TJvmType, TJvmMember, TJvmField, TJvmMethod> constant => constant.Name,
+            _ => throw new ArgumentException("The constant has no name.", nameof(index)),
+        };
 
         /// <summary>
         /// Gets the constant pool item associated with the given handle.
