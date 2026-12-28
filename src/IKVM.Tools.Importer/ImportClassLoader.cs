@@ -2774,6 +2774,7 @@ namespace IKVM.Tools.Importer
                             options.assemblyAttributeAnnotations = f.Annotations;
                             // HACK remove "assembly" type that exists only as a placeholder for assembly attributes
                             h.Remove(f.Name);
+                            classNames.Remove(f.Name);
                             assemblyType.Remove();
                             diagnostics.LegacyAssemblyAttributesFound();
                         }
@@ -2809,6 +2810,10 @@ namespace IKVM.Tools.Importer
                                 }
                             }
                         }
+                    }
+                    catch (ByteCodeException)
+                    {
+
                     }
                     catch (ClassFormatException)
                     {

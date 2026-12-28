@@ -247,6 +247,10 @@
         <OpenJdkResource Include="$(OpenJdkDir)jdk\src\share\classes\com\sun\org\apache\xml\internal\security\resource\config.dtd" ResourcePath="com\sun\org\apache\xml\internal\security\resource\config.dtd" />
         <OpenJdkResource Include="$(OpenJdkDir)jdk\src\share\classes\com\sun\org\apache\xml\internal\security\resource\config.xml" ResourcePath="com\sun\org\apache\xml\internal\security\resource\config.xml" />
 
+        <!-- WebRowSet-related XML schemas from java.sql.rowset -->
+        <OpenJdkResource Include="$(OpenJdkDir)jdk\src\share\classes\javax\sql\rowset\webrowset.xsd" ResourcePath="javax\sql\rowset\webrowset.xsd" />
+        <OpenJdkResource Include="$(OpenJdkDir)jdk\src\share\classes\javax\sql\rowset\sqlxml.xsd" ResourcePath="javax\sql\rowset\sqlxml.xsd" />
+
         <!-- Extra jstat files -->
         <OpenJdkResource Include="$(OpenJdkDir)jdk\src\share\classes\sun\tools\jstat\resources\jstat_options" ResourcePath="sun\tools\jstat\resources\jstat_options" />
         <OpenJdkResource Include="$(OpenJdkDir)jdk\src\share\classes\sun\tools\jstat\resources\jstat_unsupported_options" ResourcePath="sun\tools\jstat\resources\jstat_unsupported_options" />

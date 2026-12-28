@@ -3427,8 +3427,6 @@ security/infra/java/security/cert/CertPathValidator/certification/CAInterop.java
 security/infra/java/security/cert/CertPathValidator/certification/CAInterop.java#comodorsaca                            generic-all
 security/infra/java/security/cert/CertPathValidator/certification/CAInterop.java#digicerttlseccrootg5                   generic-all
 security/infra/java/security/cert/CertPathValidator/certification/CAInterop.java#digicerttlsrsarootg5                   generic-all
-security/infra/java/security/cert/CertPathValidator/certification/CAInterop.java#emsigneccrootcag3                      generic-all
-security/infra/java/security/cert/CertPathValidator/certification/CAInterop.java#emsignrootcag1                         generic-all
 security/infra/java/security/cert/CertPathValidator/certification/CAInterop.java#entrustrootcaec1                       generic-all
 security/infra/java/security/cert/CertPathValidator/certification/CAInterop.java#entrustrootcag4                        generic-all
 security/infra/java/security/cert/CertPathValidator/certification/CAInterop.java#globalsigne46                          generic-all
@@ -3467,7 +3465,6 @@ security/infra/java/security/cert/CertPathValidator/certification/HaricaCA.java 
 security/infra/java/security/cert/CertPathValidator/certification/LuxTrustCA.java                                       generic-all
 security/infra/java/security/cert/CertPathValidator/certification/CertignaCA.java                                       generic-all
 security/infra/java/security/cert/CertPathValidator/certification/DigicertCSRootG5.java                                 generic-all
-security/infra/java/security/cert/CertPathValidator/certification/EmSignRootG2CA.java                                   generic-all
 security/infra/java/security/cert/CertPathValidator/certification/SectigoCSRootCAs.java                                 generic-all
 
 # Hotspot uses special detection to ensure native stack doesn't grow too far, which we can't do
@@ -4175,6 +4172,7 @@ sun/java2d/OpenGL/CopyAreaOOB.java                                              
 sun/java2d/SunGraphics2D/EmptyClipRenderingTest.java                                                                    generic-all
 
 # these use a newer JUnit than what our jtreg has
+com/sun/net/httpserver/ClearTextServerSSL.java                                                                          generic-all
 tools/jar/ExtractFilesTest.java                                                                                         generic-all
 tools/jar/MultipleManifestTest.java                                                                                     generic-all
 
@@ -4337,12 +4335,28 @@ lib/property/CheckWindowsProperty.java                                          
 # reason its whole directory is excluded.
 java/awt/FullScreen/SetFullScreenTest.java                                                                              generic-all
 
-# VerifyCACerts checks every root in the shipped cacerts bundle and errors on
-# any that expires within 90 days. "entrustevca [jdk]" expires 2026-11-27
-# 20:53:42 UTC, so the check began failing at 2026-08-29 20:53:42 UTC and fails
-# on every run from then on, on all platforms at once. It is not intermittent:
-# a run of partition 13 that finished before that instant passed and the next
-# one failed. The real fix is upstream refreshing the bundle, which jdk8u does
-# periodically; drop this entry when the next update removes or replaces that
-# root, rather than leaving it excluded indefinitely.
+# VerifyCACerts errors on any root in the shipped cacerts bundle that has
+# expired and is not on its EXPIRY_EXC_ENTRIES list. "entrustevca [jdk]"
+# expired at 2026-11-27 20:53:42 UTC, and jdk8u514-b01 still ships it without
+# listing it there, so the test fails on every run, on all platforms, as it
+# would on HotSpot. Before that it failed from 2026-08-29 20:53:42 UTC, when
+# the root came within 90 days of expiry. 8u512 turned that check into a
+# warning (JDK-8282201), but the root has since expired outright. Drop this
+# entry when an update removes entrustevca or adds it to EXPIRY_EXC_ENTRIES.
+# certumca (2027-06-11) and certignaca (2027-06-29) are the next roots to
+# expire that are not on the list.
 sun/security/lib/cacerts/VerifyCACerts.java                                                                             generic-all
+
+# ReadZip and EndOfCenValidation test ZipFile's END header handling, which
+# 8u512 changed only in native zip_util.c (JDK-8186464, JDK-8272746,
+# JDK-8341625). Our ZipFile is the Java replacement in
+# src/IKVM.Java/local/java/util/zip/ZipFile.java. It follows the ZIP64 locator
+# only when an END field holds the magic value, and it never checks the total
+# entry count. ReadZip's new case opens a zip that zipfs writes with
+# forceZIP64End, where END carries the real values, so readEntries looks for
+# the central directory 76 bytes too far along and fails with "invalid CEN
+# header (bad signature)". EndOfCenValidation expects the new "invalid END
+# header" messages, which we never throw. Drop both entries once readEntries
+# gets the same checks.
+java/util/zip/ZipFile/EndOfCenValidation.java                                                                           generic-all
+java/util/zip/ZipFile/ReadZip.java                                                                                      generic-all

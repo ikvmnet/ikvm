@@ -41,10 +41,23 @@ namespace IKVM.Tests.Runtime
 
         readonly ClassFileBuilder builder;
 
-        public TestClassBuilder(string name)
+        public TestClassBuilder(string name, params string[] interfaces) :
+            this(name, AccessFlag.Public, 49, interfaces)
+        {
+
+        }
+
+        /// <summary>
+        /// Builds a class or interface with the given access flags and class file major version that extends
+        /// java.lang.Object and implements the given interfaces.
+        /// </summary>
+        public TestClassBuilder(string name, AccessFlag flags, ushort majorVersion, params string[] interfaces)
         {
             Name = name;
-            builder = new ClassFileBuilder(49, AccessFlag.Public, name, "java/lang/Object");
+            builder = new ClassFileBuilder(majorVersion, flags, name, "java/lang/Object");
+            foreach (var i in interfaces)
+                builder.AddInterface(i);
+
             AddMethod("f", "()V", 0, 0, (code, handlers) => code.Return());
             AddMethod("h", "(Ljava/lang/Throwable;)V", 0, 1, (code, handlers) => code.Return());
         }
@@ -114,6 +127,14 @@ namespace IKVM.Tests.Runtime
             return LoadedClass.Load(Name, ToArray());
         }
 
+        /// <summary>
+        /// Defines the class in the given class loader, so that classes defined in it later can refer to this one.
+        /// </summary>
+        public LoadedClass Load(ByteArrayClassLoader loader)
+        {
+            return LoadedClass.Load(loader, Name, ToArray());
+        }
+
     }
 
     /// <summary>
@@ -125,7 +146,12 @@ namespace IKVM.Tests.Runtime
 
         public static LoadedClass Load(string name, byte[] bytes)
         {
-            var javaClass = new ByteArrayClassLoader().Define(name, bytes);
+            return Load(new ByteArrayClassLoader(), name, bytes);
+        }
+
+        public static LoadedClass Load(ByteArrayClassLoader loader, string name, byte[] bytes)
+        {
+            var javaClass = loader.Define(name, bytes);
             var type = RuntimeJavaType.FromClass(javaClass);
             var classFile = new ClassFile(new RuntimeJvmTypeSystem(JVM.Context), IKVM.ByteCode.Decoding.ClassFile.Read(bytes), name, type.ClassLoader.ClassFileParseOptions, []);
             classFile.Link(type, LoadMode.Link);

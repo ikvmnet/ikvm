@@ -39,6 +39,8 @@
         <ItemGroup>
             <_IkvmCompilerArgs Remove="@(_IkvmCompilerArgs)" />
             <_IkvmCompilerArgs Include="-debug:%(IkvmReferenceItem.Debug)" Condition=" '%(IkvmReferenceItem.Debug)' != '' And '%(IkvmReferenceItem.Debug)' != 'none' " />
+            <_IkvmCompilerArgs Include="-deterministic" Condition=" '%(IkvmReferenceItem.Deterministic)' != 'false' " />
+            <_IkvmCompilerArgs Include="-deterministic:false" Condition=" '%(IkvmReferenceItem.Deterministic)' == 'false' " />
             <_IkvmCompilerArgs Include="-optimize" Condition=" '%(IkvmReferenceItem.Optimize)' == 'true' " />
             <_IkvmCompilerArgs Include="-assembly:%(IkvmReferenceItem.AssemblyName)" />
             <_IkvmCompilerArgs Include="-version:%(IkvmReferenceItem.AssemblyVersion)" Condition=" '%(IkvmReferenceItem.AssemblyVersion)' != '' " />
