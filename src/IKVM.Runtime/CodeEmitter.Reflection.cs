@@ -89,10 +89,10 @@ sealed class CodeEmitter : CodeEmitter<Type, FieldInfo, MethodBase>
     /// This is the operator of the library, not <see cref="object.Equals(object)"/>, for which a type builder of
     /// System.Reflection is also equal to the type it created.
     /// </remarks>
-    internal override bool IsSameType(Type a, Type b) => a == b;
+    public override bool IsSameType(Type first, Type second) => first == second;
 
     /// <inheritdoc />
-    internal override CodeEmitterLabel DefineLabel() => new(_il.DefineLabel());
+    public override CodeEmitterLabel DefineLabel() => new(_il.DefineLabel());
 
     /// <summary>
     /// Optimizes the buffered instructions and writes them to this emitter's <see cref="ILGenerator"/>.
@@ -111,7 +111,7 @@ sealed class CodeEmitter : CodeEmitter<Type, FieldInfo, MethodBase>
     }
 
     /// <inheritdoc />
-    internal override void SetLineNumber(ushort line)
+    public override void SetLineNumber(int line)
     {
 #if NETFRAMEWORK || IMPORTER
         if (_symbols != null)

@@ -37,12 +37,12 @@ sealed class FakeCodeEmitter : CodeEmitter<FakeClrType, FakeClrField, FakeClrMet
     internal override FakeClrMethod MemoryBarrierMethod { get; } = FakeClrMethod.Static(s_void, Class("System.Threading.Thread"), "MemoryBarrier");
 
     /// <inheritdoc />
-    internal override bool IsSameType(FakeClrType a, FakeClrType b) => a == b;
+    public override bool IsSameType(FakeClrType first, FakeClrType second) => first == second;
 
     /// <inheritdoc />
     /// <remarks>
     /// The sink tells labels apart by their objects, so they need no label of an ILGenerator.
     /// </remarks>
-    internal override CodeEmitterLabel DefineLabel() => new(default);
+    public override CodeEmitterLabel DefineLabel() => new(default);
 
 }

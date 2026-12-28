@@ -25,6 +25,9 @@ using System;
 using System.Collections.Generic;
 using System.Runtime.InteropServices;
 using System.Diagnostics;
+using System.Reflection.Metadata;
+
+using IKVM.CoreLib.Cil;
 
 #if IMPORTER
 using IKVM.Reflection.Emit;
@@ -52,7 +55,7 @@ namespace IKVM.Runtime
     /// <typeparam name="TClrType">The representation of a .NET type.</typeparam>
     /// <typeparam name="TClrField">The representation of a .NET field.</typeparam>
     /// <typeparam name="TClrMethod">The representation of a .NET method or constructor.</typeparam>
-    abstract class CodeEmitter<TClrType, TClrField, TClrMethod>
+    abstract class CodeEmitter<TClrType, TClrField, TClrMethod> : CilGenerator<TClrType, TClrField, TClrMethod, CodeEmitterLabel, CodeEmitterLocal<TClrType>>
         where TClrType : notnull
         where TClrField : class
         where TClrMethod : class
@@ -235,16 +238,6 @@ namespace IKVM.Runtime
         /// Gets the method <see cref="System.Threading.Thread.MemoryBarrier"/>.
         /// </summary>
         internal abstract TClrMethod MemoryBarrierMethod { get; }
-
-        /// <summary>
-        /// Returns whether two types are the same.
-        /// </summary>
-        internal abstract bool IsSameType(TClrType a, TClrType b);
-
-        /// <summary>
-        /// Defines a label.
-        /// </summary>
-        internal abstract CodeEmitterLabel DefineLabel();
 
         private void EmitPseudoOpCode(CodeType type, object data)
         {
@@ -972,32 +965,32 @@ namespace IKVM.Runtime
             }
         }
 
-        internal void BeginCatchBlock(TClrType exceptionType)
+        public override void BeginCatchBlock(TClrType exceptionType)
         {
             EmitPseudoOpCode(CodeType.BeginCatchBlock, exceptionType);
         }
 
-        internal void BeginExceptionBlock()
+        public override void BeginExceptionBlock()
         {
             EmitPseudoOpCode(CodeType.BeginExceptionBlock, null);
         }
 
-        internal void BeginFaultBlock()
+        public override void BeginFaultBlock()
         {
             EmitPseudoOpCode(CodeType.BeginFaultBlock, null);
         }
 
-        internal void BeginFinallyBlock()
+        public override void BeginFinallyBlock()
         {
             EmitPseudoOpCode(CodeType.BeginFinallyBlock, null);
         }
 
-        internal void BeginScope()
+        public override void BeginScope()
         {
             EmitPseudoOpCode(CodeType.BeginScope, null);
         }
 
-        internal CodeEmitterLocal<TClrType> DeclareLocal(TClrType localType)
+        public override CodeEmitterLocal<TClrType> DeclareLocal(TClrType localType)
         {
             var local = new CodeEmitterLocal<TClrType>(localType);
             EmitPseudoOpCode(CodeType.DeclareLocal, local);
@@ -1015,7 +1008,35 @@ namespace IKVM.Runtime
             EmitPseudoOpCode(CodeType.LocalSymInfo, (local, name));
         }
 
-        internal void Emit(OpCode opcode)
+        #region CilGenerator
+
+        /// <inheritdoc />
+        public sealed override void Emit(ILOpCode opCode) => Emit(OpCodeTable.Get(opCode));
+
+        /// <inheritdoc />
+        public sealed override void Emit(ILOpCode opCode, TClrType type) => Emit(OpCodeTable.Get(opCode), type);
+
+        /// <inheritdoc />
+        public sealed override void Emit(ILOpCode opCode, TClrField field) => Emit(OpCodeTable.Get(opCode), field);
+
+        /// <inheritdoc />
+        public sealed override void Emit(ILOpCode opCode, TClrMethod method) => Emit(OpCodeTable.Get(opCode), method);
+
+        /// <inheritdoc />
+        public sealed override void Emit(ILOpCode opCode, CodeEmitterLabel target) => Emit(OpCodeTable.Get(opCode), target);
+
+        /// <inheritdoc />
+        public sealed override void Emit(ILOpCode opCode, CodeEmitterLocal<TClrType> local) => Emit(OpCodeTable.Get(opCode), local);
+
+        /// <inheritdoc />
+        public sealed override void EmitLdstr(string value) => Emit(OpCodes.Ldstr, value);
+
+        /// <inheritdoc />
+        public override void SetLocalName(CodeEmitterLocal<TClrType> local, string name) => SetLocalSymInfo(local, name);
+
+        #endregion
+
+        internal virtual void Emit(OpCode opcode)
         {
             EmitOpCode(opcode, null);
         }
@@ -1033,7 +1054,7 @@ namespace IKVM.Runtime
             EmitOpCode(opcode, method);
         }
 
-        internal void EmitLdc_R8(double arg)
+        public override void EmitLdc_R8(double arg)
         {
             EmitOpCode(OpCodes.Ldc_R8, arg);
         }
@@ -1046,7 +1067,7 @@ namespace IKVM.Runtime
             EmitOpCode(opcode, field);
         }
 
-        internal void EmitLdarg(int arg)
+        public override void EmitLdarg(int arg)
         {
             Debug.Assert(0 <= arg && arg < 65536);
 
@@ -1084,7 +1105,7 @@ namespace IKVM.Runtime
                 EmitOpCode(OpCodes.Ldarga, (short)arg);
         }
 
-        internal void EmitStarg(int arg)
+        public override void EmitStarg(int arg)
         {
             Debug.Assert(0 <= arg && arg < 65536);
 
@@ -1094,7 +1115,7 @@ namespace IKVM.Runtime
                 EmitOpCode(OpCodes.Starg, (short)arg);
         }
 
-        internal void EmitLdc_I8(long arg)
+        public override void EmitLdc_I8(long arg)
         {
             EmitOpCode(OpCodes.Ldc_I8, arg);
         }
@@ -1164,17 +1185,25 @@ namespace IKVM.Runtime
             EmitOpCode(OpCodes.Leave, label);
         }
 
-        internal void EmitSwitch(CodeEmitterLabel[] labels)
+        public override void EmitSwitch(CodeEmitterLabel[] labels)
         {
             EmitOpCode(OpCodes.Switch, labels);
         }
 
-        internal void Emit(OpCode opcode, CodeEmitterLocal local)
+        /// <summary>
+        /// Writes a branch to a label.
+        /// </summary>
+        internal virtual void Emit(OpCode opcode, CodeEmitterLabel label)
+        {
+            EmitOpCode(opcode, label);
+        }
+
+        internal virtual void Emit(OpCode opcode, CodeEmitterLocal local)
         {
             EmitOpCode(opcode, local);
         }
 
-        internal void EmitLdc_R4(float arg)
+        public override void EmitLdc_R4(float arg)
         {
             EmitOpCode(OpCodes.Ldc_R4, arg);
         }
@@ -1197,27 +1226,28 @@ namespace IKVM.Runtime
             EmitOpCode(opcode, new CalliWrapper(unmanagedCallConv, returnType, parameterTypes));
         }
 
-        internal void EndExceptionBlock()
+        public override void EndExceptionBlock()
         {
             EmitPseudoOpCode(CodeType.EndExceptionBlock, null);
         }
 
-        internal void EndScope()
+        public override void EndScope()
         {
             EmitPseudoOpCode(CodeType.EndScope, null);
         }
 
-        internal void MarkLabel(CodeEmitterLabel loc)
+        public override void MarkLabel(CodeEmitterLabel loc)
         {
             EmitPseudoOpCode(CodeType.Label, loc);
         }
 
         /// <summary>
-        /// Makes <paramref name="line"/> the source line of the code from here on.
+        /// Makes <paramref name="line"/> the source line of the code from here on. With a buffer an unknown line (-1) isn't supported: the code
+        /// keeps the line before.
         /// </summary>
-        internal virtual void SetLineNumber(ushort line)
+        public override void SetLineNumber(int line)
         {
-            EmitPseudoOpCode(CodeType.LineNumber, (int)line);
+            EmitPseudoOpCode(CodeType.LineNumber, line);
         }
 
         /// <summary>
@@ -1271,7 +1301,7 @@ namespace IKVM.Runtime
             MarkLabel(label2);
         }
 
-        internal void EmitLdc_I4(int i)
+        public override void EmitLdc_I4(int i)
         {
             EmitOpCode(OpCodes.Ldc_I4, i);
         }
@@ -1401,7 +1431,7 @@ namespace IKVM.Runtime
             EmitPseudoOpCode(CodeType.TailCallPrevention, null);
         }
 
-        internal void EmitClearStack()
+        public override void EmitClearStack()
         {
             EmitPseudoOpCode(CodeType.ClearStack, null);
         }
