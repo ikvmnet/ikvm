@@ -1,4 +1,6 @@
-﻿namespace IKVM.CoreLib.Compiler;
+﻿using System.Collections.Generic;
+
+namespace IKVM.CoreLib.Compiler;
 
 /// <summary>
 /// What the bytecode compiler asks about .NET types and methods: those that compiled code refers to, what can be made from
@@ -41,6 +43,24 @@ internal interface IClrCompilerSystem<TCodeEmitter, TClrType, TClrMethod>
     /// Gets the 'Invoke' method of a delegate type.
     /// </summary>
     TClrMethod GetDelegateInvokeMethod(TClrType delegateType);
+
+    /// <summary>
+    /// Gets the constructors that pack the last arguments of a delegate type into containers, because a delegate type cannot have so many
+    /// parameters. They have to be called one after the other before the 'Invoke' method, and usually there are none.
+    /// </summary>
+    IReadOnlyList<TClrMethod> GetArgumentPackConstructors(TClrType delegateType);
+
+    /// <summary>
+    /// Gets whether the JIT compiler computes with more precision than a float or a double has, so that every result has to be rounded
+    /// (ECMA-335 I.12.1.3). The one of .NET Framework does on 32-bit systems.
+    /// </summary>
+    bool UsesExtendedPrecision { get; }
+
+    /// <summary>
+    /// Gets whether the JIT compiler makes a tail call of a call even if a 'nop', or a 'pop' of the result, stands between the call and
+    /// 'ret'. The one of .NET Framework does on 64-bit systems.
+    /// </summary>
+    bool IgnoresNopBeforeReturn { get; }
 
     /// <summary>
     /// Emits a call to the 'Invoke' method of a delegate type, after packing the arguments that the delegate type takes in a

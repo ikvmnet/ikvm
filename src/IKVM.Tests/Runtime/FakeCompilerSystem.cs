@@ -126,6 +126,8 @@ readonly struct FakeCompilerSystem :
 
     public bool IsRemapped(TestJavaType type) => throw Unsupported();
 
+    public bool IsClrType(TestJavaType type) => throw Unsupported();
+
     public bool IsMapUnsafeException(TestJavaType type) => throw Unsupported();
 
     public bool IsSubTypeOf(TestJavaType type, TestJavaType baseType) => _context.Jvm.IsSubTypeOf(type, baseType);
@@ -134,6 +136,8 @@ readonly struct FakeCompilerSystem :
 
     // all types are public
     public bool IsAccessibleFrom(TestJavaType type, TestJavaType other) => true;
+
+    public bool IsPackageAccessibleFrom(TestJavaType type, TestJavaType other) => throw Unsupported();
 
     public TestJavaType GetPublicBaseType(TestJavaType type) => throw Unsupported();
 
@@ -228,9 +232,13 @@ readonly struct FakeCompilerSystem :
 
     public TestJavaType GetFieldType(TestJavaField field) => field.FieldType;
 
+    public FieldAccessKind GetFieldAccessKind(TestJavaField field) => throw Unsupported();
+
     public void EmitGet(TestJavaField field, FakeCodeEmitter il) => throw Unsupported();
 
     public void EmitSet(TestJavaField field, FakeCodeEmitter il) => throw Unsupported();
+
+    public void EmitSetWithoutBarrier(TestJavaField field, FakeCodeEmitter il) => throw Unsupported();
 
     #endregion
 
@@ -242,13 +250,19 @@ readonly struct FakeCompilerSystem :
 
     public bool IsConstructor(TestJavaMethod method) => method.Name == "<init>";
 
+    public bool IsAbstract(TestJavaMethod method) => throw Unsupported();
+
     public bool IsFinalizeOrClone(TestJavaMethod method) => throw Unsupported();
+
+    public bool IsVarArgs(TestJavaMethod method) => throw Unsupported();
 
     public bool IsDynamicOnly(TestJavaMethod method) => throw Unsupported();
 
     public bool HasCallerID(TestJavaMethod method) => throw Unsupported();
 
     public bool IsIntrinsic(TestJavaMethod method) => false;
+
+    public string FindLoaderConstraintViolation(TestJavaMethod method, TestJavaType referencedType, TestJavaType caller, TestJavaType[] argTypes, TestJavaType returnType) => throw Unsupported();
 
     public void EnsureLinked(TestJavaMethod method, LoadMode mode) => _context.Jvm.EnsureLinked(method, mode);
 
@@ -282,6 +296,10 @@ readonly struct FakeCompilerSystem :
 
     #region .NET types
 
+    public bool UsesExtendedPrecision => throw Unsupported();
+
+    public bool IgnoresNopBeforeReturn => throw Unsupported();
+
     public FakeClrType GetCoreType(CoreType type) => _context.GetCoreType(type);
 
     public FakeClrMethod GetHelperMethod(HelperMethod method) => _context.GetHelperMethod(method);
@@ -291,6 +309,8 @@ readonly struct FakeCompilerSystem :
     public FakeClrType MakeJaggedArrayType(FakeClrType elementType, int dimensions) => throw Unsupported();
 
     public FakeClrMethod GetDelegateInvokeMethod(FakeClrType delegateType) => throw Unsupported();
+
+    public IReadOnlyList<FakeClrMethod> GetArgumentPackConstructors(FakeClrType delegateType) => throw Unsupported();
 
     public void EmitCallDelegateInvokeMethod(FakeClrType delegateType, FakeCodeEmitter il) => throw Unsupported();
 

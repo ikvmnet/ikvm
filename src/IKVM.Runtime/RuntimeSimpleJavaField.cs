@@ -24,6 +24,8 @@
 using System.Diagnostics;
 using System.Runtime.CompilerServices;
 
+using IKVM.CoreLib.Compiler;
+
 #if IMPORTER || EXPORTER
 using IKVM.Reflection;
 using IKVM.Reflection.Emit;
@@ -78,6 +80,9 @@ namespace IKVM.Runtime
 #if EMITTERS
 
         /// <inheritdoc />
+        internal override FieldAccessKind AccessKind => IsVolatile ? FieldAccessKind.VolatileInstruction : FieldAccessKind.Instruction;
+
+        /// <inheritdoc />
         protected override void EmitGetImpl(CodeEmitter il)
         {
             var fi = GetField();
@@ -101,6 +106,15 @@ namespace IKVM.Runtime
         /// <inheritdoc />
         protected override void EmitSetImpl(CodeEmitter il)
         {
+            EmitSetWithoutBarrierImpl(il);
+
+            if (IsVolatile)
+                il.EmitMemoryBarrier();
+        }
+
+        /// <inheritdoc />
+        protected override void EmitSetWithoutBarrierImpl(CodeEmitter il)
+        {
             var fi = GetField();
 
             if (IsStatic == false && DeclaringType.IsNonPrimitiveValueType)
@@ -119,9 +133,6 @@ namespace IKVM.Runtime
                 il.Emit(OpCodes.Stsfld, fi);
             else
                 il.Emit(OpCodes.Stfld, fi);
-
-            if (IsVolatile)
-                il.EmitMemoryBarrier();
         }
 
         /// <inheritdoc />

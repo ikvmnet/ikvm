@@ -25,6 +25,7 @@ using System;
 using System.Diagnostics;
 using System.Threading;
 
+using IKVM.CoreLib.Compiler;
 using IKVM.CoreLib.Runtime;
 using IKVM.CoreLib.Linking;
 using IKVM.Attributes;
@@ -296,6 +297,27 @@ namespace IKVM.Runtime
         /// </summary>
         /// <param name="il"></param>
         protected abstract void EmitSetImpl(CodeEmitter il);
+
+        /// <summary>
+        /// Gets how code loads and stores the field.
+        /// </summary>
+        internal virtual FieldAccessKind AccessKind => FieldAccessKind.Method;
+
+        /// <summary>
+        /// Emits the IL code to implement the set operation, without the memory barrier after the one of a volatile field.
+        /// </summary>
+        /// <param name="il"></param>
+        internal void EmitSetWithoutBarrier(CodeEmitter il)
+        {
+            AssertLinked();
+            EmitSetWithoutBarrierImpl(il);
+        }
+
+        /// <summary>
+        /// Emits the IL code to implement the set operation, without the memory barrier after the one of a volatile field.
+        /// </summary>
+        /// <param name="il"></param>
+        protected virtual void EmitSetWithoutBarrierImpl(CodeEmitter il) => EmitSetImpl(il);
 
         /// <summary>
         /// Emits the IL code to implement the unsafe set operation.

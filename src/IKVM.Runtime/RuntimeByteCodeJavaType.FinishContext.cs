@@ -31,6 +31,7 @@ using IKVM.ByteCode;
 using IKVM.CoreLib.Runtime;
 using IKVM.ByteCode.Decoding;
 using IKVM.CoreLib.Compiler;
+using IKVM.CoreLib.Diagnostics;
 using IKVM.CoreLib.Linking;
 
 
@@ -97,6 +98,9 @@ namespace IKVM.Runtime
                 this.wrapper = wrapper;
                 this.typeBuilder = typeBuilder;
             }
+
+            /// <inheritdoc />
+            public IDiagnosticHandler Diagnostics => wrapper.ClassLoader.Diagnostics;
 
             /// <summary>
             /// Gets the <see cref="RuntimeContext"/> under which this instance is allocated.

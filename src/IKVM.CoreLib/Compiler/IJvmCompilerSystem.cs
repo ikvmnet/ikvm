@@ -199,8 +199,14 @@ internal interface IJvmCompilerSystem<TCompilingClass, TJvmVerifierSystem, TJvmL
     bool IsInterfaceOrInterfaceArray(TJvmType type);
 
     /// <summary>
-    /// Gets whether the type is a ghost interface, which is compiled to a value type.
+    /// Gets whether the type is a ghost interface: an interface that a .NET type has for Java, although it doesn't implement it in .NET.
+    /// 'java.lang.CharSequence' is one, because Java's String is System.String.
     /// </summary>
+    /// <remarks>
+    /// .NET can't pass a System.String where such an interface is expected. So the interface is compiled to a value type with one field for the
+    /// object (<see cref="GetGhostRefField"/>). Fields, parameters and results have this value type, the operand stack and arrays hold the plain
+    /// object.
+    /// </remarks>
     bool IsGhost(TJvmType type);
 
     /// <summary>
@@ -219,8 +225,8 @@ internal interface IJvmCompilerSystem<TCompilingClass, TJvmVerifierSystem, TJvmL
     int GetArrayRank(TJvmType type);
 
     /// <summary>
-    /// Gets the element type of an array type. The type of null is its own element type: the compiler asks for it where code
-    /// indexes an array that is null.
+    /// Gets the element type of an array type, which the JVM specification calls its component type. The type of null is its own element type:
+    /// the compiler asks for it where code indexes an array that is null.
     /// </summary>
     TJvmType GetElementType(TJvmType type);
 
@@ -234,6 +240,11 @@ internal interface IJvmCompilerSystem<TCompilingClass, TJvmVerifierSystem, TJvmL
     /// 'java.lang.Throwable', or that .NET type as Java sees it, such as 'cli.System.Exception'.
     /// </summary>
     bool IsRemapped(TJvmType type);
+
+    /// <summary>
+    /// Gets whether the type is a .NET type as Java sees it, such as 'cli.System.Exception'.
+    /// </summary>
+    bool IsClrType(TJvmType type);
 
     /// <summary>
     /// Gets whether catching the type cannot be left to the CLR, because the exception may first need to be mapped.
@@ -254,6 +265,11 @@ internal interface IJvmCompilerSystem<TCompilingClass, TJvmVerifierSystem, TJvmL
     /// Gets whether <paramref name="type"/> is accessible from <paramref name="other"/>.
     /// </summary>
     bool IsAccessibleFrom(TJvmType type, TJvmType other);
+
+    /// <summary>
+    /// Gets whether <paramref name="other"/> can use what the type only has for its own package.
+    /// </summary>
+    bool IsPackageAccessibleFrom(TJvmType type, TJvmType other);
 
     /// <summary>
     /// Gets the type to use in place of <paramref name="type"/>, which is not public, where it is not accessible: its
@@ -423,6 +439,11 @@ internal interface IJvmCompilerSystem<TCompilingClass, TJvmVerifierSystem, TJvmL
     TJvmType GetFieldType(TJvmField field);
 
     /// <summary>
+    /// Gets how .NET code loads and stores the field, which <see cref="EmitGet"/> and <see cref="EmitSet"/> write.
+    /// </summary>
+    FieldAccessKind GetFieldAccessKind(TJvmField field);
+
+    /// <summary>
     /// Emits a load of the field.
     /// </summary>
     void EmitGet(TJvmField field, TCodeEmitter il);
@@ -431,6 +452,12 @@ internal interface IJvmCompilerSystem<TCompilingClass, TJvmVerifierSystem, TJvmL
     /// Emits a store to the field.
     /// </summary>
     void EmitSet(TJvmField field, TCodeEmitter il);
+
+    /// <summary>
+    /// Emits a store to the field, without the memory barrier after the one to a <see cref="FieldAccessKind.VolatileInstruction"/>. The
+    /// compiler does that if another access to such a field follows.
+    /// </summary>
+    void EmitSetWithoutBarrier(TJvmField field, TCodeEmitter il);
 
     #endregion
 
@@ -452,6 +479,16 @@ internal interface IJvmCompilerSystem<TCompilingClass, TJvmVerifierSystem, TJvmL
     bool IsConstructor(TJvmMethod method);
 
     /// <summary>
+    /// Gets whether the method is declared with a variable number of arguments. The last parameter is an array for them then.
+    /// </summary>
+    bool IsVarArgs(TJvmMethod method);
+
+    /// <summary>
+    /// Gets whether the method has no code, so that no instruction can call it non-virtually.
+    /// </summary>
+    bool IsAbstract(TJvmMethod method);
+
+    /// <summary>
     /// Gets whether the method is the protected 'finalize' or 'clone' of 'java.lang.Object' or 'java.lang.Throwable', a call
     /// to which may have to go to a more specific base type.
     /// </summary>
@@ -471,6 +508,18 @@ internal interface IJvmCompilerSystem<TCompilingClass, TJvmVerifierSystem, TJvmL
     /// Gets whether calls to the method may be replaced by inline code.
     /// </summary>
     bool IsIntrinsic(TJvmMethod method);
+
+    /// <summary>
+    /// Finds out whether two classes mean the same types with the names in the signature of a method (JVMS 5.3.4). If they do not, the JVM
+    /// throws a 'LinkageError', and the importer stops.
+    /// </summary>
+    /// <param name="method"></param>
+    /// <param name="referencedType">The type that the constant names.</param>
+    /// <param name="caller">The class that calls the method.</param>
+    /// <param name="argTypes">The argument types that the caller means.</param>
+    /// <param name="returnType">The return type that the caller means.</param>
+    /// <returns>The message of the error, or <c>null</c> if they mean the same.</returns>
+    string? FindLoaderConstraintViolation(TJvmMethod method, TJvmType referencedType, TJvmType caller, TJvmType[] argTypes, TJvmType returnType);
 
     /// <summary>
     /// Ensures the method is linked, linking it with the specified mode if it is not already.

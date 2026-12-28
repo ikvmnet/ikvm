@@ -52,6 +52,7 @@ namespace IKVM.Runtime
         internal readonly MethodInfo d2i;
         internal readonly MethodInfo f2l;
         internal readonly MethodInfo d2l;
+        internal readonly MethodInfo l2f;
         internal readonly MethodInfo arraycopy_fast;
         internal readonly MethodInfo arraycopy_primitive_8;
         internal readonly MethodInfo arraycopy_primitive_4;
@@ -122,6 +123,7 @@ namespace IKVM.Runtime
             d2i = GetHelper(typeofByteCodeHelper, "d2i");
             f2l = GetHelper(typeofByteCodeHelper, "f2l");
             d2l = GetHelper(typeofByteCodeHelper, "d2l");
+            l2f = GetHelper(typeofByteCodeHelper, "l2f");
             arraycopy_fast = GetHelper(typeofByteCodeHelper, "arraycopy_fast");
             arraycopy_primitive_8 = GetHelper(typeofByteCodeHelper, "arraycopy_primitive_8");
             arraycopy_primitive_4 = GetHelper(typeofByteCodeHelper, "arraycopy_primitive_4");

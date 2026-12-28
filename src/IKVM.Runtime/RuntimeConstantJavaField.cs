@@ -25,6 +25,7 @@ using System;
 using System.Diagnostics;
 
 using IKVM.Attributes;
+using IKVM.CoreLib.Compiler;
 
 #if IMPORTER || EXPORTER
 using IKVM.Reflection;
@@ -86,6 +87,9 @@ namespace IKVM.Runtime
         }
 
 #if EMITTERS
+
+        /// <inheritdoc />
+        internal override FieldAccessKind AccessKind => FieldAccessKind.Instruction;
 
         protected override void EmitGetImpl(CodeEmitter ilgen)
         {

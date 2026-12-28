@@ -1,6 +1,7 @@
 ﻿using System;
 
 using IKVM.ByteCode;
+using IKVM.CoreLib.Diagnostics;
 
 namespace IKVM.CoreLib.Compiler;
 
@@ -34,6 +35,11 @@ internal interface ICompilingClass<TJvmType, TJvmMethod, TCodeEmitter, TClrType,
     where TClrField : class
     where TClrMethod : class
 {
+
+    /// <summary>
+    /// Gets where to report what is wrong with the code of the class.
+    /// </summary>
+    IDiagnosticHandler Diagnostics { get; }
 
     #region Values that the class holds
 

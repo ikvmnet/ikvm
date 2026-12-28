@@ -76,6 +76,11 @@ internal enum HelperMethod
     MultianewarrayGhost,
 
     /// <summary>
+    /// <c>ByteCodeHelper.l2f</c>: converts a long to a float as Java does.
+    /// </summary>
+    L2f,
+
+    /// <summary>
     /// <c>ByteCodeHelper.f2i</c>: converts a float to an int as Java does.
     /// </summary>
     F2i,
@@ -121,6 +126,26 @@ internal enum HelperMethod
     /// <c>System.Object.GetType</c>.
     /// </summary>
     ObjectGetType,
+
+    /// <summary>
+    /// <c>System.Object.ToString</c>.
+    /// </summary>
+    ObjectToString,
+
+    /// <summary>
+    /// <c>System.Type.GetTypeFromHandle</c>.
+    /// </summary>
+    GetTypeFromHandle,
+
+    /// <summary>
+    /// <c>System.Threading.Monitor.Enter(object)</c>.
+    /// </summary>
+    MonitorEnter,
+
+    /// <summary>
+    /// <c>System.Threading.Monitor.Exit(object)</c>.
+    /// </summary>
+    MonitorExit,
 
     /// <summary>
     /// <c>System.Array.Clone</c>.

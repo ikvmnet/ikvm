@@ -76,6 +76,18 @@ class CodeEmitterFactory
         return new CodeEmitter(_context, mb.GetILGenerator());
     }
 
+#if IMPORTER
+
+    bool? _isNetFramework;
+
+    /// <summary>
+    /// Gets whether the code is for .NET Framework, whose JIT compilers have a few peculiarities. An assembly for .NET Standard can be executed
+    /// there, too.
+    /// </summary>
+    public bool IsNetFramework => _isNetFramework ??= _context.Types.Object.Assembly.GetName().Name is "mscorlib" or "netstandard";
+
+#endif
+
     /// <summary>
     /// Creates a new instance that doesn't buffer the code.
     /// </summary>

@@ -496,6 +496,27 @@ namespace IKVM.Runtime
             return 0;
         }
 
+        /// <summary>
+        /// Rounds to the nearest float. Some JITs go by way of double, which rounds twice: .NET 8 in 32 bits, and .NET Framework
+        /// in 64 bits when it knows the number.
+        /// </summary>
+        [DebuggerStepThrough]
+        [MethodImpl(MethodImplOptions.AggressiveInlining)]
+        public static float l2f(long l)
+        {
+#if !NETFRAMEWORK
+            if (IntPtr.Size == 8)
+                return l;
+#endif
+
+            // a double holds these exactly
+            if (l is > -(1L << 53) and < 1L << 53)
+                return (float)(double)l;
+
+            // the lowest bits of larger ones only tell on which side of the middle between two floats they are
+            return (float)(double)(l >> 11 | ((l & 2047) != 0 ? 1L : 0)) * 2048f;
+        }
+
         [DebuggerStepThrough]
         public static int d2i(double d)
         {

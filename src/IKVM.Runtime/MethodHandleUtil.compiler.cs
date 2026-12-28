@@ -1,4 +1,5 @@
 ﻿using System;
+using System.Collections.Generic;
 
 #if IMPORTER
 using IKVM.Reflection;
@@ -18,30 +19,35 @@ namespace IKVM.Runtime
 
         internal void EmitCallDelegateInvokeMethod(CodeEmitter ilgen, Type delegateType)
         {
-            if (delegateType.IsGenericType)
-            {
-                // MONOBUG we don't look at the invoke method directly here, because Mono doesn't support GetParameters() on a builder instantiation
-                Type[] typeArgs = delegateType.GetGenericArguments();
-                if (IsPackedArgsContainer(typeArgs[typeArgs.Length - 1]))
-                {
-                    WrapArgs(ilgen, typeArgs[typeArgs.Length - 1]);
-                }
-                else if (typeArgs.Length > 2 && IsPackedArgsContainer(typeArgs[typeArgs.Length - 2]))
-                {
-                    WrapArgs(ilgen, typeArgs[typeArgs.Length - 2]);
-                }
-            }
+            foreach (var constructor in GetPackedArgsConstructors(delegateType))
+                ilgen.Emit(OpCodes.Newobj, constructor);
+
             ilgen.Emit(OpCodes.Callvirt, GetDelegateInvokeMethod(delegateType));
         }
 
-        private void WrapArgs(CodeEmitter ilgen, Type type)
+        /// <summary>
+        /// Gets the constructors that pack the last arguments of a delegate type into containers, in the order in which they have to be called.
+        /// Usually there are none.
+        /// </summary>
+        /// <param name="delegateType"></param>
+        /// <returns></returns>
+        internal MethodBase[] GetPackedArgsConstructors(Type delegateType)
         {
-            Type last = type.GetGenericArguments()[MaxArity - 1];
-            if (IsPackedArgsContainer(last))
-            {
-                WrapArgs(ilgen, last);
-            }
-            ilgen.Emit(OpCodes.Newobj, GetDelegateOrPackedArgsConstructor(type));
+            if (delegateType.IsGenericType == false)
+                return [];
+
+            // MONOBUG we don't look at the invoke method directly here, because Mono doesn't support GetParameters() on a builder instantiation
+            var typeArgs = delegateType.GetGenericArguments();
+            var last = typeArgs[typeArgs.Length - 1];
+            if (IsPackedArgsContainer(last) == false && typeArgs.Length > 2)
+                last = typeArgs[typeArgs.Length - 2];
+
+            // a container can be the last argument of another one, and has to be created before that
+            var constructors = new List<MethodBase>();
+            for (; IsPackedArgsContainer(last); last = last.GetGenericArguments()[MaxArity - 1])
+                constructors.Insert(0, GetDelegateOrPackedArgsConstructor(last));
+
+            return constructors.ToArray();
         }
 
         internal MethodInfo GetDelegateInvokeMethod(Type delegateType)
