@@ -19,21 +19,19 @@ sealed class SubroutineBody
     /// Initializes a new instance.
     /// </summary>
     /// <param name="code"></param>
-    /// <param name="contains">Whether an instruction belongs to the subroutine.</param>
-    public SubroutineBody(JvmCode code, Func<int, bool> contains)
+    /// <param name="contains">For each instruction whether it belongs to the subroutine.</param>
+    public SubroutineBody(JvmCode code, ReadOnlySpan<bool> contains)
     {
         _code = code;
 
-        int start = 0, end = code.Count + 1;
-        while (start < end && !contains(start))
+        int start = 0, end = contains.Length;
+        while (start < end && !contains[start])
             start++;
 
-        while (start < end && !contains(end - 1))
+        while (start < end && !contains[end - 1])
             end--;
 
-        _contains = new bool[end - start];
-        for (var i = start; i < end; i++)
-            _contains[i - start] = contains(i);
+        _contains = contains.Slice(start, end - start).ToArray();
 
         Start = start;
         End = end > start && code[end - 1].CanFallThrough ? end + 1 : end;

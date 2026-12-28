@@ -13,7 +13,7 @@ namespace IKVM.CoreLib.Compiler2;
 /// <remarks>
 /// <para>
 /// Branches, and everything else that happens where control flow paths meet or a try block ends. The values on the operand stack often can't
-/// stay on the evaluation stack there (see <see cref="EmptyStackFinder"/>). Then they are stored in CIL variables before, and loaded again
+/// stay on the evaluation stack there (see <see cref="EvaluationStack"/>). Then they are stored in CIL variables before, and loaded again
 /// afterwards.
 /// </para>
 /// </remarks>

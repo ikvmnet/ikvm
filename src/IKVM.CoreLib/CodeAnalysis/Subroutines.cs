@@ -20,7 +20,7 @@ namespace IKVM.CoreLib.CodeAnalysis;
 /// copied.
 /// </para>
 /// </remarks>
-sealed class SubroutineInliner
+sealed class Subroutines
 {
 
     /// <summary>
@@ -74,7 +74,7 @@ sealed class SubroutineInliner
     /// </summary>
     /// <param name="source"></param>
     /// <param name="result">Collects the code with all copies. Its previous content is discarded.</param>
-    public SubroutineInliner(JvmCode source, JvmCodeBuilder result)
+    Subroutines(JvmCode source, JvmCodeBuilder result)
     {
         _source = source;
         _sourceCount = source.Count + 1;
@@ -85,13 +85,21 @@ sealed class SubroutineInliner
     }
 
     /// <summary>
+    /// Gets the code in which every call of a subroutine has a copy of its own.
+    /// </summary>
+    /// <param name="code"></param>
+    /// <param name="builder">Is used for the new code. Its previous content is discarded.</param>
+    /// <returns></returns>
+    /// <exception cref="BytecodeVerificationException">There would be too many copies.</exception>
+    public static JvmCode Inline(JvmCode code, JvmCodeBuilder builder) => new Subroutines(code, builder).Inline();
+
+    /// <summary>
     /// Creates the code with all copies.
     /// </summary>
     /// <returns></returns>
-    public JvmCode Inline()
+    JvmCode Inline()
     {
-        FindSubroutines();
-        Arrange();
+        Arrange(FindBodies());
 
         foreach (var (copy, start, end) in _ranges)
             for (var i = start; i < end; i++)
@@ -109,51 +117,52 @@ sealed class SubroutineInliner
     #region Subroutines
 
     /// <summary>
-    /// Finds the subroutines that return, and the instructions that belong to them.
+    /// Finds the subroutines that return, and the instructions that belong to them and to the code around them.
     /// </summary>
-    void FindSubroutines()
+    /// <returns>The instructions around all subroutines.</returns>
+    SubroutineBody FindBodies()
     {
-        var returning = ReturningSubroutineFinder.Find(_source);
-        foreach (var entry in returning)
-            _subroutines.Add(entry, FindBody(entry, returning));
+        var returning = ReturningSubroutines.Find(_source);
+        var mainBody = new bool[_sourceCount];
+        Reachability.Find(_source, start: 0, mainBody, returning);
+        mainBody[_source.Count] = true;
+
+        for (var i = 0; i < returning.Length; i++)
+        {
+            if (!returning[i])
+                continue;
+
+            var body = FindBody(i, returning);
+            _subroutines.Add(i, new(_source, body));
+            for (var j = 0; j < body.Length; j++)
+                mainBody[j] &= !body[j] || j == _source.Count;
+        }
+
+        return new(_source, mainBody);
     }
 
     /// <summary>
     /// Finds the instructions of a subroutine: those that can only be reached through its first instruction. What can also be reached
     /// otherwise, for example after a break in a finally block, belongs to the code around it.
     /// </summary>
-    /// <param name="entry"></param>
-    /// <param name="returning">The first instructions of all subroutines that return.</param>
-    /// <returns></returns>
-    SubroutineBody FindBody(int entry, HashSet<int> returning)
+    /// <param name="entry">The index of its first instruction.</param>
+    /// <param name="returning">For each instruction whether it begins a subroutine that returns.</param>
+    /// <returns>For each instruction whether it belongs to the subroutine.</returns>
+    bool[] FindBody(int entry, bool[] returning)
     {
-        var fromEntry = new ReachableInstructions(_source, entry, target => !returning.Contains(target), returning.Contains);
-        var fromElsewhere = new ReachableInstructions(_source, 0, target => target != entry, returning.Contains);
-        return new(_source, i => fromEntry[i] && !fromElsewhere[i]);
-    }
+        // the subroutines that it calls have their own instructions
+        var body = new bool[_sourceCount];
+        Reachability.Find(_source, entry, body, returning, skippedSubroutines: returning);
 
-    /// <summary>
-    /// Finds the instructions of the method that don't belong to a subroutine.
-    /// </summary>
-    /// <returns></returns>
-    SubroutineBody FindMainBody()
-    {
-        var reachable = new ReachableInstructions(_source, 0, subroutineReturns: _subroutines.ContainsKey);
-        return new(_source, i => i == _source.Count || reachable[i] && !IsInSubroutine(i));
-    }
+        var thisSubroutine = new bool[_sourceCount];
+        thisSubroutine[entry] = true;
+        var elsewhere = new bool[_sourceCount];
+        Reachability.Find(_source, start: 0, elsewhere, returning, skippedSubroutines: thisSubroutine);
 
-    /// <summary>
-    /// Gets whether an instruction belongs to a subroutine that returns.
-    /// </summary>
-    /// <param name="index"></param>
-    /// <returns></returns>
-    bool IsInSubroutine(int index)
-    {
-        foreach (var body in _subroutines.Values)
-            if (body.Contains(index))
-                return true;
+        for (var i = 0; i < body.Length; i++)
+            body[i] &= !elsewhere[i];
 
-        return false;
+        return body;
     }
 
     #endregion
@@ -163,10 +172,11 @@ sealed class SubroutineInliner
     /// <summary>
     /// Decides where each instruction of each copy goes.
     /// </summary>
-    void Arrange()
+    /// <param name="mainBody">The instructions around all subroutines.</param>
+    void Arrange(SubroutineBody mainBody)
     {
         var unfinished = new Stack<SubroutineCopy>();
-        unfinished.Push(new(null, FindMainBody()));
+        unfinished.Push(new(null, mainBody));
 
         while (unfinished.Count > 0)
         {

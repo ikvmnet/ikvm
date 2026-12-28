@@ -1,9 +1,16 @@
-﻿using IKVM.CoreLib.Collections;
+﻿using System;
+
+using IKVM.CoreLib.Collections;
 
 namespace IKVM.CoreLib.CodeAnalysis;
 
 partial class MethodAnalyzer<TJvmClassSystem, TJvmVerifierSystem, TJvmLinkerSystem, TJvmClass, TJvmClassMethod, TJvmType, TJvmMember, TJvmField, TJvmMethod>
 {
+
+    /// <summary>
+    /// How many instructions a method may have so that what is only needed for a moment is on the stack.
+    /// </summary>
+    const int MaxStackCount = 1024;
 
     /// <summary>
     /// The indexes of the instructions that load or store the field $assertionsDisabled, if the class is compiled without assertions.
@@ -17,10 +24,12 @@ partial class MethodAnalyzer<TJvmClassSystem, TJvmVerifierSystem, TJvmLinkerSyst
     {
         _code = Assertions.Remove(_code, _states.AsSpan(), _assertionStatusAccesses.AsSpan());
 
-        var reachable = new ReachableInstructions(_code, 0);
+        Span<bool> isReachable = _code.Count < MaxStackCount ? stackalloc bool[MaxStackCount] : new bool[_code.Count + 1];
+        isReachable = isReachable.Slice(0, _code.Count + 1);
+        Reachability.Find(_code, start: 0, isReachable);
         for (var i = 0; i < _code.Count; i++)
         {
-            if (!_states[i].IsReachable || reachable[i])
+            if (!_states[i].IsReachable || isReachable[i])
                 continue;
 
             // nothing has to be stored only for an assertion

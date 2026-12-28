@@ -3,7 +3,7 @@
 namespace IKVM.CoreLib.CodeAnalysis;
 
 /// <summary>
-/// A copy of a subroutine that <see cref="SubroutineInliner"/> makes, or the code around all subroutines.
+/// A copy of a subroutine that <see cref="Subroutines"/> makes, or the code around all subroutines.
 /// </summary>
 sealed class SubroutineCopy
 {

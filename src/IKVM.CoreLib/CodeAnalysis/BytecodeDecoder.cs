@@ -84,7 +84,7 @@ sealed class BytecodeDecoder<TJvmClassSystem, TJvmClass, TJvmClassMethod> : IDis
         ResolveBranchTargets();
 
         var code = _builder.ToCode(DecodeExceptionTable());
-        return code.HasSubroutines ? new SubroutineInliner(code, _builder).Inline() : code;
+        return code.HasSubroutines ? Subroutines.Inline(code, _builder) : code;
     }
 
     /// <summary>
