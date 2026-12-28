@@ -206,43 +206,43 @@ sealed partial class BytecodeVerifier<TJvmClassSystem, TJvmVerifierSystem, TJvmL
     /// Verifies a method and returns the notes about it.
     /// </summary>
     /// <param name="method">The method as the class file has it.</param>
-    /// <param name="member">The method in the type system, which knows the types of its parameters.</param>
+    /// <param name="parameterTypes">The types of its parameters, without the object of an instance method.</param>
+    /// <param name="returnType">The type of its result, which can be void.</param>
     /// <returns></returns>
     /// <exception cref="MalformedAttributeException">The exception table or the StackMapTable attribute can't be read.</exception>
     /// <exception cref="BytecodeVerificationException">The code is wrong.</exception>
-    public MethodAnalysis<TJvmType> Verify(TJvmClassMethod method, TJvmMethod member)
+    public MethodAnalysis<TJvmType> Verify(TJvmClassMethod method, TJvmType[] parameterTypes, TJvmType returnType)
     {
+        _method = method;
+        _parameterTypes = parameterTypes;
+        _returnType = _types.GetVerificationType(returnType);
+
         // older class files have no stack map frames, which type checking needs
         if (_version < ClassFormatVersion.Java6)
-            return Verify(method, member, usesTypeChecking: false);
+            return Verify(usesTypeChecking: false);
 
         try
         {
-            return Verify(method, member, usesTypeChecking: true);
+            return Verify(usesTypeChecking: true);
         }
         catch (Exception e) when (_version < ClassFormatVersion.Java7 && e is BytecodeVerificationException or MalformedAttributeException { IsOutdated: true })
         {
             // Some tools that didn't know the frames of Java 6 yet left wrong ones behind when they changed a class file. For this version a
             // JVM may ignore them (JVMS 4.10).
-            return Verify(method, member, usesTypeChecking: false);
+            return Verify(usesTypeChecking: false);
         }
     }
 
     /// <summary>
-    /// Verifies a method by one of the two algorithms.
+    /// Verifies the method by one of the two algorithms.
     /// </summary>
-    /// <param name="method"></param>
-    /// <param name="member"></param>
     /// <param name="usesTypeChecking">Whether the class file has to declare the types at all merge points.</param>
     /// <returns></returns>
-    MethodAnalysis<TJvmType> Verify(TJvmClassMethod method, TJvmMethod member, bool usesTypeChecking)
+    MethodAnalysis<TJvmType> Verify(bool usesTypeChecking)
     {
-        _method = method;
-        _maxLocals = _classSystem.GetMaxLocals(method);
-        _maxStack = _classSystem.GetMaxStack(method);
-        _code = _decoder.Decode(method);
-        _parameterTypes = _linker.GetParameters(member);
-        _returnType = _types.GetVerificationType(_linker.GetReturnType(member));
+        _maxLocals = _classSystem.GetMaxLocals(_method);
+        _maxStack = _classSystem.GetMaxStack(_method);
+        _code = _decoder.Decode(_method);
         _usesTypeChecking = usesTypeChecking;
         _hasStoredUninitialized = HasUninitializedThis;
         _analysis.Begin(_code);

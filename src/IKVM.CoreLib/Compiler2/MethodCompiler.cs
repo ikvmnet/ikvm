@@ -248,9 +248,11 @@ sealed partial class MethodCompiler<TCompilerSystem, TCompilingClass, TJvmClassS
         if (_classSystem.GetCode(_method).IsEmpty)
             return new VerifyException($"Class {_classFile.Name}, method {_system.GetName(_member)} signature {_system.GetSignature(_member)}: No Code attribute");
 
+        _parameterTypes = _linker.GetParameters(_member);
+        _returnType = _linker.GetReturnType(_member);
         try
         {
-            _analysis = _verifier.Verify(_method, _member);
+            _analysis = _verifier.Verify(_method, _parameterTypes, _returnType);
             return null;
         }
         catch (MalformedAttributeException e)
@@ -269,8 +271,6 @@ sealed partial class MethodCompiler<TCompilerSystem, TCompilingClass, TJvmClassS
     /// <returns>An error if there would be too many try blocks, otherwise <c>null</c>.</returns>
     LinkingException? Analyze()
     {
-        _parameterTypes = _linker.GetParameters(_member);
-        _returnType = _linker.GetReturnType(_member);
         _isLambdaForm = _classSystem.IsLambdaForm(_method);
         _code = _analysis.Code;
 

@@ -36,7 +36,7 @@ public abstract class VerifierTestBase : BytecodeTestBase
         var definition = new TestMethodDefinition(flags, name, descriptor, writeCode, maxStack, maxLocals);
         var classFile = Link(ClassFileParseOptions.Compiler2, definition);
         var (method, member) = GetMethod(classFile, definition);
-        return new BytecodeVerifier(TypeSystem, TypeSystem, new(classFile), member.DeclaringType, HostClass, classFile).Verify(new(method), member);
+        return new BytecodeVerifier(TypeSystem, TypeSystem, new(classFile), member.DeclaringType, HostClass, classFile).Verify(new(method), member.Parameters, member.ReturnType);
     }
 
     /// <summary>
