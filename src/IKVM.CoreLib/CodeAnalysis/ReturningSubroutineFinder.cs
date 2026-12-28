@@ -86,7 +86,7 @@ sealed class ReturningSubroutineFinder
 
         _branches = branches.ToLookup(branch => branch.Target, branch => branch.Source);
         _calls = calls.ToLookup(call => call.Target, call => call.Source);
-        _handlers = code.ExceptionTable.ToLookup(entry => entry.Handler);
+        _handlers = code.ExceptionTable.ToArray().ToLookup(entry => entry.Handler);
 
         foreach (var subroutine in _calls)
             if (GetAddressLocal(subroutine.Key) is { } localIndex)

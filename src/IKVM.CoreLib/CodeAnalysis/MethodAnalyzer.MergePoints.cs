@@ -37,6 +37,7 @@ partial class MethodAnalyzer<TJvmClassSystem, TJvmVerifierSystem, TJvmLinkerSyst
 
         _analysis.BeginPass();
         _variables.Clear();
+        _assertionStatusAccesses.Clear();
     }
 
     /// <summary>

@@ -34,7 +34,7 @@ sealed class SubroutineInliner
     const int MaxExceptionTableLength = 1 << 20;
 
     readonly JvmCode _source;
-    readonly JvmCode _result;
+    readonly JvmCodeBuilder _result;
 
     /// <summary>
     /// The number of instructions with the end of the code, which has to be copied, too.
@@ -73,8 +73,8 @@ sealed class SubroutineInliner
     /// Initializes a new instance.
     /// </summary>
     /// <param name="source"></param>
-    /// <param name="result">Receives the code with all copies. Its previous content is discarded.</param>
-    public SubroutineInliner(JvmCode source, JvmCode result)
+    /// <param name="result">Collects the code with all copies. Its previous content is discarded.</param>
+    public SubroutineInliner(JvmCode source, JvmCodeBuilder result)
     {
         _source = source;
         _sourceCount = source.Count + 1;
@@ -87,7 +87,8 @@ sealed class SubroutineInliner
     /// <summary>
     /// Creates the code with all copies.
     /// </summary>
-    public void Inline()
+    /// <returns></returns>
+    public JvmCode Inline()
     {
         FindSubroutines();
         Arrange();
@@ -102,7 +103,7 @@ sealed class SubroutineInliner
                     _result.Add(instruction);
             }
 
-        _result.ExceptionTable = CopyExceptionTable();
+        return _result.ToCode(CopyExceptionTable());
     }
 
     #region Subroutines

@@ -24,7 +24,7 @@ class MethodAnalysis : IDisposable
     /// Gets the instructions. There is no jsr and no ret among those that can be executed: each is a goto now, because every call of a
     /// subroutine has a copy of its own.
     /// </summary>
-    public JvmCode Code { get; private set; } = null!;
+    public JvmCode Code { get; set; } = null!;
 
     /// <summary>
     /// Gets what is known about each instruction, and about the end of the code.
@@ -44,19 +44,12 @@ class MethodAnalysis : IDisposable
     public ReadOnlySpan<MergePoint> MergePoints => _mergePoints.AsSpan(0, _mergePointCount)!;
 
     /// <summary>
-    /// Gets or sets whether the method uses the field $assertionsDisabled, and the class is compiled without assertions, so that parts of the
-    /// method are never executed.
-    /// </summary>
-    public bool UsesAssertionStatus { get; set; }
-
-    /// <summary>
     /// Prepares for another method. What was known about the previous one is discarded.
     /// </summary>
     /// <param name="code"></param>
     public virtual void Begin(JvmCode code)
     {
         Code = code;
-        UsesAssertionStatus = false;
 
         _mergePointCount = 0;
         States.Clear();

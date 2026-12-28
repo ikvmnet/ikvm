@@ -17,7 +17,8 @@ partial class MethodAnalyzer<TJvmClassSystem, TJvmVerifierSystem, TJvmLinkerSyst
     {
         var field = _classFile.GetFieldref((ushort)instruction.ConstantIndex);
         var type = _types.GetVerificationType(GetFieldType(field));
-        _analysis.UsesAssertionStatus |= _classFile.IsDisabledAssertionStatus(field);
+        if (_classFile.IsDisabledAssertionStatus(field))
+            _assertionStatusAccesses.Add(_index);
 
         var isStore = instruction.OpCode is OpCode.PutField or OpCode.PutStatic;
         if (isStore)

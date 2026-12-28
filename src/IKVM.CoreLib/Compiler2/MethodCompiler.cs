@@ -15,11 +15,11 @@ namespace IKVM.CoreLib.Compiler2;
 /// A method goes through several steps. Each of them gets what the ones before have found out:
 /// </para>
 /// <list type="number">
+/// <item><see cref="BytecodeDecoder{TJvmClassSystem, TJvmClass, TJvmClassMethod}"/> decodes the Java code.</item>
 /// <item>
-/// <see cref="MethodAnalyzer{TJvmClassSystem, TJvmVerifierSystem, TJvmLinkerSystem, TJvmClass, TJvmClassMethod, TJvmType, TJvmMember, TJvmField, TJvmMethod}"/> decodes and verifies the
-/// Java code. On the way it finds out the types of all values and which variables the CIL needs.
+/// <see cref="MethodAnalyzer{TJvmClassSystem, TJvmVerifierSystem, TJvmLinkerSystem, TJvmClass, TJvmClassMethod, TJvmType, TJvmMember, TJvmField, TJvmMethod}"/> verifies it. On the way
+/// it finds out the types of all values and which variables the CIL needs. If the class is compiled without assertions, it removes them.
 /// </item>
-/// <item><see cref="AssertionRemover"/> removes assertions, if the class is compiled without them.</item>
 /// <item><see cref="LocalVariableScopes{TJvmVerifierSystem, TJvmType}"/> gives them names, if there is a debugger that shows them.</item>
 /// <item><see cref="MethodLayoutBuilder"/> turns the exception table into try blocks.</item>
 /// <item>Then this class writes the CIL, one instruction of the Java code after the other. Each of its files is about one topic.</item>
@@ -87,20 +87,10 @@ sealed partial class MethodCompiler<TCompilerSystem, TCompilingClass, TJvmClassS
     readonly ClassFile<TJvmLinkerSystem, TJvmType, TJvmMember, TJvmField, TJvmMethod> _classFile;
     readonly CompilerOptions _options;
 
+    readonly BytecodeDecoder<TJvmClassSystem, TJvmClass, TJvmClassMethod> _decoder;
     readonly MethodAnalyzer<TJvmClassSystem, TJvmVerifierSystem, TJvmLinkerSystem, TJvmClass, TJvmClassMethod, TJvmType, TJvmMember, TJvmField, TJvmMethod> _analyzer;
     readonly VerificationTypeSystem<TJvmVerifierSystem, TJvmType> _types;
     readonly CilVariables<TJvmVerifierSystem, TJvmType> _variables;
-
-    /// <summary>
-    /// Gets whether the constant with an index names the field $assertionsDisabled, and the class is compiled without assertions. It is a field so
-    /// that not every method creates a delegate.
-    /// </summary>
-    readonly Func<int, bool> _isAssertionStatus;
-
-    /// <summary>
-    /// Is called for each instruction that is removed with an assertion. It is a field so that not every method creates a delegate.
-    /// </summary>
-    readonly Action<int> _removeInstruction;
 
     /// <summary>
     /// Gets how many instructions load the value that an instruction stores in a local variable. It is a field so that not every method creates
@@ -181,11 +171,10 @@ sealed partial class MethodCompiler<TCompilerSystem, TCompilingClass, TJvmClassS
         _classFile = classFile;
         _options = options;
 
+        _decoder = new(classSystem, jvmClass);
         _analyzer = new(classSystem, verifierSystem, jvmClass, currentClass, hostClass, classFile);
         _types = _analyzer.Types;
         _variables = _analyzer.Variables;
-        _isAssertionStatus = constantIndex => _classFile.IsDisabledAssertionStatus(_classFile.GetFieldref((ushort)constantIndex));
-        _removeInstruction = RemoveInstruction;
         _getStoredLoadCount = instruction => _variables.GetLoadCount(_analysis[instruction].Variable);
     }
 
@@ -252,7 +241,8 @@ sealed partial class MethodCompiler<TCompilerSystem, TCompilingClass, TJvmClassS
         _returnType = _linker.GetReturnType(_member);
         try
         {
-            _analysis = _analyzer.Analyze(_method, _parameterTypes, _returnType);
+            var code = _decoder.Decode(_method);
+            _analysis = _analyzer.Analyze(code, _method, _parameterTypes, _returnType);
             return null;
         }
         catch (MalformedAttributeException e)
@@ -274,9 +264,6 @@ sealed partial class MethodCompiler<TCompilerSystem, TCompilingClass, TJvmClassS
         _isLambdaForm = _classSystem.IsLambdaForm(_method);
         _code = _analysis.Code;
 
-        if (_analysis.UsesAssertionStatus)
-            new AssertionRemover(_analysis, _isAssertionStatus, _removeInstruction).Remove();
-
         // an exception that a debugger shows can't be left to a fault handler, so the variables get their names before the try blocks are made
         NameVariables();
         try
@@ -288,16 +275,6 @@ sealed partial class MethodCompiler<TCompilerSystem, TCompilingClass, TJvmClassS
         {
             return new VerifyException(e.Message);
         }
-    }
-
-    /// <summary>
-    /// Takes the load of a local variable back that belongs to an assertion, so that nothing is stored only for it.
-    /// </summary>
-    /// <param name="index"></param>
-    void RemoveInstruction(int index)
-    {
-        if (_code[index].LoadsLocal && _analysis.GetOutgoingStack(index).Top.Type is var type && _variables.IsStoredInVariable(type) && type.Kind != JvmTypeKind.Null)
-            _variables.RemoveLoad(_analysis[index].Variable);
     }
 
     /// <summary>
@@ -335,6 +312,7 @@ sealed partial class MethodCompiler<TCompilerSystem, TCompilingClass, TJvmClassS
     /// </summary>
     public void Dispose()
     {
+        _decoder.Dispose();
         _analyzer.Dispose();
         _localNumbers.Dispose();
         _sharedLocals.Dispose();

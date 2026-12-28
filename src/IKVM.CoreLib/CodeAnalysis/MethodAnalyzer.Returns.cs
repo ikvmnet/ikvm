@@ -92,12 +92,15 @@ partial class MethodAnalyzer<TJvmClassSystem, TJvmVerifierSystem, TJvmLinkerSyst
     /// </summary>
     void ReplaceSubroutineInstructions()
     {
+        var instructions = _code.CopyInstructions();
         for (var i = 0; i < _code.Count; i++)
             if (_code[i].OpCode == OpCode.Jsr)
-                _code.Replace(i, JvmInstruction.CreateBranch(OpCode.Goto, _code[i].Offset, _code[i].BranchTarget));
+                instructions[i] = JvmInstruction.CreateBranch(OpCode.Goto, _code[i].Offset, _code[i].BranchTarget);
 
         foreach (var (index, target) in _returnTargets)
-            _code.Replace(index, JvmInstruction.CreateBranch(OpCode.Goto, _code[index].Offset, target));
+            instructions[index] = JvmInstruction.CreateBranch(OpCode.Goto, _code[index].Offset, target);
+
+        _code = _code.WithInstructions(instructions);
     }
 
 }

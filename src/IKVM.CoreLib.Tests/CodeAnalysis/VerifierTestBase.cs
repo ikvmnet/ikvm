@@ -8,6 +8,7 @@ using IKVM.CoreLib.Tests.Linking;
 
 namespace IKVM.CoreLib.Tests.CodeAnalysis;
 
+using BytecodeDecoder = BytecodeDecoder<TestJvmTypeSystem, TestJvmClass, TestJvmClassMethod>;
 using MethodAnalyzer = MethodAnalyzer<TestJvmTypeSystem, TestJvmTypeSystem, TestJvmTypeSystem, TestJvmClass, TestJvmClassMethod, TestJavaType, TestJavaMember, TestJavaField, TestJavaMethod>;
 
 /// <summary>
@@ -36,7 +37,8 @@ public abstract class VerifierTestBase : BytecodeTestBase
         var definition = new TestMethodDefinition(flags, name, descriptor, writeCode, maxStack, maxLocals);
         var classFile = Link(ClassFileParseOptions.Compiler2, definition);
         var (method, member) = GetMethod(classFile, definition);
-        return new MethodAnalyzer(TypeSystem, TypeSystem, new(classFile), member.DeclaringType, HostClass, classFile).Analyze(new(method), member.Parameters, member.ReturnType);
+        var code = new BytecodeDecoder(TypeSystem, new(classFile)).Decode(new(method));
+        return new MethodAnalyzer(TypeSystem, TypeSystem, new(classFile), member.DeclaringType, HostClass, classFile).Analyze(code, new(method), member.Parameters, member.ReturnType);
     }
 
     /// <summary>

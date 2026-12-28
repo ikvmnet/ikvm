@@ -2,6 +2,7 @@
 
 using IKVM.ByteCode;
 using IKVM.ByteCode.Decoding;
+using IKVM.CoreLib.Collections;
 using IKVM.CoreLib.Runtime;
 
 namespace IKVM.CoreLib.CodeAnalysis;
@@ -30,13 +31,17 @@ sealed class BytecodeDecoder<TJvmClassSystem, TJvmClass, TJvmClassMethod> : IDis
     readonly TJvmClassSystem _system;
     readonly TJvmClass _class;
     readonly ClassFormatVersion _version;
-    readonly JvmCode _code = new();
-    readonly Func<BytecodeOffset, int> _getBranchTarget;
+    readonly JvmCodeBuilder _builder = new();
 
     /// <summary>
-    /// The code in which every call of a subroutine has its own copy, if a method had some.
+    /// Where each branch with a single target leads, and its index. Only when all instructions are known, the offsets can be turned into indexes.
     /// </summary>
-    JvmCode? _inlinedCode;
+    readonly ArrayBuilder<(int Index, BytecodeOffset Target)> _branches = new();
+
+    /// <summary>
+    /// Where the targets of all switches lead, in the order in which they are added.
+    /// </summary>
+    readonly ArrayBuilder<BytecodeOffset> _switchTargets = new();
 
     /// <summary>
     /// The method that is being decoded.
@@ -58,14 +63,13 @@ sealed class BytecodeDecoder<TJvmClassSystem, TJvmClass, TJvmClassMethod> : IDis
         _system = system;
         _class = jvmClass;
         _version = system.GetVersion(jvmClass);
-        _getBranchTarget = GetBranchTarget;
     }
 
     /// <summary>
     /// Decodes the code of a method.
     /// </summary>
     /// <param name="method"></param>
-    /// <returns>The code, which is only valid until the next method is decoded.</returns>
+    /// <returns></returns>
     /// <exception cref="BytecodeVerificationException"></exception>
     /// <exception cref="MalformedAttributeException">The exception table names an offset at which no instruction begins, or an empty
     /// range.</exception>
@@ -73,20 +77,14 @@ sealed class BytecodeDecoder<TJvmClassSystem, TJvmClass, TJvmClassMethod> : IDis
     {
         _method = method;
         _maxLocals = _system.GetMaxLocals(method);
-        _code.Clear();
+        _builder.Clear();
+        _branches.Clear();
+        _switchTargets.Clear();
         DecodeInstructions();
-        _code.ResolveBranchTargets(_getBranchTarget);
-        _code.ExceptionTable = DecodeExceptionTable();
+        ResolveBranchTargets();
 
-        var code = _code;
-        if (_code.HasSubroutines)
-        {
-            code = _inlinedCode ??= new();
-            new SubroutineInliner(_code, code).Inline();
-        }
-
-        code.CountIncomingBranches();
-        return code;
+        var code = _builder.ToCode(DecodeExceptionTable());
+        return code.HasSubroutines ? new SubroutineInliner(code, _builder).Inline() : code;
     }
 
     /// <summary>
@@ -94,12 +92,13 @@ sealed class BytecodeDecoder<TJvmClassSystem, TJvmClass, TJvmClassMethod> : IDis
     /// </summary>
     public void Dispose()
     {
-        _code.Dispose();
-        _inlinedCode?.Dispose();
+        _builder.Dispose();
+        _branches.Dispose();
+        _switchTargets.Dispose();
     }
 
     /// <summary>
-    /// Decodes all instructions. Branches keep bytecode offsets as their targets until all instructions are known.
+    /// Decodes all instructions. What the branches lead to follows in <see cref="ResolveBranchTargets"/>.
     /// </summary>
     void DecodeInstructions()
     {
@@ -107,7 +106,7 @@ sealed class BytecodeDecoder<TJvmClassSystem, TJvmClass, TJvmClassMethod> : IDis
         while (reader.Read())
             DecodeInstruction(reader);
 
-        _code.Add(JvmInstruction.CreateEndOfCode(reader.Offset));
+        _builder.Add(JvmInstruction.CreateEndOfCode(reader.Offset));
     }
 
     /// <summary>
@@ -121,19 +120,19 @@ sealed class BytecodeDecoder<TJvmClassSystem, TJvmClass, TJvmClassMethod> : IDis
         switch (opCode)
         {
             case >= OpCode.IconstM1 and <= OpCode.Iconst5:
-                _code.Add(JvmInstruction.CreateInt32Constant(offset, (int)opCode - (int)OpCode.Iconst0));
+                _builder.Add(JvmInstruction.CreateInt32Constant(offset, (int)opCode - (int)OpCode.Iconst0));
                 break;
             case OpCode.Lconst0 or OpCode.Lconst1:
-                _code.Add(JvmInstruction.CreateInt64Constant(offset, (int)opCode - (int)OpCode.Lconst0));
+                _builder.Add(JvmInstruction.CreateInt64Constant(offset, (int)opCode - (int)OpCode.Lconst0));
                 break;
             case >= OpCode.Fconst0 and <= OpCode.Fconst2:
-                _code.Add(JvmInstruction.CreateSingleConstant(offset, BitConverter.ToInt32(BitConverter.GetBytes((float)((int)opCode - (int)OpCode.Fconst0)), 0)));
+                _builder.Add(JvmInstruction.CreateSingleConstant(offset, BitConverter.ToInt32(BitConverter.GetBytes((float)((int)opCode - (int)OpCode.Fconst0)), 0)));
                 break;
             case OpCode.Dconst0 or OpCode.Dconst1:
-                _code.Add(JvmInstruction.CreateDoubleConstant(offset, BitConverter.DoubleToInt64Bits((int)opCode - (int)OpCode.Dconst0)));
+                _builder.Add(JvmInstruction.CreateDoubleConstant(offset, BitConverter.DoubleToInt64Bits((int)opCode - (int)OpCode.Dconst0)));
                 break;
             case OpCode.Bipush or OpCode.Sipush:
-                _code.Add(JvmInstruction.CreateInt32Constant(offset, instruction.Immediate));
+                _builder.Add(JvmInstruction.CreateInt32Constant(offset, instruction.Immediate));
                 break;
             case OpCode.Ldc or OpCode.LdcW:
                 AddConstant(offset, instruction.ConstantIndex, isCategory2: false);
@@ -153,15 +152,15 @@ sealed class BytecodeDecoder<TJvmClassSystem, TJvmClass, TJvmClassMethod> : IDis
                 break;
             case OpCode.Iinc:
                 CheckLocalIndex(offset, instruction.LocalIndex);
-                _code.Add(JvmInstruction.CreateIncrement(offset, instruction.LocalIndex, instruction.Increment));
+                _builder.Add(JvmInstruction.CreateIncrement(offset, instruction.LocalIndex, instruction.Increment));
                 break;
 
             case >= OpCode.Ifeq and <= OpCode.Goto or OpCode.IfNull or OpCode.IfNonNull or OpCode.GotoW:
-                _code.AddBranch(JvmInstruction.CreateBranch(opCode == OpCode.GotoW ? OpCode.Goto : opCode, offset, instruction.BranchTarget.Value));
+                AddBranch(opCode == OpCode.GotoW ? OpCode.Goto : opCode, offset, instruction.BranchTarget);
                 break;
             case OpCode.Jsr or OpCode.JsrW:
                 NoteSubroutine(offset);
-                _code.AddBranch(JvmInstruction.CreateBranch(OpCode.Jsr, offset, instruction.BranchTarget.Value));
+                AddBranch(OpCode.Jsr, offset, instruction.BranchTarget);
                 break;
             case OpCode.Ret:
                 NoteSubroutine(offset);
@@ -194,11 +193,11 @@ sealed class BytecodeDecoder<TJvmClassSystem, TJvmClass, TJvmClassMethod> : IDis
                 if (componentKind is < ArrayComponentKind.Boolean or > ArrayComponentKind.Long)
                     throw new BytecodeVerificationException(offset, $"Illegal newarray instruction, unknown type {(byte)componentKind}");
 
-                _code.Add(JvmInstruction.CreateNewArray(offset, componentKind));
+                _builder.Add(JvmInstruction.CreateNewArray(offset, componentKind));
                 break;
 
             default:
-                _code.Add(JvmInstruction.Create(opCode, offset));
+                _builder.Add(JvmInstruction.Create(opCode, offset));
                 break;
         }
     }
@@ -217,22 +216,22 @@ sealed class BytecodeDecoder<TJvmClassSystem, TJvmClass, TJvmClassMethod> : IDis
         switch (kind)
         {
             case ConstantKind.Integer when !isCategory2:
-                _code.Add(JvmInstruction.CreateInt32Constant(offset, _system.GetInt32Bits(_class, constantIndex)));
+                _builder.Add(JvmInstruction.CreateInt32Constant(offset, _system.GetInt32Bits(_class, constantIndex)));
                 break;
             case ConstantKind.Float when !isCategory2:
-                _code.Add(JvmInstruction.CreateSingleConstant(offset, _system.GetInt32Bits(_class, constantIndex)));
+                _builder.Add(JvmInstruction.CreateSingleConstant(offset, _system.GetInt32Bits(_class, constantIndex)));
                 break;
             case ConstantKind.Long when isCategory2:
-                _code.Add(JvmInstruction.CreateInt64Constant(offset, _system.GetInt64Bits(_class, constantIndex)));
+                _builder.Add(JvmInstruction.CreateInt64Constant(offset, _system.GetInt64Bits(_class, constantIndex)));
                 break;
             case ConstantKind.Double when isCategory2:
-                _code.Add(JvmInstruction.CreateDoubleConstant(offset, _system.GetInt64Bits(_class, constantIndex)));
+                _builder.Add(JvmInstruction.CreateDoubleConstant(offset, _system.GetInt64Bits(_class, constantIndex)));
                 break;
 
             case ConstantKind.String when !isCategory2:
             case ConstantKind.Class when !isCategory2 && _version >= ClassFormatVersion.Java5:
             case ConstantKind.MethodType or ConstantKind.MethodHandle when !isCategory2 && _version >= ClassFormatVersion.Java7:
-                _code.Add(JvmInstruction.CreateResolvedConstant(offset, kind, constantIndex));
+                _builder.Add(JvmInstruction.CreateResolvedConstant(offset, kind, constantIndex));
                 break;
 
             default:
@@ -255,7 +254,7 @@ sealed class BytecodeDecoder<TJvmClassSystem, TJvmClass, TJvmClassMethod> : IDis
         if (FindNameError(opCode, constantIndex, secondOperand) is { } error)
             throw new BytecodeVerificationException(offset, error);
 
-        _code.Add(JvmInstruction.CreateSymbolicReference(opCode, offset, constantIndex, secondOperand));
+        _builder.Add(JvmInstruction.CreateSymbolicReference(opCode, offset, constantIndex, secondOperand));
     }
 
     /// <summary>
@@ -330,9 +329,9 @@ sealed class BytecodeDecoder<TJvmClassSystem, TJvmClass, TJvmClassMethod> : IDis
         var isCategory2 = opCode is OpCode.Lload or OpCode.Dload or OpCode.Lstore or OpCode.Dstore;
         CheckLocalIndex(offset, isCategory2 ? localIndex + 1 : localIndex);
 
-        _code.Add(JvmInstruction.CreateLocalAccess(opCode, offset, localIndex));
+        _builder.Add(JvmInstruction.CreateLocalAccess(opCode, offset, localIndex));
         if (localIndex == 0 && opCode is >= OpCode.Istore and <= OpCode.Astore)
-            _code.StoresIntoLocal0 = true;
+            _builder.StoresIntoLocal0 = true;
     }
 
     /// <summary>
@@ -367,7 +366,7 @@ sealed class BytecodeDecoder<TJvmClassSystem, TJvmClass, TJvmClassMethod> : IDis
         if (_version >= ClassFormatVersion.Java7)
             throw new BytecodeVerificationException(offset, "jsr and ret are not supported by this class file version");
 
-        _code.HasSubroutines = true;
+        _builder.HasSubroutines = true;
     }
 
     /// <summary>
@@ -382,7 +381,7 @@ sealed class BytecodeDecoder<TJvmClassSystem, TJvmClass, TJvmClassMethod> : IDis
         if (_version < ClassFormatVersion.Java7 && !instruction.HasZeroPadding)
             throw new BytecodeVerificationException(offset, "Nonzero padding byte in lookupswitch or tableswitch");
 
-        var first = _code.AddSwitchTarget(0, instruction.DefaultTarget.Value);
+        var first = AddSwitchTarget(0, instruction.DefaultTarget);
         var count = instruction.CaseCount;
         var previousKey = 0;
         for (var i = 0; i < count; i++)
@@ -391,11 +390,47 @@ sealed class BytecodeDecoder<TJvmClassSystem, TJvmClass, TJvmClassMethod> : IDis
             if (i > 0 && key <= previousKey)
                 throw new BytecodeVerificationException(offset, "Bad lookupswitch instruction, the keys are not sorted");
 
-            _code.AddSwitchTarget(key, target.Value);
+            AddSwitchTarget(key, target);
             previousKey = key;
         }
 
-        _code.Add(JvmInstruction.CreateSwitch(offset, first, count));
+        _builder.Add(JvmInstruction.CreateSwitch(offset, first, count));
+    }
+
+    /// <summary>
+    /// Adds a branch with a single target.
+    /// </summary>
+    /// <param name="opCode"></param>
+    /// <param name="offset"></param>
+    /// <param name="target"></param>
+    void AddBranch(OpCode opCode, BytecodeOffset offset, BytecodeOffset target)
+    {
+        var index = _builder.AddBranch(JvmInstruction.CreateBranch(opCode, offset, target: 0));
+        _branches.Add((index, target));
+    }
+
+    /// <summary>
+    /// Adds a target of a switch.
+    /// </summary>
+    /// <param name="key"></param>
+    /// <param name="target"></param>
+    /// <returns>Its index among all switch targets.</returns>
+    int AddSwitchTarget(int key, BytecodeOffset target)
+    {
+        _switchTargets.Add(target);
+        return _builder.AddSwitchTarget(key, target: 0);
+    }
+
+    /// <summary>
+    /// Sets the targets of all branches and switches to the indexes of the instructions that they lead to.
+    /// </summary>
+    void ResolveBranchTargets()
+    {
+        foreach (var (index, target) in _branches.AsSpan())
+            _builder.SetBranchTarget(index, GetBranchTarget(target));
+
+        for (var i = 0; i < _switchTargets.Count; i++)
+            _builder.SetSwitchTarget(i, GetBranchTarget(_switchTargets[i]));
     }
 
     /// <summary>
@@ -405,12 +440,24 @@ sealed class BytecodeDecoder<TJvmClassSystem, TJvmClass, TJvmClassMethod> : IDis
     /// <returns></returns>
     int GetBranchTarget(BytecodeOffset offset)
     {
-        var index = _code.FindInstruction(offset);
+        var index = FindInstruction(offset);
         if (index < 0)
             throw new BytecodeVerificationException(offset, "Illegal target of jump or branch");
 
         return index;
     }
+
+    /// <summary>
+    /// Finds the instruction that starts at a bytecode offset. Returns -1 if there is none. The end of the code isn't an instruction.
+    /// </summary>
+    /// <param name="offset"></param>
+    /// <returns></returns>
+    int FindInstruction(BytecodeOffset offset) => JvmCode.FindInstruction(_builder.Instructions.Slice(0, InstructionCount), offset);
+
+    /// <summary>
+    /// Gets the number of instructions of the method, when all of them have been decoded.
+    /// </summary>
+    int InstructionCount => _builder.Instructions.Length - 1;
 
     /// <summary>
     /// Decodes the exception table.
@@ -436,19 +483,19 @@ sealed class BytecodeDecoder<TJvmClassSystem, TJvmClass, TJvmClassMethod> : IDis
     /// <returns></returns>
     JvmExceptionTableEntry DecodeExceptionTableEntry(in ExceptionHandler entry)
     {
-        var start = _code.FindInstruction(new(entry.StartOffset));
+        var start = FindInstruction(new(entry.StartOffset));
         if (start < 0)
             throw new MalformedAttributeException(new(entry.StartOffset), $"Illegal exception table start_pc {entry.StartOffset}");
 
         // an entry may extend up to the end of the code
-        var end = entry.EndOffset == _system.GetCode(_method).Length ? _code.Count : _code.FindInstruction(new(entry.EndOffset));
+        var end = entry.EndOffset == _system.GetCode(_method).Length ? InstructionCount : FindInstruction(new(entry.EndOffset));
         if (end < 0)
             throw new MalformedAttributeException(new(entry.EndOffset), $"Illegal exception table end_pc {entry.EndOffset}");
 
         if (start >= end)
             throw new MalformedAttributeException(new(entry.StartOffset), "Invalid exception table range");
 
-        var handler = _code.FindInstruction(new(entry.HandlerOffset));
+        var handler = FindInstruction(new(entry.HandlerOffset));
         if (handler < 0)
             throw new MalformedAttributeException(new(entry.HandlerOffset), $"Illegal exception table handler_pc {entry.HandlerOffset}");
 

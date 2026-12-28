@@ -101,6 +101,12 @@ sealed class ArrayBuilder<T> : IDisposable
     }
 
     /// <summary>
+    /// Gets a copy of all elements, in an array that has just the right size.
+    /// </summary>
+    /// <returns></returns>
+    public T[] ToArray() => AsSpan().ToArray();
+
+    /// <summary>
     /// Sorts the elements in the order that their type defines.
     /// </summary>
     public void Sort() => Array.Sort(_items, 0, _count);

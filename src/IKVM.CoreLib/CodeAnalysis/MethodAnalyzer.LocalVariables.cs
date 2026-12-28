@@ -64,12 +64,18 @@ partial class MethodAnalyzer<TJvmClassSystem, TJvmVerifierSystem, TJvmLinkerSyst
         ref readonly var local = ref GetLocal(localIndex, kind);
         _states[_index].Variable = local.Variable;
 
-        // null is written as a constant, so nothing is loaded
-        if (_assignsVariables && _variables.IsStoredInVariable(local.Type) && local.Type.Kind != JvmTypeKind.Null)
+        if (_assignsVariables && CountsAsLoad(local.Type))
             _variables.AddLoad(local.Variable);
 
         Push(local.Type);
     }
+
+    /// <summary>
+    /// Gets whether the CIL loads a variable for a value. It pushes null as a constant.
+    /// </summary>
+    /// <param name="type">The type of the value.</param>
+    /// <returns></returns>
+    bool CountsAsLoad(in VerificationType<TJvmType> type) => _variables.IsStoredInVariable(type) && type.Kind != JvmTypeKind.Null;
 
     /// <summary>
     /// Stores a value in a local variable, which becomes a new CIL variable by that. If instructions can load what this one and another one have

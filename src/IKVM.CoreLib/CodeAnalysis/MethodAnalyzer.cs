@@ -57,7 +57,6 @@ sealed partial class MethodAnalyzer<TJvmClassSystem, TJvmVerifierSystem, TJvmLin
     readonly ClassFile<TJvmLinkerSystem, TJvmType, TJvmMember, TJvmField, TJvmMethod> _classFile;
     readonly VerificationTypeSystem<TJvmVerifierSystem, TJvmType> _types;
     readonly CilVariables<TJvmVerifierSystem, TJvmType> _variables;
-    readonly BytecodeDecoder<TJvmClassSystem, TJvmClass, TJvmClassMethod> _decoder;
 
     /// <summary>
     /// The notes about the method.
@@ -77,7 +76,7 @@ sealed partial class MethodAnalyzer<TJvmClassSystem, TJvmVerifierSystem, TJvmLin
     TJvmClassMethod _method;
 
     /// <summary>
-    /// The instructions of the method.
+    /// The instructions of the method. After the walk, some of them may be replaced.
     /// </summary>
     JvmCode _code = null!;
 
@@ -181,7 +180,6 @@ sealed partial class MethodAnalyzer<TJvmClassSystem, TJvmVerifierSystem, TJvmLin
 
         _types = new(system, currentClass);
         _variables = new(_types);
-        _decoder = new(classSystem, jvmClass);
         _states = _analysis.States;
         _stackEntries = _analysis.StackEntries;
     }
@@ -205,14 +203,16 @@ sealed partial class MethodAnalyzer<TJvmClassSystem, TJvmVerifierSystem, TJvmLin
     /// <summary>
     /// Verifies a method and returns the notes about it.
     /// </summary>
+    /// <param name="code">The decoded code of the method.</param>
     /// <param name="method">The method as the class file has it.</param>
     /// <param name="parameterTypes">The types of its parameters, without the object of an instance method.</param>
     /// <param name="returnType">The type of its result, which can be void.</param>
     /// <returns></returns>
     /// <exception cref="MalformedAttributeException">The exception table or the StackMapTable attribute can't be read.</exception>
     /// <exception cref="BytecodeVerificationException">The code is wrong.</exception>
-    public MethodAnalysis<TJvmType> Analyze(TJvmClassMethod method, TJvmType[] parameterTypes, TJvmType returnType)
+    public MethodAnalysis<TJvmType> Analyze(JvmCode code, TJvmClassMethod method, TJvmType[] parameterTypes, TJvmType returnType)
     {
+        _code = code;
         _method = method;
         _parameterTypes = parameterTypes;
         _returnType = _types.GetVerificationType(returnType);
@@ -242,7 +242,6 @@ sealed partial class MethodAnalyzer<TJvmClassSystem, TJvmVerifierSystem, TJvmLin
     {
         _maxLocals = _classSystem.GetMaxLocals(_method);
         _maxStack = _classSystem.GetMaxStack(_method);
-        _code = _decoder.Decode(_method);
         _usesTypeChecking = usesTypeChecking;
         _hasStoredUninitialized = HasUninitializedThis;
         _analysis.Begin(_code);
@@ -272,9 +271,14 @@ sealed partial class MethodAnalyzer<TJvmClassSystem, TJvmVerifierSystem, TJvmLin
             VerifyAllInstructions();
         }
 
+        // whatever isn't executed as the class file says gets other instructions, before anybody sees the result
         if (_code.HasSubroutines)
             ReplaceSubroutineInstructions();
 
+        if (_assertionStatusAccesses.Count > 0)
+            RemoveAssertions();
+
+        _analysis.Code = _code;
         return _analysis;
     }
 
@@ -283,9 +287,9 @@ sealed partial class MethodAnalyzer<TJvmClassSystem, TJvmVerifierSystem, TJvmLin
     /// </summary>
     public void Dispose()
     {
-        _decoder.Dispose();
         _analysis.Dispose();
         _variables.Dispose();
+        _assertionStatusAccesses.Dispose();
         _frameLocals.Dispose();
         _frameStack.Dispose();
     }

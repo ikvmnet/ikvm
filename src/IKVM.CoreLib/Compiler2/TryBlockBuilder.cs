@@ -205,7 +205,7 @@ sealed class TryBlockBuilder
             ReopenBlocks(position, active.Count > 1 ? visible : active, open);
         }
 
-        return new(_code.ExceptionTable, _blocks, _borders);
+        return new(_code.ExceptionTable.ToArray(), _blocks, _borders);
     }
 
     /// <summary>
