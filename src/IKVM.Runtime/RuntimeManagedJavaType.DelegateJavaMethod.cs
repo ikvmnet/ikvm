@@ -62,9 +62,20 @@ namespace IKVM.Runtime
 
 #if EMITTERS
 
-            internal override bool EmitIntrinsic(EmitIntrinsicContext context)
+            internal override bool EmitIntrinsic(EmitIntrinsicContext context) => EmitIntrinsic(context.Context, context.Emitter, context.GetStackTypeWrapper(0, 0));
+
+            /// <inheritdoc />
+            internal override bool EmitIntrinsic(Compiler2.IntrinsicContext context) => EmitIntrinsic(context.Context, context.Emitter, context.GetArgumentType(1));
+
+            /// <summary>
+            /// Writes the creation of the delegate, if the class of the object that it calls is known.
+            /// </summary>
+            /// <param name="context"></param>
+            /// <param name="ilgen"></param>
+            /// <param name="targetType">The class of the object.</param>
+            /// <returns></returns>
+            bool EmitIntrinsic(RuntimeByteCodeJavaType.FinishContext context, CodeEmitter ilgen, RuntimeJavaType targetType)
             {
-                var targetType = context.GetStackTypeWrapper(0, 0);
                 if (targetType.IsUnloadable || targetType.IsInterface)
                     return false;
 
@@ -74,20 +85,20 @@ namespace IKVM.Runtime
                 var mw = targetType.GetMethod(GetDelegateInvokeStubName(DeclaringType.TypeAsTBD), iface.GetMethods()[0].Signature, true);
                 if (mw == null || mw.IsStatic || !mw.IsPublic)
                 {
-                    context.Emitter.Emit(OpCodes.Ldftn, CreateErrorStub(context, targetType, mw == null || mw.IsStatic));
-                    context.Emitter.Emit(OpCodes.Newobj, delegateConstructor);
+                    ilgen.Emit(OpCodes.Ldftn, CreateErrorStub(context, targetType, mw == null || mw.IsStatic));
+                    ilgen.Emit(OpCodes.Newobj, delegateConstructor);
                     return true;
                 }
 
                 // TODO linking here is not safe
                 mw.Link();
-                context.Emitter.Emit(OpCodes.Dup);
-                context.Emitter.Emit(OpCodes.Ldvirtftn, mw.GetMethod());
-                context.Emitter.Emit(OpCodes.Newobj, delegateConstructor);
+                ilgen.Emit(OpCodes.Dup);
+                ilgen.Emit(OpCodes.Ldvirtftn, mw.GetMethod());
+                ilgen.Emit(OpCodes.Newobj, delegateConstructor);
                 return true;
             }
 
-            MethodInfo CreateErrorStub(EmitIntrinsicContext context, RuntimeJavaType targetType, bool isAbstract)
+            MethodInfo CreateErrorStub(RuntimeByteCodeJavaType.FinishContext context, RuntimeJavaType targetType, bool isAbstract)
             {
                 var invoke = delegateConstructor.DeclaringType.GetMethod("Invoke");
 
@@ -97,7 +108,7 @@ namespace IKVM.Runtime
                 for (int i = 0; i < parameters.Length; i++)
                     parameterTypes[i + 1] = parameters[i].ParameterType;
 
-                var mb = context.Context.DefineDelegateInvokeErrorStub(invoke.ReturnType, parameterTypes);
+                var mb = context.DefineDelegateInvokeErrorStub(invoke.ReturnType, parameterTypes);
                 var ilgen = DeclaringType.Context.CodeEmitterFactory.Create(mb);
                 DeclaringType.Context.ClassLoaderFactory.LoadClassCritical(isAbstract ? "java.lang.AbstractMethodError" : "java.lang.IllegalAccessError").EmitThrow(ilgen, targetType.Name + ".Invoke" + iface.GetMethods()[0].Signature);
                 ilgen.DoEmit();

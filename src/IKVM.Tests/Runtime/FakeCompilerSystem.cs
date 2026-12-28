@@ -4,6 +4,7 @@ using System.Reflection.Emit;
 using System.Runtime.CompilerServices;
 
 using IKVM.CoreLib.Compiler;
+using IKVM.CoreLib.Compiler2;
 using IKVM.CoreLib.Linking;
 using IKVM.CoreLib.Runtime;
 using IKVM.CoreLib.Tests.Linking;
@@ -281,6 +282,10 @@ readonly struct FakeCompilerSystem :
     }
 
     public bool EmitIntrinsic(TestJavaMethod method, FakeCompilingClass compilingClass, FakeCodeEmitter il, CodeInfo codeInfo, int opcodeIndex, TestJavaMethod caller, ClassFile classFile, PassInstructions code, InstructionFlags[] flags) => throw Unsupported();
+
+    public bool EmitIntrinsic(TestJavaMethod method, FakeCompilingClass compilingClass, FakeCodeEmitter il, TestJavaMethod caller, ClassFile classFile, IntrinsicArgument<TestJavaType>[] arguments, bool isExecutedOnce) => throw Unsupported();
+
+    public TestJavaType GetIntrinsicResultType(TestJavaMethod method, IntrinsicArgument<TestJavaType>[] arguments) => throw Unsupported();
 
     public void EmitCall(TestJavaMethod method, FakeCodeEmitter il) => throw Unsupported();
 

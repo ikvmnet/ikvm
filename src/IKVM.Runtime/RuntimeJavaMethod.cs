@@ -83,6 +83,16 @@ namespace IKVM.Runtime
             return context.Context.Context.Intrinsics.Emit(context);
         }
 
+        /// <summary>
+        /// Writes what does the same as a call of the method, for the second compiler.
+        /// </summary>
+        /// <param name="context"></param>
+        /// <returns>Whether there is something better than the call.</returns>
+        internal virtual bool EmitIntrinsic(Compiler2.IntrinsicContext context)
+        {
+            return Compiler2.Intrinsics.Emit(context);
+        }
+
 #endif // EMITTERS
 
         internal virtual bool IsDynamicOnly => false;
