@@ -57,6 +57,33 @@ namespace IKVM.CoreLib.Tests.Linking
         }
 
         [TestMethod]
+        [DataRow("", 48)]
+        [DataRow("", 52)]
+        [DataRow("1a", 48)]
+        public void ShouldRefuseClassConstantWithInvalidName(string name, int version)
+        {
+            FluentActions.Invoking(() => ReadWithClassConstant(name, version)).Should().Throw<ClassFormatException>().WithMessage($"ClassNameTest (Invalid class name \"{name}\")");
+        }
+
+        [TestMethod]
+        [DataRow("a", 48)]
+        [DataRow("1a", 49)]
+        public void ShouldAcceptClassConstantWithValidName(string name, int version)
+        {
+            FluentActions.Invoking(() => ReadWithClassConstant(name, version)).Should().NotThrow();
+        }
+
+        static void ReadWithClassConstant(string name, int version)
+        {
+            var builder = new ClassFileBuilder((ushort)version, AccessFlag.Public, "ClassNameTest", "java/lang/Object");
+            builder.Constants.GetOrAddClass(name);
+            var buffer = new BlobBuilder();
+            builder.Serialize(buffer);
+
+            new ClassFile(new TestJvmTypeSystem(false), IKVM.ByteCode.Decoding.ClassFile.Read(buffer.ToArray()), "ClassNameTest", ClassFileParseOptions.None, []);
+        }
+
+        [TestMethod]
         public void InstructionsDoNotContainDataFromPreviouslyParsedCode()
         {
             // instructions are parsed into a pooled array, so put junk into the pooled arrays first

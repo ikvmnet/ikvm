@@ -146,6 +146,8 @@ namespace IKVM.CoreLib.Linking
                     return;
                 }
             }
+
+            throw new ClassFormatException("Invalid class name \"{0}\"", _name);
         }
 
         /// <inheritdoc />
