@@ -109,7 +109,7 @@ namespace IKVM.Java.Externs.sun.net.www.protocol.ikvmres
 #if FIRST_PASS
             throw new NotImplementedException();
 #else
-            return JVM.Context.ClassLoaderFactory.GetGenericClassLoaderById(id).GetJavaClassLoader();
+            return JVM.Context.ClassLoaderFactory.GetGenericClassLoaderById(id)?.GetJavaClassLoader();
 #endif
         }
 

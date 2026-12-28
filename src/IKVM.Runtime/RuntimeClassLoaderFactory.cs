@@ -24,6 +24,7 @@
 using System;
 using System.Collections.Generic;
 using System.Diagnostics;
+using System.Runtime.CompilerServices;
 
 using IKVM.CoreLib.Diagnostics;
 
@@ -54,9 +55,31 @@ namespace IKVM.Runtime
 
         readonly RuntimeContext context;
         readonly object wrapperLock = new object();
+
+#if IMPORTER || EXPORTER || NETFRAMEWORK
+        /// <summary>
+        /// Maps types to existing <see cref="RuntimeJavaType"/> instances.
+        /// </summary>
+        /// <remarks>
+        /// The tools need a dictionary, because a finished type of IKVM.Reflection is equal to its type builder, but not the same object.
+        /// On .NET Framework only some dynamic assemblies can be unloaded, and a weak table is slower when several threads use it.
+        /// </remarks>
         internal readonly Dictionary<Type, RuntimeJavaType> globalTypeToTypeWrapper = new Dictionary<Type, RuntimeJavaType>();
+#else
+        /// <summary>
+        /// Maps types to existing <see cref="RuntimeJavaType"/> instances. Allows the assemblies of the types to be unloaded.
+        /// </summary>
+        readonly ConditionalWeakTable<Type, RuntimeJavaType> globalTypeToTypeWrapper = new ConditionalWeakTable<Type, RuntimeJavaType>();
+#endif
+
         internal readonly Dictionary<Type, string> remappedTypes = new Dictionary<Type, string>();
-        readonly List<RuntimeGenericClassLoader> genericClassLoaders = new List<RuntimeGenericClassLoader>();
+
+        /// <summary>
+        /// Existing class loaders of generic types. They are kept by their types, so that they can go away together.
+        /// The references track resurrection, because finalizers can still use the types while they are unloaded.
+        /// </summary>
+        readonly List<WeakReference<RuntimeGenericClassLoader>> genericClassLoaders = new List<WeakReference<RuntimeGenericClassLoader>>();
+        int nextGenericClassLoaderId;
 
 #if IMPORTER || EXPORTER
         internal RuntimeClassLoader bootstrapClassLoader;
@@ -71,15 +94,15 @@ namespace IKVM.Runtime
         {
             this.context = context;
 
-            globalTypeToTypeWrapper[context.PrimitiveJavaTypeFactory.BOOLEAN.TypeAsTBD] = context.PrimitiveJavaTypeFactory.BOOLEAN;
-            globalTypeToTypeWrapper[context.PrimitiveJavaTypeFactory.BYTE.TypeAsTBD] = context.PrimitiveJavaTypeFactory.BYTE;
-            globalTypeToTypeWrapper[context.PrimitiveJavaTypeFactory.CHAR.TypeAsTBD] = context.PrimitiveJavaTypeFactory.CHAR;
-            globalTypeToTypeWrapper[context.PrimitiveJavaTypeFactory.DOUBLE.TypeAsTBD] = context.PrimitiveJavaTypeFactory.DOUBLE;
-            globalTypeToTypeWrapper[context.PrimitiveJavaTypeFactory.FLOAT.TypeAsTBD] = context.PrimitiveJavaTypeFactory.FLOAT;
-            globalTypeToTypeWrapper[context.PrimitiveJavaTypeFactory.INT.TypeAsTBD] = context.PrimitiveJavaTypeFactory.INT;
-            globalTypeToTypeWrapper[context.PrimitiveJavaTypeFactory.LONG.TypeAsTBD] = context.PrimitiveJavaTypeFactory.LONG;
-            globalTypeToTypeWrapper[context.PrimitiveJavaTypeFactory.SHORT.TypeAsTBD] = context.PrimitiveJavaTypeFactory.SHORT;
-            globalTypeToTypeWrapper[context.PrimitiveJavaTypeFactory.VOID.TypeAsTBD] = context.PrimitiveJavaTypeFactory.VOID;
+            globalTypeToTypeWrapper.Add(context.PrimitiveJavaTypeFactory.BOOLEAN.TypeAsTBD, context.PrimitiveJavaTypeFactory.BOOLEAN);
+            globalTypeToTypeWrapper.Add(context.PrimitiveJavaTypeFactory.BYTE.TypeAsTBD, context.PrimitiveJavaTypeFactory.BYTE);
+            globalTypeToTypeWrapper.Add(context.PrimitiveJavaTypeFactory.CHAR.TypeAsTBD, context.PrimitiveJavaTypeFactory.CHAR);
+            globalTypeToTypeWrapper.Add(context.PrimitiveJavaTypeFactory.DOUBLE.TypeAsTBD, context.PrimitiveJavaTypeFactory.DOUBLE);
+            globalTypeToTypeWrapper.Add(context.PrimitiveJavaTypeFactory.FLOAT.TypeAsTBD, context.PrimitiveJavaTypeFactory.FLOAT);
+            globalTypeToTypeWrapper.Add(context.PrimitiveJavaTypeFactory.INT.TypeAsTBD, context.PrimitiveJavaTypeFactory.INT);
+            globalTypeToTypeWrapper.Add(context.PrimitiveJavaTypeFactory.LONG.TypeAsTBD, context.PrimitiveJavaTypeFactory.LONG);
+            globalTypeToTypeWrapper.Add(context.PrimitiveJavaTypeFactory.SHORT.TypeAsTBD, context.PrimitiveJavaTypeFactory.SHORT);
+            globalTypeToTypeWrapper.Add(context.PrimitiveJavaTypeFactory.VOID.TypeAsTBD, context.PrimitiveJavaTypeFactory.VOID);
             LoadRemappedTypes();
         }
 
@@ -187,7 +210,9 @@ namespace IKVM.Runtime
             Debug.Assert(!type.IsByRef);
 
             RuntimeJavaType wrapper;
+#if IMPORTER || EXPORTER || NETFRAMEWORK
             lock (globalTypeToTypeWrapper)
+#endif
                 globalTypeToTypeWrapper.TryGetValue(type, out wrapper);
 
             if (wrapper != null)
@@ -255,7 +280,11 @@ namespace IKVM.Runtime
                 }
                 finally
                 {
+#if IMPORTER || EXPORTER || NETFRAMEWORK
                     globalTypeToTypeWrapper[type] = wrapper;
+#else
+                    globalTypeToTypeWrapper.AddOrUpdate(type, wrapper);
+#endif
                 }
             }
 
@@ -308,18 +337,19 @@ namespace IKVM.Runtime
         {
             lock (wrapperLock)
             {
-                foreach (RuntimeGenericClassLoader loader in genericClassLoaders)
-                    if (loader.Matches(key))
+                foreach (var reference in genericClassLoaders)
+                    if (reference.TryGetTarget(out var loader) && loader.Matches(key))
                         return loader;
 
 #if IMPORTER || EXPORTER || FIRST_PASS
-                var newLoader = new RuntimeGenericClassLoader(context, key, null);
+                var newLoader = new RuntimeGenericClassLoader(context, nextGenericClassLoaderId++, key, null);
 #else
                 var javaClassLoader = new ikvm.runtime.GenericClassLoader();
-                var newLoader = new RuntimeGenericClassLoader(context, key, javaClassLoader);
+                var newLoader = new RuntimeGenericClassLoader(context, nextGenericClassLoaderId++, key, javaClassLoader);
                 SetWrapperForClassLoader(javaClassLoader, newLoader);
 #endif
-                genericClassLoaders.Add(newLoader);
+                genericClassLoaders.RemoveAll(reference => !reference.TryGetTarget(out _));
+                genericClassLoaders.Add(new WeakReference<RuntimeGenericClassLoader>(newLoader, true));
                 return newLoader;
             }
         }
@@ -398,16 +428,19 @@ namespace IKVM.Runtime
 
 #endif
 
-        internal int GetGenericClassLoaderId(RuntimeClassLoader wrapper)
-        {
-            lock (wrapperLock)
-                return genericClassLoaders.IndexOf(wrapper as RuntimeGenericClassLoader);
-        }
-
+        /// <summary>
+        /// Gets the generic class loader with the specified <see cref="RuntimeGenericClassLoader.Id"/>, or <c>null</c> if it is gone.
+        /// </summary>
+        /// <param name="id"></param>
+        /// <returns></returns>
         internal RuntimeClassLoader GetGenericClassLoaderById(int id)
         {
             lock (wrapperLock)
-                return genericClassLoaders[id];
+                foreach (var reference in genericClassLoaders)
+                    if (reference.TryGetTarget(out var loader) && loader.Id == id)
+                        return loader;
+
+            return null;
         }
 
         internal void SetWrapperForType(Type type, RuntimeJavaType wrapper)
