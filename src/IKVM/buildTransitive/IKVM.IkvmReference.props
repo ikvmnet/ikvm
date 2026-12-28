@@ -32,6 +32,7 @@
             <Optimize>$(Optimize)</Optimize>
             <StrictFinalFieldSemantics>false</StrictFinalFieldSemantics>
             <RemoveAssertions>false</RemoveAssertions>
+            <Deterministic>true</Deterministic>
         </IkvmReference>
     </ItemDefinitionGroup>
 
