@@ -5,8 +5,8 @@
 /// </summary>
 /// <remarks>
 /// The kind stands next to the type, because almost every instruction asks for it. Two of these can't be compared with an operator, because it
-/// takes the context to say whether two classes are the same: see <see cref="VerificationTypeSystem{TContext, TJvmType}.IsSame"/>. The type with the same name in IKVM.CoreLib.Verification belongs to
-/// MethodVerifier, which the existing compiler uses.
+/// takes the context to say whether two classes are the same: see <see cref="VerificationTypeSystem{TContext, TJvmType}.IsSame"/>. The type
+/// with the same name in IKVM.CoreLib.Verification belongs to MethodVerifier, which the existing compiler uses.
 /// </remarks>
 /// <typeparam name="TJvmType">The representation of a JVM type.</typeparam>
 readonly struct VerificationType<TJvmType>

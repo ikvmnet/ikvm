@@ -1,10 +1,11 @@
-﻿using System.Reflection.Metadata;
+﻿using System.Reflection.Emit;
+using System.Reflection.Metadata;
 
 namespace IKVM.CoreLib.Cil;
 
 /// <summary>
 /// Writes the CIL of a method, one instruction after the other. The abstract members are those of
-/// <see cref="System.Reflection.Emit.ILGenerator"/>, the others write several instructions that belong together.
+/// <see cref="ILGenerator"/>, the others write several instructions that belong together.
 /// </summary>
 /// <remarks>
 /// <para>

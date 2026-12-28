@@ -101,7 +101,7 @@ sealed partial class MethodAnalyzer<TContext, TJvmClassMethod, TJvmType, TJvmFie
 
     /// <summary>
     /// Whether the instruction can be executed if something leads to it. After a merge point that is unreachable
-    /// (<see cref="MergePoint.IsUnreachable"/>) it can't, but the code there has to be correct all the same.
+    /// (<see cref="MergePointState.IsUnreachable"/>) it can't, but the code there has to be correct all the same.
     /// </summary>
     bool _isReachable;
 

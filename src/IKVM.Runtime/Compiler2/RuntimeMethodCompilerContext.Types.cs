@@ -134,10 +134,12 @@ readonly partial struct RuntimeMethodCompilerContext
     /// <inheritdoc />
     public RuntimeJvmType? GetBaseType(RuntimeJvmType type) => type.JavaType.BaseTypeWrapper is { } baseType ? new(baseType) : null;
 
+    /// <inheritdoc />
+    public bool HasUnloadableBaseType(RuntimeJvmType type) =>
 #if IMPORTER
-    public bool HasUnloadableBaseType(RuntimeJvmType type) => Context.TypeSystem.HasUnloadableBaseType(type.JavaType);
+        Context.TypeSystem.HasUnloadableBaseType(type.JavaType);
 #else
-    public bool HasUnloadableBaseType(RuntimeJvmType type) => false;
+        false;
 #endif
 
     /// <inheritdoc />
