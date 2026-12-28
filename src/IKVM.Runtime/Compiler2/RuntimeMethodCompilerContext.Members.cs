@@ -162,12 +162,12 @@ readonly partial struct RuntimeMethodCompilerContext
     public string FindLoaderConstraintViolation(RuntimeJvmMethod method, int constantIndex)
     {
         var javaMethod = method.JavaMethod;
-        var returnType = ClassFile.Constants.GetReturnType(constantIndex);
+        var returnType = _classFile.Constants.GetReturnType(constantIndex);
         if (!HasSameClrType(returnType, javaMethod.ReturnType))
             return CreateViolationMessage(javaMethod, constantIndex, "return type", "a return type", javaMethod.ReturnType, returnType);
 
     /// <inheritdoc />
-        var parameterTypes = ClassFile.Constants.GetParameterTypes(constantIndex);
+        var parameterTypes = _classFile.Constants.GetParameterTypes(constantIndex);
         for (var i = 0; i < parameterTypes.Length; i++)
             if (!HasSameClrType(parameterTypes[i], javaMethod.GetParameters()[i]))
                 return CreateViolationMessage(javaMethod, constantIndex, "arg " + i, "an argument type", javaMethod.GetParameters()[i], parameterTypes[i]);
@@ -190,7 +190,7 @@ readonly partial struct RuntimeMethodCompilerContext
     string CreateViolationMessage(RuntimeJavaMethod method, int constantIndex, string position, string kind, RuntimeJavaType actual, RuntimeJavaType expected)
     {
 #if IMPORTER
-        StaticCompiler.LinkageError("Method \"{2}.{3}{4}\" has " + kind + " \"{0}\" instead of type \"{1}\" as expected by \"{5}\"", actual, expected, ClassFile.Constants.GetClassType(constantIndex).Name, method.Name, method.Signature, JavaType.Name);
+        StaticCompiler.LinkageError("Method \"{2}.{3}{4}\" has " + kind + " \"{0}\" instead of type \"{1}\" as expected by \"{5}\"", actual, expected, _classFile.Constants.GetClassType(constantIndex).Name, method.Name, method.Signature, JavaType.Name);
 #endif
         return $"Loader constraints violated ({position}): {method.DeclaringType.Name}.{method.Name}{method.Signature}";
     }
@@ -225,7 +225,7 @@ readonly partial struct RuntimeMethodCompilerContext
     public RuntimeJvmMethod? GetReplacement(RuntimeJvmClassMethod caller, int constantIndex)
     {
         // map.xml has the class that the constant names, even if a superclass declares the method
-        var constant = ClassFile.GetMethodref(constantIndex);
+        var constant = _classFile.GetMethodref(constantIndex);
         foreach (var method in finishContext.GetReplacedMethods(caller.JavaMethod))
             if (method.Name == constant.Name && method.Signature == constant.Signature && method.DeclaringType == constant.GetClassType())
                 return Link(method);
@@ -251,7 +251,7 @@ readonly partial struct RuntimeMethodCompilerContext
     public RuntimeJvmType? GetIntrinsicResultType(RuntimeJvmMethod method, IntrinsicArgument<RuntimeJvmType>[] arguments) => Intrinsics.GetResultType(method.JavaMethod, arguments) is { } type ? new(type) : null;
 
     /// <inheritdoc />
-    public RuntimeJvmMethod CreateMethodHandleMethod(int constantIndex, bool isLambdaForm) => new(new RuntimeMethodHandleJavaMethod(finishContext, GetConstantName(constantIndex), GetConstantDescriptor(constantIndex), ClassFile.Constants.GetReturnType(constantIndex), ClassFile.Constants.GetParameterTypes(constantIndex), isLambdaForm));
+    public RuntimeJvmMethod CreateMethodHandleMethod(int constantIndex, bool isLambdaForm) => new(new RuntimeMethodHandleJavaMethod(finishContext, GetConstantName(constantIndex), GetConstantDescriptor(constantIndex), _classFile.Constants.GetReturnType(constantIndex), _classFile.Constants.GetParameterTypes(constantIndex), isLambdaForm));
 
     #endregion
 
@@ -283,7 +283,7 @@ readonly partial struct RuntimeMethodCompilerContext
     #region The class that is being written
 
     /// <inheritdoc />
-    public void ReportError(in LinkageError error, RuntimeJvmClassMethod method) => error.ReportTo(JavaType.ClassLoader.Diagnostics, ClassFile.Name + "." + method.Method.Name + method.Method.Signature);
+    public void ReportError(in LinkageError error, RuntimeJvmClassMethod method) => error.ReportTo(JavaType.ClassLoader.Diagnostics, _classFile.Name + "." + method.Method.Name + method.Method.Signature);
 
     /// <inheritdoc />
     public void EmitCallerID(CodeEmitter il, bool isLambdaForm) => finishContext.EmitCallerID(il, isLambdaForm);
@@ -292,7 +292,7 @@ readonly partial struct RuntimeMethodCompilerContext
     public void EmitHostCallerID(CodeEmitter il) => finishContext.EmitHostCallerID(il);
 
     /// <inheritdoc />
-    public void EmitLiveObject(int constantIndex, CodeEmitter il) => finishContext.EmitLiveObjectLoad(il, ClassFile.GetConstantPoolConstantLiveObject((ushort)constantIndex));
+    public void EmitLiveObject(int constantIndex, CodeEmitter il) => finishContext.EmitLiveObjectLoad(il, _classFile.GetConstantPoolConstantLiveObject((ushort)constantIndex));
 
     /// <inheritdoc />
     public FieldInfo GetMethodTypeField(int constantIndex) => finishContext.GetMethodTypeField(new((ushort)constantIndex));

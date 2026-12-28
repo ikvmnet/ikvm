@@ -23,9 +23,9 @@ readonly partial struct RuntimeMethodCompilerContext(RuntimeByteCodeJavaType.Fin
 {
 
     /// <summary>
-    /// Gets the class file of the class.
+    /// The class file of the class.
     /// </summary>
-    ClassFile ClassFile => finishContext.ClassFile;
+    readonly ClassFile _classFile = finishContext.ClassFile;
 
     /// <summary>
     /// Gets the class.
@@ -74,10 +74,10 @@ readonly partial struct RuntimeMethodCompilerContext(RuntimeByteCodeJavaType.Fin
     #region Class
 
     /// <inheritdoc />
-    public string ClassName => ClassFile.Name;
+    public string ClassName => _classFile.Name;
 
     /// <inheritdoc />
-    public ClassFormatVersion Version => ClassFile.Version;
+    public ClassFormatVersion Version => _classFile.Version;
 
     /// <inheritdoc />
     public RuntimeJvmType CurrentClass => new(JavaType);
@@ -148,64 +148,64 @@ readonly partial struct RuntimeMethodCompilerContext(RuntimeByteCodeJavaType.Fin
     #region Constants
 
     /// <inheritdoc />
-    public ConstantKind GetConstantKind(int constantIndex) => ClassFile.Constants.GetKind(constantIndex);
+    public ConstantKind GetConstantKind(int constantIndex) => _classFile.Constants.GetKind(constantIndex);
 
     /// <inheritdoc />
-    public bool IsLiveObject(int constantIndex) => ClassFile.GetConstantPoolConstantType(constantIndex) == ConstantType.LiveObject;
+    public bool IsLiveObject(int constantIndex) => _classFile.GetConstantPoolConstantType(constantIndex) == ConstantType.LiveObject;
 
     /// <inheritdoc />
-    public int GetInt32Bits(int constantIndex) => ClassFile.Constants.GetInt32Bits(constantIndex);
+    public int GetInt32Bits(int constantIndex) => _classFile.Constants.GetInt32Bits(constantIndex);
 
     /// <inheritdoc />
-    public long GetInt64Bits(int constantIndex) => ClassFile.Constants.GetInt64Bits(constantIndex);
+    public long GetInt64Bits(int constantIndex) => _classFile.Constants.GetInt64Bits(constantIndex);
 
     /// <inheritdoc />
-    public string GetString(int constantIndex) => ClassFile.GetConstantPoolConstantString(constantIndex);
+    public string GetString(int constantIndex) => _classFile.GetConstantPoolConstantString(constantIndex);
 
     /// <inheritdoc />
-    public string GetUtf8(int constantIndex) => ClassFile.GetConstantPoolUtf8String(new((ushort)constantIndex));
+    public string GetUtf8(int constantIndex) => _classFile.GetConstantPoolUtf8String(new((ushort)constantIndex));
 
     /// <inheritdoc />
-    public string GetConstantName(int constantIndex) => ClassFile.Constants.GetName(constantIndex);
+    public string GetConstantName(int constantIndex) => _classFile.Constants.GetName(constantIndex);
 
     /// <inheritdoc />
-    public string GetConstantDescriptor(int constantIndex) => ClassFile.Constants.GetDescriptor(constantIndex);
+    public string GetConstantDescriptor(int constantIndex) => _classFile.Constants.GetDescriptor(constantIndex);
 
     /// <inheritdoc />
-    public string GetConstantClassName(int constantIndex) => ClassFile.Constants.GetClassName(constantIndex);
+    public string GetConstantClassName(int constantIndex) => _classFile.Constants.GetClassName(constantIndex);
 
     /// <inheritdoc />
-    public RuntimeJvmType GetClass(int constantIndex) => new(ClassFile.Constants.GetClassType(constantIndex));
+    public RuntimeJvmType GetClass(int constantIndex) => new(_classFile.Constants.GetClassType(constantIndex));
 
     /// <inheritdoc />
-    public RuntimeJvmField? GetField(int constantIndex) => ClassFile.GetFieldref((ushort)constantIndex).GetField() is { } field ? new(field) : null;
+    public RuntimeJvmField? GetField(int constantIndex) => _classFile.GetFieldref((ushort)constantIndex).GetField() is { } field ? new(field) : null;
 
     /// <inheritdoc />
-    public RuntimeJvmType GetFieldType(int constantIndex) => new(ClassFile.GetFieldref((ushort)constantIndex).GetFieldType());
+    public RuntimeJvmType GetFieldType(int constantIndex) => new(_classFile.GetFieldref((ushort)constantIndex).GetFieldType());
 
     /// <inheritdoc />
-    public bool IsDisabledAssertionStatus(int constantIndex) => ClassFile.IsDisabledAssertionStatus(ClassFile.GetFieldref((ushort)constantIndex));
+    public bool IsDisabledAssertionStatus(int constantIndex) => _classFile.IsDisabledAssertionStatus(_classFile.GetFieldref((ushort)constantIndex));
 
     /// <inheritdoc />
-    public RuntimeJvmMethod? GetMethod(int constantIndex) => ClassFile.GetMethodref(constantIndex).GetMethod() is { } method ? new(method) : null;
+    public RuntimeJvmMethod? GetMethod(int constantIndex) => _classFile.GetMethodref(constantIndex).GetMethod() is { } method ? new(method) : null;
 
     /// <inheritdoc />
-    public RuntimeJvmMethod? GetSpecialMethod(int constantIndex) => ClassFile.GetMethodref(constantIndex).GetMethodForInvokespecial() is { } method ? new(method) : null;
+    public RuntimeJvmMethod? GetSpecialMethod(int constantIndex) => _classFile.GetMethodref(constantIndex).GetMethodForInvokespecial() is { } method ? new(method) : null;
 
     /// <inheritdoc />
-    public int GetParameterCount(int constantIndex) => ClassFile.Constants.GetParameterTypes(constantIndex).Length;
+    public int GetParameterCount(int constantIndex) => _classFile.Constants.GetParameterTypes(constantIndex).Length;
 
     /// <inheritdoc />
-    public RuntimeJvmType GetParameterType(int constantIndex, int index) => new(ClassFile.Constants.GetParameterTypes(constantIndex)[index]);
+    public RuntimeJvmType GetParameterType(int constantIndex, int index) => new(_classFile.Constants.GetParameterTypes(constantIndex)[index]);
 
     /// <inheritdoc />
-    public RuntimeJvmType GetReturnType(int constantIndex) => new(ClassFile.Constants.GetReturnType(constantIndex));
+    public RuntimeJvmType GetReturnType(int constantIndex) => new(_classFile.Constants.GetReturnType(constantIndex));
 
     /// <inheritdoc />
-    public MethodHandleKind GetMethodHandleKind(int constantIndex) => ClassFile.GetConstantPoolConstantMethodHandle((ushort)constantIndex).Kind;
+    public MethodHandleKind GetMethodHandleKind(int constantIndex) => _classFile.GetConstantPoolConstantMethodHandle((ushort)constantIndex).Kind;
 
     /// <inheritdoc />
-    public int GetMethodHandleReference(int constantIndex) => ClassFile.GetConstantPoolConstantMethodHandle((ushort)constantIndex).Reference.Slot;
+    public int GetMethodHandleReference(int constantIndex) => _classFile.GetConstantPoolConstantMethodHandle((ushort)constantIndex).Reference.Slot;
 
     /// <inheritdoc />
     public int GetBootstrapMethodHandle(int constantIndex) => GetBootstrapMethod(constantIndex).Method.Slot;
@@ -221,7 +221,7 @@ readonly partial struct RuntimeMethodCompilerContext(RuntimeByteCodeJavaType.Fin
     /// </summary>
     /// <param name="constantIndex">The constant for the call site.</param>
     /// <returns></returns>
-    BootstrapMethod GetBootstrapMethod(int constantIndex) => ClassFile.GetBootstrapMethod(ClassFile.GetInvokeDynamic(new((ushort)constantIndex)).BootstrapMethod);
+    BootstrapMethod GetBootstrapMethod(int constantIndex) => _classFile.GetBootstrapMethod(_classFile.GetInvokeDynamic(new((ushort)constantIndex)).BootstrapMethod);
 
     #endregion
 

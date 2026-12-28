@@ -197,9 +197,9 @@ readonly record struct JvmInstruction
     #region Properties of all instructions
 
     /// <summary>
-    /// Gets the operation.
+    /// The operation.
     /// </summary>
-    public OpCode OpCode { get; }
+    public readonly OpCode OpCode;
 
     /// <summary>
     /// Gets the offset in the Code attribute at which the instruction starts.
@@ -234,9 +234,9 @@ readonly record struct JvmInstruction
     #region Constants
 
     /// <summary>
-    /// Gets what kind of constant <see cref="OpCode.Ldc"/> pushes.
+    /// What kind of constant <see cref="OpCode.Ldc"/> pushes.
     /// </summary>
-    public ConstantKind ConstantKind { get; }
+    public readonly ConstantKind ConstantKind;
 
     /// <summary>
     /// Gets whether the instruction pushes a constant number.

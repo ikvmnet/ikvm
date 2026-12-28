@@ -202,7 +202,7 @@ readonly partial struct RuntimeMethodCompilerContext
     public Type GetDelegateType(ReadOnlySpan<RuntimeJvmType> parameterTypes, RuntimeJvmType returnType) => Context.MethodHandleUtil.CreateMethodHandleDelegateType(ToJavaTypes(parameterTypes), returnType.JavaType);
 
     /// <inheritdoc />
-    public Type GetMethodTypeDelegate(int constantIndex) => Context.MethodHandleUtil.CreateDelegateTypeForLoadConstant(ClassFile.Constants.GetParameterTypes(constantIndex), ClassFile.Constants.GetReturnType(constantIndex));
+    public Type GetMethodTypeDelegate(int constantIndex) => Context.MethodHandleUtil.CreateDelegateTypeForLoadConstant(_classFile.Constants.GetParameterTypes(constantIndex), _classFile.Constants.GetReturnType(constantIndex));
 
     /// <summary>
     /// Gets the types that several handles stand for.
