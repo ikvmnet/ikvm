@@ -3,7 +3,6 @@
 using IKVM.ByteCode;
 using IKVM.CoreLib.CodeAnalysis;
 using IKVM.CoreLib.Compiler;
-using IKVM.CoreLib.Linking;
 using IKVM.CoreLib.Runtime;
 
 namespace IKVM.CoreLib.Compiler2;
@@ -14,7 +13,7 @@ namespace IKVM.CoreLib.Compiler2;
 /// times.
 /// </para>
 /// </remarks>
-partial class MethodWriter<TCompilerSystem, TCompilingClass, TJvmClassSystem, TJvmVerifierSystem, TJvmLinkerSystem, TJvmClass, TJvmClassMethod, TJvmType, TJvmMember, TJvmField, TJvmMethod, TCodeEmitter, TClrType, TClrField, TClrMethod, TLabel, TLocal>
+partial class MethodWriter<TContext, TCilGenerator, TJvmClassMethod, TJvmType, TJvmField, TJvmMethod, TClrType, TClrField, TClrMethod, TLabel, TLocal>
 {
 
     #region The instruction new
@@ -30,15 +29,15 @@ partial class MethodWriter<TCompilerSystem, TCompilingClass, TJvmClassSystem, TJ
         {
             EmitError(error);
         }
-        else if (_system.IsUnloadable(type))
+        else if (_context.IsUnloadable(type))
         {
             EmitClass(_il, type);
             EmitCall(HelperMethod.DynamicNewCheckOnly);
         }
-        else if (!_system.IsSameType(type, _currentClass) && !IsInitializationHidden(index))
+        else if (!_context.IsSameType(type, _currentClass) && !IsInitializationHidden(index))
         {
             // nothing has to be written for the current class, because its static initializer has already begun
-            _system.EmitRunClassConstructor(type, _il);
+            _context.EmitRunClassConstructor(type, _il);
         }
     }
 
@@ -49,12 +48,12 @@ partial class MethodWriter<TCompilerSystem, TCompilingClass, TJvmClassSystem, TJ
     /// <returns></returns>
     LinkageError? FindInstantiationError(TJvmType type)
     {
-        if (FindError(type, createsObject: true) is { } error)
+        if (FindClassError(type, createsObject: true) is { } error)
             return error;
 
         // an old class file can have an interface that isn't marked as abstract
-        var isAbstract = !_system.IsUnloadable(type) && (_linker.GetAccessFlags(type) & (ClassFileAccessFlags.Abstract | ClassFileAccessFlags.Interface)) != 0;
-        return isAbstract ? new(HardError.InstantiationError, _linker.GetName(type)) : null;
+        var isAbstract = !_context.IsUnloadable(type) && _context.IsAbstract(type);
+        return isAbstract ? new(HardError.InstantiationError, _context.GetName(type)) : null;
     }
 
     /// <summary>
@@ -70,11 +69,10 @@ partial class MethodWriter<TCompilerSystem, TCompilingClass, TJvmClassSystem, TJ
         for (var i = index + 1; i < _rangeEnd && _analysis[i].MergePoint == MergePoint.None; i++)
         {
             ref readonly var next = ref _code[i];
-            if (next.OpCode == OpCode.InvokeSpecial && _classFile.GetMethodref(next.ConstantIndex) is { Name: "<init>" } constructor)
+            if (next.OpCode == OpCode.InvokeSpecial && NamesConstructor(next.ConstantIndex))
             {
                 // without a constructor that can be called, only an error is written there
-                return _types.IsSame(GetReceiver(i, constructor).Type, _types.GetUninitialized(index))
-                    && FindError(constructor, constructor.GetMethod(), next.OpCode) == null;
+                return _types.IsSame(GetReceiver(i).Type, _types.GetUninitialized(index)) && FindMethodError(next, _context.GetMethod(next.ConstantIndex)) == null;
             }
 
             var isVisibleStore = isInTryBlock && (next.StoresLocal || next.OpCode == OpCode.Iinc);
@@ -93,28 +91,27 @@ partial class MethodWriter<TCompilerSystem, TCompilingClass, TJvmClassSystem, TJ
     /// Writes the call of a constructor that creates an object.
     /// </summary>
     /// <param name="index"></param>
-    /// <param name="constant"></param>
     /// <param name="constructor"></param>
     /// <param name="isThrown">Whether the object is an exception that is thrown at once.</param>
-    void CompileObjectCreation(int index, ConstantPoolItemMI<TJvmLinkerSystem, TJvmType, TJvmMember, TJvmField, TJvmMethod> constant, TJvmMethod constructor, bool isThrown)
+    void CompileObjectCreation(int index, TJvmMethod constructor, bool isThrown)
     {
-        ConvertArguments(index, _system.GetParameters(constructor));
+        ConvertArguments(index, GetParameterTypes(constructor));
 
         // the exception gets its stack trace when it is thrown, so the constructor needn't look for one
-        var declaringType = _system.GetDeclaringType(constructor);
+        var declaringType = _context.GetDeclaringType(constructor);
         if (isThrown && CapturesStackTrace(declaringType))
             EmitCall(HelperMethod.SuppressFillInStackTrace);
 
         if (!TryCompileIntrinsic(index, constructor))
         {
-            _system.EmitNewobj(constructor, _il);
+            _context.EmitNewobj(constructor, _il);
 
             // a handler has to get this object, not the Java exception that one of .NET is mapped to otherwise
-            if (_system.IsSubTypeOf(declaringType, _system.TypeOfCliSystemException))
+            if (_context.IsSubTypeOf(declaringType, _context.TypeOfCliSystemException))
                 EmitCall(HelperMethod.FixateException);
         }
 
-        StoreCreatedObject(index, constant);
+        StoreCreatedObject(index);
     }
 
     /// <summary>
@@ -123,30 +120,28 @@ partial class MethodWriter<TCompilerSystem, TCompilingClass, TJvmClassSystem, TJ
     /// <param name="type"></param>
     /// <returns></returns>
     bool CapturesStackTrace(TJvmType type) =>
-        _system.IsSubTypeOf(type, _system.TypeOfJavaLangThrowable)
-        && _system.IsSameType(_system.GetDeclaringType(_system.GetMethod(type, "fillInStackTrace", "()Ljava.lang.Throwable;", true)!), _system.TypeOfJavaLangThrowable);
+        _context.IsSubTypeOf(type, _context.TypeOfJavaLangThrowable)
+        && _context.IsSameType(_context.GetDeclaringType(_context.GetMethod(type, "fillInStackTrace", "()Ljava.lang.Throwable;", inherit: true)!.Value), _context.TypeOfJavaLangThrowable);
 
     /// <summary>
     /// Writes the call of another constructor for the object that the method itself is initializing.
     /// </summary>
     /// <param name="index"></param>
-    /// <param name="constant"></param>
     /// <param name="constructor"></param>
-    void CompileConstructorCall(int index, ConstantPoolItemMI<TJvmLinkerSystem, TJvmType, TJvmMember, TJvmField, TJvmMethod> constant, TJvmMethod constructor)
+    void CompileConstructorCall(int index, TJvmMethod constructor)
     {
-        ConvertArguments(index, _system.GetParameters(constructor));
-        _system.EmitCall(constructor, _il);
-        StoreInitializedThis(index, constant);
+        ConvertArguments(index, GetParameterTypes(constructor));
+        _context.EmitCall(constructor, _il);
+        StoreInitializedThis(index);
     }
 
     /// <summary>
     /// Stores "this" in the CIL variables for the local variables in which the Java code had stored it before it called another constructor.
     /// </summary>
     /// <param name="index"></param>
-    /// <param name="constant"></param>
-    void StoreInitializedThis(int index, ConstantPoolItemMI<TJvmLinkerSystem, TJvmType, TJvmMember, TJvmField, TJvmMethod> constant)
+    void StoreInitializedThis(int index)
     {
-        if (constant.Name == StringConstants.INIT)
+        if (NamesConstructor(_code[index].ConstantIndex))
             StoreInitializedObject(index, isThis: true);
     }
 
@@ -175,14 +170,14 @@ partial class MethodWriter<TCompilerSystem, TCompilingClass, TJvmClassSystem, TJ
     /// Puts an object that has just been created everywhere where the Java code has a reference to it.
     /// </summary>
     /// <param name="index"></param>
-    /// <param name="constant"></param>
-    void StoreCreatedObject(int index, ConstantPoolItemMI<TJvmLinkerSystem, TJvmType, TJvmMember, TJvmField, TJvmMethod> constant)
+    void StoreCreatedObject(int index)
     {
         StoreInitializedObject(index, isThis: false);
 
         // the Java code can still have several copies of the reference on the stack, with other values between them
-        var uninitialized = GetReceiver(index, constant).Type;
-        var stack = _analysis.GetIncomingStack(index).Pop(constant.GetArgTypes()!.Length + 1);
+        var constantIndex = _code[index].ConstantIndex;
+        var uninitialized = GetReceiver(index).Type;
+        var stack = _analysis.GetIncomingStack(index).Pop(_context.GetParameterCount(constantIndex) + 1);
         int position = 0, copyCount = 0, deepest = 0;
         foreach (var entry in stack)
         {
@@ -198,7 +193,7 @@ partial class MethodWriter<TCompilerSystem, TCompilingClass, TJvmClassSystem, TJ
         if (areAdjacent)
             DuplicateObject(copyCount);
         else
-            InsertObject(stack, deepest, uninitialized, _types.GetVerificationType(constant.GetClassType()!));
+            InsertObject(stack, deepest, uninitialized, _types.GetVerificationType(_context.GetClass(constantIndex)));
     }
 
     /// <summary>

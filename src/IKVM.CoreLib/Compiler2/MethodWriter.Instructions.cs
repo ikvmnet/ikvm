@@ -12,14 +12,14 @@ namespace IKVM.CoreLib.Compiler2;
 /// Single instructions.
 /// </para>
 /// </remarks>
-partial class MethodWriter<TCompilerSystem, TCompilingClass, TJvmClassSystem, TJvmVerifierSystem, TJvmLinkerSystem, TJvmClass, TJvmClassMethod, TJvmType, TJvmMember, TJvmField, TJvmMethod, TCodeEmitter, TClrType, TClrField, TClrMethod, TLabel, TLocal>
+partial class MethodWriter<TContext, TCilGenerator, TJvmClassMethod, TJvmType, TJvmField, TJvmMethod, TClrType, TClrField, TClrMethod, TLabel, TLocal>
 {
 
     /// <summary>
     /// Writes the call of a method of the runtime or of .NET.
     /// </summary>
     /// <param name="method"></param>
-    void EmitCall(HelperMethod method) => _il.Emit(ILOpCode.Call, _system.GetHelperMethod(method));
+    void EmitCall(HelperMethod method) => _il.Emit(ILOpCode.Call, _context.GetHelperMethod(method));
 
     /// <summary>
     /// Writes a single instruction. Its operands are on the stack.
@@ -68,7 +68,7 @@ partial class MethodWriter<TCompilerSystem, TCompilingClass, TJvmClassSystem, TJ
                 _il.Emit(ILOpCode.Conv_i4);
                 break;
             case OpCode.Newarray:
-                _il.Emit(ILOpCode.Newarr, _system.TypeAsArrayType(_types.GetPrimitiveType(instruction.ComponentKind)));
+                _il.Emit(ILOpCode.Newarr, _context.TypeAsArrayType(_types.GetPrimitiveType(instruction.ComponentKind)));
                 break;
             case OpCode.Anewarray:
                 CompileNewArray(GetClass(instruction));
@@ -145,6 +145,6 @@ partial class MethodWriter<TCompilerSystem, TCompilingClass, TJvmClassSystem, TJ
     /// </summary>
     /// <param name="instruction"></param>
     /// <returns></returns>
-    TJvmType GetClass(in JvmInstruction instruction) => _classFile.GetConstantPoolClassType(instruction.ConstantIndex);
+    TJvmType GetClass(in JvmInstruction instruction) => _context.GetClass(instruction.ConstantIndex);
 
 }

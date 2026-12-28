@@ -515,9 +515,23 @@ static class UnsafeIntrinsics
             return null;
 
         // TODO should we attempt to make sure the field is definitely assigned (and only once)?
-        var name = new UnsafeOffsetFinder(context.ClassFile, type).FindFieldName(offsetField);
-        var fields = name == null ? [] : Array.FindAll(type.GetFields(), field => field.Name == name);
-        return fields.Length == 1 && !fields[0].IsStatic ? fields[0] : null;
+        if (new UnsafeOffsetFinder(context.Context).FindFieldName(offsetField) is not { } name)
+            return null;
+
+        // a class can have several fields with the same name and different types
+        RuntimeJavaField found = null;
+        foreach (var field in type.GetFields())
+        {
+            if (field.Name != name)
+                continue;
+
+            if (found != null)
+                return null;
+
+            found = field;
+        }
+
+        return found is { IsStatic: false } ? found : null;
     }
 
     #endregion

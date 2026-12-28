@@ -3,24 +3,16 @@
 using IKVM.ByteCode;
 using IKVM.CoreLib.CodeAnalysis;
 using IKVM.CoreLib.Compiler;
-using IKVM.CoreLib.Linking;
 
 namespace IKVM.CoreLib.Compiler2;
 
 /// <remarks>
 /// <para>
-/// Fields. The type system writes the instructions that load or store one, this file what is around them.
+/// Fields. The context writes the instructions that load or store one, this file what is around them.
 /// </para>
 /// </remarks>
-partial class MethodWriter<TCompilerSystem, TCompilingClass, TJvmClassSystem, TJvmVerifierSystem, TJvmLinkerSystem, TJvmClass, TJvmClassMethod, TJvmType, TJvmMember, TJvmField, TJvmMethod, TCodeEmitter, TClrType, TClrField, TClrMethod, TLabel, TLocal>
+partial class MethodWriter<TContext, TCilGenerator, TJvmClassMethod, TJvmType, TJvmField, TJvmMethod, TClrType, TClrField, TClrMethod, TLabel, TLocal>
 {
-
-    /// <summary>
-    /// Gets whether an instruction stores a value.
-    /// </summary>
-    /// <param name="opCode"></param>
-    /// <returns></returns>
-    static bool IsStore(OpCode opCode) => opCode is OpCode.PutField or OpCode.PutStatic;
 
     /// <summary>
     /// Writes the access to a field.
@@ -29,24 +21,22 @@ partial class MethodWriter<TCompilerSystem, TCompilingClass, TJvmClassSystem, TJ
     void CompileFieldAccess(int index)
     {
         ref readonly var instruction = ref _code[index];
-        var constant = _classFile.GetFieldref((ushort)instruction.ConstantIndex);
-        if (FindError(constant, instruction.OpCode) is { } error)
+        if (FindFieldError(instruction) is { } error)
         {
             EmitError(error);
             return;
         }
 
-        if (IsBoundDynamically(constant))
+        if (GetDirectField(instruction.ConstantIndex) is not { } field)
         {
-            CompileDynamicFieldAccess(constant, instruction);
+            CompileDynamicFieldAccess(instruction);
             return;
         }
 
-        var field = constant.GetField()!;
-        var type = _system.GetFieldType(field);
-        if (!IsStore(instruction.OpCode))
+        var type = _context.GetFieldType(field);
+        if (!instruction.StoresField)
         {
-            _system.EmitGet(field, _il);
+            _context.EmitGet(field, _il);
             EmitConversionFromSignature(_il, type);
             return;
         }
@@ -54,10 +44,10 @@ partial class MethodWriter<TCompilerSystem, TCompilingClass, TJvmClassSystem, TJ
         EmitConversionToSignature(_il, type);
 
         // if another access to a volatile field follows, a single memory barrier is enough
-        if (_system.GetFieldAccessKind(field) == FieldAccessKind.VolatileInstruction && IsVolatileAccessNext(index))
-            _system.EmitSetWithoutBarrier(field, _il);
+        if (_context.GetFieldAccessKind(field) == FieldAccessKind.VolatileInstruction && IsVolatileAccessNext(index))
+            _context.EmitSetWithoutBarrier(field, _il);
         else
-            _system.EmitSet(field, _il);
+            _context.EmitSet(field, _il);
     }
 
     /// <summary>
@@ -68,15 +58,13 @@ partial class MethodWriter<TCompilerSystem, TCompilingClass, TJvmClassSystem, TJ
     /// <returns></returns>
     bool IsSimpleFieldAccess(in JvmInstruction instruction)
     {
-        var constant = _classFile.GetFieldref((ushort)instruction.ConstantIndex);
-        if (IsBoundDynamically(constant) || _system.GetFieldAccessKind(constant.GetField()!) == FieldAccessKind.Method)
+        if (GetDirectField(instruction.ConstantIndex) is not { } field || _context.GetFieldAccessKind(field) == FieldAccessKind.Method)
             return false;
 
-        var field = constant.GetField()!;
-        if (_system.IsStatic(field) && !_system.IsSameType(_system.GetDeclaringType(field), _currentClass))
+        if (_context.IsStatic(field) && !_context.IsSameType(_context.GetDeclaringType(field), _currentClass))
             return false;
 
-        return FindError(constant, instruction.OpCode) == null;
+        return FindFieldError(instruction) == null;
     }
 
     /// <summary>
@@ -92,11 +80,10 @@ partial class MethodWriter<TCompilerSystem, TCompilingClass, TJvmClassSystem, TJ
             ref readonly var instruction = ref _code[i];
             if (instruction.AccessesField)
             {
-                var constant = _classFile.GetFieldref((ushort)instruction.ConstantIndex);
-                if (IsBoundDynamically(constant))
+                if (GetDirectField(instruction.ConstantIndex) is not { } field)
                     return false;
 
-                var kind = _system.GetFieldAccessKind(constant.GetField()!);
+                var kind = _context.GetFieldAccessKind(field);
                 if (kind != FieldAccessKind.Instruction)
                     return kind == FieldAccessKind.VolatileInstruction;
             }

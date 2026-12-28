@@ -6,7 +6,7 @@ using FluentAssertions;
 using IKVM.ByteCode;
 using IKVM.CoreLib.CodeAnalysis;
 using IKVM.CoreLib.Tests.Compiler2.JavaClasses;
-using IKVM.CoreLib.Tests.Linking;
+using IKVM.CoreLib.Tests.Compiler2;
 
 using Microsoft.VisualStudio.TestTools.UnitTesting;
 
@@ -39,7 +39,7 @@ public class StackMapTableFormatTests : VerifierTestBase
     /// <param name="maxLocals"></param>
     /// <param name="maxStack"></param>
     /// <returns></returns>
-    MethodAnalysis<TestJavaType> VerifyFrames(byte[] stackMapTable, int maxLocals = 2, int maxStack = TestMethodDefinition.DefaultSize) => Verify("(II)V", (code, tables) =>
+    MethodAnalysis<TestJvmType> VerifyFrames(byte[] stackMapTable, int maxLocals = 2, int maxStack = TestMethodDefinition.DefaultSize) => Verify("(II)V", (code, tables) =>
     {
         var target = code.DefineLabel();
 
@@ -53,7 +53,7 @@ public class StackMapTableFormatTests : VerifierTestBase
     /// </summary>
     /// <param name="analysis"></param>
     /// <returns></returns>
-    static string[] GetLocals(MethodAnalysis<TestJavaType> analysis) => analysis.GetLocals(analysis.GetMergePoint(2)).ToArray().Select(i => i.ToString()).ToArray();
+    static string[] GetLocals(MethodAnalysis<TestJvmType> analysis) => analysis.GetLocals(analysis.GetMergePoint(2)).ToArray().Select(i => i.ToString()).ToArray();
 
     /// <summary>
     /// The frame has the same local variables as the beginning of the method, which consist of the parameters.

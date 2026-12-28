@@ -12,7 +12,7 @@ namespace IKVM.CoreLib.Compiler2;
 /// Operands: brings them into the form that .NET needs before an instruction is written.
 /// </para>
 /// </remarks>
-partial class MethodWriter<TCompilerSystem, TCompilingClass, TJvmClassSystem, TJvmVerifierSystem, TJvmLinkerSystem, TJvmClass, TJvmClassMethod, TJvmType, TJvmMember, TJvmField, TJvmMethod, TCodeEmitter, TClrType, TClrField, TClrMethod, TLabel, TLocal>
+partial class MethodWriter<TContext, TCilGenerator, TJvmClassMethod, TJvmType, TJvmField, TJvmMethod, TClrType, TClrField, TClrMethod, TLabel, TLocal>
 {
 
     /// <summary>
@@ -58,7 +58,7 @@ partial class MethodWriter<TCompilerSystem, TCompilingClass, TJvmClassSystem, TJ
     /// </summary>
     /// <param name="Kind"></param>
     /// <param name="Type">The class that the operand is converted to, if the kind needs one.</param>
-    readonly record struct Conversion(ConversionKind Kind, TJvmType? Type = default);
+    readonly record struct Conversion(ConversionKind Kind, TJvmType Type = default);
 
     /// <summary>
     /// What has to be done with each operand of the current instruction. The one on top of the stack comes first.
@@ -90,7 +90,7 @@ partial class MethodWriter<TCompilerSystem, TCompilingClass, TJvmClassSystem, TJ
     /// <param name="parameterTypes">The types of the parameters, without the object of an instance method.</param>
     /// <param name="receiver">What has to be done with that object.</param>
     /// <param name="checksReceiver">Whether an exception must be thrown if the object is null, because the call doesn't do that.</param>
-    void ConvertArguments(int index, TJvmType[] parameterTypes, Conversion receiver = default, bool checksReceiver = false)
+    void ConvertArguments(int index, ReadOnlySpan<TJvmType> parameterTypes, Conversion receiver = default, bool checksReceiver = false)
     {
         var conversions = _analysis.GetConversions(index);
         SetConversions(parameterTypes.Length + 1, conversions);
@@ -125,8 +125,8 @@ partial class MethodWriter<TCompilerSystem, TCompilingClass, TJvmClassSystem, TJ
         foreach (var (stackIndex, type) in conversions)
             if (type.Kind == JvmTypeKind.Boolean)
                 _conversions[stackIndex] = new(ConversionKind.ToBoolean);
-            else if (NeedsOperandCast(type.Type!))
-                _conversions[stackIndex] = new(ConversionKind.Cast, type.Type!);
+            else if (NeedsOperandCast(type.Type))
+                _conversions[stackIndex] = new(ConversionKind.Cast, type.Type);
     }
 
     /// <summary>
@@ -172,16 +172,16 @@ partial class MethodWriter<TCompilerSystem, TCompilingClass, TJvmClassSystem, TJ
                 _il.Emit(ILOpCode.And);
                 break;
             case ConversionKind.Cast:
-                EmitOperandCast(conversion.Type!);
+                EmitOperandCast(conversion.Type);
                 break;
             case ConversionKind.ToSignature:
-                _system.EmitConvStackTypeToSignatureType(conversion.Type!, _il, conversion.Type);
+                _context.EmitConvStackTypeToSignatureType(conversion.Type, _il);
                 break;
             case ConversionKind.Unbox:
-                _il.Emit(ILOpCode.Unbox, _system.GetClrType(conversion.Type!));
+                _il.Emit(ILOpCode.Unbox, _context.GetClrType(conversion.Type));
                 break;
             case ConversionKind.ToGhostAddress:
-                EmitGhostAddress(conversion.Type!);
+                EmitGhostAddress(conversion.Type);
                 break;
         }
     }
@@ -195,12 +195,12 @@ partial class MethodWriter<TCompilerSystem, TCompilingClass, TJvmClassSystem, TJ
     /// <param name="ghostType"></param>
     void EmitGhostAddress(TJvmType ghostType)
     {
-        var reference = GetTemporary(_system.GetCoreType(CoreType.Object));
-        var ghost = GetTemporary(_system.TypeAsSignatureType(ghostType));
+        var reference = GetTemporary(_context.GetCoreType(CoreType.Object));
+        var ghost = GetTemporary(_context.TypeAsSignatureType(ghostType));
         _il.Emit(ILOpCode.Stloc, reference);
         _il.Emit(ILOpCode.Ldloca, ghost);
         _il.Emit(ILOpCode.Ldloc, reference);
-        _il.Emit(ILOpCode.Stfld, _system.GetGhostRefField(ghostType));
+        _il.Emit(ILOpCode.Stfld, _context.GetGhostRefField(ghostType));
         _il.Emit(ILOpCode.Ldloca, ghost);
     }
 
@@ -209,7 +209,7 @@ partial class MethodWriter<TCompilerSystem, TCompilingClass, TJvmClassSystem, TJ
     /// </summary>
     void EmitThrowIfNull()
     {
-        _il.Emit(ILOpCode.Ldvirtftn, _system.GetHelperMethod(HelperMethod.ObjectToString));
+        _il.Emit(ILOpCode.Ldvirtftn, _context.GetHelperMethod(HelperMethod.ObjectToString));
         _il.Emit(ILOpCode.Pop);
     }
 

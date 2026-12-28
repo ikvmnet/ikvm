@@ -3,7 +3,6 @@ using System.Collections.Generic;
 
 using IKVM.Attributes;
 using IKVM.CoreLib.Compiler;
-using IKVM.CoreLib.Compiler2;
 using IKVM.CoreLib.Linking;
 
 #if IMPORTER
@@ -246,12 +245,6 @@ readonly partial struct RuntimeJvmTypeSystem :
 
     /// <inheritdoc />
     public bool EmitIntrinsic(RuntimeJavaMethod method, RuntimeByteCodeJavaType.FinishContext compilingClass, CodeEmitter il, CodeInfo codeInfo, int opcodeIndex, RuntimeJavaMethod caller, ClassFile classFile, PassInstructions code, InstructionFlags[] flags) => method.EmitIntrinsic(new EmitIntrinsicContext(method, compilingClass, il, codeInfo, opcodeIndex, caller, classFile, code, flags));
-
-    /// <inheritdoc />
-    public bool EmitIntrinsic(RuntimeJavaMethod method, RuntimeByteCodeJavaType.FinishContext compilingClass, CodeEmitter il, RuntimeJavaMethod caller, ClassFile classFile, IntrinsicArgument<RuntimeJavaType>[] arguments, bool isExecutedOnce) => method.EmitIntrinsic(new Compiler2.IntrinsicContext(method, compilingClass, il, caller, classFile, arguments, isExecutedOnce));
-
-    /// <inheritdoc />
-    public RuntimeJavaType GetIntrinsicResultType(RuntimeJavaMethod method, IntrinsicArgument<RuntimeJavaType>[] arguments) => Compiler2.Intrinsics.GetResultType(method, arguments);
 
     /// <inheritdoc />
     public void EmitCall(RuntimeJavaMethod method, CodeEmitter il) => method.EmitCall(il);

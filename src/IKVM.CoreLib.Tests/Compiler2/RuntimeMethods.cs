@@ -387,6 +387,14 @@ public static class RuntimeMethods
     #region Dynamic call sites
 
     /// <summary>
+    /// Creates a call site. Here it is the delegate that it calls.
+    /// </summary>
+    /// <typeparam name="T"></typeparam>
+    /// <param name="target">The delegate for the stub, which it calls at first.</param>
+    /// <returns></returns>
+    public static T CreateCallSite<T>(T target) where T : Delegate => target;
+
+    /// <summary>
     /// Gets what a call site calls.
     /// </summary>
     /// <typeparam name="T"></typeparam>

@@ -442,7 +442,7 @@ public class LocalVariableTests : CompilerTestBase
     public void LinesOfFormerMethod()
     {
         // lines, many of them
-        Settings = new() { Options = new() { EmitsSymbols = true } };
+        Settings = new() { EmitsSymbols = true };
         Compile("()V", (code, method) =>
         {
             method.Line(1);
@@ -467,7 +467,7 @@ public class LocalVariableTests : CompilerTestBase
             "ret");
 
         // and then a method with only one: nothing is left of the others
-        Settings = new() { Options = new() { EmitsSymbols = true } };
+        Settings = new() { EmitsSymbols = true };
         Compile("()V", (code, method) =>
         {
             method.Line(7);

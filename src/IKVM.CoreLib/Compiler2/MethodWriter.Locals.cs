@@ -13,7 +13,7 @@ namespace IKVM.CoreLib.Compiler2;
 /// variables in its stack frame, and a stack overflow ends the process.
 /// </para>
 /// </remarks>
-partial class MethodWriter<TCompilerSystem, TCompilingClass, TJvmClassSystem, TJvmVerifierSystem, TJvmLinkerSystem, TJvmClass, TJvmClassMethod, TJvmType, TJvmMember, TJvmField, TJvmMethod, TCodeEmitter, TClrType, TClrField, TClrMethod, TLabel, TLocal>
+partial class MethodWriter<TContext, TCilGenerator, TJvmClassMethod, TJvmType, TJvmField, TJvmMethod, TClrType, TClrField, TClrMethod, TLabel, TLocal>
 {
 
     /// <summary>
@@ -155,9 +155,9 @@ partial class MethodWriter<TCompilerSystem, TCompilingClass, TJvmClassSystem, TJ
     /// <returns></returns>
     TClrType GetLocalType(VerificationType<TJvmType> type) => type.Kind switch
     {
-        JvmTypeKind.Object when !type.IsUnchecked => _system.TypeAsLocalOrStackType(_types.GetAccessibleClass(type.Type!)),
-        >= JvmTypeKind.Int and <= JvmTypeKind.Double => _system.TypeAsLocalOrStackType(_types.ToComputationalType(type).Type!),
-        _ => _system.GetCoreType(CoreType.Object),
+        JvmTypeKind.Object when !type.IsUnchecked => _context.TypeAsLocalOrStackType(_types.GetAccessibleClass(type.Type)),
+        >= JvmTypeKind.Int and <= JvmTypeKind.Double => _context.TypeAsLocalOrStackType(_types.ToComputationalType(type).Type),
+        _ => _context.GetCoreType(CoreType.Object),
     };
 
 }

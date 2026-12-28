@@ -12,7 +12,7 @@ namespace IKVM.CoreLib.Compiler2;
 /// Exceptions: some of .NET stand for others of Java, so they are mapped when they are caught, and mapped back when they are thrown again.
 /// </para>
 /// </remarks>
-partial class MethodWriter<TCompilerSystem, TCompilingClass, TJvmClassSystem, TJvmVerifierSystem, TJvmLinkerSystem, TJvmClass, TJvmClassMethod, TJvmType, TJvmMember, TJvmField, TJvmMethod, TCodeEmitter, TClrType, TClrField, TClrMethod, TLabel, TLocal>
+partial class MethodWriter<TContext, TCilGenerator, TJvmClassMethod, TJvmType, TJvmField, TJvmMethod, TClrType, TClrField, TClrMethod, TLabel, TLocal>
 {
 
     /// <summary>
@@ -51,9 +51,9 @@ partial class MethodWriter<TCompilerSystem, TCompilingClass, TJvmClassSystem, TJ
     /// <param name="isDropped">Whether the handler doesn't look at the exception.</param>
     void BeginCatchBlock(TJvmType type, bool isDropped)
     {
-        var allExceptions = _system.GetCoreType(CoreType.Exception);
+        var allExceptions = _context.GetCoreType(CoreType.Exception);
         var flags = isDropped ? MapFlags.Unused : MapFlags.None;
-        if (_system.IsSameType(type, _system.TypeOfJavaLangThrowable))
+        if (_context.IsSameType(type, _context.TypeOfJavaLangThrowable))
         {
             _il.BeginCatchBlock(allExceptions);
             EmitMapException(flags, allExceptions);
@@ -61,19 +61,19 @@ partial class MethodWriter<TCompilerSystem, TCompilingClass, TJvmClassSystem, TJ
         }
 
         // no exception of .NET is mapped to one of these
-        if (!_system.IsUnloadable(type) && !_system.IsMapUnsafeException(type) && !_system.IsRemapped(type))
+        if (!_context.IsUnloadable(type) && !_context.IsMapUnsafeException(type) && !_context.IsRemapped(type))
         {
-            _il.BeginCatchBlock(_system.TypeAsExceptionType(type));
+            _il.BeginCatchBlock(_context.TypeAsExceptionType(type));
             if (isDropped)
                 _dropsUnmappedException = true;
             else
-                EmitMapException(MapFlags.NoRemapping, _system.TypeAsExceptionType(type));
+                EmitMapException(MapFlags.NoRemapping, _context.TypeAsExceptionType(type));
 
             return;
         }
 
         // an exception of .NET can stand for one of these, so all of them have to be looked at
-        if (!_system.IsUnloadable(type) && _system.IsSubTypeOf(type, _system.TypeOfCliSystemException))
+        if (!_context.IsUnloadable(type) && _context.IsSubTypeOf(type, _context.TypeOfCliSystemException))
             flags |= MapFlags.NoRemapping;
 
         _il.BeginCatchBlock(allExceptions);
@@ -87,7 +87,7 @@ partial class MethodWriter<TCompilerSystem, TCompilingClass, TJvmClassSystem, TJ
     /// <param name="type"></param>
     void EmitMapOrRethrow(MapFlags flags, TJvmType type)
     {
-        if (_system.IsUnloadable(type))
+        if (_context.IsUnloadable(type))
         {
             _il.EmitLdc_I4((int)flags);
             EmitClass(_il, type);
@@ -95,7 +95,7 @@ partial class MethodWriter<TCompilerSystem, TCompilingClass, TJvmClassSystem, TJ
         }
         else
         {
-            EmitMapException(flags, _system.TypeAsExceptionType(type));
+            EmitMapException(flags, _context.TypeAsExceptionType(type));
         }
 
         // the result is null if the exception isn't of the class
@@ -114,7 +114,7 @@ partial class MethodWriter<TCompilerSystem, TCompilingClass, TJvmClassSystem, TJ
     void EmitMapException(MapFlags flags, TClrType type)
     {
         _il.EmitLdc_I4((int)flags);
-        _il.Emit(ILOpCode.Call, _system.GetHelperMethod(GenericHelperMethod.MapException, type));
+        _il.Emit(ILOpCode.Call, _context.GetHelperMethod(GenericHelperMethod.MapException, type));
     }
 
     /// <summary>
@@ -124,7 +124,7 @@ partial class MethodWriter<TCompilerSystem, TCompilingClass, TJvmClassSystem, TJ
     void CompileThrow(int index)
     {
         // an exception that is thrown again may stand for one of .NET, which goes on as what it was. A new one can't
-        if (_analysis.GetProducer(_analysis.GetIncomingStack(index).Top) is not { OpCode: OpCode.InvokeSpecial } producer || _classFile.GetMethodref(producer.ConstantIndex).Name != "<init>")
+        if (_analysis.GetProducer(_analysis.GetIncomingStack(index).Top) is not { OpCode: OpCode.InvokeSpecial } producer || !NamesConstructor(producer.ConstantIndex))
             EmitCall(HelperMethod.UnmapException);
 
         KeepThisAlive(index);

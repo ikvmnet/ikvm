@@ -108,6 +108,11 @@ namespace IKVM.CoreLib.Linking
 
         public ConstantPoolItemFMI<TJvmLinkerSystem, TJvmType, TJvmMember, TJvmField, TJvmMethod> MemberConstantPoolItem => _cpi;
 
+        /// <summary>
+        /// Gets the constant for the field or the method that the method handle works with.
+        /// </summary>
+        public ConstantHandle Reference => _data.Reference;
+
         public MethodHandleKind Kind => _data.Kind;
 
         public TJvmMember? Member => _cpi.GetMember();

@@ -87,7 +87,7 @@ public class SubroutineTests : CompilerTestBase
     [TestMethod]
     public void LinesOfEachCopy()
     {
-        Settings = new() { Options = new() { EmitsSymbols = true } };
+        Settings = new() { EmitsSymbols = true };
         Compile(AccessFlag.Public, "m", "()V", (code, method) =>
         {
             var close = code.DefineLabel();

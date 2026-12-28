@@ -4,14 +4,13 @@
 /// What is known about a value in a local variable or on the operand stack: its kind, and for an object its class (JVMS 4.10.1.2).
 /// </summary>
 /// <remarks>
-/// The kind stands next to the type of the type system, because almost every instruction asks for it. Two of these can't be compared with an
-/// operator, because only the type system knows whether two classes are the same: see
-/// <see cref="VerificationTypeSystem{TJvmVerifierSystem, TJvmType}.IsSame"/>. The type with the same name in IKVM.CoreLib.Verification belongs to
+/// The kind stands next to the type, because almost every instruction asks for it. Two of these can't be compared with an operator, because it
+/// takes the context to say whether two classes are the same: see <see cref="VerificationTypeSystem{TContext, TJvmType}.IsSame"/>. The type with the same name in IKVM.CoreLib.Verification belongs to
 /// MethodVerifier, which the existing compiler uses.
 /// </remarks>
 /// <typeparam name="TJvmType">The representation of a JVM type.</typeparam>
 readonly struct VerificationType<TJvmType>
-    where TJvmType : notnull
+    where TJvmType : struct
 {
 
     /// <summary>
@@ -32,9 +31,10 @@ readonly struct VerificationType<TJvmType>
     public readonly int Instruction;
 
     /// <summary>
-    /// The type in the type system. There is none for <see cref="Top"/>, for an uninitialized object and for a return address.
+    /// The type of the object or of the number. For null, <see cref="Top"/>, an uninitialized object and a return address there is none, so it means
+    /// nothing.
     /// </summary>
-    public readonly TJvmType? Type;
+    public readonly TJvmType Type;
 
     /// <summary>
     /// Initializes a new instance.
@@ -43,7 +43,7 @@ readonly struct VerificationType<TJvmType>
     /// <param name="type"></param>
     /// <param name="instruction"></param>
     /// <param name="isUnchecked"></param>
-    public VerificationType(JvmTypeKind kind, TJvmType? type, int instruction = 0, bool isUnchecked = false)
+    public VerificationType(JvmTypeKind kind, TJvmType type, int instruction = 0, bool isUnchecked = false)
     {
         Kind = kind;
         Type = type;
@@ -116,11 +116,13 @@ readonly struct VerificationType<TJvmType>
     public VerificationType<TJvmType> AsUnchecked() => new(Kind, Type, Instruction, isUnchecked: true);
 
     /// <inheritdoc />
-    public override string ToString() => Type?.ToString() ?? Kind switch
+    public override string ToString() => Kind switch
     {
         JvmTypeKind.Top => "top",
+        JvmTypeKind.Null => "null",
         JvmTypeKind.UninitializedThis => "uninitializedThis",
-        _ => $"{Kind.ToString().ToLowerInvariant()}({Instruction})",
+        JvmTypeKind.Uninitialized or JvmTypeKind.ReturnAddress => $"{Kind.ToString().ToLowerInvariant()}({Instruction})",
+        _ => Type.ToString() ?? "",
     };
 
 }

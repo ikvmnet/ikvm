@@ -235,7 +235,7 @@ public class CallSiteTests : CompilerTestBase
 
         method.Cil.Count(i => i == "fault").Should().Be(2);
         method.Cil.Count(i => i == "ldsfld callSite").Should().Be(2);
-        method.Stubs.Should().ContainSingle();
+        method.Stubs.Keys.Should().Equal("bootstrap2", "callSiteInitializer");
         method.Invoking(m => m.CreateDelegate<Action>()()).Should().Throw<Failure>();
         Lib.Said.Should().Equal("one", "two", "work");
     }
@@ -305,6 +305,13 @@ public class CallSiteTests : CompilerTestBase
             "ldsfld callSite",
             "call GetTarget<Func<Object>>",
             "callvirt Func<Object>.Invoke",
+            "ret");
+        method.Stubs["callSiteInitializer"].Should().Equal(
+            "ldnull",
+            "ldftn bootstrap2",
+            "newobj Func<Object>",
+            "call CreateCallSite<Func<Object>>",
+            "stsfld callSite",
             "ret");
     }
 

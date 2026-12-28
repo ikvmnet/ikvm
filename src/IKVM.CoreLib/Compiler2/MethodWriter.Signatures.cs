@@ -1,4 +1,7 @@
-﻿using IKVM.CoreLib.CodeAnalysis;
+﻿using System;
+
+using IKVM.CoreLib.CodeAnalysis;
+using IKVM.CoreLib.Collections;
 
 namespace IKVM.CoreLib.Compiler2;
 
@@ -8,8 +11,77 @@ namespace IKVM.CoreLib.Compiler2;
 /// code works with an object where a signature has a value type of .NET or the value type of a ghost interface.
 /// </para>
 /// </remarks>
-partial class MethodWriter<TCompilerSystem, TCompilingClass, TJvmClassSystem, TJvmVerifierSystem, TJvmLinkerSystem, TJvmClass, TJvmClassMethod, TJvmType, TJvmMember, TJvmField, TJvmMethod, TCodeEmitter, TClrType, TClrField, TClrMethod, TLabel, TLocal>
+partial class MethodWriter<TContext, TCilGenerator, TJvmClassMethod, TJvmType, TJvmField, TJvmMethod, TClrType, TClrField, TClrMethod, TLabel, TLocal>
 {
+
+    #region Types in a signature
+
+    /// <summary>
+    /// What <see cref="GetParameterTypes(int)"/> or <see cref="GetParameterTypes(TJvmMethod)"/> has returned last.
+    /// </summary>
+    readonly ArrayBuilder<TJvmType> _parameterTypes = new();
+
+    /// <summary>
+    /// Gets the types of the parameters that a constant names, without the object of an instance method.
+    /// </summary>
+    /// <param name="constantIndex">The constant for a method, a method type or a call site.</param>
+    /// <returns>The types. They are only valid until the next call.</returns>
+    ReadOnlySpan<TJvmType> GetParameterTypes(int constantIndex)
+    {
+        _parameterTypes.Clear();
+        var count = _context.GetParameterCount(constantIndex);
+        for (var i = 0; i < count; i++)
+            _parameterTypes.Add(_context.GetParameterType(constantIndex, i));
+
+        return _parameterTypes.AsSpan();
+    }
+
+    /// <summary>
+    /// Gets the types of the parameters of a method, without the object of an instance method.
+    /// </summary>
+    /// <param name="method"></param>
+    /// <returns>The types. They are only valid until the next call.</returns>
+    ReadOnlySpan<TJvmType> GetParameterTypes(TJvmMethod method)
+    {
+        _parameterTypes.Clear();
+        var count = _context.GetParameterCount(method);
+        for (var i = 0; i < count; i++)
+            _parameterTypes.Add(_context.GetParameterType(method, i));
+
+        return _parameterTypes.AsSpan();
+    }
+
+    /// <summary>
+    /// Gets whether one of the types that a constant names can't be loaded now.
+    /// </summary>
+    /// <param name="constantIndex">The constant for a method, a method type or a call site.</param>
+    /// <returns></returns>
+    bool HasUnloadableType(int constantIndex) => HasUnloadableType(GetParameterTypes(constantIndex)) || _context.IsUnloadable(_context.GetReturnType(constantIndex));
+
+    /// <summary>
+    /// Gets whether one of the types in the signature of a method can't be loaded now.
+    /// </summary>
+    /// <param name="method"></param>
+    /// <returns></returns>
+    bool HasUnloadableType(TJvmMethod method) => HasUnloadableType(GetParameterTypes(method)) || _context.IsUnloadable(_context.GetReturnType(method));
+
+    /// <summary>
+    /// Gets whether one of several types can't be loaded now.
+    /// </summary>
+    /// <param name="types"></param>
+    /// <returns></returns>
+    bool HasUnloadableType(ReadOnlySpan<TJvmType> types)
+    {
+        foreach (var type in types)
+            if (_context.IsUnloadable(type))
+                return true;
+
+        return false;
+    }
+
+    #endregion
+
+    #region Conversions
 
     /// <summary>
     /// Gets whether a value has to be converted when it is stored in a field, passed as an argument or returned.
@@ -19,7 +91,7 @@ partial class MethodWriter<TCompilerSystem, TCompilingClass, TJvmClassSystem, TJ
     /// </remarks>
     /// <param name="type"></param>
     /// <returns></returns>
-    bool NeedsConversionToSignature(TJvmType type) => !_system.IsUnloadable(type) && !_system.IsPrimitive(type) && (_system.IsGhost(type) || _system.IsNonPrimitiveValueType(type));
+    bool NeedsConversionToSignature(TJvmType type) => !_context.IsUnloadable(type) && !_context.IsPrimitive(type) && (_context.IsGhost(type) || _context.IsNonPrimitiveValueType(type));
 
     /// <summary>
     /// Gets whether a value has to be converted when it comes from a field, an argument or a call. In addition to those that are converted in
@@ -39,10 +111,10 @@ partial class MethodWriter<TCompilerSystem, TCompilingClass, TJvmClassSystem, TJ
     /// </summary>
     /// <param name="il"></param>
     /// <param name="type"></param>
-    void EmitConversionToSignature(TCodeEmitter il, TJvmType type)
+    void EmitConversionToSignature(TCilGenerator il, TJvmType type)
     {
         if (NeedsConversionToSignature(type))
-            _system.EmitConvStackTypeToSignatureType(type, il, type);
+            _context.EmitConvStackTypeToSignatureType(type, il);
     }
 
     /// <summary>
@@ -50,10 +122,10 @@ partial class MethodWriter<TCompilerSystem, TCompilingClass, TJvmClassSystem, TJ
     /// </summary>
     /// <param name="il"></param>
     /// <param name="type"></param>
-    void EmitConversionFromSignature(TCodeEmitter il, TJvmType type)
+    void EmitConversionFromSignature(TCilGenerator il, TJvmType type)
     {
         if (NeedsConversionFromSignature(type))
-            _system.EmitConvSignatureTypeToStackType(type, il);
+            _context.EmitConvSignatureTypeToStackType(type, il);
     }
 
     /// <summary>
@@ -71,6 +143,8 @@ partial class MethodWriter<TCompilerSystem, TCompilingClass, TJvmClassSystem, TJ
     /// </summary>
     /// <param name="returnType"></param>
     /// <returns></returns>
-    bool IsResultConverted(TJvmType returnType) => NeedsConversionFromSignature(returnType) || _system.UsesExtendedPrecision && _types.GetVerificationType(returnType).Kind is JvmTypeKind.Float or JvmTypeKind.Double;
+    bool IsResultConverted(TJvmType returnType) => NeedsConversionFromSignature(returnType) || _context.UsesExtendedPrecision && _types.GetVerificationType(returnType).Kind is JvmTypeKind.Float or JvmTypeKind.Double;
+
+    #endregion
 
 }

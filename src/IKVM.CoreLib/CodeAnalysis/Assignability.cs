@@ -13,7 +13,7 @@ enum Assignability : byte
 
     /// <summary>
     /// The analyzer accepts it without knowing that the value has the expected type. See
-    /// <see cref="VerificationTypeSystem{TJvmVerifierSystem, TJvmType}.IsUnchecked"/>.
+    /// <see cref="VerificationType{TJvmType}.IsUnchecked"/>.
     /// </summary>
     Unchecked,
 

@@ -11,7 +11,7 @@ namespace IKVM.CoreLib.Compiler2;
 /// Returns.
 /// </para>
 /// </remarks>
-partial class MethodWriter<TCompilerSystem, TCompilingClass, TJvmClassSystem, TJvmVerifierSystem, TJvmLinkerSystem, TJvmClass, TJvmClassMethod, TJvmType, TJvmMember, TJvmField, TJvmMethod, TCodeEmitter, TClrType, TClrField, TClrMethod, TLabel, TLocal>
+partial class MethodWriter<TContext, TCilGenerator, TJvmClassMethod, TJvmType, TJvmField, TJvmMethod, TClrType, TClrField, TClrMethod, TLabel, TLocal>
 {
 
     /// <summary>
@@ -145,7 +145,7 @@ partial class MethodWriter<TCompilerSystem, TCompilingClass, TJvmClassSystem, TJ
         {
             // leave would drop the result, so only the tail call can be prevented. The JIT of .NET Framework overlooks a nop, but not a value that
             // is pushed and popped
-            if (_system.IgnoresNopBeforeReturn)
+            if (_context.IgnoresNopBeforeReturn)
             {
                 _il.Emit(ILOpCode.Ldnull);
                 _il.Emit(ILOpCode.Pop);
@@ -198,7 +198,7 @@ partial class MethodWriter<TCompilerSystem, TCompilingClass, TJvmClassSystem, TJ
         // These only drop values. With a result, that already prevents a tail call, unless the JIT ignores it. Without one, the callers can still
         // inline the method, so EmitReturn has to know about the call.
         var isDrop = isBranchToNext || instruction.OpCode is OpCode.Pop or OpCode.Pop2 or >= OpCode.Istore and <= OpCode.Astore;
-        return isDrop && (!hasValue || _system.IgnoresNopBeforeReturn);
+        return isDrop && (!hasValue || _context.IgnoresNopBeforeReturn);
     }
 
     /// <summary>
@@ -211,13 +211,12 @@ partial class MethodWriter<TCompilerSystem, TCompilingClass, TJvmClassSystem, TJ
         ref readonly var instruction = ref _code[index];
         var endsWithCall = instruction.OpCode switch
         {
-            OpCode.InvokeDynamic => !IsResultConverted(_classFile.GetInvokeDynamic(new((ushort)instruction.ConstantIndex)).GetRetType()),
-            >= OpCode.InvokeVirtual and <= OpCode.InvokeInterface => !IsResultConverted(_classFile.GetMethodref(instruction.ConstantIndex).GetRetType()!),
+            >= OpCode.InvokeVirtual and <= OpCode.InvokeDynamic => !IsResultConverted(_context.GetReturnType(instruction.ConstantIndex)),
             >= OpCode.GetStatic and <= OpCode.PutField => FieldAccessEndsWithCall(instruction),
             OpCode.Ldc => !instruction.IsNumericConstant && !IsString(instruction),
             OpCode.Checkcast => CastEndsWithCall(GetClass(instruction)),
-            OpCode.Anewarray => _system.IsUnloadable(GetClass(instruction)) || _system.IsGhost(GetClass(instruction)) || _system.IsGhostArray(GetClass(instruction)),
-            OpCode.Multianewarray => _system.IsUnloadable(GetClass(instruction)),
+            OpCode.Anewarray => _context.IsUnloadable(GetClass(instruction)) || _context.IsGhost(GetClass(instruction)) || _context.IsGhostArray(GetClass(instruction)),
+            OpCode.Multianewarray => _context.IsUnloadable(GetClass(instruction)),
             OpCode.InstanceOf => !IsTestedByIsinst(GetClass(instruction)),
             OpCode.Aaload => HasUnloadableComponents(_analysis.GetIncomingStack(index)[1].Type),
             OpCode.Aastore => HasUnloadableComponents(_analysis.GetIncomingStack(index)[2].Type),
@@ -242,8 +241,8 @@ partial class MethodWriter<TCompilerSystem, TCompilingClass, TJvmClassSystem, TJ
             return false;
 
         // .NET creates a String by calling a method
-        var constant = _classFile.GetMethodref(_code[index].ConstantIndex);
-        return CreatesObject(index, constant) && !IsBoundDynamically(constant, constant.GetMethod()) && !_system.IsRemapped(constant.GetClassType()!);
+        var type = _context.GetClass(_code[index].ConstantIndex);
+        return CreatesObject(index) && _context.GetMethod(_code[index].ConstantIndex) is { } constructor && !IsBoundDynamically(type, constructor) && !_context.IsRemapped(type);
     }
 
     /// <summary>
@@ -254,12 +253,10 @@ partial class MethodWriter<TCompilerSystem, TCompilingClass, TJvmClassSystem, TJ
     /// <returns></returns>
     bool FieldAccessEndsWithCall(in JvmInstruction instruction)
     {
-        var constant = _classFile.GetFieldref((ushort)instruction.ConstantIndex);
-        var isLoad = !IsStore(instruction.OpCode);
-        if (isLoad && NeedsConversionFromSignature(constant.GetFieldType()!))
+        if (!instruction.StoresField && NeedsConversionFromSignature(_context.GetFieldType(instruction.ConstantIndex)))
             return false;
 
-        return IsBoundDynamically(constant) || _system.GetFieldAccessKind(constant.GetField()!) == FieldAccessKind.Method;
+        return GetDirectField(instruction.ConstantIndex) is not { } field || _context.GetFieldAccessKind(field) == FieldAccessKind.Method;
     }
 
 }

@@ -1,0 +1,323 @@
+﻿using System;
+
+using IKVM.Attributes;
+using IKVM.CoreLib.Compiler;
+using IKVM.CoreLib.Compiler2;
+using IKVM.CoreLib.Linking;
+
+#if IMPORTER
+using IKVM.Reflection;
+using IKVM.Tools.Importer;
+
+using Type = IKVM.Reflection.Type;
+#else
+using System.Reflection;
+#endif
+
+namespace IKVM.Runtime.Compiler2;
+
+using LinkageError = IKVM.CoreLib.Compiler2.LinkageError;
+
+/// <summary>
+/// What the second compiler asks about the fields and methods that Java code uses, about those of .NET, and about the class that is being written.
+/// </summary>
+readonly partial struct RuntimeMethodCompilerContext
+{
+
+    #region Fields
+
+    /// <inheritdoc />
+    public string GetName(RuntimeJvmField field) => field.JavaField.Name;
+
+    /// <inheritdoc />
+    public RuntimeJvmType GetDeclaringType(RuntimeJvmField field) => new(field.JavaField.DeclaringType);
+
+    /// <inheritdoc />
+    public RuntimeJvmType GetFieldType(RuntimeJvmField field) => new(field.JavaField.FieldTypeWrapper);
+
+    /// <inheritdoc />
+    public bool IsStatic(RuntimeJvmField field) => field.JavaField.IsStatic;
+
+    /// <inheritdoc />
+    public bool IsProtected(RuntimeJvmField field) => field.JavaField.IsProtected;
+
+    /// <inheritdoc />
+    public bool IsFinal(RuntimeJvmField field) => field.JavaField.IsFinal;
+
+    /// <inheritdoc />
+    public bool IsAccessibleFrom(RuntimeJvmField field, RuntimeJvmType referencedType, RuntimeJvmType caller) => field.JavaField.IsAccessibleFrom(referencedType.JavaType, caller.JavaType, referencedType.JavaType);
+
+    /// <inheritdoc />
+    public bool IsProtectedInOtherPackage(RuntimeJvmField field, RuntimeJvmType referencedType) => IsProtectedInOtherPackage(field.JavaField, referencedType.JavaType);
+
+    /// <inheritdoc />
+    public FieldAccessKind GetFieldAccessKind(RuntimeJvmField field) => field.JavaField.AccessKind;
+
+    /// <inheritdoc />
+    public void EmitGet(RuntimeJvmField field, CodeEmitter il) => field.JavaField.EmitGet(il);
+
+    /// <inheritdoc />
+    public void EmitSet(RuntimeJvmField field, CodeEmitter il) => field.JavaField.EmitSet(il);
+
+    /// <inheritdoc />
+    public void EmitSetWithoutBarrier(RuntimeJvmField field, CodeEmitter il) => field.JavaField.EmitSetWithoutBarrier(il);
+
+    /// <summary>
+    /// Gets whether the current class can only use a member with its own objects, because a superclass in another package declares it as protected.
+    /// </summary>
+    /// <param name="member"></param>
+    /// <param name="referencedType">The class that the constant names.</param>
+    /// <returns></returns>
+    bool IsProtectedInOtherPackage(RuntimeJavaMember member, RuntimeJavaType referencedType) =>
+        member.IsProtected
+        && !member.IsStatic
+        && !referencedType.IsUnloadable
+        && JavaType.IsSubTypeOf(referencedType)
+        && !member.IsAccessibleFrom(referencedType, JavaType, referencedType)
+        && member.IsAccessibleFrom(referencedType, JavaType, JavaType);
+
+    #endregion
+
+    #region Methods
+
+    /// <inheritdoc />
+    public RuntimeJvmMethod? GetMethod(RuntimeJvmType type, string name, string descriptor, bool inherit) => type.JavaType.GetMethod(name, descriptor, inherit) is { } method ? Link(method) : null;
+
+    /// <inheritdoc />
+    public string GetName(RuntimeJvmMethod method) => method.JavaMethod.Name;
+
+    /// <inheritdoc />
+    public string GetDescriptor(RuntimeJvmMethod method) => method.JavaMethod.Signature;
+
+    /// <inheritdoc />
+    public RuntimeJvmType GetDeclaringType(RuntimeJvmMethod method) => new(method.JavaMethod.DeclaringType);
+
+    /// <inheritdoc />
+    public int GetParameterCount(RuntimeJvmMethod method) => method.JavaMethod.GetParameters().Length;
+
+    /// <inheritdoc />
+    public RuntimeJvmType GetParameterType(RuntimeJvmMethod method, int index) => new(method.JavaMethod.GetParameters()[index]);
+
+    /// <inheritdoc />
+    public RuntimeJvmType GetReturnType(RuntimeJvmMethod method) => new(method.JavaMethod.ReturnType);
+
+    /// <inheritdoc />
+    public bool IsStatic(RuntimeJvmMethod method) => method.JavaMethod.IsStatic;
+
+    /// <inheritdoc />
+    public bool IsPrivate(RuntimeJvmMethod method) => method.JavaMethod.IsPrivate;
+
+    /// <inheritdoc />
+    public bool IsProtected(RuntimeJvmMethod method) => method.JavaMethod.IsProtected;
+
+    /// <inheritdoc />
+    public bool IsAbstract(RuntimeJvmMethod method) => method.JavaMethod.IsAbstract && (method.JavaMethod.GetMethod() == null || method.JavaMethod.GetMethod().IsAbstract);
+
+    /// <inheritdoc />
+    public bool IsConstructor(RuntimeJvmMethod method) => method.JavaMethod.IsConstructor;
+
+    /// <inheritdoc />
+    public bool IsVarArgs(RuntimeJvmMethod method) => (method.JavaMethod.Modifiers & Modifiers.VarArgs) != 0;
+
+    /// <inheritdoc />
+    public bool IsFinalizeOrClone(RuntimeJvmMethod method) => method.JavaMethod.IsFinalizeOrClone;
+
+    /// <inheritdoc />
+    public bool IsDynamicOnly(RuntimeJvmMethod method) => method.JavaMethod.IsDynamicOnly;
+
+    /// <inheritdoc />
+    public bool HasCallerID(RuntimeJvmMethod method) => method.JavaMethod.HasCallerID;
+
+    /// <inheritdoc />
+    public bool IsAccessibleFrom(RuntimeJvmMethod method, RuntimeJvmType referencedType, RuntimeJvmType caller) => method.JavaMethod.IsAccessibleFrom(referencedType.JavaType, caller.JavaType, referencedType.JavaType);
+
+    /// <inheritdoc />
+    public bool IsProtectedInOtherPackage(RuntimeJvmMethod method, RuntimeJvmType referencedType) => IsProtectedInOtherPackage(method.JavaMethod, referencedType.JavaType);
+
+    /// <inheritdoc />
+    public void EmitCall(RuntimeJvmMethod method, CodeEmitter il) => method.JavaMethod.EmitCall(il);
+
+    /// <inheritdoc />
+    public void EmitCallvirt(RuntimeJvmMethod method, CodeEmitter il) => method.JavaMethod.EmitCallvirt(il);
+
+    /// <inheritdoc />
+    public void EmitNewobj(RuntimeJvmMethod constructor, CodeEmitter il) => constructor.JavaMethod.EmitNewobj(il);
+
+    /// <summary>
+    /// Links a method, so that it can be called.
+    /// </summary>
+    /// <param name="method"></param>
+    /// <returns></returns>
+    static RuntimeJvmMethod Link(RuntimeJavaMethod method)
+    {
+        method.Link();
+        return new(method);
+    }
+
+    #endregion
+
+    #region Loader constraints
+
+    /// <inheritdoc />
+    public string FindLoaderConstraintViolation(RuntimeJvmMethod method, int constantIndex)
+    {
+        var javaMethod = method.JavaMethod;
+        var returnType = ClassFile.Constants.GetReturnType(constantIndex);
+        if (!HasSameClrType(returnType, javaMethod.ReturnType))
+            return CreateViolationMessage(javaMethod, constantIndex, "return type", "a return type", javaMethod.ReturnType, returnType);
+
+    /// <inheritdoc />
+        var parameterTypes = ClassFile.Constants.GetParameterTypes(constantIndex);
+        for (var i = 0; i < parameterTypes.Length; i++)
+            if (!HasSameClrType(parameterTypes[i], javaMethod.GetParameters()[i]))
+                return CreateViolationMessage(javaMethod, constantIndex, "arg " + i, "an argument type", javaMethod.GetParameters()[i], parameterTypes[i]);
+
+    /// <inheritdoc />
+        return null;
+    }
+
+    /// <summary>
+    /// Creates the message of the LinkageError for a class that means another type with a name than the class that declares a method. The importer
+    /// stops.
+    /// </summary>
+    /// <param name="method"></param>
+    /// <param name="constantIndex"></param>
+    /// <param name="position"></param>
+    /// <param name="kind"></param>
+    /// <param name="actual">The type that the class of the method means.</param>
+    /// <param name="expected">The type that the current class means.</param>
+    /// <returns></returns>
+    string CreateViolationMessage(RuntimeJavaMethod method, int constantIndex, string position, string kind, RuntimeJavaType actual, RuntimeJavaType expected)
+    {
+#if IMPORTER
+        StaticCompiler.LinkageError("Method \"{2}.{3}{4}\" has " + kind + " \"{0}\" instead of type \"{1}\" as expected by \"{5}\"", actual, expected, ClassFile.Constants.GetClassType(constantIndex).Name, method.Name, method.Signature, JavaType.Name);
+#endif
+        return $"Loader constraints violated ({position}): {method.DeclaringType.Name}.{method.Name}{method.Signature}";
+    }
+
+    /// <summary>
+    /// Gets whether two types are the same for .NET.
+    /// </summary>
+    /// <param name="type"></param>
+    /// <param name="other"></param>
+    /// <returns></returns>
+    static bool HasSameClrType(RuntimeJavaType type, RuntimeJavaType other)
+    {
+        if (type == other || type.IsUnloadable || other.IsUnloadable)
+            return true;
+#if NETFRAMEWORK
+        return false;
+#else
+        // two class loaders can each have a class with the same name, and .NET doesn't care
+        return type.Name == other.Name;
+#endif
+    }
+
+    #endregion
+
+    #region Methods that something else takes the place of
+
+#if IMPORTER
+    /// <inheritdoc />
+    public bool HasReplacedMethods(RuntimeJvmClassMethod caller) => finishContext.GetReplacedMethods(caller.JavaMethod) != null;
+
+    /// <inheritdoc />
+    public RuntimeJvmMethod? GetReplacement(RuntimeJvmClassMethod caller, int constantIndex)
+    {
+        // map.xml has the class that the constant names, even if a superclass declares the method
+        var constant = ClassFile.GetMethodref(constantIndex);
+        foreach (var method in finishContext.GetReplacedMethods(caller.JavaMethod))
+            if (method.Name == constant.Name && method.Signature == constant.Signature && method.DeclaringType == constant.GetClassType())
+                return Link(method);
+
+    /// <inheritdoc />
+        return null;
+    }
+#else
+    /// <inheritdoc />
+    public bool HasReplacedMethods(RuntimeJvmClassMethod caller) => false;
+
+    /// <inheritdoc />
+    public RuntimeJvmMethod? GetReplacement(RuntimeJvmClassMethod caller, int constantIndex) => null;
+#endif
+
+    /// <inheritdoc />
+    public bool IsIntrinsic(RuntimeJvmMethod method) => method.JavaMethod.IsIntrinsic;
+
+    /// <inheritdoc />
+    public bool EmitIntrinsic(RuntimeJvmMethod method, CodeEmitter il, RuntimeJvmClassMethod caller, IntrinsicArgument<RuntimeJvmType>[] arguments, bool isExecutedOnce) => method.JavaMethod.EmitIntrinsic(new IntrinsicContext(method.JavaMethod, finishContext, il, caller.JavaMethod, arguments, isExecutedOnce));
+
+    /// <inheritdoc />
+    public RuntimeJvmType? GetIntrinsicResultType(RuntimeJvmMethod method, IntrinsicArgument<RuntimeJvmType>[] arguments) => Intrinsics.GetResultType(method.JavaMethod, arguments) is { } type ? new(type) : null;
+
+    /// <inheritdoc />
+    public RuntimeJvmMethod CreateMethodHandleMethod(int constantIndex, bool isLambdaForm) => new(new RuntimeMethodHandleJavaMethod(finishContext, GetConstantName(constantIndex), GetConstantDescriptor(constantIndex), ClassFile.Constants.GetReturnType(constantIndex), ClassFile.Constants.GetParameterTypes(constantIndex), isLambdaForm));
+
+    #endregion
+
+    #region .NET
+
+    /// <inheritdoc />
+    public Type GetCoreType(CoreType type) => Context.TypeSystem.GetCoreType(type);
+
+    /// <inheritdoc />
+    public MethodBase GetHelperMethod(HelperMethod method) => Context.TypeSystem.GetHelperMethod(method);
+
+    /// <inheritdoc />
+    public MethodBase GetHelperMethod(GenericHelperMethod method, Type typeArgument) => Context.TypeSystem.GetHelperMethod(method, typeArgument);
+
+    /// <inheritdoc />
+    public Type MakeJaggedArrayType(Type elementType, int dimensionCount) => RuntimeArrayJavaType.MakeArrayType(elementType, dimensionCount);
+
+    /// <inheritdoc />
+    public MethodBase GetDelegateConstructor(Type delegateType) => Context.MethodHandleUtil.GetDelegateConstructor(delegateType);
+
+    /// <inheritdoc />
+    public MethodBase GetDelegateInvokeMethod(Type delegateType) => Context.MethodHandleUtil.GetDelegateInvokeMethod(delegateType);
+
+    /// <inheritdoc />
+    public MethodBase[] GetArgumentPackConstructors(Type delegateType) => Context.MethodHandleUtil.GetPackedArgsConstructors(delegateType);
+
+    #endregion
+
+    #region The class that is being written
+
+    /// <inheritdoc />
+    public void ReportError(in LinkageError error, RuntimeJvmClassMethod method) => error.ReportTo(JavaType.ClassLoader.Diagnostics, ClassFile.Name + "." + method.Method.Name + method.Method.Signature);
+
+    /// <inheritdoc />
+    public void EmitCallerID(CodeEmitter il, bool isLambdaForm) => finishContext.EmitCallerID(il, isLambdaForm);
+
+    /// <inheritdoc />
+    public void EmitHostCallerID(CodeEmitter il) => finishContext.EmitHostCallerID(il);
+
+    /// <inheritdoc />
+    public void EmitLiveObject(int constantIndex, CodeEmitter il) => finishContext.EmitLiveObjectLoad(il, ClassFile.GetConstantPoolConstantLiveObject((ushort)constantIndex));
+
+    /// <inheritdoc />
+    public FieldInfo GetMethodTypeField(int constantIndex) => finishContext.GetMethodTypeField(new((ushort)constantIndex));
+
+    /// <inheritdoc />
+    public FieldInfo GetMethodTypeCacheField(int constantIndex) => finishContext.GetMethodTypeCacheField(new((ushort)constantIndex));
+
+    /// <inheritdoc />
+    public FieldInfo GetMethodHandleCacheField(int constantIndex) => finishContext.GetMethodHandleCacheField(new((ushort)constantIndex));
+
+    /// <inheritdoc />
+    public FieldInfo DefineDelegateField(Type delegateType) => finishContext.DefineMethodHandleInvokeCacheField(delegateType);
+
+    /// <inheritdoc />
+    public MethodBase DefineStub(ReadOnlySpan<RuntimeJvmType> parameterTypes, RuntimeJvmType returnType, bool takesAddress, out CodeEmitter il) => finishContext.DefineStub(returnType.JavaType, ToJavaTypes(parameterTypes), takesAddress, out il);
+
+    /// <inheritdoc />
+    public CallSiteDefinition<CodeEmitter, FieldInfo, MethodBase> DefineCallSite(Type delegateType, RuntimeJvmType returnType) => finishContext.DefineCallSite(delegateType, returnType.JavaType);
+
+    /// <inheritdoc />
+    public void FinishMethod(CodeEmitter il) => il.DoEmit();
+
+    /// <inheritdoc />
+    public bool EmitLambdaMetafactory(int constantIndex, CodeEmitter il) => finishContext.EmitLambdaMetafactory(il, new((ushort)constantIndex));
+
+    #endregion
+
+}

@@ -4,12 +4,13 @@ using IKVM.ByteCode;
 using IKVM.ByteCode.Encoding;
 using IKVM.CoreLib.CodeAnalysis;
 using IKVM.CoreLib.Linking;
+using IKVM.CoreLib.Tests.Compiler2;
 using IKVM.CoreLib.Tests.Linking;
 
 namespace IKVM.CoreLib.Tests.CodeAnalysis;
 
-using BytecodeDecoder = BytecodeDecoder<TestJvmTypeSystem, TestJvmClass, TestJvmClassMethod>;
-using MethodAnalyzer = MethodAnalyzer<TestJvmTypeSystem, TestJvmTypeSystem, TestJvmTypeSystem, TestJvmClass, TestJvmClassMethod, TestJavaType, TestJavaMember, TestJavaField, TestJavaMethod>;
+using BytecodeDecoder = BytecodeDecoder<TestMethodCompilerContext, TestJvmClassMethod>;
+using MethodAnalyzer = MethodAnalyzer<TestMethodCompilerContext, TestJvmClassMethod, TestJvmType, TestJvmField, TestJvmMethod>;
 
 /// <summary>
 /// Verifies methods.
@@ -32,13 +33,14 @@ public abstract class VerifierTestBase : BytecodeTestBase
     /// <param name="maxStack"></param>
     /// <param name="maxLocals"></param>
     /// <returns></returns>
-    private protected MethodAnalysis<TestJavaType> Verify(AccessFlag flags, string name, string descriptor, Action<CodeBuilder, MethodTables> writeCode, int maxStack = TestMethodDefinition.DefaultSize, int maxLocals = TestMethodDefinition.DefaultSize)
+    private protected MethodAnalysis<TestJvmType> Verify(AccessFlag flags, string name, string descriptor, Action<CodeBuilder, MethodTables> writeCode, int maxStack = TestMethodDefinition.DefaultSize, int maxLocals = TestMethodDefinition.DefaultSize)
     {
         var definition = new TestMethodDefinition(flags, name, descriptor, writeCode, maxStack, maxLocals);
         var classFile = Link(ClassFileParseOptions.Compiler2, definition);
         var (method, member) = GetMethod(classFile, definition);
-        var code = new BytecodeDecoder(TypeSystem, new(classFile)).Decode(new(method));
-        return new MethodAnalyzer(TypeSystem, TypeSystem, new(classFile), member.DeclaringType, HostClass, classFile, namesVariables: false).Analyze(code, new(method), member.Parameters, member.ReturnType);
+        var context = new TestMethodCompilerContext(classFile, TypeSystem, new() { HostClass = HostClass });
+        var code = new BytecodeDecoder(context).Decode(new(method, member));
+        return new MethodAnalyzer(context).Analyze(code, new(method, member));
     }
 
     /// <summary>
@@ -49,7 +51,7 @@ public abstract class VerifierTestBase : BytecodeTestBase
     /// <param name="maxStack"></param>
     /// <param name="maxLocals"></param>
     /// <returns></returns>
-    private protected MethodAnalysis<TestJavaType> Verify(string descriptor, Action<CodeBuilder, MethodTables> writeCode, int maxStack = TestMethodDefinition.DefaultSize, int maxLocals = TestMethodDefinition.DefaultSize) => Verify(AccessFlag.Static, "m", descriptor, writeCode, maxStack, maxLocals);
+    private protected MethodAnalysis<TestJvmType> Verify(string descriptor, Action<CodeBuilder, MethodTables> writeCode, int maxStack = TestMethodDefinition.DefaultSize, int maxLocals = TestMethodDefinition.DefaultSize) => Verify(AccessFlag.Static, "m", descriptor, writeCode, maxStack, maxLocals);
 
     /// <summary>
     /// Verifies a static method without exception handlers and stack map frames.
@@ -59,6 +61,6 @@ public abstract class VerifierTestBase : BytecodeTestBase
     /// <param name="maxStack"></param>
     /// <param name="maxLocals"></param>
     /// <returns></returns>
-    private protected MethodAnalysis<TestJavaType> Verify(string descriptor, Action<CodeBuilder> writeCode, int maxStack = TestMethodDefinition.DefaultSize, int maxLocals = TestMethodDefinition.DefaultSize) => Verify(descriptor, (code, _) => writeCode(code), maxStack, maxLocals);
+    private protected MethodAnalysis<TestJvmType> Verify(string descriptor, Action<CodeBuilder> writeCode, int maxStack = TestMethodDefinition.DefaultSize, int maxLocals = TestMethodDefinition.DefaultSize) => Verify(descriptor, (code, _) => writeCode(code), maxStack, maxLocals);
 
 }

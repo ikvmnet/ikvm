@@ -16,7 +16,7 @@ namespace IKVM.CoreLib.Compiler2;
 /// trace needs.
 /// </para>
 /// </remarks>
-partial class MethodWriter<TCompilerSystem, TCompilingClass, TJvmClassSystem, TJvmVerifierSystem, TJvmLinkerSystem, TJvmClass, TJvmClassMethod, TJvmType, TJvmMember, TJvmField, TJvmMethod, TCodeEmitter, TClrType, TClrField, TClrMethod, TLabel, TLocal>
+partial class MethodWriter<TContext, TCilGenerator, TJvmClassMethod, TJvmType, TJvmField, TJvmMethod, TClrType, TClrField, TClrMethod, TLabel, TLocal>
 {
 
     /// <summary>
@@ -43,14 +43,14 @@ partial class MethodWriter<TCompilerSystem, TCompilingClass, TJvmClassSystem, TJ
     /// Gets whether .NET locks another object for a synchronized method than Java, so that the method has to do it itself: a static one locks
     /// the java.lang.Class of its class.
     /// </summary>
-    bool LocksClass => _classSystem.IsStatic(_method) && _classSystem.IsSynchronized(_method);
+    bool LocksClass => _context.IsStatic(_method) && _context.IsSynchronized(_method);
 
     /// <summary>
     /// Writes the method.
     /// </summary>
     void CompileBody()
     {
-        if (_options.EmitsSymbols)
+        if (_context.EmitsSymbols)
             EmitFirstLine();
 
         StoreArguments();
@@ -120,15 +120,19 @@ partial class MethodWriter<TCompilerSystem, TCompilingClass, TJvmClassSystem, TJ
     /// </summary>
     void FindConvertedArguments()
     {
+        var parameterCount = _context.GetParameterCount(_method);
         _areArgumentsConverted.Clear();
-        _areArgumentsConverted.AddDefault(FirstParameterIndex + _parameterTypes.Length);
+        _areArgumentsConverted.AddDefault(FirstParameterIndex + parameterCount);
 
         // in the methods of a ghost interface, "this" is the address of a value with the object in it
-        if (!_classSystem.IsStatic(_method))
-            _areArgumentsConverted[0] = _system.IsGhost(_currentClass);
+        if (!_context.IsStatic(_method))
+            _areArgumentsConverted[0] = _context.IsGhost(_currentClass);
 
-        for (var i = 0; i < _parameterTypes.Length; i++)
-            _areArgumentsConverted[FirstParameterIndex + i] = _system.IsUnloadable(_parameterTypes[i]) || NeedsConversionFromSignature(_parameterTypes[i]);
+        for (var i = 0; i < parameterCount; i++)
+        {
+            var type = _context.GetParameterType(_method, i);
+            _areArgumentsConverted[FirstParameterIndex + i] = _context.IsUnloadable(type) || NeedsConversionFromSignature(type);
+        }
     }
 
     /// <summary>
@@ -146,7 +150,7 @@ partial class MethodWriter<TCompilerSystem, TCompilingClass, TJvmClassSystem, TJ
     /// <summary>
     /// Gets the index of the argument for the first parameter. In an instance method "this" comes before it.
     /// </summary>
-    int FirstParameterIndex => _classSystem.IsStatic(_method) ? 0 : 1;
+    int FirstParameterIndex => _context.IsStatic(_method) ? 0 : 1;
 
     /// <summary>
     /// Stores the arguments that can't stay where they are, if the code uses them.
@@ -173,18 +177,18 @@ partial class MethodWriter<TCompilerSystem, TCompilingClass, TJvmClassSystem, TJ
     {
         if (index < FirstParameterIndex)
         {
-            if (_system.IsGhost(_currentClass))
-                _il.Emit(ILOpCode.Ldfld, _system.GetGhostRefField(_currentClass));
+            if (_context.IsGhost(_currentClass))
+                _il.Emit(ILOpCode.Ldfld, _context.GetGhostRefField(_currentClass));
 
             return;
         }
 
         // the class loader of the caller may have found another class with the name of one that can't be loaded here
-        var type = _parameterTypes[index - FirstParameterIndex];
-        if (_system.IsUnloadable(type))
+        var type = _context.GetParameterType(_method, index - FirstParameterIndex);
+        if (_context.IsUnloadable(type))
             EmitDynamicCast(_il, type);
         else
-            _system.EmitConvSignatureTypeToStackType(type, _il);
+            _context.EmitConvSignatureTypeToStackType(type, _il);
     }
 
     #endregion
@@ -196,7 +200,7 @@ partial class MethodWriter<TCompilerSystem, TCompilingClass, TJvmClassSystem, TJ
     /// </summary>
     void CompileLocked()
     {
-        _system.EmitClassLiteral(_currentClass, _il);
+        _context.EmitClassLiteral(_currentClass, _il);
         _il.Emit(ILOpCode.Dup);
         var lockedClass = GetLocal(new(VariableOriginKind.LockedClass), VerificationType<TJvmType>.Top);
         _il.Emit(ILOpCode.Stloc, lockedClass);
@@ -343,7 +347,7 @@ partial class MethodWriter<TCompilerSystem, TCompilingClass, TJvmClassSystem, TJ
     /// <param name="catchType">The index of the constant for the class of exceptions, or 0 if all are caught.</param>
     void CompileCatch(int handler, int catchType)
     {
-        var type = catchType == 0 ? _system.TypeOfJavaLangThrowable : _classFile.GetConstantPoolClassType(catchType);
+        var type = catchType == 0 ? _context.TypeOfJavaLangThrowable : _context.GetClass(catchType);
         var isDropped = IsStackValueDropped(handler);
         BeginCatchBlock(type, isDropped);
         if (isDropped)
@@ -395,8 +399,8 @@ partial class MethodWriter<TCompilerSystem, TCompilingClass, TJvmClassSystem, TJ
     void ResetLines()
     {
         // if nothing can throw, no stack trace ever contains one of the lines
-        var needsLines = _options.EmitsSymbols || _options.EmitsStackTraceInfo && CanThrow();
-        _lines.Begin(needsLines ? _classSystem.GetLineNumberTable(_method) : LineNumberTable.Empty);
+        var needsLines = _context.EmitsSymbols || _context.EmitsStackTraceInfo && CanThrow();
+        _lines.Begin(needsLines ? _context.GetLineNumberTable(_method) : LineNumberTable.Empty);
     }
 
     /// <summary>
@@ -519,7 +523,7 @@ partial class MethodWriter<TCompilerSystem, TCompilingClass, TJvmClassSystem, TJ
         for (var i = common; i < _currentScopes.Count; i++)
         {
             _il.BeginScope();
-            _il.SetLocalName(GetLocal(_currentScopes[i].Variable), _classFile.GetConstantPoolUtf8String(new((ushort)_currentScopes[i].NameConstant)));
+            _il.SetLocalName(GetLocal(_currentScopes[i].Variable), _context.GetUtf8(_currentScopes[i].NameConstant));
             _openScopes.Add(_currentScopes[i]);
         }
     }

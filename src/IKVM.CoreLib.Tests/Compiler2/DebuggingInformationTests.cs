@@ -21,7 +21,7 @@ public class DebuggingInformationTests : CompilerTestBase
     /// <summary>
     /// Initializes a new instance.
     /// </summary>
-    public DebuggingInformationTests() => Settings = new() { Options = new() { EmitsSymbols = true } };
+    public DebuggingInformationTests() => Settings = new() { EmitsSymbols = true };
 
     /// <summary>
     /// Two variables of the source that use the same local variable one after the other get two of their own.
@@ -535,7 +535,7 @@ public class DebuggingInformationTests : CompilerTestBase
     [TestMethod]
     public void LinesInAnyOrder()
     {
-        Settings = new() { Options = new() { EmitsSymbols = true } };
+        Settings = new() { EmitsSymbols = true };
         Compile("()V", (code, tables) =>
         {
             var first = code.DefineLabel();
@@ -567,7 +567,7 @@ public class DebuggingInformationTests : CompilerTestBase
     [TestMethod]
     public void TwoLinesForSameInstruction()
     {
-        Settings = new() { Options = new() { EmitsSymbols = true } };
+        Settings = new() { EmitsSymbols = true };
         Compile("()V", (code, tables) =>
         {
             tables.Line(20);
@@ -587,7 +587,7 @@ public class DebuggingInformationTests : CompilerTestBase
     [TestMethod]
     public void LinesForStackTraces()
     {
-        Settings = new() { Options = new() { EmitsStackTraceInfo = true } };
+        Settings = new() { EmitsStackTraceInfo = true };
         foreach (var (writeCode, canThrow) in new (Action<CodeBuilder>, bool)[]
         {
             (code => code.Iload2().Iload2().Iadd().Pop(), false),
@@ -619,7 +619,7 @@ public class DebuggingInformationTests : CompilerTestBase
     [TestMethod]
     public void FirstInstructionWithoutLine()
     {
-        Settings = new() { Options = new() { EmitsSymbols = true } };
+        Settings = new() { EmitsSymbols = true };
         Compile("()V", (code, tables) =>
         {
             code.InvokeStatic(Method("Lib", "one", "()V"));

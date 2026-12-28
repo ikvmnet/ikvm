@@ -36,7 +36,7 @@ namespace IKVM.Runtime.Compiler2;
 sealed class IntrinsicContext
 {
 
-    readonly IntrinsicArgument<RuntimeJavaType>[] _arguments;
+    readonly IntrinsicArgument<RuntimeJvmType>[] _arguments;
 
     /// <summary>
     /// Initializes a new instance.
@@ -45,16 +45,14 @@ sealed class IntrinsicContext
     /// <param name="context"></param>
     /// <param name="emitter"></param>
     /// <param name="caller"></param>
-    /// <param name="classFile"></param>
     /// <param name="arguments"></param>
     /// <param name="isExecutedOnce"></param>
-    internal IntrinsicContext(RuntimeJavaMethod method, RuntimeByteCodeJavaType.FinishContext context, CodeEmitter emitter, RuntimeJavaMethod caller, ClassFile classFile, IntrinsicArgument<RuntimeJavaType>[] arguments, bool isExecutedOnce)
+    internal IntrinsicContext(RuntimeJavaMethod method, RuntimeByteCodeJavaType.FinishContext context, CodeEmitter emitter, RuntimeJavaMethod caller, IntrinsicArgument<RuntimeJvmType>[] arguments, bool isExecutedOnce)
     {
         Method = method;
         Context = context;
         Emitter = emitter;
         Caller = caller;
-        ClassFile = classFile;
         IsExecutedOnce = isExecutedOnce;
         _arguments = arguments;
     }
@@ -82,7 +80,7 @@ sealed class IntrinsicContext
     /// <summary>
     /// Gets the class file that contains the call.
     /// </summary>
-    internal ClassFile ClassFile { get; }
+    internal ClassFile ClassFile => Context.ClassFile;
 
     /// <summary>
     /// Gets whether the call can't be executed several times while the calling method runs.
@@ -97,11 +95,11 @@ sealed class IntrinsicContext
     /// <returns></returns>
     internal RuntimeJavaType GetArgumentType(int index)
     {
-        var type = _arguments[index].Type.Type;
-        return type?.Kind switch
+        var type = _arguments[index].Type;
+        return type.Kind switch
         {
             >= JvmTypeKind.Int and <= JvmTypeKind.Short => Context.Context.PrimitiveJavaTypeFactory.INT,
-            >= JvmTypeKind.Float and <= JvmTypeKind.Double or JvmTypeKind.Object => type,
+            >= JvmTypeKind.Float and <= JvmTypeKind.Double or JvmTypeKind.Object => type.Type.JavaType,
             _ => Context.Context.VerifierJavaTypeFactory.Null,
         };
     }

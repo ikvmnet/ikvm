@@ -2,8 +2,6 @@
 
 using IKVM.ByteCode;
 using IKVM.CoreLib.Collections;
-using IKVM.CoreLib.Linking;
-using IKVM.CoreLib.Verification;
 
 namespace IKVM.CoreLib.CodeAnalysis;
 
@@ -26,42 +24,29 @@ namespace IKVM.CoreLib.CodeAnalysis;
 /// One object verifies one method after the other.
 /// </para>
 /// </remarks>
-/// <typeparam name="TJvmClassSystem">What answers the questions about the class file.</typeparam>
-/// <typeparam name="TJvmVerifierSystem">What answers the questions about types.</typeparam>
-/// <typeparam name="TJvmLinkerSystem">What the class file has been linked with. It answers the questions about fields and methods.</typeparam>
-/// <typeparam name="TJvmClass">The representation of a class file.</typeparam>
-/// <typeparam name="TJvmClassMethod">The representation of a method in a class file.</typeparam>
+/// <typeparam name="TContext">What answers the questions about the method, its constants and the types.</typeparam>
+/// <typeparam name="TJvmClassMethod">The representation of a method of the class.</typeparam>
 /// <typeparam name="TJvmType">The representation of a JVM type.</typeparam>
-/// <typeparam name="TJvmMember">The common representation of JVM fields and methods.</typeparam>
-/// <typeparam name="TJvmField">The representation of a JVM field.</typeparam>
-/// <typeparam name="TJvmMethod">The representation of a JVM method.</typeparam>
-sealed partial class MethodAnalyzer<TJvmClassSystem, TJvmVerifierSystem, TJvmLinkerSystem, TJvmClass, TJvmClassMethod, TJvmType, TJvmMember, TJvmField, TJvmMethod> : IDisposable
-    where TJvmClassSystem : struct, IJvmClassSystem<TJvmClass, TJvmClassMethod>
-    where TJvmVerifierSystem : struct, IJvmVerifierSystem<TJvmType>
-    where TJvmLinkerSystem : struct, IJvmLinkerSystem<TJvmType, TJvmMember, TJvmField, TJvmMethod>
-    where TJvmClass : struct
+/// <typeparam name="TJvmField">The representation of a field that the code accesses.</typeparam>
+/// <typeparam name="TJvmMethod">The representation of a method that the code calls.</typeparam>
+sealed partial class MethodAnalyzer<TContext, TJvmClassMethod, TJvmType, TJvmField, TJvmMethod> : IDisposable
+    where TContext : struct, IMethodAnalyzerContext<TJvmClassMethod, TJvmType, TJvmField, TJvmMethod>
     where TJvmClassMethod : struct
-    where TJvmType : notnull
-    where TJvmMember : class
-    where TJvmField : class, TJvmMember
-    where TJvmMethod : class, TJvmMember
+    where TJvmType : struct
+    where TJvmField : struct
+    where TJvmMethod : struct
 {
 
-    readonly TJvmClassSystem _classSystem;
-    readonly TJvmVerifierSystem _system;
-    readonly TJvmLinkerSystem _linker;
-    readonly TJvmClass _class;
+    readonly TContext _context;
     readonly ClassFormatVersion _version;
     readonly TJvmType _currentClass;
-    readonly TJvmType _hostClass;
-    readonly ClassFile<TJvmLinkerSystem, TJvmType, TJvmMember, TJvmField, TJvmMethod> _classFile;
-    readonly VerificationTypeSystem<TJvmVerifierSystem, TJvmType> _types;
-    readonly CilVariables<TJvmVerifierSystem, TJvmType> _variables;
+    readonly VerificationTypeSystem<TContext, TJvmType> _types;
+    readonly CilVariables<TContext, TJvmType> _variables;
 
     #region Method
 
     /// <summary>
-    /// The method that is being verified, as the class file has it.
+    /// The method that is being verified.
     /// </summary>
     TJvmClassMethod _method;
 
@@ -79,11 +64,6 @@ sealed partial class MethodAnalyzer<TJvmClassSystem, TJvmVerifierSystem, TJvmLin
     /// The greatest depth that the operand stack can have (max_stack in JVMS 4.7.3).
     /// </summary>
     int _maxStack;
-
-    /// <summary>
-    /// The types of the parameters, without the object of an instance method.
-    /// </summary>
-    TJvmType[] _parameterTypes = [];
 
     /// <summary>
     /// The type of the result, which can be void.
@@ -146,56 +126,35 @@ sealed partial class MethodAnalyzer<TJvmClassSystem, TJvmVerifierSystem, TJvmLin
     /// <summary>
     /// Initializes a new instance.
     /// </summary>
-    /// <param name="classSystem"></param>
-    /// <param name="system"></param>
-    /// <param name="jvmClass">The class file whose methods are verified.</param>
-    /// <param name="currentClass">Its class in the type system.</param>
-    /// <param name="hostClass">The class that lends it its access rights, or nil if it doesn't come from Unsafe.defineAnonymousClass.</param>
-    /// <param name="classFile">The same class file, which has been linked. It says which types, fields and methods its constants stand for.</param>
-    /// <param name="namesVariables">Whether there is a debugger that shows the variables of the source.</param>
-    public MethodAnalyzer(TJvmClassSystem classSystem, TJvmVerifierSystem system, TJvmClass jvmClass, TJvmType currentClass, TJvmType? hostClass, ClassFile<TJvmLinkerSystem, TJvmType, TJvmMember, TJvmField, TJvmMethod> classFile, bool namesVariables)
+    /// <param name="context"></param>
+    public MethodAnalyzer(TContext context)
     {
-        _classSystem = classSystem;
-        _system = system;
-        _linker = classFile.TypeSystem;
-        _class = jvmClass;
-        _version = classSystem.GetVersion(jvmClass);
-        _currentClass = currentClass;
-        _hostClass = system.IsNil(hostClass) ? currentClass : hostClass;
-        _classFile = classFile;
-        _namesVariables = namesVariables;
-
-        _types = new(system, currentClass);
+        _context = context;
+        _version = context.Version;
+        _currentClass = context.CurrentClass;
+        _types = new(context);
         _variables = new(_types);
     }
-
-    /// <summary>
-    /// Gets what is known about the types of values.
-    /// </summary>
-    public VerificationTypeSystem<TJvmVerifierSystem, TJvmType> Types => _types;
 
     /// <summary>
     /// Gets whether the method begins with an uninitialized "this". Only a constructor does, but not that of java.lang.Object, which has no
     /// superclass whose constructor would have to be called first.
     /// </summary>
-    bool HasUninitializedThis => _classSystem.IsConstructor(_method) && !_system.IsSameType(_currentClass, _system.TypeOfJavaLangObject);
+    bool HasUninitializedThis => _context.IsConstructor(_method) && !_context.IsSameType(_currentClass, _context.TypeOfJavaLangObject);
 
     /// <summary>
     /// Verifies a method and returns the notes about it.
     /// </summary>
     /// <param name="code">The decoded code of the method.</param>
-    /// <param name="method">The method as the class file has it.</param>
-    /// <param name="parameterTypes">The types of its parameters, without the object of an instance method.</param>
-    /// <param name="returnType">The type of its result, which can be void.</param>
+    /// <param name="method"></param>
     /// <returns></returns>
     /// <exception cref="MalformedAttributeException">The exception table or the StackMapTable attribute can't be read.</exception>
     /// <exception cref="BytecodeVerificationException">The code is wrong.</exception>
-    public MethodAnalysis<TJvmType> Analyze(JvmCode code, TJvmClassMethod method, TJvmType[] parameterTypes, TJvmType returnType)
+    public MethodAnalysis<TJvmType> Analyze(JvmCode code, TJvmClassMethod method)
     {
         _code = code;
         _method = method;
-        _parameterTypes = parameterTypes;
-        _returnType = _types.GetVerificationType(returnType);
+        _returnType = _types.GetVerificationType(_context.GetReturnType(method));
 
         // older class files have no stack map frames, which type checking needs
         if (_version < ClassFormatVersion.Java6)
@@ -220,8 +179,8 @@ sealed partial class MethodAnalyzer<TJvmClassSystem, TJvmVerifierSystem, TJvmLin
     /// <returns></returns>
     MethodAnalysis<TJvmType> Analyze(bool usesTypeChecking)
     {
-        _maxLocals = _classSystem.GetMaxLocals(_method);
-        _maxStack = _classSystem.GetMaxStack(_method);
+        _maxLocals = _context.GetMaxLocals(_method);
+        _maxStack = _context.GetMaxStack(_method);
         _usesTypeChecking = usesTypeChecking;
         _hasStoredUninitialized = HasUninitializedThis;
         ClearNotes();
@@ -259,7 +218,7 @@ sealed partial class MethodAnalyzer<TJvmClassSystem, TJvmVerifierSystem, TJvmLin
             RemoveAssertions();
 
         _scopes.Clear();
-        if (_namesVariables)
+        if (_context.EmitsSymbols)
             NameVariables();
 
         return CreateAnalysis();
@@ -399,19 +358,19 @@ sealed partial class MethodAnalyzer<TJvmClassSystem, TJvmVerifierSystem, TJvmLin
     void CheckExceptionTable()
     {
         // the entries in the class file are more than those of the code if a subroutine that is never called has some
-        foreach (var entry in _classSystem.GetExceptionTable(_method))
+        foreach (var entry in _context.GetExceptionTable(_method))
         {
             if (_maxStack == 0)
                 throw new BytecodeVerificationException(new(entry.HandlerOffset), "Operand stack overflow");
 
-            if (entry.CatchType.IsNotNil && _types.GetClassAssignability(GetCaughtClass(entry.CatchType.Slot, new(entry.HandlerOffset)), _system.TypeOfJavaLangThrowable) == Assignability.NotAssignable)
+            if (entry.CatchType.IsNotNil && _types.GetClassAssignability(GetCaughtClass(entry.CatchType.Slot, new(entry.HandlerOffset)), _context.TypeOfJavaLangThrowable) == Assignability.NotAssignable)
                 throw new BytecodeVerificationException(new(entry.HandlerOffset), "Catch type is not a subclass of Throwable in exception handler");
         }
 
         _caughtTypes.Clear();
         foreach (ref readonly var entry in _code.ExceptionTable)
         {
-            _caughtTypes.Add(entry.CatchType == 0 ? _types.Throwable : _types.GetVerificationType(_classFile.GetConstantPoolClassType(entry.CatchType)));
+            _caughtTypes.Add(entry.CatchType == 0 ? _types.Throwable : _types.GetVerificationType(_context.GetClass(entry.CatchType)));
             _states[entry.Start].BeginsExceptionRange = true;
         }
     }
@@ -424,10 +383,10 @@ sealed partial class MethodAnalyzer<TJvmClassSystem, TJvmVerifierSystem, TJvmLin
     /// <returns></returns>
     TJvmType GetCaughtClass(int constantIndex, BytecodeOffset handlerOffset)
     {
-        if (_classSystem.GetConstantKind(_class, constantIndex) != ConstantKind.Class)
+        if (_context.GetConstantKind(constantIndex) != ConstantKind.Class)
             throw new MalformedAttributeException(handlerOffset, $"Illegal exception table catch_type {constantIndex}");
 
-        return _classFile.GetConstantPoolClassType(constantIndex);
+        return _context.GetClass(constantIndex);
     }
 
     #endregion

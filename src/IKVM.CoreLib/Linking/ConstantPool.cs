@@ -301,6 +301,73 @@ namespace IKVM.CoreLib.Linking
         };
 
         /// <summary>
+        /// Gets the descriptor of the field, method, method type or call site that a constant stands for, with dots instead of slashes.
+        /// </summary>
+        /// <param name="index"></param>
+        /// <returns></returns>
+        /// <exception cref="ArgumentException"></exception>
+        public readonly string GetDescriptor(int index) => _items[index] switch
+        {
+            ConstantPoolItemFMI<TJvmLinkerSystem, TJvmType, TJvmMember, TJvmField, TJvmMethod> constant => constant.Signature,
+            ConstantPoolItemMethodType<TJvmLinkerSystem, TJvmType, TJvmMember, TJvmField, TJvmMethod> constant => constant.Signature,
+            ConstantPoolItemInvokeDynamic<TJvmLinkerSystem, TJvmType, TJvmMember, TJvmField, TJvmMethod> constant => constant.Signature,
+            _ => throw new ArgumentException("The constant has no descriptor.", nameof(index)),
+        };
+
+        /// <summary>
+        /// Gets the name of the class to which the field or the method belongs that a constant stands for.
+        /// </summary>
+        /// <param name="index"></param>
+        /// <returns></returns>
+        /// <exception cref="ArgumentException"></exception>
+        public readonly string GetClassName(int index) => _items[index] switch
+        {
+            ConstantPoolItemFMI<TJvmLinkerSystem, TJvmType, TJvmMember, TJvmField, TJvmMethod> constant => constant.Class,
+            _ => throw new ArgumentException("The constant stands for neither a field nor a method.", nameof(index)),
+        };
+
+        /// <summary>
+        /// Gets the class that a constant names, or the one to which the field or the method belongs that it names. The constant has to be linked.
+        /// </summary>
+        /// <param name="index"></param>
+        /// <returns></returns>
+        /// <exception cref="ArgumentException"></exception>
+        public readonly TJvmType GetClassType(int index) => _items[index] switch
+        {
+            ConstantPoolItemClass<TJvmLinkerSystem, TJvmType, TJvmMember, TJvmField, TJvmMethod> constant => constant.GetClassType(),
+            ConstantPoolItemFMI<TJvmLinkerSystem, TJvmType, TJvmMember, TJvmField, TJvmMethod> constant => constant.GetClassType(),
+            _ => throw new ArgumentException("The constant names no class.", nameof(index)),
+        };
+
+        /// <summary>
+        /// Gets the types of the parameters of the method, method type or call site that a constant stands for. The constant has to be linked.
+        /// </summary>
+        /// <param name="index"></param>
+        /// <returns></returns>
+        /// <exception cref="ArgumentException"></exception>
+        public readonly TJvmType[] GetParameterTypes(int index) => _items[index] switch
+        {
+            ConstantPoolItemMI<TJvmLinkerSystem, TJvmType, TJvmMember, TJvmField, TJvmMethod> constant => constant.GetArgTypes()!,
+            ConstantPoolItemInvokeDynamic<TJvmLinkerSystem, TJvmType, TJvmMember, TJvmField, TJvmMethod> constant => constant.GetArgTypes(),
+            ConstantPoolItemMethodType<TJvmLinkerSystem, TJvmType, TJvmMember, TJvmField, TJvmMethod> constant => constant.GetArgTypes(),
+            _ => throw new ArgumentException("The constant has no parameters.", nameof(index)),
+        };
+
+        /// <summary>
+        /// Gets the type of the result of the method, method type or call site that a constant stands for. The constant has to be linked.
+        /// </summary>
+        /// <param name="index"></param>
+        /// <returns></returns>
+        /// <exception cref="ArgumentException"></exception>
+        public readonly TJvmType GetReturnType(int index) => _items[index] switch
+        {
+            ConstantPoolItemMI<TJvmLinkerSystem, TJvmType, TJvmMember, TJvmField, TJvmMethod> constant => constant.GetRetType()!,
+            ConstantPoolItemInvokeDynamic<TJvmLinkerSystem, TJvmType, TJvmMember, TJvmField, TJvmMethod> constant => constant.GetRetType(),
+            ConstantPoolItemMethodType<TJvmLinkerSystem, TJvmType, TJvmMember, TJvmField, TJvmMethod> constant => constant.GetRetType(),
+            _ => throw new ArgumentException("The constant has no result.", nameof(index)),
+        };
+
+        /// <summary>
         /// Gets the constant pool item associated with the given handle.
         /// </summary>
         /// <param name="handle"></param>

@@ -1,7 +1,5 @@
 ﻿using System;
 
-using IKVM.CoreLib.Verification;
-
 namespace IKVM.CoreLib.CodeAnalysis;
 
 /// <summary>
@@ -18,34 +16,33 @@ namespace IKVM.CoreLib.CodeAnalysis;
 /// to has been loaded before.
 /// </para>
 /// </remarks>
-/// <typeparam name="TJvmVerifierSystem">What answers the questions about classes.</typeparam>
+/// <typeparam name="TContext">What answers the questions about types.</typeparam>
 /// <typeparam name="TJvmType">The representation of a JVM type.</typeparam>
-sealed class VerificationTypeSystem<TJvmVerifierSystem, TJvmType>
-    where TJvmVerifierSystem : struct, IJvmVerifierSystem<TJvmType>
-    where TJvmType : notnull
+sealed class VerificationTypeSystem<TContext, TJvmType>
+    where TContext : struct, IVerificationTypeSystemContext<TJvmType>
+    where TJvmType : struct
 {
 
-    readonly TJvmVerifierSystem _system;
+    readonly TContext _context;
     readonly TJvmType _currentClass;
 
     /// <summary>
     /// Initializes a new instance.
     /// </summary>
-    /// <param name="system"></param>
-    /// <param name="currentClass">The class whose methods are verified.</param>
-    public VerificationTypeSystem(TJvmVerifierSystem system, TJvmType currentClass)
+    /// <param name="context"></param>
+    public VerificationTypeSystem(TContext context)
     {
-        _system = system;
-        _currentClass = currentClass;
-        CurrentClass = GetVerificationType(currentClass);
-        Int = GetVerificationType(system.TypeOfInt);
-        Boolean = GetVerificationType(system.TypeOfBoolean);
-        Float = GetVerificationType(system.TypeOfFloat);
-        Long = GetVerificationType(system.TypeOfLong);
-        Double = GetVerificationType(system.TypeOfDouble);
-        Null = new(JvmTypeKind.Null, system.TypeOfVerifierNull);
+        _context = context;
+        _currentClass = context.CurrentClass;
+        CurrentClass = GetVerificationType(_currentClass);
+        Int = GetVerificationType(context.TypeOfInt);
+        Boolean = GetVerificationType(context.TypeOfBoolean);
+        Float = GetVerificationType(context.TypeOfFloat);
+        Long = GetVerificationType(context.TypeOfLong);
+        Double = GetVerificationType(context.TypeOfDouble);
+        Null = new(JvmTypeKind.Null, default);
         UninitializedThis = new(JvmTypeKind.UninitializedThis, default);
-        Throwable = GetVerificationType(system.TypeOfJavaLangThrowable);
+        Throwable = GetVerificationType(context.TypeOfJavaLangThrowable);
     }
 
     #region Types
@@ -55,7 +52,7 @@ sealed class VerificationTypeSystem<TJvmVerifierSystem, TJvmType>
     /// </summary>
     /// <param name="type">The type of a field, a parameter or a result, or a class that the code names.</param>
     /// <returns></returns>
-    public VerificationType<TJvmType> GetVerificationType(TJvmType type) => new(_system.GetKind(type), type);
+    public VerificationType<TJvmType> GetVerificationType(TJvmType type) => new(_context.GetKind(type), type);
 
     /// <summary>
     /// Gets the type of the current class.
@@ -137,20 +134,6 @@ sealed class VerificationTypeSystem<TJvmVerifierSystem, TJvmType>
     #region Kinds
 
     /// <summary>
-    /// Gets how much the arguments of a method add to the depth of the operand stack, without the object of an instance method.
-    /// </summary>
-    /// <param name="parameterTypes"></param>
-    /// <returns></returns>
-    public int GetArgumentSize(TJvmType[] parameterTypes)
-    {
-        var size = 0;
-        foreach (var type in parameterTypes)
-            size += GetVerificationType(type).Size;
-
-        return size;
-    }
-
-    /// <summary>
     /// Gets the type that the JVM computes with: int for boolean, byte, char and short, otherwise the same type (JVMS 2.11.1).
     /// </summary>
     /// <param name="type"></param>
@@ -180,7 +163,7 @@ sealed class VerificationTypeSystem<TJvmVerifierSystem, TJvmType>
         if (first.Kind != second.Kind || first.Instruction != second.Instruction)
             return false;
 
-        return !first.IsObject || first.IsUnchecked == second.IsUnchecked && IsSameClass(first.Type!, second.Type!);
+        return !first.IsObject || first.IsUnchecked == second.IsUnchecked && IsSameClass(first.Type, second.Type);
     }
 
     /// <summary>
@@ -189,16 +172,16 @@ sealed class VerificationTypeSystem<TJvmVerifierSystem, TJvmType>
     /// <param name="first"></param>
     /// <param name="second"></param>
     /// <returns></returns>
-    public bool IsSameClass(TJvmType first, TJvmType second) => _system.IsSameType(first, second) || IsSameUnloadable(first, second);
+    public bool IsSameClass(TJvmType first, TJvmType second) => _context.IsSameType(first, second) || IsSameUnloadable(first, second);
 
     /// <summary>
-    /// Gets whether two classes that can't be loaded are the same. Each time one is looked up the type system can have a new type for it, but
-    /// it has the same name.
+    /// Gets whether two classes that can't be loaded are the same. Each time one is looked up there can be a new type for it, but it has the same
+    /// name.
     /// </summary>
     /// <param name="first"></param>
     /// <param name="second"></param>
     /// <returns></returns>
-    bool IsSameUnloadable(TJvmType first, TJvmType second) => _system.IsUnloadable(first) && _system.IsUnloadable(second) && _system.GetName(first) == _system.GetName(second);
+    bool IsSameUnloadable(TJvmType first, TJvmType second) => _context.IsUnloadable(first) && _context.IsUnloadable(second) && _context.GetName(first) == _context.GetName(second);
 
     /// <summary>
     /// Gets the type that CIL can use for a class. .NET doesn't let it use one that the current class can't access. Then it is the nearest
@@ -206,14 +189,14 @@ sealed class VerificationTypeSystem<TJvmVerifierSystem, TJvmType>
     /// </summary>
     /// <param name="type"></param>
     /// <returns></returns>
-    public TJvmType GetAccessibleClass(TJvmType type) => _system.IsUnloadable(type) || _system.IsAccessibleFrom(type, _currentClass) ? type : _system.GetPublicBaseType(type);
+    public TJvmType GetAccessibleClass(TJvmType type) => _context.IsUnloadable(type) || _context.IsAccessibleFrom(type, _currentClass) ? type : _context.GetPublicBaseType(type);
 
     /// <summary>
     /// Gets whether a type is certain to be an interface. Of one that can't be loaded that is unknown.
     /// </summary>
     /// <param name="type"></param>
     /// <returns></returns>
-    public bool IsInterface(TJvmType type) => !_system.IsUnloadable(type) && _system.IsInterface(type);
+    public bool IsInterface(TJvmType type) => !_context.IsUnloadable(type) && _context.IsInterface(type);
 
     /// <summary>
     /// Gets whether a class or interface names an interface as one of its direct superinterfaces.
@@ -221,17 +204,7 @@ sealed class VerificationTypeSystem<TJvmVerifierSystem, TJvmType>
     /// <param name="type"></param>
     /// <param name="interfaceType"></param>
     /// <returns></returns>
-    public bool IsDirectSuperinterface(TJvmType type, TJvmType interfaceType)
-    {
-        if (_system.IsUnloadable(type))
-            return false;
-
-        foreach (var candidate in _system.GetInterfaces(type))
-            if (_system.IsSameType(candidate, interfaceType))
-                return true;
-
-        return false;
-    }
+    public bool IsDirectSuperinterface(TJvmType type, TJvmType interfaceType) => !_context.IsUnloadable(type) && _context.NamesInterface(type, interfaceType);
 
     #endregion
 
@@ -247,7 +220,7 @@ sealed class VerificationTypeSystem<TJvmVerifierSystem, TJvmType>
     public Assignability GetAssignability(in VerificationType<TJvmType> source, in VerificationType<TJvmType> target)
     {
         if (source.IsObject && target.IsObject)
-            return GetClassAssignability(source.Type!, target.Type!);
+            return GetClassAssignability(source.Type, target.Type);
 
         var isAssignable = IsSame(source, target) || source.IsInt && target.IsInt || target.IsObject && source.Kind == JvmTypeKind.Null;
         return isAssignable ? Assignability.Assignable : Assignability.NotAssignable;
@@ -267,7 +240,7 @@ sealed class VerificationTypeSystem<TJvmVerifierSystem, TJvmType>
         if (!IsAssignable(source, target))
             return Assignability.NotAssignable;
 
-        var isCertain = !_system.IsUnloadable(source) && !_system.IsUnloadable(target) && _system.IsAssignableTo(GetAccessibleClass(source), target);
+        var isCertain = !_context.IsUnloadable(source) && !_context.IsUnloadable(target) && _context.IsAssignableTo(GetAccessibleClass(source), target);
         return isCertain ? Assignability.Assignable : Assignability.Unchecked;
     }
 
@@ -279,7 +252,7 @@ sealed class VerificationTypeSystem<TJvmVerifierSystem, TJvmType>
     /// <returns></returns>
     bool IsAssignable(TJvmType source, TJvmType target)
     {
-        if (_system.IsSameType(source, target) || _system.IsSameType(target, _system.TypeOfJavaLangObject))
+        if (_context.IsSameType(source, target) || _context.IsSameType(target, _context.TypeOfJavaLangObject))
             return true;
 
         // the name says whether a type is an array, and of what, even if the class can't be loaded
@@ -287,22 +260,21 @@ sealed class VerificationTypeSystem<TJvmVerifierSystem, TJvmType>
             return IsArray(source) && IsComponentAssignable(GetComponentType(source), GetComponentType(target));
 
         // that a class is missing only matters when the object is used
-        if (_system.IsUnloadable(target))
+        if (_context.IsUnloadable(target))
             return true;
 
         // the analyzer doesn't look at interfaces, except that arrays only implement two of them
-        if (_system.IsInterface(target))
-            return !IsArray(source) || _system.GetName(target) is "java.lang.Cloneable" or "java.io.Serializable";
+        if (_context.IsInterface(target))
+            return !IsArray(source) || _context.GetName(target) is "java.lang.Cloneable" or "java.io.Serializable";
 
         if (IsArray(source))
             return false;
 
-        if (_system.IsUnloadable(source))
+        if (_context.IsUnloadable(source))
             return true;
 
-        // Only ikvmc can come across a class whose superclass can't be loaded: both are in assemblies, and it hasn't been told about the one
-        // with the superclass.
-        return !_system.IsInterface(source) && (_system.IsSubTypeOf(source, target) || _system.IsImporter && _system.HasUnloadableBaseType(source));
+        // a superclass that can't be loaded may be the one that is asked for
+        return !_context.IsInterface(source) && (_context.IsSubTypeOf(source, target) || _context.HasUnloadableBaseType(source));
     }
 
     /// <summary>
@@ -313,10 +285,10 @@ sealed class VerificationTypeSystem<TJvmVerifierSystem, TJvmType>
     /// <returns></returns>
     bool IsComponentAssignable(TJvmType source, TJvmType target)
     {
-        if (_system.IsSameType(source, target))
+        if (_context.IsSameType(source, target))
             return true;
 
-        return !_system.IsPrimitive(source) && !_system.IsPrimitive(target) && !IsClrValueType(source) && IsAssignable(source, target);
+        return !_context.IsPrimitive(source) && !_context.IsPrimitive(target) && !IsClrValueType(source) && IsAssignable(source, target);
     }
 
     /// <summary>
@@ -324,7 +296,7 @@ sealed class VerificationTypeSystem<TJvmVerifierSystem, TJvmType>
     /// </summary>
     /// <param name="type"></param>
     /// <returns></returns>
-    bool IsClrValueType(TJvmType type) => !_system.IsUnloadable(type) && _system.IsNonPrimitiveValueType(type);
+    bool IsClrValueType(TJvmType type) => !_context.IsUnloadable(type) && _context.IsNonPrimitiveValueType(type);
 
     /// <summary>
     /// Gets the first common superclass of the classes of two objects (JVMS 4.10.2.2). If one of them is an interface that the other one
@@ -333,7 +305,7 @@ sealed class VerificationTypeSystem<TJvmVerifierSystem, TJvmType>
     /// <param name="first"></param>
     /// <param name="second"></param>
     /// <returns></returns>
-    public VerificationType<TJvmType> GetCommonSuperclass(VerificationType<TJvmType> first, VerificationType<TJvmType> second) => GetVerificationType(GetCommonSuperclass(first.Type!, second.Type!));
+    public VerificationType<TJvmType> GetCommonSuperclass(VerificationType<TJvmType> first, VerificationType<TJvmType> second) => GetVerificationType(GetCommonSuperclass(first.Type, second.Type));
 
     /// <summary>
     /// Gets the first common superclass of two classes, or the one that is an interface if the other one implements it. If there is nothing
@@ -344,37 +316,42 @@ sealed class VerificationTypeSystem<TJvmVerifierSystem, TJvmType>
     /// <returns></returns>
     TJvmType GetCommonSuperclass(TJvmType first, TJvmType second)
     {
-        if (_system.IsSameType(first, second))
+        if (_context.IsSameType(first, second))
             return first;
 
-        var javaLangObject = _system.TypeOfJavaLangObject;
+        var javaLangObject = _context.TypeOfJavaLangObject;
         if (IsArray(first) && IsArray(second))
         {
             var (firstComponent, secondComponent) = (GetComponentType(first), GetComponentType(second));
-            if (_system.IsPrimitive(firstComponent) || _system.IsPrimitive(secondComponent) || IsClrValueType(firstComponent) || IsClrValueType(secondComponent))
+            if (_context.IsPrimitive(firstComponent) || _context.IsPrimitive(secondComponent) || IsClrValueType(firstComponent) || IsClrValueType(secondComponent))
                 return javaLangObject;
 
             return GetArrayType(GetCommonSuperclass(firstComponent, secondComponent));
         }
 
         // the superclasses of a class that can't be loaded are unknown
-        if (_system.IsUnloadable(first) || _system.IsUnloadable(second))
+        if (_context.IsUnloadable(first) || _context.IsUnloadable(second))
             return javaLangObject;
 
-        if (_system.IsInterface(first) && _system.ImplementsInterface(second, first))
+        if (_context.IsInterface(first) && _context.ImplementsInterface(second, first))
             return first;
 
-        if (_system.IsInterface(second) && _system.ImplementsInterface(first, second))
+        if (_context.IsInterface(second) && _context.ImplementsInterface(first, second))
             return second;
 
-        if (_system.IsInterface(first) || _system.IsInterface(second))
+        if (_context.IsInterface(first) || _context.IsInterface(second))
             return javaLangObject;
 
-        TJvmType? common = first;
-        while (!_system.IsNil(common) && !_system.IsSubTypeOf(second, common))
-            common = _system.GetBaseType(common);
+        var common = first;
+        while (!_context.IsSubTypeOf(second, common))
+        {
+            if (_context.GetBaseType(common) is not { } superclass)
+                return javaLangObject;
 
-        return _system.IsNil(common) ? javaLangObject : common;
+            common = superclass;
+        }
+
+        return common;
     }
 
     #endregion
@@ -386,14 +363,14 @@ sealed class VerificationTypeSystem<TJvmVerifierSystem, TJvmType>
     /// </summary>
     /// <param name="type"></param>
     /// <returns></returns>
-    public bool IsArray(TJvmType type) => _system.GetName(type) is ['[', ..];
+    public bool IsArray(TJvmType type) => _context.GetName(type) is ['[', ..];
 
     /// <summary>
     /// Gets whether a value is an array, and not null.
     /// </summary>
     /// <param name="type"></param>
     /// <returns></returns>
-    public bool IsArray(VerificationType<TJvmType> type) => type.IsObject && IsArray(type.Type!);
+    public bool IsArray(VerificationType<TJvmType> type) => type.IsObject && IsArray(type.Type);
 
     /// <summary>
     /// Gets what the components of an array are, or <see cref="ArrayComponentKind.None"/> if the value is no array or null.
@@ -406,7 +383,7 @@ sealed class VerificationTypeSystem<TJvmVerifierSystem, TJvmType>
             return ArrayComponentKind.None;
 
         // the character after the bracket says what the components are
-        return _system.GetName(type.Type!) is ['[', var component, ..] ? component switch
+        return _context.GetName(type.Type) is ['[', var component, ..] ? component switch
         {
             'Z' => ArrayComponentKind.Boolean,
             'B' => ArrayComponentKind.Byte,
@@ -430,7 +407,7 @@ sealed class VerificationTypeSystem<TJvmVerifierSystem, TJvmType>
         if (!type.IsObject)
             return type;
 
-        var componentType = GetVerificationType(GetComponentType(type.Type!));
+        var componentType = GetVerificationType(GetComponentType(type.Type));
         return type.IsUnchecked ? componentType.AsUnchecked() : componentType;
     }
 
@@ -441,12 +418,12 @@ sealed class VerificationTypeSystem<TJvmVerifierSystem, TJvmType>
     /// <returns></returns>
     public TJvmType GetComponentType(TJvmType arrayType)
     {
-        if (!_system.IsUnloadable(arrayType))
-            return _system.GetElementType(arrayType);
+        if (!_context.IsUnloadable(arrayType))
+            return _context.GetComponentType(arrayType);
 
         // [Lp.C; becomes p.C, and [[Lp.C; becomes [Lp.C;
-        var name = _system.GetName(arrayType);
-        return _system.CreateUnloadableType(name[1] == 'L' ? name.Substring(2, name.Length - 3) : name.Substring(1));
+        var name = _context.GetName(arrayType);
+        return _context.CreateUnloadableType(name[1] == 'L' ? name.Substring(2, name.Length - 3) : name.Substring(1));
     }
 
     /// <summary>
@@ -454,9 +431,9 @@ sealed class VerificationTypeSystem<TJvmVerifierSystem, TJvmType>
     /// </summary>
     /// <param name="componentType"></param>
     /// <returns></returns>
-    public TJvmType GetArrayType(TJvmType componentType) => _system.IsUnloadable(componentType)
-        ? _system.CreateUnloadableType("[" + _system.GetSignatureName(componentType))
-        : _system.MakeArrayType(componentType, 1);
+    public TJvmType GetArrayType(TJvmType componentType) => _context.IsUnloadable(componentType)
+        ? _context.CreateUnloadableType("[" + _context.GetDescriptor(componentType))
+        : _context.MakeArrayType(componentType);
 
     /// <summary>
     /// Gets the primitive type of the components of an array.
@@ -465,14 +442,14 @@ sealed class VerificationTypeSystem<TJvmVerifierSystem, TJvmType>
     /// <returns></returns>
     public TJvmType GetPrimitiveType(ArrayComponentKind componentKind) => componentKind switch
     {
-        ArrayComponentKind.Boolean => _system.TypeOfBoolean,
-        ArrayComponentKind.Byte => _system.TypeOfByte,
-        ArrayComponentKind.Char => _system.TypeOfChar,
-        ArrayComponentKind.Short => _system.TypeOfShort,
-        ArrayComponentKind.Int => _system.TypeOfInt,
-        ArrayComponentKind.Long => _system.TypeOfLong,
-        ArrayComponentKind.Float => _system.TypeOfFloat,
-        ArrayComponentKind.Double => _system.TypeOfDouble,
+        ArrayComponentKind.Boolean => _context.TypeOfBoolean,
+        ArrayComponentKind.Byte => _context.TypeOfByte,
+        ArrayComponentKind.Char => _context.TypeOfChar,
+        ArrayComponentKind.Short => _context.TypeOfShort,
+        ArrayComponentKind.Int => _context.TypeOfInt,
+        ArrayComponentKind.Long => _context.TypeOfLong,
+        ArrayComponentKind.Float => _context.TypeOfFloat,
+        ArrayComponentKind.Double => _context.TypeOfDouble,
         _ => throw new ArgumentOutOfRangeException(nameof(componentKind)),
     };
 
@@ -486,7 +463,7 @@ sealed class VerificationTypeSystem<TJvmVerifierSystem, TJvmType>
     public string GetDisplayName(VerificationType<TJvmType> type) => type.Kind switch
     {
         JvmTypeKind.Top => "top",
-        JvmTypeKind.Object => _system.GetName(type.Type!),
+        JvmTypeKind.Object => _context.GetName(type.Type),
         JvmTypeKind.UninitializedThis => "uninitializedThis",
         JvmTypeKind.ReturnAddress => "returnAddress",
         var kind => kind.ToString().ToLowerInvariant(),

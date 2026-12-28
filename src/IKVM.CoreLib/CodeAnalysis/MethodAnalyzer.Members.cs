@@ -1,10 +1,9 @@
 ﻿using IKVM.ByteCode;
-using IKVM.CoreLib.Linking;
 using IKVM.CoreLib.Runtime;
 
 namespace IKVM.CoreLib.CodeAnalysis;
 
-partial class MethodAnalyzer<TJvmClassSystem, TJvmVerifierSystem, TJvmLinkerSystem, TJvmClass, TJvmClassMethod, TJvmType, TJvmMember, TJvmField, TJvmMethod>
+partial class MethodAnalyzer<TContext, TJvmClassMethod, TJvmType, TJvmField, TJvmMethod>
 {
 
     #region Fields
@@ -15,18 +14,18 @@ partial class MethodAnalyzer<TJvmClassSystem, TJvmVerifierSystem, TJvmLinkerSyst
     /// <param name="instruction"></param>
     void AccessField(in JvmInstruction instruction)
     {
-        var field = _classFile.GetFieldref((ushort)instruction.ConstantIndex);
-        var type = _types.GetVerificationType(GetFieldType(field));
-        if (_classFile.IsDisabledAssertionStatus(field))
+        var constantIndex = instruction.ConstantIndex;
+        var type = _types.GetVerificationType(GetFieldType(constantIndex));
+        if (_context.IsDisabledAssertionStatus(constantIndex))
             _assertionStatusAccesses.Add(_index);
 
-        var isStore = instruction.OpCode is OpCode.PutField or OpCode.PutStatic;
+        var isStore = instruction.StoresField;
         if (isStore)
             CheckStoredValue(type);
 
         var hasObject = instruction.OpCode is OpCode.GetField or OpCode.PutField;
         if (hasObject)
-            CheckFieldObject(field, isStore);
+            CheckFieldObject(constantIndex, isStore);
 
         if (isStore)
             Pop();
@@ -41,20 +40,22 @@ partial class MethodAnalyzer<TJvmClassSystem, TJvmVerifierSystem, TJvmLinkerSyst
     /// <summary>
     /// Checks the object whose field is accessed.
     /// </summary>
-    /// <param name="field"></param>
+    /// <param name="constantIndex">The constant that names the field.</param>
     /// <param name="isStore">Whether there is a value above the object on the stack, which will be stored in the field.</param>
-    void CheckFieldObject(ConstantPoolItemFieldref<TJvmLinkerSystem, TJvmType, TJvmMember, TJvmField, TJvmMethod> field, bool isStore)
+    void CheckFieldObject(int constantIndex, bool isStore)
     {
-        var type = field.GetClassType()!;
+        var type = _context.GetClass(constantIndex);
         if (_types.IsArray(type))
-            throw CreateException($"Bad type in constant pool: {_system.GetName(type)} has no fields");
+            throw CreateException($"Bad type in constant pool: {_context.GetName(type)} has no fields");
 
         // a constructor may store into the fields of its own class before it calls another constructor (JVMS 4.9.2)
+        var field = _context.GetField(constantIndex);
         var stackIndex = isStore ? 1 : 0;
-        if (isStore && Peek(stackIndex).Type.Kind == JvmTypeKind.UninitializedThis && _system.IsSameType(type, _currentClass) && IsDeclaredByCurrentClass(field.GetField()))
+        if (isStore && Peek(stackIndex).Type.Kind == JvmTypeKind.UninitializedThis && _context.IsSameType(type, _currentClass) && IsDeclaredByCurrentClass(field))
             return;
 
-        CheckOperand(stackIndex, IsProtectedInOtherPackage(field.GetField(), type) ? _types.CurrentClass : _types.GetVerificationType(type));
+        var needsOwnObject = field is { } member && _context.IsProtectedInOtherPackage(member, type);
+        CheckOperand(stackIndex, needsOwnObject ? _types.CurrentClass : _types.GetVerificationType(type));
     }
 
     /// <summary>
@@ -62,7 +63,7 @@ partial class MethodAnalyzer<TJvmClassSystem, TJvmVerifierSystem, TJvmLinkerSyst
     /// </summary>
     /// <param name="field">The field, or <c>null</c> if there is none.</param>
     /// <returns></returns>
-    bool IsDeclaredByCurrentClass(TJvmField? field) => field != null && _system.IsSameType(_linker.GetDeclaringType(field), _currentClass);
+    bool IsDeclaredByCurrentClass(TJvmField? field) => field is { } member && _context.IsSameType(_context.GetDeclaringType(member), _currentClass);
 
     #endregion
 
@@ -74,29 +75,28 @@ partial class MethodAnalyzer<TJvmClassSystem, TJvmVerifierSystem, TJvmLinkerSyst
     /// <param name="instruction"></param>
     void Invoke(in JvmInstruction instruction)
     {
-        var method = _classFile.GetMethodref(instruction.ConstantIndex);
-        var parameterTypes = method.GetArgTypes()!;
-        if (instruction.OpCode == OpCode.InvokeInterface && instruction.InterfaceArgumentSize != 1 + _types.GetArgumentSize(parameterTypes))
+        var constantIndex = instruction.ConstantIndex;
+        if (instruction.OpCode == OpCode.InvokeInterface && instruction.InterfaceArgumentSize != 1 + GetArgumentSize(constantIndex))
             throw CreateException("Inconsistent args count operand in invokeinterface");
 
-        CheckArguments(parameterTypes);
+        CheckArguments(constantIndex);
 
-        var isConstructor = method.Name == StringConstants.INIT;
+        var isConstructor = _context.GetConstantName(constantIndex) == StringConstants.INIT;
         var hasObject = instruction.OpCode != OpCode.InvokeStatic;
         if (hasObject && !isConstructor)
-            CheckMethodObject(method, instruction.OpCode);
+            CheckMethodObject(constantIndex, instruction.OpCode);
 
-        PopArguments(parameterTypes);
+        PopArguments(constantIndex);
         if (isConstructor)
         {
-            InitializeObject(method);
+            InitializeObject(constantIndex);
             return;
         }
 
         if (hasObject)
             Pop();
 
-        PushResult(GetReturnType(method));
+        PushResult(GetReturnType(constantIndex));
     }
 
     /// <summary>
@@ -105,29 +105,43 @@ partial class MethodAnalyzer<TJvmClassSystem, TJvmVerifierSystem, TJvmLinkerSyst
     /// <param name="instruction"></param>
     void InvokeDynamically(in JvmInstruction instruction)
     {
-        var callSite = _classFile.GetInvokeDynamic(new((ushort)instruction.ConstantIndex));
-        CheckArguments(callSite.GetArgTypes());
-        PopArguments(callSite.GetArgTypes());
-        PushResult(callSite.GetRetType());
+        CheckArguments(instruction.ConstantIndex);
+        PopArguments(instruction.ConstantIndex);
+        PushResult(_context.GetReturnType(instruction.ConstantIndex));
+    }
+
+    /// <summary>
+    /// Gets how much the arguments of a call add to the depth of the operand stack, without the object of an instance method.
+    /// </summary>
+    /// <param name="constantIndex">The constant that names the method.</param>
+    /// <returns></returns>
+    int GetArgumentSize(int constantIndex)
+    {
+        var size = 0;
+        for (var i = 0; i < _context.GetParameterCount(constantIndex); i++)
+            size += _types.GetVerificationType(_context.GetParameterType(constantIndex, i)).Size;
+
+        return size;
     }
 
     /// <summary>
     /// Checks the arguments of a call. The last one is on top of the stack.
     /// </summary>
-    /// <param name="types"></param>
-    void CheckArguments(TJvmType[] types)
+    /// <param name="constantIndex">The constant that names the method or the call site.</param>
+    void CheckArguments(int constantIndex)
     {
-        for (var i = 0; i < types.Length; i++)
-            CheckOperand(types.Length - 1 - i, _types.GetVerificationType(types[i]));
+        var count = _context.GetParameterCount(constantIndex);
+        for (var i = 0; i < count; i++)
+            CheckOperand(count - 1 - i, _types.GetVerificationType(_context.GetParameterType(constantIndex, i)));
     }
 
     /// <summary>
     /// Pops the arguments of a call.
     /// </summary>
-    /// <param name="types"></param>
-    void PopArguments(TJvmType[] types)
+    /// <param name="constantIndex">The constant that names the method or the call site.</param>
+    void PopArguments(int constantIndex)
     {
-        for (var i = 0; i < types.Length; i++)
+        for (var count = _context.GetParameterCount(constantIndex); count > 0; count--)
             Pop();
     }
 
@@ -145,12 +159,12 @@ partial class MethodAnalyzer<TJvmClassSystem, TJvmVerifierSystem, TJvmLinkerSyst
     /// <summary>
     /// Checks the object that a method is called on. The arguments are above it on the stack.
     /// </summary>
-    /// <param name="method"></param>
+    /// <param name="constantIndex">The constant that names the method.</param>
     /// <param name="opCode"></param>
-    void CheckMethodObject(ConstantPoolItemMI<TJvmLinkerSystem, TJvmType, TJvmMember, TJvmField, TJvmMethod> method, OpCode opCode)
+    void CheckMethodObject(int constantIndex, OpCode opCode)
     {
-        var type = method.GetClassType()!;
-        var stackIndex = method.GetArgTypes()!.Length;
+        var type = _context.GetClass(constantIndex);
+        var stackIndex = _context.GetParameterCount(constantIndex);
         if (opCode == OpCode.InvokeSpecial)
         {
             CheckOperand(stackIndex, _types.GetVerificationType(GetInvokeSpecialClass(type)));
@@ -158,8 +172,9 @@ partial class MethodAnalyzer<TJvmClassSystem, TJvmVerifierSystem, TJvmLinkerSyst
         }
 
         // clone is protected in java.lang.Object, but arrays have a public one (JVMS 4.10.1.8)
-        var isCloneOfArray = method.Name == StringConstants.CLONE && _types.IsArray(Peek(stackIndex).Type);
-        CheckOperand(stackIndex, !isCloneOfArray && IsProtectedInOtherPackage(method.GetMethod(), type) ? _types.CurrentClass : _types.GetVerificationType(type));
+        var isCloneOfArray = _context.GetConstantName(constantIndex) == StringConstants.CLONE && _types.IsArray(Peek(stackIndex).Type);
+        var needsOwnObject = !isCloneOfArray && _context.GetMethod(constantIndex) is { } method && _context.IsProtectedInOtherPackage(method, type);
+        CheckOperand(stackIndex, needsOwnObject ? _types.CurrentClass : _types.GetVerificationType(type));
     }
 
     /// <summary>
@@ -173,8 +188,8 @@ partial class MethodAnalyzer<TJvmClassSystem, TJvmVerifierSystem, TJvmLinkerSyst
         if (CanInvokeSpecially(_currentClass, type))
             return _currentClass;
 
-        if (CanInvokeSpecially(_hostClass, type))
-            return _hostClass;
+        if (CanInvokeSpecially(_context.HostClass, type))
+            return _context.HostClass;
 
         throw CreateException(_types.IsInterface(type)
             ? "Bad invokespecial instruction: interface method to invoke is not in a direct superinterface."
@@ -198,50 +213,34 @@ partial class MethodAnalyzer<TJvmClassSystem, TJvmVerifierSystem, TJvmLinkerSyst
 
     #endregion
 
-    #region Constants of fields and methods
+    #region Types of fields and results
 
     /// <summary>
     /// Gets the type of the field that a constant names.
     /// </summary>
-    /// <param name="field"></param>
+    /// <param name="constantIndex"></param>
     /// <returns></returns>
-    TJvmType GetFieldType(ConstantPoolItemFieldref<TJvmLinkerSystem, TJvmType, TJvmMember, TJvmField, TJvmMethod> field)
+    TJvmType GetFieldType(int constantIndex)
     {
         // the class loader of the declaring class may not find the type of the field, even if that of the current class does
-        if (field.GetField() is { } member && _linker.GetFieldType(member) is var declaredType && _linker.IsUnloadable(declaredType))
+        if (_context.GetField(constantIndex) is { } field && _context.GetFieldType(field) is var declaredType && _context.IsUnloadable(declaredType))
             return declaredType;
 
-        return field.GetFieldType()!;
+        return _context.GetFieldType(constantIndex);
     }
 
     /// <summary>
     /// Gets the type of the result of the method that a constant names.
     /// </summary>
-    /// <param name="method"></param>
+    /// <param name="constantIndex"></param>
     /// <returns></returns>
-    TJvmType GetReturnType(ConstantPoolItemMI<TJvmLinkerSystem, TJvmType, TJvmMember, TJvmField, TJvmMethod> method)
+    TJvmType GetReturnType(int constantIndex)
     {
-        if (method.GetMethod() is { } member && _linker.GetReturnType(member) is var declaredType && _linker.IsUnloadable(declaredType))
+        if (_context.GetMethod(constantIndex) is { } method && _context.GetReturnType(method) is var declaredType && _context.IsUnloadable(declaredType))
             return declaredType;
 
-        return method.GetRetType()!;
+        return _context.GetReturnType(constantIndex);
     }
-
-    /// <summary>
-    /// Gets whether the current class can only use a field or method with its own objects, because a superclass in another package declares it
-    /// as protected (JVMS 4.10.1.8).
-    /// </summary>
-    /// <param name="member">The field or method, or <c>null</c> if there is none.</param>
-    /// <param name="referencedType">The class that the constant names.</param>
-    /// <returns></returns>
-    public bool IsProtectedInOtherPackage(TJvmMember? member, TJvmType referencedType) =>
-        member != null
-        && _linker.IsProtected(member)
-        && !_linker.IsStatic(member)
-        && !_linker.IsUnloadable(referencedType)
-        && _linker.IsSubTypeOf(_currentClass, referencedType)
-        && !_linker.IsAccessibleFrom(member, referencedType, _currentClass, referencedType)
-        && _linker.IsAccessibleFrom(member, referencedType, _currentClass, _currentClass);
 
     #endregion
 

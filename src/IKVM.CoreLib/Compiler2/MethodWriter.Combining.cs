@@ -3,7 +3,6 @@
 using IKVM.ByteCode;
 using IKVM.CoreLib.CodeAnalysis;
 using IKVM.CoreLib.Compiler;
-using IKVM.CoreLib.Linking;
 
 namespace IKVM.CoreLib.Compiler2;
 
@@ -14,7 +13,7 @@ namespace IKVM.CoreLib.Compiler2;
 /// one of them throws, the stack trace has the right line.
 /// </para>
 /// </remarks>
-partial class MethodWriter<TCompilerSystem, TCompilingClass, TJvmClassSystem, TJvmVerifierSystem, TJvmLinkerSystem, TJvmClass, TJvmClassMethod, TJvmType, TJvmMember, TJvmField, TJvmMethod, TCodeEmitter, TClrType, TClrField, TClrMethod, TLabel, TLocal>
+partial class MethodWriter<TContext, TCilGenerator, TJvmClassMethod, TJvmType, TJvmField, TJvmMethod, TClrType, TClrField, TClrMethod, TLabel, TLocal>
 {
 
     /// <summary>
@@ -54,7 +53,7 @@ partial class MethodWriter<TCompilerSystem, TCompilingClass, TJvmClassSystem, TJ
 
             // if (x instanceof C)
             case [{ OpCode: OpCode.InstanceOf } test, { OpCode: OpCode.Ifeq or OpCode.Ifne } branch, ..] when IsTestedByIsinst(GetClass(test)):
-                _il.Emit(ILOpCode.Isinst, _system.GetClrType(GetClass(test)));
+                _il.Emit(ILOpCode.Isinst, _context.GetClrType(GetClass(test)));
                 return 1 + CompileCondition(branch.OpCode == OpCode.Ifeq ? BranchCondition.IsNull : BranchCondition.IsNull.Negated, index + 1);
 
             // all other conditional branches
@@ -88,11 +87,10 @@ partial class MethodWriter<TCompilerSystem, TCompilingClass, TJvmClassSystem, TJ
     /// <returns></returns>
     bool IsIntrinsicResult(int index, in JvmInstruction call, TJvmType type)
     {
-        if (_classFile.GetMethodref(call.ConstantIndex).GetMethod() is not { } method || !_system.IsIntrinsic(method))
+        if (_context.GetMethod(call.ConstantIndex) is not { } method || !_context.IsIntrinsic(method))
             return false;
 
-        var resultType = _system.GetIntrinsicResultType(method, GetArguments(index));
-        return !_system.IsNil(resultType) && _system.IsAssignableTo(resultType, type);
+        return _context.GetIntrinsicResultType(method, GetArguments(index)) is { } resultType && _context.IsAssignableTo(resultType, type);
     }
 
     #region Conditions
@@ -158,8 +156,14 @@ partial class MethodWriter<TCompilerSystem, TCompilingClass, TJvmClassSystem, TJ
     /// <returns></returns>
     bool IsGetClass(in JvmInstruction call)
     {
-        var constant = _classFile.GetMethodref(call.ConstantIndex);
-        return constant is { Name: "getClass", Signature: "()Ljava.lang.Class;" } && constant.GetMethod() is { } method && IsDeclaredByObject(method) && FindError(constant, method, call.OpCode) == null && FindReplacement(constant) == null;
+        var constantIndex = call.ConstantIndex;
+        if (_context.GetConstantName(constantIndex) != "getClass" || _context.GetConstantDescriptor(constantIndex) != "()Ljava.lang.Class;")
+            return false;
+
+        if (_context.GetMethod(constantIndex) is not { } method || !IsDeclaredByObject(method) || FindMethodError(call, method) != null)
+            return false;
+
+        return !_hasReplacedMethods || _context.GetReplacement(_method, constantIndex) == null;
     }
 
     /// <summary>
@@ -209,7 +213,7 @@ partial class MethodWriter<TCompilerSystem, TCompilingClass, TJvmClassSystem, TJ
     void CompileGetType(int index)
     {
         ConvertArguments(index, []);
-        _il.Emit(ILOpCode.Callvirt, _system.GetHelperMethod(HelperMethod.ObjectGetType));
+        _il.Emit(ILOpCode.Callvirt, _context.GetHelperMethod(HelperMethod.ObjectGetType));
     }
 
     #endregion

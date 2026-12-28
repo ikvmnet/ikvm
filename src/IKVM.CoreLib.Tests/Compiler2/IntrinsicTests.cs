@@ -213,7 +213,7 @@ public class IntrinsicTests : CompilerTestBase
     [TestMethod]
     public void GetClassInDifferentLines()
     {
-        Settings = new() { Options = new() { EmitsSymbols = true } };
+        Settings = new() { EmitsSymbols = true };
         Compile("(Ljava/lang/Object;LShape;)I", (code, method) =>
         {
             var x = code.DefineLabel();

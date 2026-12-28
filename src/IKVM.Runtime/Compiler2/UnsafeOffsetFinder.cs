@@ -22,8 +22,6 @@
 
 */
 
-using System;
-
 using IKVM.ByteCode;
 using IKVM.CoreLib.CodeAnalysis;
 using IKVM.CoreLib.Linking;
@@ -46,18 +44,17 @@ sealed class UnsafeOffsetFinder
     /// </summary>
     const int StatementLength = 6;
 
+    readonly RuntimeByteCodeJavaType.FinishContext _context;
     readonly ClassFile _classFile;
-    readonly RuntimeJavaType _type;
 
     /// <summary>
     /// Initializes a new instance.
     /// </summary>
-    /// <param name="classFile"></param>
-    /// <param name="type"></param>
-    public UnsafeOffsetFinder(ClassFile classFile, RuntimeJavaType type)
+    /// <param name="context">The class.</param>
+    public UnsafeOffsetFinder(RuntimeByteCodeJavaType.FinishContext context)
     {
-        _classFile = classFile;
-        _type = type;
+        _context = context;
+        _classFile = context.ClassFile;
     }
 
     /// <summary>
@@ -67,12 +64,23 @@ sealed class UnsafeOffsetFinder
     /// <returns>Null if there is no such statement.</returns>
     public string FindFieldName(ConstantPoolItemFieldref offsetField)
     {
-        var initializer = Array.Find(_classFile.Methods, static method => method.IsClassInitializer);
-        if (initializer == null || initializer.CodeBytes.IsEmpty)
-            return null;
+        foreach (var method in _classFile.Methods)
+            if (method.IsClassInitializer && !method.CodeBytes.IsEmpty)
+                return FindFieldName(method, offsetField);
 
-        using var decoder = new BytecodeDecoder<RuntimeJvmTypeSystem, RuntimeJvmClass, RuntimeJvmClassMethod>(_type.Context.TypeSystem, new(_classFile));
-        var code = decoder.Decode(new(initializer));
+        return null;
+    }
+
+    /// <summary>
+    /// Gets the name of the field whose offset a method stores in a static field.
+    /// </summary>
+    /// <param name="initializer">The static initializer.</param>
+    /// <param name="offsetField"></param>
+    /// <returns>Null if there is no such statement.</returns>
+    string FindFieldName(Method initializer, ConstantPoolItemFieldref offsetField)
+    {
+        using var decoder = new BytecodeDecoder<RuntimeMethodCompilerContext, RuntimeJvmClassMethod>(new(_context));
+        var code = decoder.Decode(new(initializer, null));
         for (var i = 0; i + StatementLength <= code.Count; i++)
         {
             var isStatement = code.GetRange(i, i + StatementLength) is
@@ -134,7 +142,7 @@ sealed class UnsafeOffsetFinder
     /// </summary>
     /// <param name="instruction"></param>
     /// <returns></returns>
-    bool IsCurrentClass(in JvmInstruction instruction) => instruction.ConstantKind == ConstantKind.Class && _classFile.GetConstantPoolClassType(instruction.ConstantIndex) == _type;
+    bool IsCurrentClass(in JvmInstruction instruction) => instruction.ConstantKind == ConstantKind.Class && _classFile.GetConstantPoolClassType(instruction.ConstantIndex) == _context.TypeWrapper;
 
     /// <summary>
     /// Gets the text of a string constant.

@@ -17,7 +17,7 @@ namespace IKVM.CoreLib.Compiler2;
 /// afterwards.
 /// </para>
 /// </remarks>
-partial class MethodWriter<TCompilerSystem, TCompilingClass, TJvmClassSystem, TJvmVerifierSystem, TJvmLinkerSystem, TJvmClass, TJvmClassMethod, TJvmType, TJvmMember, TJvmField, TJvmMethod, TCodeEmitter, TClrType, TClrField, TClrMethod, TLabel, TLocal>
+partial class MethodWriter<TContext, TCilGenerator, TJvmClassMethod, TJvmType, TJvmField, TJvmMethod, TClrType, TClrField, TClrMethod, TLabel, TLocal>
 {
 
     /// <summary>
@@ -311,7 +311,7 @@ partial class MethodWriter<TCompilerSystem, TCompilingClass, TJvmClassSystem, TJ
     /// <param name="index"></param>
     void KeepThisAlive(int index)
     {
-        if (!_classSystem.IsConstructor(_method) || _analysis[index].IsThisUninitialized)
+        if (!_context.IsConstructor(_method) || _analysis[index].IsThisUninitialized)
             return;
 
         if (!(_keepsThisAlive ??= HasFinalizer()))
@@ -327,14 +327,14 @@ partial class MethodWriter<TCompilerSystem, TCompilingClass, TJvmClassSystem, TJ
     /// <returns></returns>
     bool HasFinalizer()
     {
-        if (_system.GetMethod(_currentClass, StringConstants.FINALIZE, StringConstants.SIG_VOID, true) is not { } finalizer)
+        if (_context.GetMethod(_currentClass, StringConstants.FINALIZE, StringConstants.SIG_VOID, inherit: true) is not { } finalizer)
             return false;
 
-        var declaringType = _system.GetDeclaringType(finalizer);
-        return !_system.IsSameType(declaringType, _system.TypeOfJavaLangObject)
-            && !_system.IsSameType(declaringType, _system.TypeOfCliSystemObject)
-            && !_system.IsSameType(declaringType, _system.TypeOfJavaLangThrowable)
-            && !_system.IsSameType(declaringType, _system.TypeOfCliSystemException);
+        var declaringType = _context.GetDeclaringType(finalizer);
+        return !_context.IsSameType(declaringType, _context.TypeOfJavaLangObject)
+            && !_context.IsSameType(declaringType, _context.TypeOfCliSystemObject)
+            && !_context.IsSameType(declaringType, _context.TypeOfJavaLangThrowable)
+            && !_context.IsSameType(declaringType, _context.TypeOfCliSystemException);
     }
 
     #endregion

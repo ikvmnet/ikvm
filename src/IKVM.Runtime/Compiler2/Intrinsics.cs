@@ -76,12 +76,12 @@ static class Intrinsics
     /// <param name="method"></param>
     /// <param name="arguments">The second one is the object that the method reads from.</param>
     /// <returns>Null if nothing more is known than that it is an object.</returns>
-    internal static RuntimeJavaType GetResultType(RuntimeJavaMethod method, IntrinsicArgument<RuntimeJavaType>[] arguments)
+    internal static RuntimeJavaType GetResultType(RuntimeJavaMethod method, IntrinsicArgument<RuntimeJvmType>[] arguments)
     {
         if (method.DeclaringType.Name != "sun.misc.Unsafe" || method.Name is not ("getObject" or "getObjectVolatile"))
             return null;
 
-        return arguments[1].Type.Type is { Kind: JvmTypeKind.Object } type && UnsafeIntrinsics.IsSupportedArray(type) ? type.ElementTypeWrapper : null;
+        return arguments[1].Type is { IsObject: true, Type.JavaType: var type } && UnsafeIntrinsics.IsSupportedArray(type) ? type.ElementTypeWrapper : null;
     }
 
     /// <summary>

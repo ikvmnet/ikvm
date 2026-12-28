@@ -9,7 +9,7 @@
 /// </remarks>
 /// <typeparam name="TJvmType">The representation of a JVM type.</typeparam>
 struct StoredValue<TJvmType>
-    where TJvmType : notnull
+    where TJvmType : struct
 {
 
     /// <summary>

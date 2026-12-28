@@ -2,7 +2,7 @@
 
 namespace IKVM.CoreLib.CodeAnalysis;
 
-partial class MethodAnalyzer<TJvmClassSystem, TJvmVerifierSystem, TJvmLinkerSystem, TJvmClass, TJvmClassMethod, TJvmType, TJvmMember, TJvmField, TJvmMethod>
+partial class MethodAnalyzer<TContext, TJvmClassMethod, TJvmType, TJvmField, TJvmMethod>
 {
 
     /// <summary>

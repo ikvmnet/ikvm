@@ -12,7 +12,7 @@ namespace IKVM.CoreLib.Compiler2;
 /// Numbers: constants, arithmetic, conversions and comparisons. .NET computes like Java, except for a few details.
 /// </para>
 /// </remarks>
-partial class MethodWriter<TCompilerSystem, TCompilingClass, TJvmClassSystem, TJvmVerifierSystem, TJvmLinkerSystem, TJvmClass, TJvmClassMethod, TJvmType, TJvmMember, TJvmField, TJvmMethod, TCodeEmitter, TClrType, TClrField, TClrMethod, TLabel, TLocal>
+partial class MethodWriter<TContext, TCilGenerator, TJvmClassMethod, TJvmType, TJvmField, TJvmMethod, TClrType, TClrField, TClrMethod, TLabel, TLocal>
 {
 
     /// <summary>
@@ -146,7 +146,7 @@ partial class MethodWriter<TCompilerSystem, TCompilingClass, TJvmClassSystem, TJ
     /// <param name="type"></param>
     void Round(VerificationType<TJvmType> type)
     {
-        if (!_system.UsesExtendedPrecision)
+        if (!_context.UsesExtendedPrecision)
             return;
 
         if (type.Kind == JvmTypeKind.Float)

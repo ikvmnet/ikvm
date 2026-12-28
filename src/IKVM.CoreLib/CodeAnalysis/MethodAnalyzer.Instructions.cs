@@ -1,9 +1,8 @@
 ﻿using IKVM.ByteCode;
-using IKVM.CoreLib.Linking;
 
 namespace IKVM.CoreLib.CodeAnalysis;
 
-partial class MethodAnalyzer<TJvmClassSystem, TJvmVerifierSystem, TJvmLinkerSystem, TJvmClass, TJvmClassMethod, TJvmType, TJvmMember, TJvmField, TJvmMethod>
+partial class MethodAnalyzer<TContext, TJvmClassMethod, TJvmType, TJvmField, TJvmMethod>
 {
 
     /// <summary>
@@ -146,7 +145,7 @@ partial class MethodAnalyzer<TJvmClassSystem, TJvmVerifierSystem, TJvmLinkerSyst
     /// </summary>
     /// <param name="instruction"></param>
     /// <returns></returns>
-    TJvmType GetClass(in JvmInstruction instruction) => _classFile.GetConstantPoolClassType(instruction.ConstantIndex);
+    TJvmType GetClass(in JvmInstruction instruction) => _context.GetClass(instruction.ConstantIndex);
 
     /// <summary>
     /// Pushes an object of a class.
@@ -223,23 +222,22 @@ partial class MethodAnalyzer<TJvmClassSystem, TJvmVerifierSystem, TJvmLinkerSyst
         ConstantKind.Float => _types.Float,
         ConstantKind.Long => _types.Long,
         ConstantKind.Double => _types.Double,
-        _ => _types.GetVerificationType(GetResolvedConstantType(instruction.ConstantIndex)),
+        _ => _types.GetVerificationType(GetResolvedConstantType(instruction)),
     };
 
     /// <summary>
     /// Gets the class of a constant that has to be resolved, such as a string or a class.
     /// </summary>
-    /// <param name="constantIndex"></param>
+    /// <param name="instruction"></param>
     /// <returns></returns>
-    TJvmType GetResolvedConstantType(int constantIndex) => _classFile.GetConstantPoolConstantType(constantIndex) switch
+    TJvmType GetResolvedConstantType(in JvmInstruction instruction) => instruction.ConstantKind switch
     {
-        ConstantType.String => _system.TypeOfJavaLangString,
-        ConstantType.Class => _system.TypeOfJavaLangClass,
-        ConstantType.MethodHandle => _system.TypeOfJavaLangInvokeMethodHandle,
-        ConstantType.MethodType => _system.TypeOfJavaLangInvokeMethodType,
+        // Unsafe.defineAnonymousClass can have put any object in the place of a string
+        ConstantKind.String => _context.IsLiveObject(instruction.ConstantIndex) ? _context.TypeOfJavaLangObject : _context.TypeOfJavaLangString,
 
-        // any object, which Unsafe.defineAnonymousClass has put in the place of a string
-        _ => _system.TypeOfJavaLangObject,
+        ConstantKind.Class => _context.TypeOfJavaLangClass,
+        ConstantKind.MethodHandle => _context.TypeOfJavaLangInvokeMethodHandle,
+        _ => _context.TypeOfJavaLangInvokeMethodType,
     };
 
     #endregion

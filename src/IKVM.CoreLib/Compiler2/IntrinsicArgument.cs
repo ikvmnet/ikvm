@@ -11,4 +11,4 @@ namespace IKVM.CoreLib.Compiler2;
 /// </param>
 /// <typeparam name="TJvmType">The representation of a JVM type.</typeparam>
 readonly record struct IntrinsicArgument<TJvmType>(VerificationType<TJvmType> Type, JvmInstruction? Producer)
-    where TJvmType : notnull;
+    where TJvmType : struct;

@@ -12,7 +12,7 @@ namespace IKVM.CoreLib.CodeAnalysis;
 /// </remarks>
 /// <typeparam name="TJvmType">The representation of a JVM type.</typeparam>
 sealed class MethodAnalysis<TJvmType>
-    where TJvmType : notnull
+    where TJvmType : struct
 {
 
     readonly InstructionState[] _states;

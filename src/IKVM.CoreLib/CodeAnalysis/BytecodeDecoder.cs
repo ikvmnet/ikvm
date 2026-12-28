@@ -14,12 +14,10 @@ namespace IKVM.CoreLib.CodeAnalysis;
 /// <remarks>
 /// One object decodes one method of the class after the other.
 /// </remarks>
-/// <typeparam name="TJvmClassSystem">What answers the questions about the class file.</typeparam>
-/// <typeparam name="TJvmClass">The representation of a class file.</typeparam>
-/// <typeparam name="TJvmClassMethod">The representation of a method in a class file.</typeparam>
-sealed class BytecodeDecoder<TJvmClassSystem, TJvmClass, TJvmClassMethod> : IDisposable
-    where TJvmClassSystem : struct, IJvmClassSystem<TJvmClass, TJvmClassMethod>
-    where TJvmClass : struct
+/// <typeparam name="TContext">What answers the questions about the method and its constants.</typeparam>
+/// <typeparam name="TJvmClassMethod">The representation of a method of the class.</typeparam>
+sealed class BytecodeDecoder<TContext, TJvmClassMethod> : IDisposable
+    where TContext : struct, IBytecodeDecoderContext<TJvmClassMethod>
     where TJvmClassMethod : struct
 {
 
@@ -28,8 +26,7 @@ sealed class BytecodeDecoder<TJvmClassSystem, TJvmClass, TJvmClassMethod> : IDis
     /// </summary>
     const int MaxDimensions = 255;
 
-    readonly TJvmClassSystem _system;
-    readonly TJvmClass _class;
+    readonly TContext _context;
     readonly ClassFormatVersion _version;
     readonly JvmCodeBuilder _builder = new();
 
@@ -56,13 +53,11 @@ sealed class BytecodeDecoder<TJvmClassSystem, TJvmClass, TJvmClassMethod> : IDis
     /// <summary>
     /// Initializes a new instance.
     /// </summary>
-    /// <param name="system"></param>
-    /// <param name="jvmClass">The class file that the methods belong to.</param>
-    public BytecodeDecoder(TJvmClassSystem system, TJvmClass jvmClass)
+    /// <param name="context"></param>
+    public BytecodeDecoder(TContext context)
     {
-        _system = system;
-        _class = jvmClass;
-        _version = system.GetVersion(jvmClass);
+        _context = context;
+        _version = context.Version;
     }
 
     /// <summary>
@@ -76,7 +71,7 @@ sealed class BytecodeDecoder<TJvmClassSystem, TJvmClass, TJvmClassMethod> : IDis
     public JvmCode Decode(TJvmClassMethod method)
     {
         _method = method;
-        _maxLocals = _system.GetMaxLocals(method);
+        _maxLocals = _context.GetMaxLocals(method);
         _builder.Clear();
         _branches.Clear();
         _switchTargets.Clear();
@@ -102,7 +97,7 @@ sealed class BytecodeDecoder<TJvmClassSystem, TJvmClass, TJvmClassMethod> : IDis
     /// </summary>
     void DecodeInstructions()
     {
-        var reader = new InstructionReader(_system.GetCode(_method));
+        var reader = new InstructionReader(_context.GetCode(_method));
         while (reader.Read())
             DecodeInstruction(reader);
 
@@ -212,20 +207,20 @@ sealed class BytecodeDecoder<TJvmClassSystem, TJvmClass, TJvmClassMethod> : IDis
     /// <param name="isCategory2">Whether the instruction is ldc2_w, which pushes values of type long and double. The others push all other values.</param>
     void AddConstant(BytecodeOffset offset, int constantIndex, bool isCategory2)
     {
-        var kind = _system.GetConstantKind(_class, constantIndex);
+        var kind = _context.GetConstantKind(constantIndex);
         switch (kind)
         {
             case ConstantKind.Integer when !isCategory2:
-                _builder.Add(JvmInstruction.CreateInt32Constant(offset, _system.GetInt32Bits(_class, constantIndex)));
+                _builder.Add(JvmInstruction.CreateInt32Constant(offset, _context.GetInt32Bits(constantIndex)));
                 break;
             case ConstantKind.Float when !isCategory2:
-                _builder.Add(JvmInstruction.CreateSingleConstant(offset, _system.GetInt32Bits(_class, constantIndex)));
+                _builder.Add(JvmInstruction.CreateSingleConstant(offset, _context.GetInt32Bits(constantIndex)));
                 break;
             case ConstantKind.Long when isCategory2:
-                _builder.Add(JvmInstruction.CreateInt64Constant(offset, _system.GetInt64Bits(_class, constantIndex)));
+                _builder.Add(JvmInstruction.CreateInt64Constant(offset, _context.GetInt64Bits(constantIndex)));
                 break;
             case ConstantKind.Double when isCategory2:
-                _builder.Add(JvmInstruction.CreateDoubleConstant(offset, _system.GetInt64Bits(_class, constantIndex)));
+                _builder.Add(JvmInstruction.CreateDoubleConstant(offset, _context.GetInt64Bits(constantIndex)));
                 break;
 
             case ConstantKind.String when !isCategory2:
@@ -248,7 +243,7 @@ sealed class BytecodeDecoder<TJvmClassSystem, TJvmClass, TJvmClassMethod> : IDis
     /// <param name="secondOperand"></param>
     void AddSymbolicReference(OpCode opCode, BytecodeOffset offset, int constantIndex, int secondOperand = 0)
     {
-        if (!CanReferTo(opCode, _system.GetConstantKind(_class, constantIndex)))
+        if (!CanReferTo(opCode, _context.GetConstantKind(constantIndex)))
             throw CreateIllegalConstantException(offset, constantIndex);
 
         if (FindNameError(opCode, constantIndex, secondOperand) is { } error)
@@ -290,7 +285,7 @@ sealed class BytecodeDecoder<TJvmClassSystem, TJvmClass, TJvmClassMethod> : IDis
         OpCode.Multianewarray when dimensionCount == 0 || GetDimensionCount(constantIndex) < dimensionCount => $"Illegal dimension in multianewarray instruction: {dimensionCount}",
 
         // only invokespecial can invoke a constructor, and no instruction can invoke a class initializer
-        >= OpCode.InvokeVirtual and <= OpCode.InvokeDynamic when _system.GetConstantName(_class, constantIndex) is ['<', ..] name && !(opCode == OpCode.InvokeSpecial && name == StringConstants.INIT) => $"Illegal call to internal method {name}",
+        >= OpCode.InvokeVirtual and <= OpCode.InvokeDynamic when _context.GetConstantName(constantIndex) is ['<', ..] name && !(opCode == OpCode.InvokeSpecial && name == StringConstants.INIT) => $"Illegal call to internal method {name}",
         _ => null,
     };
 
@@ -301,7 +296,7 @@ sealed class BytecodeDecoder<TJvmClassSystem, TJvmClass, TJvmClassMethod> : IDis
     /// <returns></returns>
     int GetDimensionCount(int constantIndex)
     {
-        var name = _system.GetConstantName(_class, constantIndex);
+        var name = _context.GetConstantName(constantIndex);
         return name.Length - name.AsSpan().TrimStart('[').Length;
     }
 
@@ -465,7 +460,7 @@ sealed class BytecodeDecoder<TJvmClassSystem, TJvmClass, TJvmClassMethod> : IDis
     /// <returns></returns>
     JvmExceptionTableEntry[] DecodeExceptionTable()
     {
-        var table = _system.GetExceptionTable(_method);
+        var table = _context.GetExceptionTable(_method);
         if (table.Count == 0)
             return [];
 
@@ -488,7 +483,7 @@ sealed class BytecodeDecoder<TJvmClassSystem, TJvmClass, TJvmClassMethod> : IDis
             throw new MalformedAttributeException(new(entry.StartOffset), $"Illegal exception table start_pc {entry.StartOffset}");
 
         // an entry may extend up to the end of the code
-        var end = entry.EndOffset == _system.GetCode(_method).Length ? InstructionCount : FindInstruction(new(entry.EndOffset));
+        var end = entry.EndOffset == _context.GetCode(_method).Length ? InstructionCount : FindInstruction(new(entry.EndOffset));
         if (end < 0)
             throw new MalformedAttributeException(new(entry.EndOffset), $"Illegal exception table end_pc {entry.EndOffset}");
 

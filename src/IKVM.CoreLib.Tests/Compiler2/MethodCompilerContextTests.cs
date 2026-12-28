@@ -6,19 +6,18 @@ using FluentAssertions;
 
 using IKVM.ByteCode;
 using IKVM.ByteCode.Encoding;
-using IKVM.CoreLib.CodeAnalysis;
 using IKVM.CoreLib.Linking;
-using IKVM.CoreLib.Tests.Linking;
+using IKVM.CoreLib.Tests.CodeAnalysis;
 
 using Microsoft.VisualStudio.TestTools.UnitTesting;
 
-namespace IKVM.CoreLib.Tests.CodeAnalysis;
+namespace IKVM.CoreLib.Tests.Compiler2;
 
 /// <summary>
-/// What <see cref="IJvmClassSystem{TJvmClass, TJvmClassMethod}"/> gets to know from a class file that has been read for the second compiler.
+/// What a context gets to know from a class file that has been read for the second compiler.
 /// </summary>
 [TestClass]
-public class ClassSystemTests : BytecodeTestBase
+public class MethodCompilerContextTests : BytecodeTestBase
 {
 
     /// <summary>
@@ -29,7 +28,13 @@ public class ClassSystemTests : BytecodeTestBase
     /// <param name="name"></param>
     /// <param name="writeCode"></param>
     /// <returns></returns>
-    TestJvmClassMethod Read(ClassFileParseOptions options, AccessFlag flags, string name, Action<CodeBuilder, MethodTables> writeCode) => Link(options, new TestMethodDefinition(flags, name, "()V", writeCode, 2, 3)).Methods.Single() is var method ? new(method) : default;
+    (TestMethodCompilerContext Context, TestJvmClassMethod Method) Read(ClassFileParseOptions options, AccessFlag flags, string name, Action<CodeBuilder, MethodTables> writeCode)
+    {
+        var definition = new TestMethodDefinition(flags, name, "()V", writeCode, 2, 3);
+        var classFile = Link(options, definition);
+        var (method, member) = GetMethod(classFile, definition);
+        return (new(classFile, TypeSystem, new()), new(method, member));
+    }
 
     /// <summary>
     /// Writes a call in a try block with all tables that a method can have.
@@ -61,16 +66,16 @@ public class ClassSystemTests : BytecodeTestBase
     public void PartsOfCode()
     {
         Version = ClassFormatVersion.Java8;
-        var method = Read(ClassFileParseOptions.Compiler2 | ClassFileParseOptions.LineNumberTable | ClassFileParseOptions.LocalVariableTable, AccessFlag.Static, "m", WriteMethod);
+        var (context, method) = Read(ClassFileParseOptions.Compiler2 | ClassFileParseOptions.LineNumberTable | ClassFileParseOptions.LocalVariableTable, AccessFlag.Static, "m", WriteMethod);
 
-        TypeSystem.GetVersion(new(method.Method.ClassFile)).Should().Be(ClassFormatVersion.Java8);
-        TypeSystem.GetMaxStack(method).Should().Be(2);
-        TypeSystem.GetMaxLocals(method).Should().Be(3);
-        TypeSystem.GetCode(method).Length.Should().Be(6);
-        TypeSystem.GetExceptionTable(method).Select(i => ((int)i.StartOffset, (int)i.EndOffset, (int)i.HandlerOffset)).Should().Equal((0, 3, 4));
-        TypeSystem.GetLineNumberTable(method).Select(i => ((int)i.StartPc, (int)i.LineNumber)).Should().Equal((0, 7), (4, 8));
-        TypeSystem.GetLocalVariableTable(method).Select(i => ((int)i.StartPc, (int)i.Length, (int)i.Slot)).Should().Equal((0, 3, 1));
-        TypeSystem.GetStackMapTable(method)!.Value.IsEmpty.Should().BeFalse();
+        context.Version.Should().Be(ClassFormatVersion.Java8);
+        context.GetMaxStack(method).Should().Be(2);
+        context.GetMaxLocals(method).Should().Be(3);
+        context.GetCode(method).Length.Should().Be(6);
+        context.GetExceptionTable(method).Select(i => ((int)i.StartOffset, (int)i.EndOffset, (int)i.HandlerOffset)).Should().Equal((0, 3, 4));
+        context.GetLineNumberTable(method).Select(i => ((int)i.StartPc, (int)i.LineNumber)).Should().Equal((0, 7), (4, 8));
+        context.GetLocalVariableTable(method).Select(i => ((int)i.StartPc, (int)i.Length, (int)i.Slot)).Should().Equal((0, 3, 1));
+        context.GetStackMapTable(method)!.Value.IsEmpty.Should().BeFalse();
     }
 
     /// <summary>
@@ -79,10 +84,10 @@ public class ClassSystemTests : BytecodeTestBase
     [TestMethod]
     public void DebuggingInformationIsOptional()
     {
-        var method = Read(ClassFileParseOptions.Compiler2, AccessFlag.Static, "m", WriteMethod);
+        var (context, method) = Read(ClassFileParseOptions.Compiler2, AccessFlag.Static, "m", WriteMethod);
 
-        TypeSystem.GetLineNumberTable(method).Should().BeEmpty();
-        TypeSystem.GetLocalVariableTable(method).Should().BeEmpty();
+        context.GetLineNumberTable(method).Should().BeEmpty();
+        context.GetLocalVariableTable(method).Should().BeEmpty();
     }
 
     /// <summary>
@@ -92,10 +97,16 @@ public class ClassSystemTests : BytecodeTestBase
     public void StackMapTableSinceJava6()
     {
         Version = ClassFormatVersion.Java5;
-        TypeSystem.GetStackMapTable(Read(ClassFileParseOptions.Compiler2, AccessFlag.Static, "m", WriteMethod)).Should().BeNull();
+        HasStackMapTable().Should().BeFalse();
 
         Version = ClassFormatVersion.Java6;
-        TypeSystem.GetStackMapTable(Read(ClassFileParseOptions.Compiler2, AccessFlag.Static, "m", WriteMethod)).Should().NotBeNull();
+        HasStackMapTable().Should().BeTrue();
+
+        bool HasStackMapTable()
+        {
+            var (context, method) = Read(ClassFileParseOptions.Compiler2, AccessFlag.Static, "m", WriteMethod);
+            return context.GetStackMapTable(method) != null;
+        }
     }
 
     /// <summary>
@@ -114,11 +125,11 @@ public class ClassSystemTests : BytecodeTestBase
     [DataRow(AccessFlag.Static | AccessFlag.Synchronized, "m", true, false, true)]
     public void KindOfMethod(AccessFlag flags, string name, bool isStatic, bool isConstructor, bool isSynchronized)
     {
-        var method = Read(ClassFileParseOptions.Compiler2, flags, name, (code, _) => code.Return());
+        var (context, method) = Read(ClassFileParseOptions.Compiler2, flags, name, (code, _) => code.Return());
 
-        TypeSystem.IsStatic(method).Should().Be(isStatic);
-        TypeSystem.IsConstructor(method).Should().Be(isConstructor);
-        TypeSystem.IsSynchronized(method).Should().Be(isSynchronized);
+        context.IsStatic(method).Should().Be(isStatic);
+        context.IsConstructor(method).Should().Be(isConstructor);
+        context.IsSynchronized(method).Should().Be(isSynchronized);
     }
 
     /// <summary>
@@ -127,10 +138,10 @@ public class ClassSystemTests : BytecodeTestBase
     [TestMethod]
     public void NoCodeWithoutOption()
     {
-        var method = Read(ClassFileParseOptions.None, AccessFlag.Static, "m", WriteMethod);
+        var (context, method) = Read(ClassFileParseOptions.None, AccessFlag.Static, "m", WriteMethod);
 
-        TypeSystem.GetCode(method).IsEmpty.Should().BeTrue();
-        TypeSystem.GetStackMapTable(method).Should().BeNull();
+        context.GetCode(method).IsEmpty.Should().BeTrue();
+        context.GetStackMapTable(method).Should().BeNull();
     }
 
     /// <summary>
@@ -140,7 +151,7 @@ public class ClassSystemTests : BytecodeTestBase
     public void KindsAndValuesOfConstants()
     {
         int number = 0, bigNumber = 0, fraction = 0, bigFraction = 0, text = 0, array = 0, field = 0, call = 0;
-        TestJvmClass classFile = new(Link(ClassFileParseOptions.Compiler2, new TestMethodDefinition(AccessFlag.Static, "m", "()V", (code, _) =>
+        var context = new TestMethodCompilerContext(Link(ClassFileParseOptions.Compiler2, new TestMethodDefinition(AccessFlag.Static, "m", "()V", (code, _) =>
         {
             number = Int(-7).Slot;
             bigNumber = Long(1L << 40).Slot;
@@ -151,28 +162,28 @@ public class ClassSystemTests : BytecodeTestBase
             field = Field("Lib", "count", "I").Slot;
             call = Method("Lib", "work", "()V").Slot;
             code.Return();
-        })));
+        })), TypeSystem, new());
 
-        TypeSystem.GetConstantKind(classFile, number).Should().Be(ConstantKind.Integer);
-        TypeSystem.GetInt32Bits(classFile, number).Should().Be(-7);
-        TypeSystem.GetConstantKind(classFile, bigNumber).Should().Be(ConstantKind.Long);
-        TypeSystem.GetInt64Bits(classFile, bigNumber).Should().Be(1L << 40);
-        TypeSystem.GetConstantKind(classFile, fraction).Should().Be(ConstantKind.Float);
-        TypeSystem.GetInt32Bits(classFile, fraction).Should().Be(0x3fc00000);
-        TypeSystem.GetConstantKind(classFile, bigFraction).Should().Be(ConstantKind.Double);
-        TypeSystem.GetInt64Bits(classFile, bigFraction).Should().Be(BitConverter.DoubleToInt64Bits(-2.5));
-        TypeSystem.GetConstantKind(classFile, text).Should().Be(ConstantKind.String);
-        TypeSystem.GetConstantKind(classFile, array).Should().Be(ConstantKind.Class);
-        TypeSystem.GetConstantName(classFile, array).Should().Be("[[I");
-        TypeSystem.GetConstantKind(classFile, field).Should().Be(ConstantKind.Fieldref);
-        TypeSystem.GetConstantName(classFile, field).Should().Be("count");
-        TypeSystem.GetConstantKind(classFile, call).Should().Be(ConstantKind.Methodref);
-        TypeSystem.GetConstantName(classFile, call).Should().Be("work");
+        context.GetConstantKind(number).Should().Be(ConstantKind.Integer);
+        context.GetInt32Bits(number).Should().Be(-7);
+        context.GetConstantKind(bigNumber).Should().Be(ConstantKind.Long);
+        context.GetInt64Bits(bigNumber).Should().Be(1L << 40);
+        context.GetConstantKind(fraction).Should().Be(ConstantKind.Float);
+        context.GetInt32Bits(fraction).Should().Be(0x3fc00000);
+        context.GetConstantKind(bigFraction).Should().Be(ConstantKind.Double);
+        context.GetInt64Bits(bigFraction).Should().Be(BitConverter.DoubleToInt64Bits(-2.5));
+        context.GetConstantKind(text).Should().Be(ConstantKind.String);
+        context.GetConstantKind(array).Should().Be(ConstantKind.Class);
+        context.GetConstantName(array).Should().Be("[[I");
+        context.GetConstantKind(field).Should().Be(ConstantKind.Fieldref);
+        context.GetConstantName(field).Should().Be("count");
+        context.GetConstantKind(call).Should().Be(ConstantKind.Methodref);
+        context.GetConstantName(call).Should().Be("work");
 
         // a long takes two indexes, and the code of a method can contain any number
-        TypeSystem.GetConstantKind(classFile, bigNumber + 1).Should().Be(ConstantKind.Unknown);
-        TypeSystem.GetConstantKind(classFile, 0).Should().Be(ConstantKind.Unknown);
-        TypeSystem.GetConstantKind(classFile, ushort.MaxValue).Should().Be(ConstantKind.Unknown);
+        context.GetConstantKind(bigNumber + 1).Should().Be(ConstantKind.Unknown);
+        context.GetConstantKind(0).Should().Be(ConstantKind.Unknown);
+        context.GetConstantKind(ushort.MaxValue).Should().Be(ConstantKind.Unknown);
     }
 
     /// <summary>

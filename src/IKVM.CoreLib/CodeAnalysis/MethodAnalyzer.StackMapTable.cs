@@ -5,7 +5,7 @@ using IKVM.CoreLib.Collections;
 
 namespace IKVM.CoreLib.CodeAnalysis;
 
-partial class MethodAnalyzer<TJvmClassSystem, TJvmVerifierSystem, TJvmLinkerSystem, TJvmClass, TJvmClassMethod, TJvmType, TJvmMember, TJvmField, TJvmMethod>
+partial class MethodAnalyzer<TContext, TJvmClassMethod, TJvmType, TJvmField, TJvmMethod>
 {
 
     /// <summary>
@@ -24,7 +24,7 @@ partial class MethodAnalyzer<TJvmClassSystem, TJvmVerifierSystem, TJvmLinkerSyst
     /// </summary>
     void ReadStackMapTable()
     {
-        if (_classSystem.GetStackMapTable(_method) is not { } attribute)
+        if (_context.GetStackMapTable(_method) is not { } attribute)
             return;
 
         SetToMethodEntry();
@@ -171,7 +171,7 @@ partial class MethodAnalyzer<TJvmClassSystem, TJvmVerifierSystem, TJvmLinkerSyst
 
         // as in HotSpot, a value on the operand stack doesn't say that no other constructor has been called yet
         mergePoint.IsThisUninitialized = ContainsUninitializedThis(_frameLocals.AsSpan());
-        mergePoint.IsUnreachable = !_classSystem.IsConstructor(_method) && (mergePoint.IsThisUninitialized || ContainsUninitializedThis(_frameStack.AsSpan()));
+        mergePoint.IsUnreachable = !_context.IsConstructor(_method) && (mergePoint.IsThisUninitialized || ContainsUninitializedThis(_frameStack.AsSpan()));
         mergePoint.HasUnusableStackValue = hasTop;
     }
 
@@ -217,10 +217,10 @@ partial class MethodAnalyzer<TJvmClassSystem, TJvmVerifierSystem, TJvmLinkerSyst
     /// <returns></returns>
     TJvmType GetFrameClass(int constantIndex, BytecodeOffset offset)
     {
-        if (_classSystem.GetConstantKind(_class, constantIndex) != ConstantKind.Class)
+        if (_context.GetConstantKind(constantIndex) != ConstantKind.Class)
             throw StackMapTable.CreateFormatException(offset, "bad class index");
 
-        return _classFile.GetConstantPoolClassType(constantIndex);
+        return _context.GetClass(constantIndex);
     }
 
     /// <summary>

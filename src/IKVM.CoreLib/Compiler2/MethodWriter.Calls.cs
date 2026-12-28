@@ -4,17 +4,16 @@ using System.Reflection.Metadata;
 using IKVM.ByteCode;
 using IKVM.CoreLib.CodeAnalysis;
 using IKVM.CoreLib.Compiler;
-using IKVM.CoreLib.Linking;
 using IKVM.CoreLib.Runtime;
 
 namespace IKVM.CoreLib.Compiler2;
 
 /// <remarks>
 /// <para>
-/// Calls. The type system writes the instruction that calls a method, this file what is around it.
+/// Calls. The context writes the instruction that calls a method, this file what is around it.
 /// </para>
 /// </remarks>
-partial class MethodWriter<TCompilerSystem, TCompilingClass, TJvmClassSystem, TJvmVerifierSystem, TJvmLinkerSystem, TJvmClass, TJvmClassMethod, TJvmType, TJvmMember, TJvmField, TJvmMethod, TCodeEmitter, TClrType, TClrField, TClrMethod, TLabel, TLocal>
+partial class MethodWriter<TContext, TCilGenerator, TJvmClassMethod, TJvmType, TJvmField, TJvmMethod, TClrType, TClrField, TClrMethod, TLabel, TLocal>
 {
 
     /// <summary>
@@ -24,25 +23,30 @@ partial class MethodWriter<TCompilerSystem, TCompilingClass, TJvmClassSystem, TJ
     const int MaxArgumentSize = 255;
 
     /// <summary>
-    /// The methods that map.xml has for calls in the method that is being compiled, or <c>null</c> if there are none.
+    /// Whether map.xml has methods that take the place of others where this method calls them.
     /// </summary>
-    TJvmMethod[]? _replacedMethods;
+    bool _hasReplacedMethods;
 
     /// <summary>
     /// Gets the object that a method is called on. The arguments are above it on the stack.
     /// </summary>
     /// <param name="index"></param>
-    /// <param name="constant"></param>
     /// <returns></returns>
-    OperandStackEntry<TJvmType> GetReceiver(int index, ConstantPoolItemMI<TJvmLinkerSystem, TJvmType, TJvmMember, TJvmField, TJvmMethod> constant) => _analysis.GetIncomingStack(index)[constant.GetArgTypes()!.Length];
+    OperandStackEntry<TJvmType> GetReceiver(int index) => _analysis.GetIncomingStack(index)[_context.GetParameterCount(_code[index].ConstantIndex)];
+
+    /// <summary>
+    /// Gets whether a constant names a constructor.
+    /// </summary>
+    /// <param name="constantIndex">A constant for a method.</param>
+    /// <returns></returns>
+    bool NamesConstructor(int constantIndex) => _context.GetConstantName(constantIndex) == StringConstants.INIT;
 
     /// <summary>
     /// Gets whether an instruction calls the constructor of an object that new has created. In .NET this call creates it.
     /// </summary>
     /// <param name="index"></param>
-    /// <param name="constant"></param>
     /// <returns></returns>
-    bool CreatesObject(int index, ConstantPoolItemMI<TJvmLinkerSystem, TJvmType, TJvmMember, TJvmField, TJvmMethod> constant) => constant.Name == StringConstants.INIT && GetReceiver(index, constant).Type.Kind == JvmTypeKind.Uninitialized;
+    bool CreatesObject(int index) => NamesConstructor(_code[index].ConstantIndex) && GetReceiver(index).Type.Kind == JvmTypeKind.Uninitialized;
 
     /// <summary>
     /// Writes one of the instructions that invoke a method.
@@ -52,59 +56,58 @@ partial class MethodWriter<TCompilerSystem, TCompilingClass, TJvmClassSystem, TJ
     void CompileInvoke(int index, bool isThrown = false)
     {
         ref readonly var instruction = ref _code[index];
-        var constant = _classFile.GetMethodref(instruction.ConstantIndex);
-        var createsObject = CreatesObject(index, constant);
-        if (FindReplacement(constant) is { } replacement)
+        var constantIndex = instruction.ConstantIndex;
+        var createsObject = CreatesObject(index);
+        if (_hasReplacedMethods && _context.GetReplacement(_method, constantIndex) is { } replacement)
         {
-            CompileReplacedCall(index, constant, replacement, createsObject);
+            CompileReplacedCall(index, replacement, createsObject);
             return;
         }
 
-        var type = constant.GetClassType()!;
-        if (IsSignaturePolymorphic(constant, instruction.OpCode))
+        if (IsSignaturePolymorphic(instruction))
         {
-            CompileMethodHandleCall(index, constant);
+            CompileMethodHandleCall(index);
             return;
         }
 
         // a class that can't be loaded now may be there when the code is executed. But without its superclass, this class wouldn't have been
         // loaded either
-        var isUnloadable = _system.IsUnloadable(type);
-        if (isUnloadable && (!_options.BindsDynamically || instruction.OpCode == OpCode.InvokeSpecial && !createsObject))
+        var type = _context.GetClass(constantIndex);
+        var isUnloadable = _context.IsUnloadable(type);
+        var isSpecial = instruction.OpCode == OpCode.InvokeSpecial && !createsObject;
+        if (isUnloadable && (!_context.BindsDynamically || isSpecial))
         {
-            EmitError(new(HardError.NoClassDefFoundError, _linker.GetName(type)));
+            EmitError(new(HardError.NoClassDefFoundError, _context.GetName(type)));
             return;
         }
 
-        var method = instruction.OpCode == OpCode.InvokeSpecial && !createsObject ? constant.GetMethodForInvokespecial() : constant.GetMethod();
-        if (!isUnloadable && FindError(constant, method, instruction.OpCode) is { } error)
+        var method = isSpecial ? _context.GetSpecialMethod(constantIndex) : _context.GetMethod(constantIndex);
+        if (!isUnloadable && FindMethodError(instruction, method) is { } error)
         {
             EmitError(error);
             return;
         }
 
-        if (IsBoundDynamically(constant, method))
-            CompileDynamicCall(index, constant, createsObject, usesHostRights: !isUnloadable && !IsAccessibleWithoutHostRights(method!, type));
+        if (method is not { } target || IsBoundDynamically(type, target))
+            CompileDynamicCall(index, createsObject, usesHostRights: !isUnloadable && !IsAccessibleWithoutHostRights(method!.Value, type));
         else if (createsObject)
-            CompileObjectCreation(index, constant, method!, isThrown);
-        else if (constant.Name == StringConstants.INIT)
-            CompileConstructorCall(index, constant, method!);
+            CompileObjectCreation(index, target, isThrown);
+        else if (NamesConstructor(constantIndex))
+            CompileConstructorCall(index, target);
         else
-            CompileCall(index, constant, method!);
+            CompileCall(index, target);
     }
 
     /// <summary>
     /// Writes the call of an ordinary method.
     /// </summary>
     /// <param name="index"></param>
-    /// <param name="constant"></param>
     /// <param name="method"></param>
-    void CompileCall(int index, ConstantPoolItemMI<TJvmLinkerSystem, TJvmType, TJvmMember, TJvmField, TJvmMethod> constant, TJvmMethod method)
+    void CompileCall(int index, TJvmMethod method)
     {
-        var parameterTypes = _system.GetParameters(method);
         if (_code[index].OpCode == OpCode.InvokeStatic)
         {
-            ConvertArguments(index, parameterTypes);
+            ConvertArguments(index, GetParameterTypes(method));
             if (!TryCompileIntrinsic(index, method))
                 EmitCall(method, isVirtual: false);
 
@@ -112,24 +115,27 @@ partial class MethodWriter<TCompilerSystem, TCompilingClass, TJvmClassSystem, TJ
         }
 
         // the arrays of .NET have their own method for clone
-        var receiver = GetReceiver(index, constant);
-        if (_types.IsArray(receiver.Type) && _system.GetName(method) == StringConstants.CLONE && IsDeclaredByObject(method))
+        var receiver = GetReceiver(index);
+        if (_types.IsArray(receiver.Type) && _context.GetName(method) == StringConstants.CLONE && IsDeclaredByObject(method))
         {
-            ConvertArguments(index, parameterTypes);
-            _il.Emit(ILOpCode.Callvirt, _system.GetHelperMethod(HelperMethod.ArrayClone));
+            ConvertArguments(index, GetParameterTypes(method));
+            _il.Emit(ILOpCode.Callvirt, _context.GetHelperMethod(HelperMethod.ArrayClone));
             return;
         }
 
         var isSpecial = _code[index].OpCode == OpCode.InvokeSpecial;
-        if (_system.IsFinalizeOrClone(method))
-            method = FindFinalizeOrClone(method, isSpecial || _analyzer.IsProtectedInOtherPackage(method, constant.GetClassType()!) ? _currentClass : constant.GetClassType()!);
+        if (_context.IsFinalizeOrClone(method))
+        {
+            var type = _context.GetClass(_code[index].ConstantIndex);
+            method = GetFinalizeOrClone(method, isSpecial || _context.IsProtectedInOtherPackage(method, type) ? _currentClass : type);
+        }
 
         // callvirt throws an exception if the object is null, call doesn't. "This" is never null
         var needsNullCheck = isSpecial && !IsThis(receiver);
 
         // for a private method of a class callvirt does the same as call otherwise, so it can do the check
-        var declaringType = _system.GetDeclaringType(method);
-        var isVirtual = !isSpecial || needsNullCheck && _system.IsPrivate(method) && !_system.IsInterface(declaringType);
+        var declaringType = _context.GetDeclaringType(method);
+        var isVirtual = !isSpecial || needsNullCheck && _context.IsPrivate(method) && !_context.IsInterface(declaringType);
         var conversion = GetReceiverConversion(declaringType);
         var checksReceiver = conversion.Kind switch
         {
@@ -138,7 +144,7 @@ partial class MethodWriter<TCompilerSystem, TCompilingClass, TJvmClassSystem, TJ
             _ => needsNullCheck && !isVirtual,
         };
 
-        ConvertArguments(index, parameterTypes, conversion, checksReceiver);
+        ConvertArguments(index, GetParameterTypes(method), conversion, checksReceiver);
         if (!TryCompileIntrinsic(index, method))
             EmitCall(method, isVirtual);
     }
@@ -150,15 +156,15 @@ partial class MethodWriter<TCompilerSystem, TCompilingClass, TJvmClassSystem, TJ
     /// <param name="isVirtual">Whether the call throws an exception if the object is null.</param>
     void EmitCall(TJvmMethod method, bool isVirtual)
     {
-        if (_system.HasCallerID(method))
-            _compilingClass.EmitCallerID(_il, _isLambdaForm);
+        if (_context.HasCallerID(method))
+            _context.EmitCallerID(_il, _isLambdaForm);
 
         if (isVirtual)
-            _system.EmitCallvirt(method, _il);
+            _context.EmitCallvirt(method, _il);
         else
-            _system.EmitCall(method, _il);
+            _context.EmitCall(method, _il);
 
-        ConvertResult(_system.GetReturnType(method));
+        ConvertResult(_context.GetReturnType(method));
     }
 
     /// <summary>
@@ -166,132 +172,98 @@ partial class MethodWriter<TCompilerSystem, TCompilingClass, TJvmClassSystem, TJ
     /// </summary>
     /// <param name="method"></param>
     /// <returns></returns>
-    bool IsDeclaredByObject(TJvmMethod method) => _system.IsSameType(_system.GetDeclaringType(method), _system.TypeOfJavaLangObject);
+    bool IsDeclaredByObject(TJvmMethod method) => _context.IsSameType(_context.GetDeclaringType(method), _context.TypeOfJavaLangObject);
 
     /// <summary>
     /// Gets what brings an object into the form that the methods of a type expect. Those of a value type need its address.
     /// </summary>
     /// <param name="declaringType"></param>
     /// <returns></returns>
-    Conversion GetReceiverConversion(TJvmType declaringType) => _system.IsGhost(declaringType) ? new(ConversionKind.ToGhostAddress, declaringType)
-        : _system.IsNonPrimitiveValueType(declaringType) ? new(ConversionKind.Unbox, declaringType)
+    Conversion GetReceiverConversion(TJvmType declaringType) => _context.IsGhost(declaringType) ? new(ConversionKind.ToGhostAddress, declaringType)
+        : _context.IsNonPrimitiveValueType(declaringType) ? new(ConversionKind.Unbox, declaringType)
         : default;
 
     /// <summary>
-    /// Finds the method finalize or clone for the objects of a class. java.lang.Object, java.lang.Throwable, System.Object and System.Exception
+    /// Gets the method finalize or clone for the objects of a class. java.lang.Object, java.lang.Throwable, System.Object and System.Exception
     /// each have their own.
     /// </summary>
     /// <param name="method">The one that the constant names.</param>
     /// <param name="receiverType"></param>
     /// <returns></returns>
-    TJvmMethod FindFinalizeOrClone(TJvmMethod method, TJvmType receiverType)
+    TJvmMethod GetFinalizeOrClone(TJvmMethod method, TJvmType receiverType)
     {
-        var declaringType = _system.IsAssignableTo(receiverType, _system.TypeOfCliSystemObject) ? _system.TypeOfCliSystemObject
-            : _system.IsAssignableTo(receiverType, _system.TypeOfCliSystemException) ? _system.TypeOfCliSystemException
-            : _system.IsAssignableTo(receiverType, _system.TypeOfJavaLangThrowable) ? _system.TypeOfJavaLangThrowable
-            : _system.GetDeclaringType(method);
+        var declaringType = _context.IsAssignableTo(receiverType, _context.TypeOfCliSystemObject) ? _context.TypeOfCliSystemObject
+            : _context.IsAssignableTo(receiverType, _context.TypeOfCliSystemException) ? _context.TypeOfCliSystemException
+            : _context.IsAssignableTo(receiverType, _context.TypeOfJavaLangThrowable) ? _context.TypeOfJavaLangThrowable
+            : _context.GetDeclaringType(method);
 
-        return _system.IsSameType(declaringType, _system.GetDeclaringType(method)) ? method : _system.GetMethod(declaringType, _system.GetName(method), _system.GetSignature(method), true)!;
+        return _context.IsSameType(declaringType, _context.GetDeclaringType(method)) ? method : _context.GetMethod(declaringType, _context.GetName(method), _context.GetDescriptor(method), inherit: true)!.Value;
     }
 
     #region Method handles
 
     /// <summary>
-    /// Gets whether a method accepts any arguments, so that the call says which ones it has (JVMS 2.9). Only some methods of
-    /// java.lang.invoke.MethodHandle do.
+    /// Gets whether an instruction calls a method that accepts any arguments, so that the call says which ones it has (JVMS 2.9). Only some methods
+    /// of java.lang.invoke.MethodHandle do.
     /// </summary>
-    /// <param name="constant"></param>
-    /// <param name="opCode"></param>
+    /// <param name="instruction"></param>
     /// <returns></returns>
-    bool IsSignaturePolymorphic(ConstantPoolItemMI<TJvmLinkerSystem, TJvmType, TJvmMember, TJvmField, TJvmMethod> constant, OpCode opCode)
+    bool IsSignaturePolymorphic(in JvmInstruction instruction)
     {
-        var hasName = opCode switch
+        var name = _context.GetConstantName(instruction.ConstantIndex);
+        var hasName = instruction.OpCode switch
         {
-            OpCode.InvokeVirtual => constant.Name is "invoke" or "invokeExact" or "invokeBasic",
-            OpCode.InvokeStatic => constant.Name is "linkToVirtual" or "linkToStatic" or "linkToSpecial" or "linkToInterface" && IsInJavaLangInvoke(_currentClass),
+            OpCode.InvokeVirtual => name is "invoke" or "invokeExact" or "invokeBasic",
+            OpCode.InvokeStatic => name is "linkToVirtual" or "linkToStatic" or "linkToSpecial" or "linkToInterface" && _context.IsInJavaLangInvoke,
             _ => false,
         };
 
-        return hasName && _system.IsSameType(constant.GetClassType(), _system.TypeOfJavaLangInvokeMethodHandle);
+        return hasName && _context.IsSameType(_context.GetClass(instruction.ConstantIndex), _context.TypeOfJavaLangInvokeMethodHandle);
     }
-
-    /// <summary>
-    /// Gets whether a class can use what java.lang.invoke only has for itself.
-    /// </summary>
-    /// <param name="type"></param>
-    /// <returns></returns>
-    bool IsInJavaLangInvoke(TJvmType type) => _system.IsPackageAccessibleFrom(_system.TypeOfJavaLangInvokeMethodHandle, type);
 
     /// <summary>
     /// Writes the call of a method of java.lang.invoke.MethodHandle that accepts any arguments.
     /// </summary>
     /// <param name="index"></param>
-    /// <param name="constant"></param>
-    void CompileMethodHandleCall(int index, ConstantPoolItemMI<TJvmLinkerSystem, TJvmType, TJvmMember, TJvmField, TJvmMethod> constant)
+    void CompileMethodHandleCall(int index)
     {
         // the method handle is an argument, too
-        var parameterTypes = constant.GetArgTypes()!;
-        if (_types.GetArgumentSize(parameterTypes) >= MaxArgumentSize)
+        var parameterTypes = GetParameterTypes(_code[index].ConstantIndex);
+        var size = 1;
+        foreach (var type in parameterTypes)
+            size += _types.GetVerificationType(type).Size;
+
+        if (size > MaxArgumentSize)
         {
             EmitError(new(HardError.LinkageError, "bad parameter count"));
             return;
         }
 
         ConvertArguments(index, parameterTypes);
-
-        var method = _system.CreateMethodHandleMethod(_compilingClass, constant.Name, constant.Signature, constant.GetRetType()!, parameterTypes, _isLambdaForm);
-        EmitCall(method, isVirtual: _code[index].OpCode != OpCode.InvokeStatic);
+        EmitCall(_context.CreateMethodHandleMethod(_code[index].ConstantIndex, _isLambdaForm), isVirtual: _code[index].OpCode != OpCode.InvokeStatic);
     }
 
     #endregion
 
-    #region Replaced calls
-
     /// <summary>
-    /// Finds the method that map.xml wants to be called instead of another one.
-    /// </summary>
-    /// <param name="constant"></param>
-    /// <returns><c>null</c> if the call isn't replaced.</returns>
-    TJvmMethod? FindReplacement(ConstantPoolItemMI<TJvmLinkerSystem, TJvmType, TJvmMember, TJvmField, TJvmMethod> constant)
-    {
-        if (_replacedMethods == null)
-            return null;
-
-        // map.xml has the class that the constant names, even if a superclass declares the method
-        foreach (var method in _replacedMethods)
-        {
-            if (_system.GetName(method) != constant.Name || _system.GetSignature(method) != constant.Signature || !_system.IsSameType(_system.GetDeclaringType(method), constant.GetClassType()))
-                continue;
-
-            _system.EnsureLinked(method, LoadMode.Link);
-            return method;
-        }
-
-        return null;
-    }
-
-    /// <summary>
-    /// Writes the call of a method that replaces another one.
+    /// Writes the call of a method that map.xml wants to be called instead of another one.
     /// </summary>
     /// <param name="index"></param>
-    /// <param name="constant"></param>
-    /// <param name="method"></param>
+    /// <param name="replacement"></param>
     /// <param name="createsObject"></param>
-    void CompileReplacedCall(int index, ConstantPoolItemMI<TJvmLinkerSystem, TJvmType, TJvmMember, TJvmField, TJvmMethod> constant, TJvmMethod method, bool createsObject)
+    void CompileReplacedCall(int index, TJvmMethod replacement, bool createsObject)
     {
-        ConvertArguments(index, _system.GetParameters(method));
+        ConvertArguments(index, GetParameterTypes(replacement));
         if (createsObject)
         {
-            _system.EmitNewobj(method, _il);
-            StoreCreatedObject(index, constant);
+            _context.EmitNewobj(replacement, _il);
+            StoreCreatedObject(index);
             return;
         }
 
-        EmitCall(method, isVirtual: _code[index].OpCode is OpCode.InvokeVirtual or OpCode.InvokeInterface);
-        StoreInitializedThis(index, constant);
+        EmitCall(replacement, isVirtual: _code[index].OpCode is OpCode.InvokeVirtual or OpCode.InvokeInterface);
+        StoreInitializedThis(index);
     }
-
-    #endregion
 
     #region Intrinsics
 
@@ -303,10 +275,10 @@ partial class MethodWriter<TCompilerSystem, TCompilingClass, TJvmClassSystem, TJ
     /// <returns></returns>
     bool TryCompileIntrinsic(int index, TJvmMethod method)
     {
-        if (!_system.IsIntrinsic(method) || !_system.EmitIntrinsic(method, _compilingClass, _il, _member, _classFile, GetArguments(index), _analysis.IsExecutedOnce(index)))
+        if (!_context.IsIntrinsic(method) || !_context.EmitIntrinsic(method, _il, _method, GetArguments(index), _analysis.IsExecutedOnce(index)))
             return false;
 
-        Round(_types.GetVerificationType(_system.GetReturnType(method)));
+        Round(_types.GetVerificationType(_context.GetReturnType(method)));
         return true;
     }
 
@@ -318,12 +290,12 @@ partial class MethodWriter<TCompilerSystem, TCompilingClass, TJvmClassSystem, TJ
     IntrinsicArgument<TJvmType>[] GetArguments(int index)
     {
         var stack = _analysis.GetIncomingStack(index);
-        var parameterCount = _classFile.GetMethodref(_code[index].ConstantIndex).GetArgTypes()!.Length;
+        var parameterCount = _context.GetParameterCount(_code[index].ConstantIndex);
         var arguments = new IntrinsicArgument<TJvmType>[_code[index].OpCode == OpCode.InvokeStatic ? parameterCount : parameterCount + 1];
         for (var i = 0; i < arguments.Length; i++)
         {
             var entry = stack[arguments.Length - 1 - i];
-            arguments[i] = new(entry.Type.IsObject ? _types.GetVerificationType(entry.Type.Type!) : entry.Type, _analysis.GetProducer(entry));
+            arguments[i] = new(entry.Type.IsObject ? _types.GetVerificationType(entry.Type.Type) : entry.Type, _analysis.GetProducer(entry));
         }
 
         return arguments;

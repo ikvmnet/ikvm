@@ -1,9 +1,8 @@
-﻿using System;
-using System.Reflection.Metadata;
+﻿using System.Reflection.Metadata;
 using System.Text;
 
 using IKVM.ByteCode;
-using IKVM.CoreLib.Linking;
+using IKVM.CoreLib.CodeAnalysis;
 using IKVM.CoreLib.Runtime;
 
 namespace IKVM.CoreLib.Compiler2;
@@ -11,10 +10,10 @@ namespace IKVM.CoreLib.Compiler2;
 /// <remarks>
 /// <para>
 /// Linkage errors: Java only finds out that an instruction refers to something that it can't use when the instruction is executed. So the code
-/// throws the error there. The type system finds some of it out before, the rest is looked for when the code is executed.
+/// throws the error there. Some of it is known before, the rest is looked for when the code is executed.
 /// </para>
 /// </remarks>
-partial class MethodWriter<TCompilerSystem, TCompilingClass, TJvmClassSystem, TJvmVerifierSystem, TJvmLinkerSystem, TJvmClass, TJvmClassMethod, TJvmType, TJvmMember, TJvmField, TJvmMethod, TCodeEmitter, TClrType, TClrField, TClrMethod, TLabel, TLocal>
+partial class MethodWriter<TContext, TCilGenerator, TJvmClassMethod, TJvmType, TJvmField, TJvmMethod, TClrType, TClrField, TClrMethod, TLabel, TLocal>
 {
 
     #region Throwing
@@ -25,7 +24,7 @@ partial class MethodWriter<TCompilerSystem, TCompilingClass, TJvmClassSystem, TJ
     /// <param name="error"></param>
     void EmitError(in LinkageError error)
     {
-        ReportError(error);
+        _context.ReportError(error, _method);
         if (error.Error == HardError.IllegalAccessException)
             EmitThrowIllegalAccess(error.Message);
         else
@@ -38,7 +37,7 @@ partial class MethodWriter<TCompilerSystem, TCompilingClass, TJvmClassSystem, TJ
     /// <param name="il"></param>
     /// <param name="className"></param>
     /// <param name="message"></param>
-    void EmitThrow(TCodeEmitter il, string className, string? message = null) => _system.EmitThrow(_system.LoadClassCritical(className), il, message);
+    void EmitThrow(TCilGenerator il, string className, string? message = null) => _context.EmitThrow(_context.LoadClass(className), il, message);
 
     /// <summary>
     /// Writes what the JDK throws if a method handle constant can't be used: an IncompatibleClassChangeError with an IllegalAccessException as
@@ -47,10 +46,10 @@ partial class MethodWriter<TCompilerSystem, TCompilingClass, TJvmClassSystem, TJ
     /// <param name="message"></param>
     void EmitThrowIllegalAccess(string message)
     {
-        _system.EmitNewobj(GetLinkedMethod("java.lang.IncompatibleClassChangeError", StringConstants.INIT, StringConstants.SIG_VOID), _il);
+        _context.EmitNewobj(GetLibraryMethod("java.lang.IncompatibleClassChangeError", StringConstants.INIT, StringConstants.SIG_VOID), _il);
         _il.EmitLdstr(message);
-        _system.EmitNewobj(GetLinkedMethod("java.lang.IllegalAccessException", StringConstants.INIT, "(Ljava.lang.String;)V"), _il);
-        _system.EmitCallvirt(GetLinkedMethod("java.lang.Throwable", "initCause", "(Ljava.lang.Throwable;)Ljava.lang.Throwable;"), _il);
+        _context.EmitNewobj(GetLibraryMethod("java.lang.IllegalAccessException", StringConstants.INIT, "(Ljava.lang.String;)V"), _il);
+        _context.EmitCallvirt(GetLibraryMethod("java.lang.Throwable", "initCause", "(Ljava.lang.Throwable;)Ljava.lang.Throwable;"), _il);
         _il.Emit(ILOpCode.Throw);
     }
 
@@ -61,51 +60,16 @@ partial class MethodWriter<TCompilerSystem, TCompilingClass, TJvmClassSystem, TJ
     /// <param name="name"></param>
     /// <param name="descriptor"></param>
     /// <returns></returns>
-    TJvmMethod GetLinkedMethod(string className, string name, string descriptor)
-    {
-        var method = _system.GetMethod(_system.LoadClassCritical(className), name, descriptor, false)!;
-        _system.EnsureLinked(method, LoadMode.Link);
-        return method;
-    }
+    TJvmMethod GetLibraryMethod(string className, string name, string descriptor) => GetLibraryMethod(_context.LoadClass(className), name, descriptor);
 
     /// <summary>
-    /// Tells the user of ikvmc about an error.
+    /// Gets a method that a class of the class library is certain to have.
     /// </summary>
-    /// <param name="error"></param>
-    void ReportError(in LinkageError error)
-    {
-        var diagnostics = _compilingClass.Diagnostics;
-        var methodName = _classFile.Name + "." + _system.GetName(_member) + _system.GetSignature(_member);
-        switch (error.Error)
-        {
-            case HardError.NoClassDefFoundError:
-                diagnostics.EmittedNoClassDefFoundError(methodName, error.Message);
-                break;
-            case HardError.IllegalAccessError or HardError.IllegalAccessException:
-                diagnostics.EmittedIllegalAccessError(methodName, error.Message);
-                break;
-            case HardError.InstantiationError:
-                diagnostics.EmittedInstantiationError(methodName, error.Message);
-                break;
-            case HardError.IncompatibleClassChangeError:
-                diagnostics.EmittedIncompatibleClassChangeError(methodName, error.Message);
-                break;
-            case HardError.NoSuchFieldError:
-                diagnostics.EmittedNoSuchFieldError(methodName, error.Message);
-                break;
-            case HardError.AbstractMethodError:
-                diagnostics.EmittedAbstractMethodError(methodName, error.Message);
-                break;
-            case HardError.NoSuchMethodError:
-                diagnostics.EmittedNoSuchMethodError(methodName, error.Message);
-                break;
-            case HardError.LinkageError:
-                diagnostics.EmittedLinkageError(methodName, error.Message);
-                break;
-            default:
-                throw new InvalidOperationException();
-        }
-    }
+    /// <param name="type"></param>
+    /// <param name="name"></param>
+    /// <param name="descriptor"></param>
+    /// <returns></returns>
+    TJvmMethod GetLibraryMethod(TJvmType type, string name, string descriptor) => _context.GetMethod(type, name, descriptor, inherit: false)!.Value;
 
     #endregion
 
@@ -117,20 +81,20 @@ partial class MethodWriter<TCompilerSystem, TCompilingClass, TJvmClassSystem, TJ
     /// </summary>
     /// <param name="type"></param>
     /// <returns></returns>
-    LinkageError? FindMissingClass(TJvmType type) => !_options.BindsDynamically && _system.IsUnloadable(type) ? new(HardError.NoClassDefFoundError, _linker.GetName(type)) : null;
+    LinkageError? FindMissingClass(TJvmType type) => !_context.BindsDynamically && _context.IsUnloadable(type) ? new(HardError.NoClassDefFoundError, _context.GetName(type)) : null;
 
     /// <summary>
     /// Finds the error for a method type with a class that can't be loaded.
     /// </summary>
-    /// <param name="methodType"></param>
+    /// <param name="constantIndex">The constant for the method type.</param>
     /// <returns></returns>
-    LinkageError? FindMissingClass(ConstantPoolItemMethodType<TJvmLinkerSystem, TJvmType, TJvmMember, TJvmField, TJvmMethod> methodType)
+    LinkageError? FindMissingClassInDescriptor(int constantIndex)
     {
-        foreach (var type in methodType.GetArgTypes())
+        foreach (var type in GetParameterTypes(constantIndex))
             if (FindMissingClass(type) is { } error)
                 return error;
 
-        return FindMissingClass(methodType.GetRetType());
+        return FindMissingClass(_context.GetReturnType(constantIndex));
     }
 
     /// <summary>
@@ -141,12 +105,12 @@ partial class MethodWriter<TCompilerSystem, TCompilingClass, TJvmClassSystem, TJ
     /// Whether an object or an array is created. The other instructions also accept null, so they only need the class if there is an object.
     /// </param>
     /// <returns><c>null</c> if the class can be used.</returns>
-    LinkageError? FindError(TJvmType type, bool createsObject)
+    LinkageError? FindClassError(TJvmType type, bool createsObject)
     {
-        if (_system.IsUnloadable(type))
+        if (_context.IsUnloadable(type))
             return createsObject ? FindMissingClass(type) : null;
 
-        return IsAccessible(type) ? null : new(HardError.IllegalAccessError, $"Try to access class {_linker.GetName(type)} from class {_linker.GetName(_currentClass)}");
+        return IsAccessible(type) ? null : new(HardError.IllegalAccessError, $"Try to access class {_context.GetName(type)} from class {_context.GetName(_currentClass)}");
     }
 
     /// <summary>
@@ -154,26 +118,7 @@ partial class MethodWriter<TCompilerSystem, TCompilingClass, TJvmClassSystem, TJ
     /// </summary>
     /// <param name="type"></param>
     /// <returns></returns>
-    bool IsAccessible(TJvmType type) => _system.IsAccessibleFrom(type, _currentClass) || !_system.IsNil(_hostClass) && _system.IsAccessibleFrom(type, _hostClass);
-
-    /// <summary>
-    /// Gets whether the current class itself can use a field or a method. If only the host class can, the member is looked for when the code is
-    /// executed, with the rights of that class.
-    /// </summary>
-    /// <param name="member"></param>
-    /// <param name="type">The class that the constant names.</param>
-    /// <returns></returns>
-    bool IsAccessibleWithoutHostRights(TJvmMember member, TJvmType type) =>
-        _linker.IsAccessibleFrom(member, type, _currentClass, type)
-        || _analyzer.IsProtectedInOtherPackage(member, type);       // the analyzer has made sure that the object is one of the current class
-
-    /// <summary>
-    /// Gets whether there is a host class, and it can use a field or a method.
-    /// </summary>
-    /// <param name="member"></param>
-    /// <param name="type">The class that the constant names.</param>
-    /// <returns></returns>
-    bool IsAccessibleFromHost(TJvmMember member, TJvmType type) => !_system.IsNil(_hostClass) && _linker.IsAccessibleFrom(member, type, _hostClass, type);
+    bool IsAccessible(TJvmType type) => _context.IsAccessibleFrom(type, _currentClass) || _context.IsAccessibleFrom(type, _context.HostClass);
 
     #endregion
 
@@ -182,42 +127,52 @@ partial class MethodWriter<TCompilerSystem, TCompilingClass, TJvmClassSystem, TJ
     /// <summary>
     /// Finds the error that the JVM throws when an instruction accesses a field that it can't access (JVMS 5.4.3.2 and 6.5).
     /// </summary>
-    /// <param name="constant"></param>
-    /// <param name="opCode"></param>
+    /// <param name="instruction"></param>
     /// <returns><c>null</c> if the field can be accessed.</returns>
-    LinkageError? FindError(ConstantPoolItemFieldref<TJvmLinkerSystem, TJvmType, TJvmMember, TJvmField, TJvmMethod> constant, OpCode opCode)
+    LinkageError? FindFieldError(in JvmInstruction instruction)
     {
-        var type = constant.GetClassType()!;
-        if (_system.IsUnloadable(type))
+        var constantIndex = instruction.ConstantIndex;
+        var type = _context.GetClass(constantIndex);
+        if (_context.IsUnloadable(type))
             return FindMissingClass(type);
 
-        var field = constant.GetField();
-        if (field == null)
-            return new(HardError.NoSuchFieldError, $"{constant.Class}.{constant.Name}");
+        if (_context.GetField(constantIndex) is not { } field)
+            return new(HardError.NoSuchFieldError, $"{_context.GetConstantClassName(constantIndex)}.{_context.GetConstantName(constantIndex)}");
 
-        if (_system.IsStatic(field) != (opCode is OpCode.GetStatic or OpCode.PutStatic))
+        if (_context.IsStatic(field) != (instruction.OpCode is OpCode.GetStatic or OpCode.PutStatic))
             return new(HardError.IncompatibleClassChangeError, "Static field access to non-static field (or v.v.)");
 
-        if (!IsAccessibleWithoutHostRights(field, type) && !IsAccessibleFromHost(field, type))
-            return new(HardError.IllegalAccessError, $"Try to access field {GetDisplayName(field)} from class {_linker.GetName(_currentClass)}");
+        if (!IsAccessibleWithoutHostRights(field, type) && !_context.IsAccessibleFrom(field, type, _context.HostClass))
+            return new(HardError.IllegalAccessError, $"Try to access field {GetDisplayName(field)} from class {_context.GetName(_currentClass)}");
 
-        var isForbidden = IsStore(opCode) && _system.IsFinal(field) && !CanStoreFinal(field, opCode);
+        var isForbidden = instruction.StoresField && _context.IsFinal(field) && !CanStoreFinal(field);
         return isForbidden ? new(HardError.IllegalAccessError, $"Field {GetDisplayName(field)} is final") : null;
     }
 
     /// <summary>
-    /// Gets whether the method can store into a final field: the field has to belong to the class, and with
-    /// <see cref="CompilerOptions.ChecksFinalStores"/> the method has to be an initializer.
+    /// Gets whether the current class itself can use a field. If only the host class can, the field is looked for when the code is executed, with the
+    /// rights of that class.
     /// </summary>
     /// <param name="field"></param>
-    /// <param name="opCode"></param>
+    /// <param name="type">The class that the constant names.</param>
     /// <returns></returns>
-    bool CanStoreFinal(TJvmField field, OpCode opCode)
+    bool IsAccessibleWithoutHostRights(TJvmField field, TJvmType type) =>
+        _context.IsAccessibleFrom(field, type, _currentClass)
+        || _context.IsProtectedInOtherPackage(field, type);       // the analyzer has made sure that the object is one of the current class
+
+    /// <summary>
+    /// Gets whether the method can store into a final field: the field has to belong to the class, and if
+    /// <see cref="IMethodWriterContext{TCilGenerator, TJvmClassMethod, TJvmType, TJvmField, TJvmMethod, TClrType, TClrField, TClrMethod}.ChecksFinalStores"/>
+    /// says so, the method has to be an initializer.
+    /// </summary>
+    /// <param name="field"></param>
+    /// <returns></returns>
+    bool CanStoreFinal(TJvmField field)
     {
-        if (!_system.IsSameType(_system.GetDeclaringType(field), _currentClass))
+        if (!_context.IsSameType(_context.GetDeclaringType(field), _currentClass))
             return false;
 
-        return !_options.ChecksFinalStores || _system.GetName(_member) == (opCode == OpCode.PutStatic ? StringConstants.CLINIT : StringConstants.INIT);
+        return !_context.ChecksFinalStores || (_context.IsStatic(field) ? _context.IsStaticInitializer(_method) : _context.IsConstructor(_method));
     }
 
     /// <summary>
@@ -225,7 +180,7 @@ partial class MethodWriter<TCompilerSystem, TCompilingClass, TJvmClassSystem, TJ
     /// </summary>
     /// <param name="field"></param>
     /// <returns></returns>
-    string GetDisplayName(TJvmField field) => _linker.GetName(_system.GetDeclaringType(field)) + "." + _system.GetName(field);
+    string GetDisplayName(TJvmField field) => _context.GetName(_context.GetDeclaringType(field)) + "." + _context.GetName(field);
 
     #endregion
 
@@ -234,54 +189,65 @@ partial class MethodWriter<TCompilerSystem, TCompilingClass, TJvmClassSystem, TJ
     /// <summary>
     /// Finds the error that the JVM throws when an instruction calls a method that it can't call (JVMS 5.4.3.3, 5.4.3.4 and 6.5).
     /// </summary>
-    /// <param name="constant"></param>
+    /// <param name="instruction">The instruction. The class that it names has to be there.</param>
     /// <param name="method">The method, or <c>null</c> if there is none.</param>
-    /// <param name="opCode"></param>
     /// <returns><c>null</c> if the method can be called.</returns>
-    LinkageError? FindError(ConstantPoolItemMI<TJvmLinkerSystem, TJvmType, TJvmMember, TJvmField, TJvmMethod> constant, TJvmMethod? method, OpCode opCode)
+    LinkageError? FindMethodError(in JvmInstruction instruction, TJvmMethod? method)
     {
-        var type = constant.GetClassType()!;
-        var isStatic = opCode == OpCode.InvokeStatic;
-        var isSpecial = opCode == OpCode.InvokeSpecial;
-        var isInterface = opCode == OpCode.InvokeInterface;
+        var constantIndex = instruction.ConstantIndex;
+        var type = _context.GetClass(constantIndex);
+        var isStatic = instruction.OpCode == OpCode.InvokeStatic;
+        var isSpecial = instruction.OpCode == OpCode.InvokeSpecial;
+        var isInterface = instruction.OpCode == OpCode.InvokeInterface;
 
-        if (isInterface && !_system.IsInterface(type))
+        if (isInterface && !_context.IsInterface(type))
             return new(HardError.IncompatibleClassChangeError, "invokeinterface on non-interface");
 
         // since Java 8 interfaces can have static and private methods, for which there are the other two instructions
-        var allowsInterfaceMethods = _classFile.Version >= ClassFormatVersion.Java8;
-        if (!isInterface && _system.IsInterface(type) && !(allowsInterfaceMethods && (isStatic || isSpecial)))
+        var allowsInterfaceMethods = _context.Version >= ClassFormatVersion.Java8;
+        if (!isInterface && _context.IsInterface(type) && !(allowsInterfaceMethods && (isStatic || isSpecial)))
             return new(HardError.IncompatibleClassChangeError, allowsInterfaceMethods
                 ? "interface method must be invoked using invokeinterface, invokespecial or invokestatic"
                 : "interface method must be invoked using invokeinterface");
 
-        if (method == null)
-            return new(HardError.NoSuchMethodError, GetDisplayName(constant));
+        if (method is not { } target)
+            return new(HardError.NoSuchMethodError, GetDisplayName(constantIndex));
 
-        if (_system.FindLoaderConstraintViolation(method, type, _currentClass, constant.GetArgTypes()!, constant.GetRetType()!) is { } violation)
+        if (_context.FindLoaderConstraintViolation(target, constantIndex) is { } violation)
             return new(HardError.LinkageError, violation);
 
-        if (_system.IsStatic(method) != isStatic)
+        if (_context.IsStatic(target) != isStatic)
             return new(HardError.IncompatibleClassChangeError, "static call to non-static method (or v.v.)");
 
-        if (isSpecial && _system.IsAbstract(method))
-            return new(HardError.AbstractMethodError, GetDisplayName(constant));
+        if (isSpecial && _context.IsAbstract(target))
+            return new(HardError.AbstractMethodError, GetDisplayName(constantIndex));
 
-        if (isInterface && _system.IsPrivate(method))
-            return new(HardError.IncompatibleClassChangeError, $"private interface method requires invokespecial, not invokeinterface: method {GetDisplayName(constant)}");
+        if (isInterface && _context.IsPrivate(target))
+            return new(HardError.IncompatibleClassChangeError, $"private interface method requires invokespecial, not invokeinterface: method {GetDisplayName(constantIndex)}");
 
-        if (!IsAccessibleWithoutHostRights(method, type) && !IsAccessibleFromHost(method, type))
-            return new(HardError.IllegalAccessError, $"tried to access method {ToInternalName(_linker.GetName(_system.GetDeclaringType(method)))}.{constant.Name}{ToInternalName(constant.Signature)} from class {ToInternalName(_linker.GetName(_currentClass))}");
+        if (!IsAccessibleWithoutHostRights(target, type) && !_context.IsAccessibleFrom(target, type, _context.HostClass))
+            return new(HardError.IllegalAccessError, $"tried to access method {ToInternalName(_context.GetName(_context.GetDeclaringType(target)))}.{_context.GetConstantName(constantIndex)}{ToInternalName(_context.GetConstantDescriptor(constantIndex))} from class {ToInternalName(_context.GetName(_currentClass))}");
 
         return null;
     }
 
     /// <summary>
+    /// Gets whether the current class itself can call a method. If only the host class can, the method is looked for when the code is executed, with
+    /// the rights of that class.
+    /// </summary>
+    /// <param name="method"></param>
+    /// <param name="type">The class that the constant names.</param>
+    /// <returns></returns>
+    bool IsAccessibleWithoutHostRights(TJvmMethod method, TJvmType type) =>
+        _context.IsAccessibleFrom(method, type, _currentClass)
+        || _context.IsProtectedInOtherPackage(method, type);       // the analyzer has made sure that the object is one of the current class
+
+    /// <summary>
     /// Gets the name of a method as a constant has it, for a message.
     /// </summary>
-    /// <param name="constant"></param>
+    /// <param name="constantIndex"></param>
     /// <returns></returns>
-    static string GetDisplayName(ConstantPoolItemMI<TJvmLinkerSystem, TJvmType, TJvmMember, TJvmField, TJvmMethod> constant) => $"{constant.Class}.{constant.Name}{constant.Signature}";
+    string GetDisplayName(int constantIndex) => $"{_context.GetConstantClassName(constantIndex)}.{_context.GetConstantName(constantIndex)}{_context.GetConstantDescriptor(constantIndex)}";
 
     /// <summary>
     /// Gets a name as class files contain it (JVMS 4.2.1).
@@ -297,31 +263,41 @@ partial class MethodWriter<TCompilerSystem, TCompilingClass, TJvmClassSystem, TJ
     /// <summary>
     /// Finds the error that the JVM throws when a method handle constant can't be resolved (JVMS 5.4.3.5).
     /// </summary>
-    /// <param name="constant"></param>
+    /// <param name="constantIndex"></param>
     /// <returns><c>null</c> if it can be resolved.</returns>
-    LinkageError? FindError(ConstantPoolItemMethodHandle<TJvmLinkerSystem, TJvmType, TJvmMember, TJvmField, TJvmMethod> constant)
+    LinkageError? FindMethodHandleError(int constantIndex)
     {
-        var type = constant.GetClassType()!;
-        if (_system.IsUnloadable(type))
+        var kind = _context.GetMethodHandleKind(constantIndex);
+        var reference = _context.GetMethodHandleReference(constantIndex);
+        var type = _context.GetClass(reference);
+        if (_context.IsUnloadable(type))
             return FindMissingClass(type);
 
-        if (!_system.IsAccessibleFrom(type, _currentClass))
-            return new(HardError.IllegalAccessError, $"tried to access class {constant.Class} from class {_linker.GetName(_currentClass)}");
+        if (!_context.IsAccessibleFrom(type, _currentClass))
+            return new(HardError.IllegalAccessError, $"tried to access class {_context.GetConstantClassName(reference)} from class {_context.GetName(_currentClass)}");
 
-        if (constant.Kind == MethodHandleKind.InvokeVirtual && constant.Name is "invoke" or "invokeExact" && _system.IsSameType(type, _system.TypeOfJavaLangInvokeMethodHandle))
+        if (kind == MethodHandleKind.InvokeVirtual && _context.GetConstantName(reference) is "invoke" or "invokeExact" && _context.IsSameType(type, _context.TypeOfJavaLangInvokeMethodHandle))
             return null;
 
-        var isStatic = constant.Kind is MethodHandleKind.GetStatic or MethodHandleKind.PutStatic or MethodHandleKind.InvokeStatic;
-        if (constant.Member is not { } member || _system.IsStatic(member) != isStatic)
-            return constant.Kind is >= MethodHandleKind.GetField and <= MethodHandleKind.PutStatic
-                ? new(HardError.NoSuchFieldError, constant.Name!)
-                : new(HardError.NoSuchMethodError, $"{constant.Class}.{constant.Name}{constant.Signature}");
+        var isStatic = kind is MethodHandleKind.GetStatic or MethodHandleKind.PutStatic or MethodHandleKind.InvokeStatic;
+        bool isAccessible;
+        if (kind is >= MethodHandleKind.GetField and <= MethodHandleKind.PutStatic)
+        {
+            if (_context.GetField(reference) is not { } field || _context.IsStatic(field) != isStatic)
+                return new(HardError.NoSuchFieldError, _context.GetConstantName(reference));
 
-        // a protected member of a superclass can only be used with objects of the current class, and the method handle makes sure of that
-        if (_linker.IsAccessibleFrom(member, type, _currentClass, type) || _system.IsProtected(member) && _system.IsSubTypeOf(_currentClass, _system.GetDeclaringType(member)))
-            return null;
+            isAccessible = _context.IsAccessibleFrom(field, type, _currentClass) || _context.IsProtected(field) && _context.IsSubTypeOf(_currentClass, _context.GetDeclaringType(field));
+        }
+        else
+        {
+            if (_context.GetMethod(reference) is not { } method || _context.IsStatic(method) != isStatic)
+                return new(HardError.NoSuchMethodError, GetDisplayName(reference));
 
-        return new(HardError.IllegalAccessException, $"member is private: {constant.Class}.{constant.Name}/{ToSourceDescriptor(constant.Signature!)}/{constant.Kind}, from {_linker.GetName(_currentClass)}");
+            // a protected method of a superclass can only be called on objects of the current class, and the method handle makes sure of that
+            isAccessible = _context.IsAccessibleFrom(method, type, _currentClass) || _context.IsProtected(method) && _context.IsSubTypeOf(_currentClass, _context.GetDeclaringType(method));
+        }
+
+        return isAccessible ? null : new(HardError.IllegalAccessException, $"member is private: {_context.GetConstantClassName(reference)}.{_context.GetConstantName(reference)}/{ToSourceDescriptor(_context.GetConstantDescriptor(reference))}/{kind}, from {_context.GetName(_currentClass)}");
     }
 
     /// <summary>

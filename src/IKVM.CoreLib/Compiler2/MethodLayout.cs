@@ -15,7 +15,7 @@ namespace IKVM.CoreLib.Compiler2;
 /// </remarks>
 /// <typeparam name="TJvmType">The representation of a JVM type.</typeparam>
 sealed class MethodLayout<TJvmType>
-    where TJvmType : notnull
+    where TJvmType : struct
 {
 
     /// <summary>

@@ -2,7 +2,7 @@
 
 namespace IKVM.CoreLib.CodeAnalysis;
 
-partial class MethodAnalyzer<TJvmClassSystem, TJvmVerifierSystem, TJvmLinkerSystem, TJvmClass, TJvmClassMethod, TJvmType, TJvmMember, TJvmField, TJvmMethod>
+partial class MethodAnalyzer<TContext, TJvmClassMethod, TJvmType, TJvmField, TJvmMethod>
 {
 
     /// <summary>
@@ -26,16 +26,16 @@ partial class MethodAnalyzer<TJvmClassSystem, TJvmVerifierSystem, TJvmLinkerSyst
         Array.Clear(_locals, 0, _maxLocals);
 
         var localIndex = 0;
-        if (!_classSystem.IsStatic(_method))
+        if (!_context.IsStatic(_method))
         {
             // until another constructor has been called, "this" can only be loaded from the argument
             var variable = _variables.AddParameter(_types.CurrentClass, localIndex);
             AddArgument(_isThisUninitialized ? new(_types.UninitializedThis, CilVariable.None) : new(_types.CurrentClass, variable), ref localIndex);
         }
 
-        foreach (var parameterType in _parameterTypes)
+        for (var i = 0; i < _context.GetParameterCount(_method); i++)
         {
-            var type = _types.GetVerificationType(parameterType);
+            var type = _types.GetVerificationType(_context.GetParameterType(_method, i));
             AddArgument(new(_types.ToComputationalType(type), _variables.AddParameter(type, localIndex)), ref localIndex);
         }
     }

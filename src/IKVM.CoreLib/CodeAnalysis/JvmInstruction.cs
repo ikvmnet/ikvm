@@ -348,6 +348,11 @@ readonly record struct JvmInstruction
     public bool AccessesField => OpCode is >= OpCode.GetStatic and <= OpCode.PutField;
 
     /// <summary>
+    /// Gets whether the instruction writes a field.
+    /// </summary>
+    public bool StoresField => OpCode is OpCode.PutStatic or OpCode.PutField;
+
+    /// <summary>
     /// Gets whether the instruction loads or stores a component of an array, or gets its length.
     /// </summary>
     public bool AccessesArray => OpCode is >= OpCode.Iaload and <= OpCode.Saload or >= OpCode.Iastore and <= OpCode.Sastore or OpCode.Arraylength;

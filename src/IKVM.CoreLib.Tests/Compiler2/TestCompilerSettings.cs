@@ -1,5 +1,4 @@
-﻿using IKVM.CoreLib.Compiler2;
-using IKVM.CoreLib.Linking;
+﻿using IKVM.CoreLib.Linking;
 using IKVM.CoreLib.Tests.Linking;
 
 namespace IKVM.CoreLib.Tests.Compiler2;
@@ -11,9 +10,24 @@ sealed record class TestCompilerSettings
 {
 
     /// <summary>
-    /// Gets what the user has decided about the code.
+    /// Gets whether the code gets debugging symbols.
     /// </summary>
-    public CompilerOptions Options { get; init; } = new();
+    public bool EmitsSymbols { get; init; }
+
+    /// <summary>
+    /// Gets whether the code gets line numbers for stack traces.
+    /// </summary>
+    public bool EmitsStackTraceInfo { get; init; }
+
+    /// <summary>
+    /// Gets whether classes that can't be loaded now are looked for again when the code is executed.
+    /// </summary>
+    public bool BindsDynamically { get; init; } = true;
+
+    /// <summary>
+    /// Gets whether only an initializer may store into a final field.
+    /// </summary>
+    public bool ChecksFinalStores { get; init; }
 
     /// <summary>
     /// Gets how the class file is read.

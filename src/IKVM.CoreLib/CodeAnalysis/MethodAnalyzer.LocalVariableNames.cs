@@ -5,13 +5,8 @@ namespace IKVM.CoreLib.CodeAnalysis;
 /// <remarks>
 /// The names that a debugger shows. Each variable of the source gets a CIL variable of its own for as long as it exists.
 /// </remarks>
-partial class MethodAnalyzer<TJvmClassSystem, TJvmVerifierSystem, TJvmLinkerSystem, TJvmClass, TJvmClassMethod, TJvmType, TJvmMember, TJvmField, TJvmMethod>
+partial class MethodAnalyzer<TContext, TJvmClassMethod, TJvmType, TJvmField, TJvmMethod>
 {
-
-    /// <summary>
-    /// Whether there is a debugger that shows the names.
-    /// </summary>
-    readonly bool _namesVariables;
 
     /// <summary>
     /// The scopes of the variables of the source, in the order in which they begin. Of those that begin at the same place the longest one comes first,
@@ -52,8 +47,8 @@ partial class MethodAnalyzer<TJvmClassSystem, TJvmVerifierSystem, TJvmLinkerSyst
     /// </summary>
     void ReadScopes()
     {
-        foreach (var entry in _classSystem.GetLocalVariableTable(_method))
-            if (entry.Slot > 0 || _classSystem.IsStatic(_method))
+        foreach (var entry in _context.GetLocalVariableTable(_method))
+            if (entry.Slot > 0 || _context.IsStatic(_method))
                 _scopes.Add(new(new(entry.StartPc), new(entry.StartPc + entry.Length), entry.Slot, entry.Name.Slot));
 
         _scopes.Sort(static (first, second) => (first.StartOffset.Value, -first.EndOffset.Value).CompareTo((second.StartOffset.Value, -second.EndOffset.Value)));

@@ -1,7 +1,0 @@
-﻿namespace IKVM.Runtime;
-
-/// <summary>
-/// Stands for a class file. For the compiler it is opaque: only <see cref="RuntimeJvmTypeSystem"/> looks into it.
-/// </summary>
-/// <param name="ClassFile"></param>
-readonly record struct RuntimeJvmClass(ClassFile ClassFile);

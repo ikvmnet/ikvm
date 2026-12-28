@@ -10,7 +10,7 @@ using Microsoft.VisualStudio.TestTools.UnitTesting;
 namespace IKVM.CoreLib.Tests.CodeAnalysis;
 
 /// <summary>
-/// The decoder on its own, without a class file and without types. All that it needs comes from a <see cref="FakeClassSystem"/>.
+/// The decoder on its own, without a class file and without types. All that it needs comes from a <see cref="FakeDecoderContext"/>.
 /// </summary>
 [TestClass]
 public class IsolatedDecoderTests
@@ -25,7 +25,7 @@ public class IsolatedDecoderTests
     /// <returns></returns>
     static JvmInstruction[] Decode(FakeClass jvmClass, int maxLocals, params byte[] code)
     {
-        using var decoder = new BytecodeDecoder<FakeClassSystem, FakeClass, FakeClassMethod>(default, jvmClass);
+        using var decoder = new BytecodeDecoder<FakeDecoderContext, FakeClassMethod>(new(jvmClass));
         var instructions = decoder.Decode(new(code, maxLocals));
         return instructions.GetRange(0, instructions.Count).ToArray();
     }

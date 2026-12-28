@@ -5,7 +5,7 @@ namespace IKVM.CoreLib.CodeAnalysis;
 /// <remarks>
 /// The notes while they are being made. <see cref="CreateAnalysis"/> makes the result of them.
 /// </remarks>
-partial class MethodAnalyzer<TJvmClassSystem, TJvmVerifierSystem, TJvmLinkerSystem, TJvmClass, TJvmClassMethod, TJvmType, TJvmMember, TJvmField, TJvmMethod>
+partial class MethodAnalyzer<TContext, TJvmClassMethod, TJvmType, TJvmField, TJvmMethod>
 {
 
     /// <summary>

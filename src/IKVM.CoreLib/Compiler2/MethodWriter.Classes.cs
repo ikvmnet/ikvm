@@ -10,7 +10,7 @@ namespace IKVM.CoreLib.Compiler2;
 /// Casts and tests of the class of an object.
 /// </para>
 /// </remarks>
-partial class MethodWriter<TCompilerSystem, TCompilingClass, TJvmClassSystem, TJvmVerifierSystem, TJvmLinkerSystem, TJvmClass, TJvmClassMethod, TJvmType, TJvmMember, TJvmField, TJvmMethod, TCodeEmitter, TClrType, TClrField, TClrMethod, TLabel, TLocal>
+partial class MethodWriter<TContext, TCilGenerator, TJvmClassMethod, TJvmType, TJvmField, TJvmMethod, TClrType, TClrField, TClrMethod, TLabel, TLocal>
 {
 
     #region Casts
@@ -21,12 +21,12 @@ partial class MethodWriter<TCompilerSystem, TCompilingClass, TJvmClassSystem, TJ
     /// <param name="type"></param>
     void CompileCast(TJvmType type)
     {
-        if (FindError(type, createsObject: false) is { } error)
+        if (FindClassError(type, createsObject: false) is { } error)
             EmitError(error);
-        else if (_system.IsUnloadable(type))
+        else if (_context.IsUnloadable(type))
             EmitDynamicCast(_il, type);
         else
-            _system.EmitCheckcast(type, _il);
+            _context.EmitCheckcast(type, _il);
     }
 
     /// <summary>
@@ -34,13 +34,13 @@ partial class MethodWriter<TCompilerSystem, TCompilingClass, TJvmClassSystem, TJ
     /// </summary>
     /// <param name="il"></param>
     /// <param name="type"></param>
-    void EmitDynamicCast(TCodeEmitter il, TJvmType type)
+    void EmitDynamicCast(TCilGenerator il, TJvmType type)
     {
         var isNull = il.DefineLabel();
         il.Emit(ILOpCode.Dup);
         il.Emit(ILOpCode.Brfalse, isNull);
         EmitClass(il, type);
-        il.Emit(ILOpCode.Call, _system.GetHelperMethod(HelperMethod.DynamicCast));
+        il.Emit(ILOpCode.Call, _context.GetHelperMethod(HelperMethod.DynamicCast));
         il.MarkLabel(isNull);
     }
 
@@ -50,7 +50,7 @@ partial class MethodWriter<TCompilerSystem, TCompilingClass, TJvmClassSystem, TJ
     /// </summary>
     /// <param name="type"></param>
     /// <returns></returns>
-    bool CastEndsWithCall(TJvmType type) => _system.IsUnloadable(type) || _system.IsRemapped(type) && _system.IsClrType(type);
+    bool CastEndsWithCall(TJvmType type) => _context.IsUnloadable(type) || _context.IsRemapped(type) && _context.IsClrType(type);
 
     /// <summary>
     /// Gets whether .NET has to look at an object that the analyzer has accepted for a class without checking it. Unboxing a value type looks at
@@ -59,7 +59,7 @@ partial class MethodWriter<TCompilerSystem, TCompilingClass, TJvmClassSystem, TJ
     /// </summary>
     /// <param name="type"></param>
     /// <returns></returns>
-    bool NeedsOperandCast(TJvmType type) => !_system.IsUnloadable(type) && !_system.IsGhostArray(type) && !NeedsConversionToSignature(type) && !_system.IsSameType(type, _system.TypeOfJavaLangObject);
+    bool NeedsOperandCast(TJvmType type) => !_context.IsUnloadable(type) && !_context.IsGhostArray(type) && !NeedsConversionToSignature(type) && !_context.IsSameType(type, _context.TypeOfJavaLangObject);
 
     /// <summary>
     /// Writes what makes sure that an object has a type. If it hasn't, the JVM would throw an IncompatibleClassChangeError for an interface, and
@@ -68,10 +68,10 @@ partial class MethodWriter<TCompilerSystem, TCompilingClass, TJvmClassSystem, TJ
     /// <param name="type"></param>
     void EmitOperandCast(TJvmType type)
     {
-        if (_system.IsInterfaceOrInterfaceArray(type))
-            _system.EmitAssertType(type, _il);
+        if (_context.IsInterfaceOrInterfaceArray(type))
+            _context.EmitAssertType(type, _il);
         else
-            _il.Emit(ILOpCode.Castclass, _system.TypeAsSignatureType(type));
+            _il.Emit(ILOpCode.Castclass, _context.TypeAsSignatureType(type));
     }
 
     #endregion
@@ -84,21 +84,21 @@ partial class MethodWriter<TCompilerSystem, TCompilingClass, TJvmClassSystem, TJ
     /// <param name="type"></param>
     void CompileInstanceOf(TJvmType type)
     {
-        if (FindError(type, createsObject: false) is { } error)
+        if (FindClassError(type, createsObject: false) is { } error)
         {
             EmitError(error);
         }
-        else if (_system.IsUnloadable(type))
+        else if (_context.IsUnloadable(type))
         {
             EmitDynamicInstanceOf(type);
         }
         else if (HasOwnInstanceTest(type))
         {
-            _system.EmitInstanceOf(type, _il);
+            _context.EmitInstanceOf(type, _il);
         }
         else
         {
-            _il.Emit(ILOpCode.Isinst, _system.GetClrType(type));
+            _il.Emit(ILOpCode.Isinst, _context.GetClrType(type));
             _il.Emit(ILOpCode.Ldnull);
             _il.Emit(ILOpCode.Cgt_un);
         }
@@ -109,7 +109,7 @@ partial class MethodWriter<TCompilerSystem, TCompilingClass, TJvmClassSystem, TJ
     /// </summary>
     /// <param name="type"></param>
     /// <returns></returns>
-    bool IsTestedByIsinst(TJvmType type) => !_system.IsUnloadable(type) && !HasOwnInstanceTest(type) && IsAccessible(type);
+    bool IsTestedByIsinst(TJvmType type) => !_context.IsUnloadable(type) && !HasOwnInstanceTest(type) && IsAccessible(type);
 
     /// <summary>
     /// Gets whether isinst isn't enough for a type, because objects of other types of .NET are instances of it, too: ghost interfaces, and the
@@ -117,7 +117,7 @@ partial class MethodWriter<TCompilerSystem, TCompilingClass, TJvmClassSystem, TJ
     /// </summary>
     /// <param name="type"></param>
     /// <returns></returns>
-    bool HasOwnInstanceTest(TJvmType type) => _system.IsGhost(type) || _system.IsGhostArray(type) || _system.IsRemapped(type) && _system.IsClrType(type);
+    bool HasOwnInstanceTest(TJvmType type) => _context.IsGhost(type) || _context.IsGhostArray(type) || _context.IsRemapped(type) && _context.IsClrType(type);
 
     /// <summary>
     /// Writes the test for a class that can't be loaded now. Null is an instance of no class, so the class isn't looked for then.
@@ -146,15 +146,14 @@ partial class MethodWriter<TCompilerSystem, TCompilingClass, TJvmClassSystem, TJ
     /// <returns></returns>
     bool HasOwnClrType(TJvmType type)
     {
-        if (_system.IsUnloadable(type) || !IsAccessible(type))
+        if (_context.IsUnloadable(type) || !IsAccessible(type))
             return false;
 
-        var isArray = _system.IsArray(type);
-        var elementType = GetInnermostElementType(type);
-        if (_system.IsGhost(elementType) || isArray && _system.IsSameType(elementType, _system.TypeOfJavaLangObject))
+        var (elementType, dimensionCount) = GetInnermostElementType(type);
+        if (_context.IsGhost(elementType) || dimensionCount > 0 && _context.IsSameType(elementType, _context.TypeOfJavaLangObject))
             return false;
 
-        return !(_system.IsRemapped(elementType) && _system.IsClrType(elementType) && (isArray || _system.IsFinal(elementType)));
+        return !(_context.IsRemapped(elementType) && _context.IsClrType(elementType) && (dimensionCount > 0 || _context.IsFinal(elementType)));
     }
 
     /// <summary>
@@ -168,8 +167,8 @@ partial class MethodWriter<TCompilerSystem, TCompilingClass, TJvmClassSystem, TJ
         if (!type.IsObject || type.IsUnchecked)
             return false;
 
-        var objectType = type.Type!;
-        return !_system.IsUnloadable(objectType) && !_system.IsArray(objectType) && _linker.GetName(objectType) is not ("java.lang.Object" or "java.io.Serializable" or "java.lang.Cloneable");
+        var objectType = type.Type;
+        return !_context.IsUnloadable(objectType) && !_types.IsArray(objectType) && _context.GetName(objectType) is not ("java.lang.Object" or "java.io.Serializable" or "java.lang.Cloneable");
     }
 
     /// <summary>
@@ -178,7 +177,7 @@ partial class MethodWriter<TCompilerSystem, TCompilingClass, TJvmClassSystem, TJ
     /// <param name="type"></param>
     void EmitClrType(TJvmType type)
     {
-        _il.Emit(ILOpCode.Ldtoken, _system.IsRemapped(type) && _system.IsFinal(type) ? _system.GetClrType(type) : _system.TypeAsBaseType(type));
+        _il.Emit(ILOpCode.Ldtoken, _context.IsRemapped(type) && _context.IsFinal(type) ? _context.GetClrType(type) : _context.TypeAsBaseType(type));
         EmitCall(HelperMethod.GetTypeFromHandle);
     }
 

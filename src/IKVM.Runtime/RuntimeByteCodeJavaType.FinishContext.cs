@@ -31,8 +31,10 @@ using IKVM.ByteCode;
 using IKVM.CoreLib.Runtime;
 using IKVM.ByteCode.Decoding;
 using IKVM.CoreLib.Compiler;
+using IKVM.CoreLib.Compiler2;
 using IKVM.CoreLib.Diagnostics;
 using IKVM.CoreLib.Linking;
+using IKVM.Runtime.Compiler2;
 
 
 #if IMPORTER
@@ -53,7 +55,7 @@ namespace IKVM.Runtime
 {
 
     using Compiler = Compiler<RuntimeJvmTypeSystem, RuntimeByteCodeJavaType.FinishContext, RuntimeJvmTypeSystem, RuntimeJvmTypeSystem, RuntimeJavaType, RuntimeJavaMember, RuntimeJavaField, RuntimeJavaMethod, CodeEmitter, Type, FieldInfo, MethodBase>;
-    using MethodCompiler = IKVM.CoreLib.Compiler2.MethodCompiler<RuntimeJvmTypeSystem, RuntimeByteCodeJavaType.FinishContext, RuntimeJvmTypeSystem, RuntimeJvmTypeSystem, RuntimeJvmTypeSystem, RuntimeJvmClass, RuntimeJvmClassMethod, RuntimeJavaType, RuntimeJavaMember, RuntimeJavaField, RuntimeJavaMethod, CodeEmitter, Type, FieldInfo, MethodBase, CodeEmitterLabel, CodeEmitterLocal<Type>>;
+    using MethodCompiler = IKVM.CoreLib.Compiler2.MethodCompiler<RuntimeMethodCompilerContext, CodeEmitter, RuntimeJvmClassMethod, RuntimeJvmType, RuntimeJvmField, RuntimeJvmMethod, Type, FieldInfo, MethodBase, CodeEmitterLabel, CodeEmitterLocal<Type>>;
 
     partial class RuntimeByteCodeJavaType
     {
@@ -108,6 +110,16 @@ namespace IKVM.Runtime
             /// Gets the <see cref="RuntimeContext"/> under which this instance is allocated.
             /// </summary>
             public RuntimeContext Context => context;
+
+            /// <summary>
+            /// Gets the class file of the class that is being written.
+            /// </summary>
+            internal ClassFile ClassFile => classFile;
+
+            /// <summary>
+            /// Gets the class that lends the class its access rights, or <c>null</c> if it doesn't come from Unsafe.defineAnonymousClass.
+            /// </summary>
+            internal RuntimeJavaType HostClass => host;
 
             internal RuntimeByteCodeJavaType TypeWrapper
             {
@@ -2054,7 +2066,7 @@ namespace IKVM.Runtime
 
                 CompileResult result;
                 if (UsesCompiler2)
-                    result = (methodCompiler ??= CreateMethodCompiler()).Compile(methods[methodIndex], new(m), ilGenerator);
+                    result = (methodCompiler ??= new(new(this))).Compile(new(m, methods[methodIndex]), ilGenerator);
                 else
                     Compiler.Compile(context.TypeSystem, this, host, wrapper, methods[methodIndex], classFile, m, ilGenerator, classLoader.EmitSymbols, classLoader.EmitStackTraceInfo, out result);
 
@@ -2094,22 +2106,6 @@ namespace IKVM.Runtime
             /// <param name="mb"></param>
             /// <returns></returns>
             CodeEmitter CreateMethodEmitter(MethodBuilder mb) => UsesCompiler2 ? context.CodeEmitterFactory.CreateDirect(mb) : context.CodeEmitterFactory.Create(mb);
-
-            /// <summary>
-            /// Creates the second compiler for the class. It compiles one method after the other.
-            /// </summary>
-            /// <returns></returns>
-            MethodCompiler CreateMethodCompiler()
-            {
-                var classLoader = wrapper.ClassLoader;
-                return new(context.TypeSystem, context.TypeSystem, context.TypeSystem, this, new(classFile), wrapper, host, classFile, new()
-                {
-                    EmitsSymbols = classLoader.EmitSymbols,
-                    EmitsStackTraceInfo = classLoader.EmitStackTraceInfo,
-                    BindsDynamically = classLoader.DisableDynamicBinding == false,
-                    ChecksFinalStores = classLoader.StrictFinalFieldSemantics,
-                });
-            }
 
             static bool IsCompatibleArgList(RuntimeJavaType[] caller, RuntimeJavaType[] callee)
             {
@@ -2281,6 +2277,30 @@ namespace IKVM.Runtime
             /// <inheritdoc />
             public IndyCallSiteDefinition<FieldInfo, MethodBase> DefineIndyCallSite(Type delegateType, RuntimeJavaType returnType, Action<CodeEmitter, IndyCallSiteDefinition<FieldInfo, MethodBase>> writeStub)
             {
+                var callSite = DefineCallSite(delegateType, returnType);
+                var site = new IndyCallSiteDefinition<FieldInfo, MethodBase>(callSite.Field, callSite.GetTargetMethod, callSite.StubParameterCount);
+                writeStub(callSite.StubGenerator, site);
+                callSite.StubGenerator.DoEmit();
+
+                var ilgen = callSite.InitializerGenerator;
+                ilgen.Emit(OpCodes.Ldnull);
+                ilgen.Emit(OpCodes.Ldftn, callSite.Stub);
+                ilgen.Emit(OpCodes.Newobj, context.MethodHandleUtil.GetDelegateConstructor(delegateType));
+                ilgen.Emit(OpCodes.Call, callSite.CreateMethod);
+                ilgen.Emit(OpCodes.Stsfld, callSite.Field);
+                ilgen.Emit(OpCodes.Ret);
+                ilgen.DoEmit();
+                return site;
+            }
+
+            /// <summary>
+            /// Defines the helper type of an invokedynamic instruction. The code of its two methods has to be written afterwards.
+            /// </summary>
+            /// <param name="delegateType">The delegate type of the target.</param>
+            /// <param name="returnType"></param>
+            /// <returns></returns>
+            internal CallSiteDefinition<CodeEmitter, FieldInfo, MethodBase> DefineCallSite(Type delegateType, RuntimeJavaType returnType)
+            {
                 var typeofOpenIndyCallSite = context.Resolver.ResolveRuntimeType("IKVM.Runtime.IndyCallSite`1").AsReflection();
                 var typeofIndyCallSite = typeofOpenIndyCallSite.MakeGenericType(delegateType);
                 MethodInfo methodCreateBootStrap;
@@ -2311,20 +2331,7 @@ namespace IKVM.Runtime
                 var fb = tb.DefineField("value", typeofIndyCallSite, FieldAttributes.Static | FieldAttributes.Assembly);
                 var initializer = ReflectUtil.DefineTypeInitializer(tb);
                 var mb = tb.DefineMethod("BootstrapStub", MethodAttributes.Static | MethodAttributes.PrivateScope, returnType.TypeAsSignatureType, args);
-                var site = new IndyCallSiteDefinition<FieldInfo, MethodBase>(fb, methodGetTarget, args.Length);
-                var stub = CreateMethodEmitter(mb);
-                writeStub(stub, site);
-                stub.DoEmit();
-
-                var ilgen = context.CodeEmitterFactory.Create(initializer);
-                ilgen.Emit(OpCodes.Ldnull);
-                ilgen.Emit(OpCodes.Ldftn, mb);
-                ilgen.Emit(OpCodes.Newobj, context.MethodHandleUtil.GetDelegateConstructor(delegateType));
-                ilgen.Emit(OpCodes.Call, methodCreateBootStrap);
-                ilgen.Emit(OpCodes.Stsfld, fb);
-                ilgen.Emit(OpCodes.Ret);
-                ilgen.DoEmit();
-                return site;
+                return new(fb, methodGetTarget, methodCreateBootStrap, mb, args.Length, CreateMethodEmitter(mb), context.CodeEmitterFactory.Create(initializer));
             }
 
             /// <inheritdoc />
@@ -2386,6 +2393,22 @@ namespace IKVM.Runtime
             /// <inheritdoc />
             public MethodBase DefineMethodHandleDispatchStub(RuntimeJavaType returnType, RuntimeJavaType[] args, bool firstArgByRef, Action<CodeEmitter> writeBody)
             {
+                var mb = DefineStub(returnType, args, firstArgByRef, out var ilgen);
+                writeBody(ilgen);
+                ilgen.DoEmit();
+                return mb;
+            }
+
+            /// <summary>
+            /// Defines a static method. Its code has to be written afterwards.
+            /// </summary>
+            /// <param name="returnType"></param>
+            /// <param name="args"></param>
+            /// <param name="firstArgByRef">Whether the first argument is passed by reference.</param>
+            /// <param name="ilgen">What the code of the method is written to.</param>
+            /// <returns></returns>
+            internal MethodBase DefineStub(RuntimeJavaType returnType, RuntimeJavaType[] args, bool firstArgByRef, out CodeEmitter ilgen)
+            {
                 var types = new Type[args.Length];
                 for (int i = 0; i < types.Length; i++)
                     types[i] = args[i].TypeAsSignatureType;
@@ -2394,9 +2417,7 @@ namespace IKVM.Runtime
                     types[0] = types[0].MakeByRefType();
 
                 var mb = DefineHelperMethod("__<>MHC", returnType.TypeAsSignatureType, types);
-                var ilgen = CreateMethodEmitter(mb);
-                writeBody(ilgen);
-                ilgen.DoEmit();
+                ilgen = CreateMethodEmitter(mb);
                 return mb;
             }
 
@@ -2461,6 +2482,29 @@ namespace IKVM.Runtime
 
                 return mi;
             }
+
+#if IMPORTER
+
+            RuntimeJavaMethod replacedMethodsCaller;
+            RuntimeJavaMethod[] replacedMethods;
+
+            /// <summary>
+            /// Gets the methods that map.xml wants to be called instead of others where a method calls them.
+            /// </summary>
+            /// <param name="caller"></param>
+            /// <returns>Null if there are none.</returns>
+            internal RuntimeJavaMethod[] GetReplacedMethods(RuntimeJavaMethod caller)
+            {
+                if (replacedMethodsCaller != caller)
+                {
+                    replacedMethodsCaller = caller;
+                    replacedMethods = wrapper.GetReplacedMethodsFor(caller);
+                }
+
+                return replacedMethods;
+            }
+
+#endif
 
             /// <inheritdoc />
             public void EmitLiveObjectLoad(CodeEmitter ilgen, object value)

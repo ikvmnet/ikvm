@@ -646,7 +646,7 @@ public class FaultHandlerTests : CompilerTestBase
     [TestMethod]
     public void LinesOfBothCopies()
     {
-        Settings = new() { Options = new() { EmitsSymbols = true } };
+        Settings = new() { EmitsSymbols = true };
         Compile("()V", (code, method) =>
         {
             var a = code.DefineLabel();
@@ -1468,7 +1468,7 @@ public class FaultHandlerTests : CompilerTestBase
     [TestMethod]
     public void HandlerBeforeTryBlock()
     {
-        Settings = new() { Options = new() { EmitsSymbols = true } };
+        Settings = new() { EmitsSymbols = true };
         Compile("()V", (code, method) =>
         {
             var h = code.DefineLabel();

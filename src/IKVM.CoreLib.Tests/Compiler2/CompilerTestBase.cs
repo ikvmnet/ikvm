@@ -21,7 +21,7 @@ using Label = System.Reflection.Emit.Label;
 
 namespace IKVM.CoreLib.Tests.Compiler2;
 
-using MethodCompiler = MethodCompiler<TestCompilerSystem, TestCompilingClass, TestJvmTypeSystem, TestJvmTypeSystem, TestJvmTypeSystem, TestJvmClass, TestJvmClassMethod, TestJavaType, TestJavaMember, TestJavaField, TestJavaMethod, TestCodeGenerator, Type, FieldInfo, MethodBase, Label, LocalBuilder>;
+using MethodCompiler = MethodCompiler<TestMethodCompilerContext, TestCodeGenerator, TestJvmClassMethod, TestJvmType, TestJvmField, TestJvmMethod, Type, FieldInfo, MethodBase, Label, LocalBuilder>;
 
 /// <summary>
 /// Compiles methods to real .NET methods. The JIT compiles each of them, so that a test fails if the CIL isn't correct.
@@ -50,44 +50,43 @@ public abstract class CompilerTestBase : BytecodeTestBase
     /// <returns></returns>
     private protected CompiledMethod[] CompileAll(params TestMethodDefinition[] definitions)
     {
-        var parseOptions = Settings.Options.EmitsSymbols ? ClassFileParseOptions.LineNumberTable | ClassFileParseOptions.LocalVariableTable : Settings.Options.EmitsStackTraceInfo ? ClassFileParseOptions.LineNumberTable : ClassFileParseOptions.None;
+        var parseOptions = Settings.EmitsSymbols ? ClassFileParseOptions.LineNumberTable | ClassFileParseOptions.LocalVariableTable : Settings.EmitsStackTraceInfo ? ClassFileParseOptions.LineNumberTable : ClassFileParseOptions.None;
         var classFile = Link(parseOptions | Settings.ParseOptions | ClassFileParseOptions.Compiler2, definitions);
 
         TypeBuilder type;
         lock (s_module)
             type = s_module.DefineType("Type" + s_typeCount++, TypeAttributes.Public);
 
-        var system = new TestCompilerSystem(TypeSystem, Settings);
-        var compilingClass = new TestCompilingClass(type, system);
-        using var compiler = new MethodCompiler(system, TypeSystem, TypeSystem, compilingClass, new(classFile), TypeSystem.LoadType(TestTypes.Object, classFile.Name, LoadMode.Link), Settings.HostClass, classFile, Settings.Options);
+        var compilingClass = new TestCompilingClass(type);
+        var context = new TestMethodCompilerContext(classFile, TypeSystem, Settings, compilingClass);
+        using var compiler = new MethodCompiler(context);
 
         var compiled = new Func<MethodInfo, CompiledMethod>[definitions.Length];
         for (var i = 0; i < definitions.Length; i++)
         {
             var (method, member) = GetMethod(classFile, definitions[i]);
             var il = defineMethod("m" + i, member);
-            var result = compiler.Compile(member, new(method), il);
+            var result = compiler.Compile(new(method, member), il);
             var (cil, stubs, warnings) = (il.List(), compilingClass.Stubs, compilingClass.Warnings.ToArray());
             compiled[i] = clrMethod => new(clrMethod, cil, il.Locals, stubs, warnings, result.Error);
 
             // nothing may be left in the compiler of a method that it has compiled before
             var secondIL = defineMethod("again" + i, member);
-            compiler.Compile(member, new(method), secondIL);
+            compiler.Compile(new(method, member), secondIL);
             if (stubs.Count == 0)
                 secondIL.List().Should().Equal(cil);
         }
 
-        var clrType = type.CreateType()!;
-        compilingClass.InitializeCallSites(clrType);
+        var clrType = compilingClass.CreateType();
         return compiled.Select((i, number) => i(getMethod("m" + number))).ToArray();
 
         TestCodeGenerator defineMethod(string name, TestJavaMethod member)
         {
-            var parameterTypes = member.Parameters.Select(i => system.TypeAsSignatureType(i)).ToList();
-            if (!system.IsStatic(member))
-                parameterTypes.Insert(0, system.GetClrType(member.DeclaringType));
+            var parameterTypes = member.Parameters.Select(i => context.TypeAsSignatureType(new(i))).ToList();
+            if (!context.IsStatic(new TestJvmMethod(member)))
+                parameterTypes.Insert(0, context.GetClrType(new(member.DeclaringType)));
 
-            return new(type.DefineMethod(name, MethodAttributes.Public | MethodAttributes.Static, system.TypeAsSignatureType(member.ReturnType), parameterTypes.ToArray()).GetILGenerator());
+            return new(type.DefineMethod(name, MethodAttributes.Public | MethodAttributes.Static, context.TypeAsSignatureType(new(member.ReturnType)), parameterTypes.ToArray()).GetILGenerator());
         }
 
         MethodInfo getMethod(string name)

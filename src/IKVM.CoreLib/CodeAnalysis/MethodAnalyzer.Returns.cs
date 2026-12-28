@@ -4,7 +4,7 @@ using IKVM.ByteCode;
 
 namespace IKVM.CoreLib.CodeAnalysis;
 
-partial class MethodAnalyzer<TJvmClassSystem, TJvmVerifierSystem, TJvmLinkerSystem, TJvmClass, TJvmClassMethod, TJvmType, TJvmMember, TJvmField, TJvmMethod>
+partial class MethodAnalyzer<TContext, TJvmClassMethod, TJvmType, TJvmField, TJvmMethod>
 {
 
     /// <summary>
@@ -23,7 +23,7 @@ partial class MethodAnalyzer<TJvmClassSystem, TJvmVerifierSystem, TJvmLinkerSyst
     /// <param name="opCode"></param>
     void Return(OpCode opCode)
     {
-        if (_isThisUninitialized && _classSystem.IsConstructor(_method))
+        if (_isThisUninitialized && _context.IsConstructor(_method))
             throw CreateException("Constructor must call super() or this() before return");
 
         var kind = _returnType.Kind;

@@ -2,7 +2,6 @@
 using System.Diagnostics.CodeAnalysis;
 
 using IKVM.CoreLib.CodeAnalysis;
-using IKVM.CoreLib.Compiler2;
 using IKVM.CoreLib.Linking;
 using IKVM.CoreLib.Runtime;
 using IKVM.CoreLib.Verification;
@@ -566,27 +565,6 @@ internal interface IJvmCompilerSystem<TCompilingClass, TJvmVerifierSystem, TJvmL
     /// <param name="flags">The flags of the instructions. An intrinsic does not combine instructions across a branch target.</param>
     /// <returns><c>true</c> if code was emitted in place of the call.</returns>
     bool EmitIntrinsic(TJvmMethod method, TCompilingClass compilingClass, TCodeEmitter il, CodeInfo<TJvmVerifierSystem, TJvmType> codeInfo, int opcodeIndex, TJvmMethod caller, ClassFile<TJvmLinkerSystem, TJvmType, TJvmMember, TJvmField, TJvmMethod> classFile, PassInstructions code, InstructionFlags[] flags);
-
-    /// <summary>
-    /// Emits inline code for a call to <paramref name="method"/>, if there is any. The second compiler calls this one.
-    /// </summary>
-    /// <remarks>
-    /// The arguments are on the stack, already converted to signature types. The code leaves the result there, as Java code works with it.
-    /// </remarks>
-    /// <param name="caller">The method that contains the call.</param>
-    /// <param name="arguments">
-    /// What is known about the arguments. The object of an instance method or a constructor comes first, but where a constructor creates the
-    /// object, it is not on the stack yet.
-    /// </param>
-    /// <param name="isExecutedOnce">Whether the call cannot be executed several times while the calling method runs.</param>
-    /// <returns><c>true</c> if code was emitted in place of the call.</returns>
-    bool EmitIntrinsic(TJvmMethod method, TCompilingClass compilingClass, TCodeEmitter il, TJvmMethod caller, ClassFile<TJvmLinkerSystem, TJvmType, TJvmMember, TJvmField, TJvmMethod> classFile, IntrinsicArgument<TJvmType>[] arguments, bool isExecutedOnce);
-
-    /// <summary>
-    /// Gets the type of the object that the inline code for a call leaves on the stack, or nil if nothing more is known than what the
-    /// signature of <paramref name="method"/> says.
-    /// </summary>
-    TJvmType? GetIntrinsicResultType(TJvmMethod method, IntrinsicArgument<TJvmType>[] arguments);
 
     /// <summary>
     /// Emits a non-virtual call to the method.

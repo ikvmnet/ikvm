@@ -11,20 +11,22 @@ namespace IKVM.CoreLib.Compiler2;
 /// Arrays. For .NET an array of a ghost interface is an array of objects, and in an array of a value type there are no objects.
 /// </para>
 /// </remarks>
-partial class MethodWriter<TCompilerSystem, TCompilingClass, TJvmClassSystem, TJvmVerifierSystem, TJvmLinkerSystem, TJvmClass, TJvmClassMethod, TJvmType, TJvmMember, TJvmField, TJvmMethod, TCodeEmitter, TClrType, TClrField, TClrMethod, TLabel, TLocal>
+partial class MethodWriter<TContext, TCilGenerator, TJvmClassMethod, TJvmType, TJvmField, TJvmMethod, TClrType, TClrField, TClrMethod, TLabel, TLocal>
 {
 
     /// <summary>
-    /// Gets the type of the elements of an array, whose components can be arrays again (JVMS 2.4), or the type itself if it is no array.
+    /// Gets the type of the elements of an array, whose components can be arrays again (JVMS 2.4), and how many dimensions the array has. A type that is
+    /// no array has none.
     /// </summary>
     /// <param name="type"></param>
     /// <returns></returns>
-    TJvmType GetInnermostElementType(TJvmType type)
+    (TJvmType ElementType, int DimensionCount) GetInnermostElementType(TJvmType type)
     {
-        while (_system.IsArray(type))
-            type = _system.GetElementType(type);
+        var dimensionCount = 0;
+        for (; _types.IsArray(type); dimensionCount++)
+            type = _context.GetComponentType(type);
 
-        return type;
+        return (type, dimensionCount);
     }
 
     /// <summary>
@@ -32,7 +34,7 @@ partial class MethodWriter<TCompilerSystem, TCompilingClass, TJvmClassSystem, TJ
     /// </summary>
     /// <param name="array">The type of the array, or null.</param>
     /// <returns></returns>
-    bool HasUnloadableComponents(VerificationType<TJvmType> array) => array.IsObject && _system.IsUnloadable(_types.GetComponentType(array.Type!));
+    bool HasUnloadableComponents(VerificationType<TJvmType> array) => array.IsObject && _context.IsUnloadable(_types.GetComponentType(array.Type));
 
     #region Loads and stores
 
@@ -45,7 +47,7 @@ partial class MethodWriter<TCompilerSystem, TCompilingClass, TJvmClassSystem, TJ
     {
         if (opCode == OpCode.Aaload && array.IsObject)
         {
-            CompileObjectLoad(_types.GetComponentType(array.Type!));
+            CompileObjectLoad(_types.GetComponentType(array.Type));
             return;
         }
 
@@ -72,19 +74,19 @@ partial class MethodWriter<TCompilerSystem, TCompilingClass, TJvmClassSystem, TJ
         {
             EmitError(error);
         }
-        else if (_system.IsUnloadable(componentType))
+        else if (_context.IsUnloadable(componentType))
         {
             EmitCall(HelperMethod.DynamicAaload);
         }
-        else if (!_system.IsNonPrimitiveValueType(componentType))
+        else if (!_context.IsNonPrimitiveValueType(componentType))
         {
             _il.Emit(ILOpCode.Ldelem_ref);
         }
         else
         {
-            _il.Emit(ILOpCode.Ldelema, _system.GetClrType(componentType));
-            _il.Emit(ILOpCode.Ldobj, _system.GetClrType(componentType));
-            _system.EmitBox(componentType, _il);
+            _il.Emit(ILOpCode.Ldelema, _context.GetClrType(componentType));
+            _il.Emit(ILOpCode.Ldobj, _context.GetClrType(componentType));
+            _context.EmitBox(componentType, _il);
         }
     }
 
@@ -97,7 +99,7 @@ partial class MethodWriter<TCompilerSystem, TCompilingClass, TJvmClassSystem, TJ
     {
         if (opCode == OpCode.Aastore && array.IsObject)
         {
-            CompileObjectStore(_types.GetComponentType(array.Type!));
+            CompileObjectStore(_types.GetComponentType(array.Type));
             return;
         }
 
@@ -123,22 +125,22 @@ partial class MethodWriter<TCompilerSystem, TCompilingClass, TJvmClassSystem, TJ
         {
             EmitError(error);
         }
-        else if (_system.IsUnloadable(componentType))
+        else if (_context.IsUnloadable(componentType))
         {
             EmitCall(HelperMethod.DynamicAastore);
         }
-        else if (!_system.IsNonPrimitiveValueType(componentType))
+        else if (!_context.IsNonPrimitiveValueType(componentType))
         {
             _il.Emit(ILOpCode.Stelem_ref);
         }
         else
         {
-            var value = GetTemporary(_system.GetCoreType(CoreType.Object));
+            var value = GetTemporary(_context.GetCoreType(CoreType.Object));
             _il.Emit(ILOpCode.Stloc, value);
-            _il.Emit(ILOpCode.Ldelema, _system.GetClrType(componentType));
+            _il.Emit(ILOpCode.Ldelema, _context.GetClrType(componentType));
             _il.Emit(ILOpCode.Ldloc, value);
-            _system.EmitUnbox(componentType, _il);
-            _il.Emit(ILOpCode.Stobj, _system.GetClrType(componentType));
+            _context.EmitUnbox(componentType, _il);
+            _il.Emit(ILOpCode.Stobj, _context.GetClrType(componentType));
         }
     }
 
@@ -152,7 +154,7 @@ partial class MethodWriter<TCompilerSystem, TCompilingClass, TJvmClassSystem, TJ
     /// <param name="componentType"></param>
     void CompileNewArray(TJvmType componentType)
     {
-        if (FindError(componentType, createsObject: true) is { } error)
+        if (FindClassError(componentType, createsObject: true) is { } error)
             EmitError(error);
         else
             EmitNewArray(_il, componentType);
@@ -163,22 +165,22 @@ partial class MethodWriter<TCompilerSystem, TCompilingClass, TJvmClassSystem, TJ
     /// </summary>
     /// <param name="il"></param>
     /// <param name="componentType"></param>
-    void EmitNewArray(TCodeEmitter il, TJvmType componentType)
+    void EmitNewArray(TCilGenerator il, TJvmType componentType)
     {
-        if (_system.IsUnloadable(componentType))
+        if (_context.IsUnloadable(componentType))
         {
             EmitClass(il, componentType);
-            il.Emit(ILOpCode.Call, _system.GetHelperMethod(HelperMethod.DynamicNewarray));
+            il.Emit(ILOpCode.Call, _context.GetHelperMethod(HelperMethod.DynamicNewarray));
         }
-        else if (_system.IsGhost(componentType) || _system.IsGhostArray(componentType))
+        else if (_context.IsGhost(componentType) || _context.IsGhostArray(componentType))
         {
             // the array gets a tag that says what it is for Java
-            il.Emit(ILOpCode.Ldtoken, GetGhostArrayType(componentType, _system.GetArrayRank(componentType) + 1));
-            il.Emit(ILOpCode.Call, _system.GetHelperMethod(GenericHelperMethod.AnewarrayGhost, _system.TypeAsArrayType(componentType)));
+            il.Emit(ILOpCode.Ldtoken, GetGhostArrayType(_types.GetArrayType(componentType)));
+            il.Emit(ILOpCode.Call, _context.GetHelperMethod(GenericHelperMethod.AnewarrayGhost, _context.TypeAsArrayType(componentType)));
         }
         else
         {
-            il.Emit(ILOpCode.Newarr, _system.TypeAsArrayType(componentType));
+            il.Emit(ILOpCode.Newarr, _context.TypeAsArrayType(componentType));
         }
     }
 
@@ -189,14 +191,14 @@ partial class MethodWriter<TCompilerSystem, TCompilingClass, TJvmClassSystem, TJ
     /// <param name="dimensionCount">How many dimensions have a length on the stack.</param>
     void CompileNewMultidimensionalArray(TJvmType arrayType, int dimensionCount)
     {
-        if (FindError(arrayType, createsObject: true) is { } error)
+        if (FindClassError(arrayType, createsObject: true) is { } error)
         {
             EmitError(error);
             return;
         }
 
         var lengths = StoreLengths(dimensionCount);
-        if (_system.IsUnloadable(arrayType))
+        if (_context.IsUnloadable(arrayType))
         {
             _il.Emit(ILOpCode.Ldloc, lengths);
             EmitClass(_il, arrayType);
@@ -204,20 +206,23 @@ partial class MethodWriter<TCompilerSystem, TCompilingClass, TJvmClassSystem, TJ
             return;
         }
 
-        var isGhostArray = _system.IsGhostArray(arrayType);
-        _il.Emit(ILOpCode.Ldtoken, isGhostArray ? GetGhostArrayType(arrayType, _system.GetArrayRank(arrayType)) : _system.TypeAsArrayType(arrayType));
+        var isGhostArray = _context.IsGhostArray(arrayType);
+        _il.Emit(ILOpCode.Ldtoken, isGhostArray ? GetGhostArrayType(arrayType) : _context.TypeAsArrayType(arrayType));
         _il.Emit(ILOpCode.Ldloc, lengths);
         EmitCall(isGhostArray ? HelperMethod.MultianewarrayGhost : HelperMethod.Multianewarray);
-        _il.Emit(ILOpCode.Castclass, _system.TypeAsArrayType(arrayType));
+        _il.Emit(ILOpCode.Castclass, _context.TypeAsArrayType(arrayType));
     }
 
     /// <summary>
     /// Gets the type that tells the runtime what an array of a ghost interface is for Java. For .NET it is only an array of objects.
     /// </summary>
-    /// <param name="type">The ghost interface, or an array of it.</param>
-    /// <param name="rank">The number of dimensions of the array.</param>
+    /// <param name="arrayType"></param>
     /// <returns></returns>
-    TClrType GetGhostArrayType(TJvmType type, int rank) => _system.MakeJaggedArrayType(_system.GetClrType(GetInnermostElementType(type)), rank);
+    TClrType GetGhostArrayType(TJvmType arrayType)
+    {
+        var (elementType, dimensionCount) = GetInnermostElementType(arrayType);
+        return _context.MakeJaggedArrayType(_context.GetClrType(elementType), dimensionCount);
+    }
 
     /// <summary>
     /// Writes what puts the lengths on the stack into an array.
@@ -226,8 +231,8 @@ partial class MethodWriter<TCompilerSystem, TCompilingClass, TJvmClassSystem, TJ
     /// <returns>The local variable with the array.</returns>
     TLocal StoreLengths(int count)
     {
-        var int32 = _system.GetCoreType(CoreType.Int32);
-        var lengths = GetTemporary(_system.MakeJaggedArrayType(int32, 1));
+        var int32 = _context.GetCoreType(CoreType.Int32);
+        var lengths = GetTemporary(_context.MakeJaggedArrayType(int32, 1));
         var length = GetTemporary(int32);
         _il.EmitLdc_I4(count);
         _il.Emit(ILOpCode.Newarr, int32);

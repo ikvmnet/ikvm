@@ -4,7 +4,7 @@
 /// A variable of the CIL: it holds one of the things that a local variable of the Java code is used for, or a value that the compiler needs
 /// itself.
 /// </summary>
-/// <param name="Number">Its number in <see cref="CilVariables{TJvmVerifierSystem, TJvmType}"/>, or 0 if there is no variable.</param>
+/// <param name="Number">Its number in <see cref="CilVariables{TContext, TJvmType}"/>, or 0 if there is no variable.</param>
 readonly record struct CilVariable(int Number)
 {
 

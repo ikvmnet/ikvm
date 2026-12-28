@@ -19,11 +19,11 @@ namespace IKVM.CoreLib.CodeAnalysis;
 /// structure.
 /// </para>
 /// </remarks>
-/// <typeparam name="TJvmVerifierSystem">What answers the questions about classes.</typeparam>
+/// <typeparam name="TContext">What answers the questions about types.</typeparam>
 /// <typeparam name="TJvmType">The representation of a JVM type.</typeparam>
-sealed class CilVariables<TJvmVerifierSystem, TJvmType> : IDisposable
-    where TJvmVerifierSystem : struct, Verification.IJvmVerifierSystem<TJvmType>
-    where TJvmType : notnull
+sealed class CilVariables<TContext, TJvmType> : IDisposable
+    where TContext : struct, IVerificationTypeSystemContext<TJvmType>
+    where TJvmType : struct
 {
 
     /// <summary>
@@ -60,7 +60,7 @@ sealed class CilVariables<TJvmVerifierSystem, TJvmType> : IDisposable
 
     }
 
-    readonly VerificationTypeSystem<TJvmVerifierSystem, TJvmType> _types;
+    readonly VerificationTypeSystem<TContext, TJvmType> _types;
     readonly ArrayBuilder<Variable> _variables = new();
 
     /// <summary>
@@ -72,7 +72,7 @@ sealed class CilVariables<TJvmVerifierSystem, TJvmType> : IDisposable
     /// Initializes a new instance.
     /// </summary>
     /// <param name="types"></param>
-    public CilVariables(VerificationTypeSystem<TJvmVerifierSystem, TJvmType> types)
+    public CilVariables(VerificationTypeSystem<TContext, TJvmType> types)
     {
         _types = types;
     }

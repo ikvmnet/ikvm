@@ -3,13 +3,9 @@ using System.Collections.Generic;
 using System.Linq;
 using System.Reflection;
 using System.Reflection.Emit;
-using System.Reflection.Metadata;
 
-using IKVM.ByteCode;
-using IKVM.CoreLib.Compiler;
+using IKVM.CoreLib.Compiler2;
 using IKVM.CoreLib.Diagnostics;
-using IKVM.CoreLib.Tests.Compiler2.JavaClasses;
-using IKVM.CoreLib.Tests.Linking;
 
 namespace IKVM.CoreLib.Tests.Compiler2;
 
@@ -17,15 +13,14 @@ namespace IKVM.CoreLib.Tests.Compiler2;
 /// The .NET class that the methods of a test become a part of.
 /// </summary>
 /// <param name="type"></param>
-/// <param name="system"></param>
-sealed class TestCompilingClass(TypeBuilder type, TestCompilerSystem system) : DiagnosticEventHandler, ICompilingClass<TestJavaType, TestJavaMethod, TestCodeGenerator, Type, FieldInfo, MethodBase>
+sealed class TestCompilingClass(TypeBuilder type) : DiagnosticEventHandler
 {
 
-    readonly Dictionary<(Type, int), object> _values = [];
     readonly Dictionary<string, TestCodeGenerator> _stubs = [];
+    readonly List<TestCodeGenerator> _unfinishedMethods = [];
+    readonly List<string> _callSiteInitializers = [];
     readonly Dictionary<(string, int), FieldInfo> _constantFields = [];
     readonly List<string> _warnings = [];
-    readonly List<(string FieldName, string StubName, Type DelegateType)> _callSites = [];
     int _memberCount;
 
     /// <summary>
@@ -39,106 +34,29 @@ sealed class TestCompilingClass(TypeBuilder type, TestCompilerSystem system) : D
     public IReadOnlyList<string> Warnings => _warnings;
 
     /// <inheritdoc />
-    public IDiagnosticHandler Diagnostics => this;
-
-    /// <inheritdoc />
     public override bool IsEnabled(Diagnostic diagnostic) => true;
 
     /// <inheritdoc />
     public override void Report(in DiagnosticEvent @event) => _warnings.Add(@event.Diagnostic.Name + ": " + @event.Args[1]);
 
-    #region Values that the class holds
-
-    /// <inheritdoc />
-    public void EmitCallerID(TestCodeGenerator il, bool dynamic) => EmitCall(il, nameof(RuntimeMethods.GetCallerID));
-
-    /// <inheritdoc />
-    public void EmitHostCallerID(TestCodeGenerator il) => EmitCall(il, nameof(RuntimeMethods.GetHostCallerID));
-
-    /// <inheritdoc />
-    public void EmitDynamicClassLiteral(TestCodeGenerator il, TestJavaType type, bool dynamicCallerID)
-    {
-        il.EmitLdstr(type.Name);
-        EmitCall(il, nameof(RuntimeMethods.GetDynamicClass));
-    }
-
-    /// <inheritdoc />
-    public void EmitLiveObjectLoad(TestCodeGenerator il, object value) => throw new NotSupportedException();
-
-    /// <inheritdoc />
-    public FieldInfo GetMethodTypeField(MethodTypeConstantHandle handle) => GetField("methodType", handle.Slot);
-
-    /// <inheritdoc />
-    public FieldInfo GetMethodTypeCacheField(MethodTypeConstantHandle handle) => GetField("methodTypeCache", handle.Slot);
-
-    /// <inheritdoc />
-    public FieldInfo GetMethodHandleCacheField(MethodHandleConstantHandle handle) => GetField("methodHandleCache", handle.Slot);
-
     /// <summary>
-    /// Writes the call of a method of the runtime.
+    /// Creates the .NET class.
     /// </summary>
-    /// <param name="il"></param>
-    /// <param name="name"></param>
-    static void EmitCall(TestCodeGenerator il, string name) => il.Emit(ILOpCode.Call, typeof(RuntimeMethods).GetMethod(name)!);
-
-    #endregion
-
-    #region Members that the class gets
-
-    /// <inheritdoc />
-    public T GetValue<T>(int key) where T : class, new()
+    /// <returns></returns>
+    public Type CreateType()
     {
-        if (!_values.TryGetValue((typeof(T), key), out var value))
-            _values[(typeof(T), key)] = value = new T();
+        if (_unfinishedMethods.Count > 0)
+            throw new InvalidOperationException("The compiler hasn't finished a method that it has added.");
 
-        return (T)value;
+        // in the runtime, each call site has a class with a static constructor
+        var createdType = type.CreateType()!;
+        foreach (var initializer in _callSiteInitializers)
+            createdType.GetMethod(initializer)!.Invoke(null, null);
+
+        return createdType;
     }
 
-    /// <inheritdoc />
-    public MethodBase GetInvokeSpecialStub(TestJavaMethod method) => throw new NotSupportedException();
-
-    /// <inheritdoc />
-    public bool EmitLambdaMetafactory(TestCodeGenerator il, InvokeDynamicConstantHandle handle)
-    {
-        if (!system.Settings.CreatesLambdas)
-            return false;
-
-        il.Emit(ILOpCode.Newobj, typeof(Box).GetConstructor([])!);
-        return true;
-    }
-
-    /// <inheritdoc />
-    public IndyCallSiteDefinition<FieldInfo, MethodBase> DefineIndyCallSite(Type delegateType, TestJavaType returnType, Action<TestCodeGenerator, IndyCallSiteDefinition<FieldInfo, MethodBase>> writeStub)
-    {
-        var parameterTypes = system.GetDelegateInvokeMethod(delegateType).GetParameters().Select(i => i.ParameterType).ToArray();
-        var definition = new IndyCallSiteDefinition<FieldInfo, MethodBase>(DefineField("callSite", delegateType), typeof(RuntimeMethods).GetMethod(nameof(RuntimeMethods.GetTarget))!.MakeGenericMethod(delegateType), parameterTypes.Length);
-        var stub = DefineStub("bootstrap", system.TypeAsSignatureType(returnType), parameterTypes, il => writeStub(il, definition));
-        _callSites.Add((definition.Field.Name, stub.Name, delegateType));
-        return definition;
-    }
-
-    /// <summary>
-    /// Lets each call site call its bootstrap stub at first. In the runtime, the static constructor of the class does that.
-    /// </summary>
-    /// <param name="createdType">The finished class.</param>
-    public void InitializeCallSites(Type createdType)
-    {
-        foreach (var (fieldName, stubName, delegateType) in _callSites)
-            createdType.GetField(fieldName)!.SetValue(null, createdType.GetMethod(stubName)!.CreateDelegate(delegateType));
-    }
-
-    /// <inheritdoc />
-    public MethodBase DefineMethodHandleDispatchStub(TestJavaType returnType, TestJavaType[] args, bool firstArgByRef, Action<TestCodeGenerator> writeBody)
-    {
-        var parameterTypes = args.Select(i => system.TypeAsSignatureType(i)).ToArray();
-        if (firstArgByRef)
-            parameterTypes[0] = parameterTypes[0].MakeByRefType();
-
-        return DefineStub("stub", system.TypeAsSignatureType(returnType), parameterTypes, writeBody);
-    }
-
-    /// <inheritdoc />
-    public FieldInfo DefineMethodHandleInvokeCacheField(Type fieldType) => DefineField("target", fieldType);
+    #region Methods
 
     /// <summary>
     /// Defines a static method that only throws an exception.
@@ -156,20 +74,68 @@ sealed class TestCompilingClass(TypeBuilder type, TestCompilerSystem system) : D
     }
 
     /// <summary>
+    /// Defines a static method for the compiler, and keeps its listing.
+    /// </summary>
+    /// <param name="name"></param>
+    /// <param name="returnType"></param>
+    /// <param name="parameterTypes"></param>
+    /// <param name="il"></param>
+    /// <returns></returns>
+    public MethodBuilder DefineStub(string name, Type returnType, Type[] parameterTypes, out TestCodeGenerator il) => DefineCompiledMethod(GetUniqueName(name), returnType, parameterTypes, out il);
+
+    /// <summary>
+    /// Defines the members of a call site. The field contains the delegate that the call site calls.
+    /// </summary>
+    /// <param name="delegateType"></param>
+    /// <param name="returnType"></param>
+    /// <returns></returns>
+    public CallSiteDefinition<TestCodeGenerator, FieldInfo, MethodBase> DefineCallSite(Type delegateType, Type returnType)
+    {
+        var parameterTypes = delegateType.GetMethod("Invoke")!.GetParameters().Select(i => i.ParameterType).ToArray();
+        var field = DefineField("callSite", delegateType);
+        var stub = DefineStub("bootstrap", returnType, parameterTypes, out var stubGenerator);
+        var initializer = DefineCompiledMethod(field.Name + "Initializer", typeof(void), [], out var initializerGenerator);
+        _callSiteInitializers.Add(initializer.Name);
+        return new(field, GetMethod(nameof(RuntimeMethods.GetTarget), delegateType), GetMethod(nameof(RuntimeMethods.CreateCallSite), delegateType), stub, parameterTypes.Length, stubGenerator, initializerGenerator);
+    }
+
+    /// <summary>
+    /// Says that the code of a method is complete.
+    /// </summary>
+    /// <param name="il"></param>
+    public void FinishMethod(TestCodeGenerator il)
+    {
+        if (!_unfinishedMethods.Remove(il))
+            throw new InvalidOperationException("The method has already been finished.");
+    }
+
+    /// <summary>
     /// Defines a static method, and keeps its listing.
     /// </summary>
     /// <param name="name"></param>
     /// <param name="returnType"></param>
     /// <param name="parameterTypes"></param>
-    /// <param name="writeBody"></param>
+    /// <param name="il"></param>
     /// <returns></returns>
-    MethodBuilder DefineStub(string name, Type returnType, Type[] parameterTypes, Action<TestCodeGenerator> writeBody)
+    MethodBuilder DefineCompiledMethod(string name, Type returnType, Type[] parameterTypes, out TestCodeGenerator il)
     {
-        var method = type.DefineMethod(GetUniqueName(name), MethodAttributes.Public | MethodAttributes.Static, returnType, parameterTypes);
-        var il = _stubs[method.Name] = new TestCodeGenerator(method.GetILGenerator());
-        writeBody(il);
+        var method = type.DefineMethod(name, MethodAttributes.Public | MethodAttributes.Static, returnType, parameterTypes);
+        il = _stubs[method.Name] = new TestCodeGenerator(method.GetILGenerator());
+        _unfinishedMethods.Add(il);
         return method;
     }
+
+    /// <summary>
+    /// Gets a generic method of the runtime.
+    /// </summary>
+    /// <param name="name"></param>
+    /// <param name="typeArgument"></param>
+    /// <returns></returns>
+    static MethodInfo GetMethod(string name, Type typeArgument) => typeof(RuntimeMethods).GetMethod(name)!.MakeGenericMethod(typeArgument);
+
+    #endregion
+
+    #region Fields
 
     /// <summary>
     /// Gets the static field for a constant.
@@ -177,7 +143,7 @@ sealed class TestCompilingClass(TypeBuilder type, TestCompilerSystem system) : D
     /// <param name="name"></param>
     /// <param name="constantIndex"></param>
     /// <returns></returns>
-    FieldInfo GetField(string name, int constantIndex)
+    public FieldInfo GetField(string name, int constantIndex)
     {
         if (!_constantFields.TryGetValue((name, constantIndex), out var field))
             _constantFields.Add((name, constantIndex), field = DefineField(name, typeof(object)));
@@ -191,7 +157,7 @@ sealed class TestCompilingClass(TypeBuilder type, TestCompilerSystem system) : D
     /// <param name="name"></param>
     /// <param name="fieldType"></param>
     /// <returns></returns>
-    FieldBuilder DefineField(string name, Type fieldType) => type.DefineField(GetUniqueName(name), fieldType, FieldAttributes.Public | FieldAttributes.Static);
+    public FieldBuilder DefineField(string name, Type fieldType) => type.DefineField(GetUniqueName(name), fieldType, FieldAttributes.Public | FieldAttributes.Static);
 
     /// <summary>
     /// Gets a name that no other member has: the first one gets no number.

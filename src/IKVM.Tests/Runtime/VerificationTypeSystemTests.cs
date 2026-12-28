@@ -4,13 +4,14 @@ using FluentAssertions;
 
 using IKVM.CoreLib.CodeAnalysis;
 using IKVM.Runtime;
+using IKVM.Runtime.Compiler2;
 
 using Microsoft.VisualStudio.TestTools.UnitTesting;
 
 namespace IKVM.Tests.Runtime;
 
-using VerificationType = VerificationType<RuntimeJavaType>;
-using VerificationTypeSystem = VerificationTypeSystem<RuntimeJvmTypeSystem, RuntimeJavaType>;
+using VerificationType = VerificationType<RuntimeJvmType>;
+using VerificationTypeSystem = VerificationTypeSystem<RuntimeMethodCompilerContext, RuntimeJvmType>;
 
 /// <summary>
 /// The types of the second verifier (JVMS 4.10.1.2), with the classes of the running JVM.
@@ -37,8 +38,9 @@ public class VerificationTypeSystemTests
         });
 
         var loaded = builder.Load();
-        var system = new VerificationTypeSystem(new RuntimeJvmTypeSystem(JVM.Context), loaded.Type);
-        return (system, constants.Select(i => system.GetVerificationType(loaded.ClassFile.GetConstantPoolClassType(i))).ToArray());
+        var context = new RuntimeMethodCompilerContext(new(JVM.Context, null, loaded.ClassFile, (RuntimeByteCodeJavaType)loaded.Type, null));
+        var system = new VerificationTypeSystem(context);
+        return (system, constants.Select(i => system.GetVerificationType(context.GetClass(i.Slot))).ToArray());
     }
 
     /// <summary>
@@ -152,7 +154,7 @@ public class VerificationTypeSystemTests
     public void CommonSuperclass(string first, string second, string expected)
     {
         var (system, types) = Load(first, second);
-        system.GetCommonSuperclass(types[0], types[1]).Type.Name.Should().Be(expected);
+        system.GetCommonSuperclass(types[0], types[1]).Type.JavaType.Name.Should().Be(expected);
     }
 
     /// <summary>
@@ -198,7 +200,7 @@ public class VerificationTypeSystemTests
     public void ComponentType(string arrayName, string expected)
     {
         var (system, types) = Load(arrayName);
-        system.GetComponentType(types[0].Type).Name.Should().Be(expected);
+        system.GetComponentType(types[0].Type).JavaType.Name.Should().Be(expected);
     }
 
     /// <summary>

@@ -86,7 +86,7 @@ public class LinkageErrorTests : CompilerTestBase
     {
         Compile("()V", code => code.AconstNull().Iconst1().PutField(Field("Subject", "size", "I")).Return()).Warnings.Should().BeEmpty();
 
-        Settings = new() { Options = new() { ChecksFinalStores = true } };
+        Settings = new() { ChecksFinalStores = true };
         CheckLinkageError("IllegalAccessError", "Field Subject.size is final", code => code.AconstNull().Iconst1().PutField(Field("Subject", "size", "I")));
         Compile(AccessFlag.Public, "<init>", "()V", (code, _) => code
             .Aload0().InvokeSpecial(Method("java/lang/Object", "<init>", "()V"))
@@ -208,7 +208,7 @@ public class LinkageErrorTests : CompilerTestBase
     public void MissingClassWithoutDynamicBinding()
     {
         Version = ClassFormatVersion.Java8;
-        Settings = new() { Options = new() { BindsDynamically = false } };
+        Settings = new() { BindsDynamically = false };
         CheckLinkageError("NoClassDefFoundError", "Lost", code => code.New(Class("Lost")).Pop());
         CheckLinkageError("NoClassDefFoundError", "Lost", code => code.Iconst1().Anewarray(Class("Lost")));
         CheckLinkageError("NoClassDefFoundError", "[[LLost;", code => code.Iconst1().Iconst1().Multianewarray(Class("[[LLost;"), 2));
