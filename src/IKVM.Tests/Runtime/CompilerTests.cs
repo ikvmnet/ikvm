@@ -661,6 +661,38 @@ namespace IKVM.Tests.Runtime
         }
 
         [TestMethod]
+        public void ArrayOfAnonymousClass()
+        {
+            // no class loader knows the name of such a class, so the type of its arrays can't be looked up by name
+            var host = new TestClassBuilder("CompilerAnonymousArrayHost").Load();
+            var guest = new TestClassBuilder("CompilerAnonymousArrayGuest");
+            guest.AddMethod(AccessFlag.Public, "<init>", "()V", 1, 1, (code, handlers) => code
+                .Aload0()
+                .InvokeSpecial(guest.Constants.GetOrAddMethodref("java/lang/Object", "<init>", "()V"))
+                .Return());
+            guest.AddMethod(AccessFlag.Public, "self", "()Ljava/lang/Object;", 1, 1, (code, handlers) => code.Aload0().Areturn());
+            guest.AddMethod("array", "()Ljava/lang/Object;", 1, 0, (code, handlers) => code.Iconst2().Anewarray(guest.Class(guest.Name)).Areturn());
+            guest.AddMethod("element", "()Ljava/lang/Object;", 5, 0, (code, handlers) => code
+                .Iconst2().Anewarray(guest.Class(guest.Name))
+                .Dup().Iconst1()
+                .New(guest.Class(guest.Name)).Dup().InvokeSpecial(guest.Constants.GetOrAddMethodref(guest.Name, "<init>", "()V"))
+                .Aastore()
+                .Iconst1().Aaload().InvokeVirtual(guest.Constants.GetOrAddMethodref(guest.Name, "self", "()Ljava/lang/Object;"))
+                .Areturn());
+
+            var type = DefineAnonymousClass(host, guest);
+            Invoke(type, "element").Should().BeOfType(type);
+            var array = Invoke(type, "array");
+            array.Should().BeOfType(type.MakeArrayType());
+
+            // Java reflection sees the same types
+            var clazz = global::ikvm.runtime.Util.getClassFromTypeHandle(type.TypeHandle);
+            global::ikvm.runtime.Util.getClassFromObject(array).getComponentType().Should().BeSameAs(clazz);
+            var nested = global::ikvm.runtime.Util.getClassFromObject(global::java.lang.reflect.Array.newInstance(clazz, 2, 3));
+            nested.getComponentType().Should().BeSameAs(global::ikvm.runtime.Util.getClassFromObject(array));
+        }
+
+        [TestMethod]
         [DataRow("OnStack")]
         [DataRow("InUnreadLocal")]
         [DataRow("InReadLocal")]

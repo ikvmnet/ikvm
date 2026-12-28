@@ -69,6 +69,7 @@ namespace IKVM.Runtime
 #if !IMPORTER && !EXPORTER
         java.lang.Class classObject;
 #endif
+        RuntimeJavaType arrayType;
 
         /// <summary>
         /// Initializes a new instance.
@@ -1062,8 +1063,25 @@ namespace IKVM.Runtime
         {
             Debug.Assert(rank != 0);
 
-            // NOTE this call to LoadClassByDottedNameFast can never fail and will not trigger a class load
-            return ClassLoader.TryLoadClassByName(new string('[', rank) + SignatureName);
+            var type = arrayType ?? System.Threading.Interlocked.CompareExchange(ref arrayType, FindArrayType(), null) ?? arrayType;
+            return rank == 1 ? type : type.MakeArrayType(rank - 1);
+        }
+
+        /// <summary>
+        /// Gets the type of the arrays whose components are of this type from the class loader.
+        /// </summary>
+        /// <returns></returns>
+        RuntimeJavaType FindArrayType()
+        {
+            var name = "[" + SignatureName;
+
+            // no class loader knows the name of a class from Unsafe.defineAnonymousClass, and another class can have the same one
+            var elementType = IsArray ? GetUltimateElementTypeWrapper() : this;
+            if (elementType.IsUnsafeAnonymous)
+                return new RuntimeArrayJavaType(context, elementType, name);
+
+            // NOTE this can never fail and will not trigger a class load
+            return ClassLoader.TryLoadClassByName(name);
         }
 
         /// <summary>
