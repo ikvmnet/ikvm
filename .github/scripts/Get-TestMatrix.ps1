@@ -15,8 +15,8 @@
 .PARAMETER ChangedFiles
     Paths of the changed files, relative to the root of the repository.
 
-.PARAMETER FullOpenJdk
-    Runs all of the OpenJDK tests.
+.PARAMETER Full
+    Runs all of the OpenJDK tests, and IKVM.Tests on macOS.
 
 .PARAMETER AllPlatforms
     Runs on every supported platform and framework. This includes all of the OpenJDK tests.
@@ -24,7 +24,7 @@
 [CmdletBinding()]
 param(
     [string[]] $ChangedFiles = @(),
-    [switch] $FullOpenJdk,
+    [switch] $Full,
     [switch] $AllPlatforms
 )
 
@@ -160,7 +160,7 @@ $run = @(
 $filters = [ordered]@{}
 $fullTrigger = $ChangedFiles | Where-Object { $f = $_; $fullTriggers | Where-Object { $f -match $_ } } | Select-Object -First 1
 
-if ($AllPlatforms -or $FullOpenJdk -or $fullTrigger) {
+if ($AllPlatforms -or $Full -or $fullTrigger) {
     foreach ($_ in 0..($partitionCount - 1)) {
         $run += "IKVM.OpenJDK.Tests?TestPartition=$_"
     }
@@ -192,10 +192,14 @@ $exclude = @(foreach ($_ in 'linux-x64', 'linux-arm64', 'osx-x64', 'osx-arm64') 
 
 $include = @(
     @{ run = 'IKVM.Tests'; tfm = 'net8.0'; sys = 'win-x86' },
-    @{ run = 'IKVM.Tests'; tfm = 'net8.0'; sys = 'osx-arm64' },
     @{ run = 'IKVM.MSBuild.Tests'; tfm = 'net10.0'; sys = 'win-x64' },
     @{ run = 'IKVM.NET.Sdk.Tests'; tfm = 'net10.0'; sys = 'win-x64' }
 )
+
+# macOS runners are scarce, so ordinary pull requests and pushes don't wait for one
+if ($Full -or $AllPlatforms) {
+    $include += @{ run = 'IKVM.Tests'; tfm = 'net8.0'; sys = 'osx-arm64' }
+}
 
 # add specific net10 tests
 foreach ($s in $sys) {

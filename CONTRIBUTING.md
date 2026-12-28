@@ -78,6 +78,8 @@ The OpenJDK tests take most of the time of a CI run, so pull requests and pushes
 
 To run all of them on a pull request, add the `full-test` label, then push, or re-run the `Test Variables` job of a finished run.
 
+Nothing runs on macOS on a pull request without that label, nor on a push. The nightly run and releases include `IKVM.Tests` on macOS.
+
 The suites, and the files that add them, are defined in `.github/scripts/Get-TestMatrix.ps1`.
 
 ## Versioning
