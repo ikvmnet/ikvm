@@ -1,4 +1,4 @@
-﻿namespace IKVM.CoreLib.Compiler;
+﻿namespace IKVM.CoreLib.Compiler2;
 
 /// <summary>
 /// How .NET code loads and stores a field.

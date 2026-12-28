@@ -22,9 +22,6 @@
   
 */
 using System;
-using System.Threading;
-
-using IKVM.CoreLib.CodeAnalysis;
 
 #if IMPORTER || EXPORTER
 using IKVM.Reflection;
@@ -45,21 +42,6 @@ namespace IKVM.Runtime
         internal readonly RuntimeJavaType Unloadable;
 
         /// <summary>
-        /// The type of "this" in a constructor that has not called another constructor yet.
-        /// </summary>
-        internal readonly RuntimeJavaType UninitializedThis;
-
-        /// <summary>
-        /// The types of <see cref="GetUninitialized"/> by the index of the instruction.
-        /// </summary>
-        RuntimeJavaType[] uninitialized = [];
-
-        /// <summary>
-        /// The types of <see cref="GetReturnAddress"/> by the index of the instruction.
-        /// </summary>
-        RuntimeJavaType[] returnAddresses = [];
-
-        /// <summary>
         /// Initializes a new instance.
         /// </summary>
         /// <param name="context"></param>
@@ -68,57 +50,15 @@ namespace IKVM.Runtime
         {
             this.context = context ?? throw new ArgumentNullException(nameof(context));
 
-            Null = new RuntimeVerifierJavaType(context, "null", JvmTypeKind.Null);
+            Null = new RuntimeVerifierJavaType(context, "null");
             Unloadable = new RuntimeUnloadableJavaType(context, "<verifier>");
-            UninitializedThis = new RuntimeVerifierJavaType(context, "uninitializedThis", JvmTypeKind.UninitializedThis);
-        }
-
-        /// <summary>
-        /// Gets the type of an object that an instruction 'new' has created, before a constructor has been called on it.
-        /// </summary>
-        /// <param name="instruction">The index of the instruction.</param>
-        /// <returns></returns>
-        internal RuntimeJavaType GetUninitialized(int instruction) => GetType(ref uninitialized, "uninitialized", JvmTypeKind.Uninitialized, instruction);
-
-        /// <summary>
-        /// Gets the type of the address that 'jsr' pushes for 'ret'.
-        /// </summary>
-        /// <param name="instruction">The index of the instruction that 'ret' goes on with.</param>
-        /// <returns></returns>
-        internal RuntimeJavaType GetReturnAddress(int instruction) => GetType(ref returnAddresses, "returnAddress", JvmTypeKind.ReturnAddress, instruction);
-
-        /// <summary>
-        /// Gets the type for an instruction. Several threads can compile, and all of them have to get the same one, because the verifier compares
-        /// types by reference.
-        /// </summary>
-        /// <param name="types">Those that have been created so far, by the index of the instruction.</param>
-        /// <param name="name"></param>
-        /// <param name="kind"></param>
-        /// <param name="instruction"></param>
-        /// <returns></returns>
-        RuntimeJavaType GetType(ref RuntimeJavaType[] types, string name, JvmTypeKind kind, int instruction)
-        {
-            var known = Volatile.Read(ref types);
-            if (instruction < known.Length && known[instruction] is { } type)
-                return type;
-
-            lock (this)
-            {
-                if (instruction >= types.Length)
-                {
-                    known = new RuntimeJavaType[Math.Max(instruction + 1, types.Length * 2)];
-                    types.CopyTo(known, 0);
-                    Volatile.Write(ref types, known);
-                }
-
-                return types[instruction] ??= new RuntimeVerifierJavaType(context, name, kind, instruction);
-            }
         }
 
     }
 
     /// <summary>
-    /// The type of a value that has no Java type of its own: the null reference, and the values that only the verifier knows.
+    /// The type of the null reference, where a value of it has to be described by a <see cref="RuntimeJavaType"/>.
+    /// The verifier itself describes values by <c>VerificationType</c>.
     /// </summary>
     sealed class RuntimeVerifierJavaType : RuntimeJavaType
     {
@@ -128,34 +68,11 @@ namespace IKVM.Runtime
         /// </summary>
         /// <param name="context"></param>
         /// <param name="name"></param>
-        /// <param name="kind"></param>
-        /// <param name="instruction">The index of the instruction that the type belongs to, if there is one.</param>
-        public RuntimeVerifierJavaType(RuntimeContext context, string name, JvmTypeKind kind, int instruction = 0) :
-            base(context, TypeFlags.None, RuntimeJavaType.VerifierTypeModifiersHack, name, kind)
+        public RuntimeVerifierJavaType(RuntimeContext context, string name) :
+            base(context, TypeFlags.None, RuntimeJavaType.VerifierTypeModifiersHack, name)
         {
-            Instruction = instruction;
+
         }
-
-        /// <summary>
-        /// Initializes a new instance for the values that are only said to be of a type.
-        /// </summary>
-        /// <param name="checkedType"></param>
-        public RuntimeVerifierJavaType(RuntimeJavaType checkedType) :
-            this(checkedType.Context, checkedType.Name, JvmTypeKind.Object)
-        {
-            CheckedType = checkedType;
-        }
-
-        /// <summary>
-        /// Gets the index of the instruction that the type belongs to: the 'new' that has created the object, or the instruction that a return
-        /// address leads to.
-        /// </summary>
-        public int Instruction { get; }
-
-        /// <summary>
-        /// Gets the type that the values are said to be of, or <c>null</c> if this is another type of the verifier.
-        /// </summary>
-        public RuntimeJavaType CheckedType { get; }
 
         public override string ToString()
         {

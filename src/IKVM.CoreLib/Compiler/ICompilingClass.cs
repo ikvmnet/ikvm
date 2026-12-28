@@ -1,7 +1,6 @@
 ﻿using System;
 
 using IKVM.ByteCode;
-using IKVM.CoreLib.Diagnostics;
 
 namespace IKVM.CoreLib.Compiler;
 
@@ -17,8 +16,8 @@ namespace IKVM.CoreLib.Compiler;
 /// </para>
 /// <para>
 /// The methods of the class share these. A <c>Get</c> member returns what the class has already, or defines it. A
-/// <c>Define</c> member defines something new each time, so the compiler has to note the result if other code can use it
-/// too. The existing compiler does that in a value of <see cref="GetValue"/>.
+/// <c>Define</c> member defines something new each time, so the compiler notes the result in a value of
+/// <see cref="GetValue"/> if other code can use it too.
 /// </para>
 /// </remarks>
 /// <typeparam name="TJvmType">The representation of a JVM type.</typeparam>
@@ -35,11 +34,6 @@ internal interface ICompilingClass<TJvmType, TJvmMethod, TCodeEmitter, TClrType,
     where TClrField : class
     where TClrMethod : class
 {
-
-    /// <summary>
-    /// Gets where to report what is wrong with the code of the class.
-    /// </summary>
-    IDiagnosticHandler Diagnostics { get; }
 
     #region Values that the class holds
 

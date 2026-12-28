@@ -15,7 +15,6 @@ namespace IKVM.CoreLib.Tests.Linking
     {
 
         TestJavaType? _arrayType;
-        TestJavaType? _uncheckedType;
 
         /// <summary>
         /// Initializes a new instance.
@@ -36,19 +35,6 @@ namespace IKVM.CoreLib.Tests.Linking
             IsPrimitive = isPrimitive;
             IsValueType = isValueType;
             IsUnloadable = isUnloadable;
-        }
-
-        /// <summary>
-        /// Initializes a new instance for a value that only a verifier knows.
-        /// </summary>
-        /// <param name="name"></param>
-        /// <param name="kind"></param>
-        /// <param name="instruction">The index of the instruction that the type belongs to, if there is one.</param>
-        public TestJavaType(string name, JvmTypeKind kind, int instruction = 0) :
-            this(name)
-        {
-            Kind = kind;
-            Instruction = instruction;
         }
 
         /// <summary>
@@ -86,21 +72,6 @@ namespace IKVM.CoreLib.Tests.Linking
         /// Gets the kind of the values that have the type.
         /// </summary>
         public JvmTypeKind Kind { get; set; } = JvmTypeKind.Object;
-
-        /// <summary>
-        /// Gets the index of the instruction that a type of the verifier belongs to.
-        /// </summary>
-        public int Instruction { get; }
-
-        /// <summary>
-        /// Gets the type that the values are only said to be of, or <c>null</c> if this isn't the <see cref="UncheckedType"/> of another one.
-        /// </summary>
-        public TestJavaType? CheckedType { get; private set; }
-
-        /// <summary>
-        /// Gets the single type of the values that are said to be of this type, but haven't been checked.
-        /// </summary>
-        public TestJavaType UncheckedType => _uncheckedType ??= new TestJavaType(Name) { CheckedType = this };
 
         /// <summary>
         /// Gets the package that the class belongs to.

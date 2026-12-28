@@ -271,7 +271,7 @@ readonly partial struct TestMethodCompilerContext(ClassFile classFile, TestJvmTy
     #region Types
 
     /// <inheritdoc />
-    public JvmTypeKind GetKind(TestJvmType type) => jvm.GetKind(type.JavaType);
+    public JvmTypeKind GetKind(TestJvmType type) => type.JavaType.Kind;
 
     /// <inheritdoc />
     public bool IsSameType(TestJvmType first, TestJvmType second) => first.JavaType == second.JavaType;
@@ -341,10 +341,24 @@ readonly partial struct TestMethodCompilerContext(ClassFile classFile, TestJvmTy
     public bool IsAssignableTo(TestJvmType type, TestJvmType target) => jvm.IsAssignableTo(type.JavaType, target.JavaType);
 
     /// <inheritdoc />
-    public bool IsAccessibleFrom(TestJvmType type, TestJvmType caller) => jvm.IsAccessibleFrom(type.JavaType, caller.JavaType);
+    public bool IsAccessibleFrom(TestJvmType type, TestJvmType caller) => IsAccessibleFrom(type.JavaType, caller.JavaType);
 
     /// <inheritdoc />
-    public TestJvmType GetPublicBaseType(TestJvmType type) => new(jvm.GetPublicBaseType(type.JavaType));
+    public TestJvmType GetPublicBaseType(TestJvmType type)
+    {
+        while ((type.JavaType.AccessFlags & ClassFileAccessFlags.Public) == 0)
+            type = new(type.JavaType.BaseType ?? TestTypes.Object);
+
+        return type;
+    }
+
+    /// <summary>
+    /// Gets whether the code of a class can use a type.
+    /// </summary>
+    /// <param name="type"></param>
+    /// <param name="caller"></param>
+    /// <returns></returns>
+    static bool IsAccessibleFrom(TestJavaType type, TestJavaType caller) => (type.InnermostElementType.AccessFlags & ClassFileAccessFlags.Public) != 0 || type.InnermostElementType.Package == caller.Package;
 
     #endregion
 
@@ -373,16 +387,16 @@ readonly partial struct TestMethodCompilerContext(ClassFile classFile, TestJvmTy
     public TestJvmType GetFieldType(TestJvmField field) => new(field.JavaField.FieldType);
 
     /// <inheritdoc />
-    public bool IsStatic(TestJvmField field) => jvm.IsStatic(field.JavaField);
+    public bool IsStatic(TestJvmField field) => IsStatic(field.JavaField);
 
     /// <inheritdoc />
-    public bool IsProtected(TestJvmField field) => jvm.IsProtected(field.JavaField);
+    public bool IsProtected(TestJvmField field) => IsProtected(field.JavaField);
 
     /// <inheritdoc />
     public bool IsFinal(TestJvmField field) => (field.JavaField.AccessFlags & ClassFileAccessFlags.Final) != 0;
 
     /// <inheritdoc />
-    public bool IsAccessibleFrom(TestJvmField field, TestJvmType referencedType, TestJvmType caller) => jvm.IsAccessibleFrom(field.JavaField, referencedType.JavaType, caller.JavaType, referencedType.JavaType);
+    public bool IsAccessibleFrom(TestJvmField field, TestJvmType referencedType, TestJvmType caller) => IsAccessibleFrom(field.JavaField, referencedType.JavaType, caller.JavaType);
 
     /// <inheritdoc />
     public bool IsProtectedInOtherPackage(TestJvmField field, TestJvmType referencedType) => IsProtectedInOtherPackage(field.JavaField, referencedType.JavaType);
@@ -394,7 +408,43 @@ readonly partial struct TestMethodCompilerContext(ClassFile classFile, TestJvmTy
     /// <param name="referencedType"></param>
     /// <returns></returns>
     bool IsProtectedInOtherPackage(TestJavaMember member, TestJavaType referencedType) =>
-        jvm.IsProtected(member) && !jvm.IsStatic(member) && member.DeclaringType.Package != _currentClass.Package && !referencedType.IsUnloadable && _currentClass != referencedType && jvm.IsSubTypeOf(_currentClass, referencedType);
+        IsProtected(member) && !IsStatic(member) && member.DeclaringType.Package != _currentClass.Package && !referencedType.IsUnloadable && _currentClass != referencedType && jvm.IsSubTypeOf(_currentClass, referencedType);
+
+    /// <summary>
+    /// Gets whether the code of a class can use a member, whatever object it belongs to (JVMS 5.4.4).
+    /// </summary>
+    /// <param name="member"></param>
+    /// <param name="referencedType">The class that the constant names.</param>
+    /// <param name="caller"></param>
+    /// <returns></returns>
+    bool IsAccessibleFrom(TestJavaMember member, TestJavaType referencedType, TestJavaType caller)
+    {
+        if (member.DeclaringType == caller)
+            return true;
+
+        if (!IsAccessibleFrom(referencedType, caller) || (member.AccessFlags & ClassFileAccessFlags.Private) != 0)
+            return false;
+
+        if ((member.AccessFlags & ClassFileAccessFlags.Public) != 0 || member.DeclaringType.Package == caller.Package)
+            return true;
+
+        // with a protected member of another package the object has to be one of the caller's own
+        return IsProtected(member) && jvm.IsSubTypeOf(caller, member.DeclaringType) && (IsStatic(member) || referencedType.IsUnloadable || jvm.IsSubTypeOf(referencedType, caller));
+    }
+
+    /// <summary>
+    /// Gets whether a member is static.
+    /// </summary>
+    /// <param name="member"></param>
+    /// <returns></returns>
+    static bool IsStatic(TestJavaMember member) => (member.AccessFlags & ClassFileAccessFlags.Static) != 0;
+
+    /// <summary>
+    /// Gets whether a member is protected.
+    /// </summary>
+    /// <param name="member"></param>
+    /// <returns></returns>
+    static bool IsProtected(TestJavaMember member) => (member.AccessFlags & ClassFileAccessFlags.Protected) != 0;
 
     #endregion
 
@@ -422,13 +472,13 @@ readonly partial struct TestMethodCompilerContext(ClassFile classFile, TestJvmTy
     public TestJvmType GetReturnType(TestJvmMethod method) => new(method.JavaMethod.ReturnType);
 
     /// <inheritdoc />
-    public bool IsStatic(TestJvmMethod method) => jvm.IsStatic(method.JavaMethod);
+    public bool IsStatic(TestJvmMethod method) => IsStatic(method.JavaMethod);
 
     /// <inheritdoc />
     public bool IsPrivate(TestJvmMethod method) => (method.JavaMethod.AccessFlags & ClassFileAccessFlags.Private) != 0;
 
     /// <inheritdoc />
-    public bool IsProtected(TestJvmMethod method) => jvm.IsProtected(method.JavaMethod);
+    public bool IsProtected(TestJvmMethod method) => IsProtected(method.JavaMethod);
 
     /// <inheritdoc />
     public bool IsAbstract(TestJvmMethod method) => (method.JavaMethod.AccessFlags & ClassFileAccessFlags.Abstract) != 0;
@@ -446,7 +496,7 @@ readonly partial struct TestMethodCompilerContext(ClassFile classFile, TestJvmTy
     public bool IsDynamicOnly(TestJvmMethod method) => false;
 
     /// <inheritdoc />
-    public bool IsAccessibleFrom(TestJvmMethod method, TestJvmType referencedType, TestJvmType caller) => jvm.IsAccessibleFrom(method.JavaMethod, referencedType.JavaType, caller.JavaType, referencedType.JavaType);
+    public bool IsAccessibleFrom(TestJvmMethod method, TestJvmType referencedType, TestJvmType caller) => IsAccessibleFrom(method.JavaMethod, referencedType.JavaType, caller.JavaType);
 
     /// <inheritdoc />
     public bool IsProtectedInOtherPackage(TestJvmMethod method, TestJvmType referencedType) => IsProtectedInOtherPackage(method.JavaMethod, referencedType.JavaType);

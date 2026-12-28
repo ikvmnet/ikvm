@@ -25,7 +25,7 @@ using System;
 using System.Diagnostics;
 using System.Threading;
 
-using IKVM.CoreLib.Compiler;
+using IKVM.CoreLib.Compiler2;
 using IKVM.CoreLib.Runtime;
 using IKVM.CoreLib.Linking;
 using IKVM.Attributes;

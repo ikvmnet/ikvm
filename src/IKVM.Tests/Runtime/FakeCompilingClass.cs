@@ -3,7 +3,6 @@ using System.Runtime.CompilerServices;
 
 using IKVM.ByteCode;
 using IKVM.CoreLib.Compiler;
-using IKVM.CoreLib.Diagnostics;
 using IKVM.CoreLib.Tests.Linking;
 
 namespace IKVM.Tests.Runtime;
@@ -19,8 +18,6 @@ sealed class FakeCompilingClass : ICompilingClass<TestJavaType, TestJavaMethod, 
 {
 
     static NotSupportedException Unsupported([CallerMemberName] string member = null) => new($"The fake class does not support {member} yet.");
-
-    public IDiagnosticHandler Diagnostics => throw Unsupported();
 
     #region Values that the class holds
 

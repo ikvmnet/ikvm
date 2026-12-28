@@ -1,13 +1,11 @@
 ﻿using System;
 using System.Collections.Generic;
 
-using IKVM.Attributes;
 using IKVM.CoreLib.Compiler;
 using IKVM.CoreLib.Linking;
 
 #if IMPORTER
 using IKVM.Reflection;
-using IKVM.Tools.Importer;
 
 using Type = IKVM.Reflection.Type;
 #else
@@ -52,16 +50,10 @@ readonly partial struct RuntimeJvmTypeSystem :
     public bool IsRemapped(RuntimeJavaType type) => type.IsRemapped;
 
     /// <inheritdoc />
-    public bool IsClrType(RuntimeJavaType type) => type is RuntimeManagedJavaType;
-
-    /// <inheritdoc />
     public bool IsMapUnsafeException(RuntimeJavaType type) => type.IsMapUnsafeException;
 
     /// <inheritdoc />
     public bool IsAccessibleFrom(RuntimeJavaType type, RuntimeJavaType other) => type.IsAccessibleFrom(other);
-
-    /// <inheritdoc />
-    public bool IsPackageAccessibleFrom(RuntimeJavaType type, RuntimeJavaType other) => type.IsPackageAccessibleFrom(other);
 
     /// <inheritdoc />
     public RuntimeJavaType GetPublicBaseType(RuntimeJavaType type) => type.GetPublicBaseTypeWrapper();
@@ -145,16 +137,10 @@ readonly partial struct RuntimeJvmTypeSystem :
     public bool IsFinal(RuntimeJavaMember member) => member.IsFinal;
 
     /// <inheritdoc />
-    public FieldAccessKind GetFieldAccessKind(RuntimeJavaField field) => field.AccessKind;
-
-    /// <inheritdoc />
     public void EmitGet(RuntimeJavaField field, CodeEmitter il) => field.EmitGet(il);
 
     /// <inheritdoc />
     public void EmitSet(RuntimeJavaField field, CodeEmitter il) => field.EmitSet(il);
-
-    /// <inheritdoc />
-    public void EmitSetWithoutBarrier(RuntimeJavaField field, CodeEmitter il) => field.EmitSetWithoutBarrier(il);
 
     /// <inheritdoc />
     public RuntimeJavaType[] GetParameters(RuntimeJavaMethod method) => method.GetParameters();
@@ -163,13 +149,7 @@ readonly partial struct RuntimeJvmTypeSystem :
     public bool IsConstructor(RuntimeJavaMethod method) => method.IsConstructor;
 
     /// <inheritdoc />
-    public bool IsAbstract(RuntimeJavaMethod method) => method.IsAbstract && (method.GetMethod() == null || method.GetMethod().IsAbstract);
-
-    /// <inheritdoc />
     public bool IsFinalizeOrClone(RuntimeJavaMethod method) => method.IsFinalizeOrClone;
-
-    /// <inheritdoc />
-    public bool IsVarArgs(RuntimeJavaMethod method) => (method.Modifiers & Modifiers.VarArgs) != 0;
 
     /// <inheritdoc />
     public bool IsDynamicOnly(RuntimeJavaMethod method) => method.IsDynamicOnly;
@@ -179,47 +159,6 @@ readonly partial struct RuntimeJvmTypeSystem :
 
     /// <inheritdoc />
     public bool IsIntrinsic(RuntimeJavaMethod method) => method.IsIntrinsic;
-
-    /// <inheritdoc />
-    public string FindLoaderConstraintViolation(RuntimeJavaMethod method, RuntimeJavaType referencedType, RuntimeJavaType caller, RuntimeJavaType[] argTypes, RuntimeJavaType returnType)
-    {
-        if (HasSameClrType(returnType, method.ReturnType) == false)
-            return CreateMessage("return type", "a return type", method.ReturnType, returnType);
-
-        var parameters = method.GetParameters();
-        for (var i = 0; i < argTypes.Length; i++)
-            if (HasSameClrType(argTypes[i], parameters[i]) == false)
-                return CreateMessage("arg " + i, "an argument type", parameters[i], argTypes[i]);
-
-        return null;
-
-        string CreateMessage(string position, string kind, RuntimeJavaType actual, RuntimeJavaType expected)
-        {
-#if IMPORTER
-            StaticCompiler.LinkageError("Method \"{2}.{3}{4}\" has " + kind + " \"{0}\" instead of type \"{1}\" as expected by \"{5}\"", actual, expected, referencedType.Name, method.Name, method.Signature, caller.Name);
-#endif
-            return $"Loader constraints violated ({position}): {method.DeclaringType.Name}.{method.Name}{method.Signature}";
-        }
-    }
-
-    /// <summary>
-    /// Gets whether two types are the same for .NET.
-    /// </summary>
-    /// <param name="type"></param>
-    /// <param name="other"></param>
-    /// <returns></returns>
-    static bool HasSameClrType(RuntimeJavaType type, RuntimeJavaType other)
-    {
-        if (type == other || type.IsUnloadable || other.IsUnloadable)
-            return true;
-
-#if NETFRAMEWORK
-        return false;
-#else
-        // two class loaders can each have a class with the same name, and .NET doesn't care
-        return type.Name == other.Name;
-#endif
-    }
 
     /// <inheritdoc />
     public RuntimeJavaMethod[] GetReplacedMethods(RuntimeJavaMethod method)
@@ -332,27 +271,6 @@ readonly partial struct RuntimeJvmTypeSystem :
 
     /// <inheritdoc />
     public MethodBase GetDelegateInvokeMethod(Type delegateType) => _context.MethodHandleUtil.GetDelegateInvokeMethod(delegateType);
-
-    /// <inheritdoc />
-    public IReadOnlyList<MethodBase> GetArgumentPackConstructors(Type delegateType) => _context.MethodHandleUtil.GetPackedArgsConstructors(delegateType);
-
-    /// <inheritdoc />
-    public bool UsesExtendedPrecision => IsNetFramework;
-
-    /// <inheritdoc />
-    public bool IgnoresNopBeforeReturn => IsNetFramework;
-
-    /// <summary>
-    /// Gets whether the code is for .NET Framework. An assembly for it can be executed with 32 and with 64 bits, and what is done for one of them
-    /// costs nothing in the other.
-    /// </summary>
-#if IMPORTER
-    bool IsNetFramework => _context.CodeEmitterFactory.IsNetFramework;
-#elif NETFRAMEWORK
-    static bool IsNetFramework => true;
-#else
-    static bool IsNetFramework => false;
-#endif
 
     /// <inheritdoc />
     public void EmitCallDelegateInvokeMethod(Type delegateType, CodeEmitter il) => _context.MethodHandleUtil.EmitCallDelegateInvokeMethod(il, delegateType);

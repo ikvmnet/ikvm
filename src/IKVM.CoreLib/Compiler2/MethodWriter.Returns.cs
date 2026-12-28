@@ -2,7 +2,6 @@
 
 using IKVM.ByteCode;
 using IKVM.CoreLib.CodeAnalysis;
-using IKVM.CoreLib.Compiler;
 
 namespace IKVM.CoreLib.Compiler2;
 

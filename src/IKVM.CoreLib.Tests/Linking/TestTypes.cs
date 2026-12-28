@@ -62,8 +62,7 @@ namespace IKVM.CoreLib.Tests.Linking
         /// </summary>
         public static readonly TestJavaType ExtendsMissing = new("missing.ExtendsMissing", Missing);
 
-        public static readonly TestJavaType VerifierNull = new("<verifier>null", JvmTypeKind.Null);
-        public static readonly TestJavaType VerifierUninitializedThis = new("<verifier>uninitializedThis", JvmTypeKind.UninitializedThis);
+        public static readonly TestJavaType VerifierNull = new("<verifier>null");
         public static readonly TestJavaType VerifierUnloadable = new("<verifier>", isUnloadable: true);
 
         /// <summary>

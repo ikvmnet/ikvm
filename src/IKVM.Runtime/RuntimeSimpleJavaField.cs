@@ -24,7 +24,7 @@
 using System.Diagnostics;
 using System.Runtime.CompilerServices;
 
-using IKVM.CoreLib.Compiler;
+using IKVM.CoreLib.Compiler2;
 
 #if IMPORTER || EXPORTER
 using IKVM.Reflection;

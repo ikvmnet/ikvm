@@ -71,7 +71,6 @@ namespace IKVM.Runtime
 #if !IMPORTER && !EXPORTER
         java.lang.Class classObject;
 #endif
-        RuntimeJavaType uncheckedType;
         RuntimeJavaType arrayType;
 
         /// <summary>
@@ -517,14 +516,9 @@ namespace IKVM.Runtime
         internal bool IsVerifierType => modifiers == VerifierTypeModifiersHack;
 
         /// <summary>
-        /// Gets what kind of type this is for the verifier.
+        /// Gets what kind of values have the type.
         /// </summary>
         internal JvmTypeKind Kind => kind;
-
-        /// <summary>
-        /// Gets the type of a value that the verifier has only been told to be of this type. There is one for each type.
-        /// </summary>
-        internal RuntimeJavaType UncheckedType => uncheckedType ?? System.Threading.Interlocked.CompareExchange(ref uncheckedType, new RuntimeVerifierJavaType(this), null) ?? uncheckedType;
 
         internal virtual bool IsMapUnsafeException => false;
 
