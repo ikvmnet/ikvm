@@ -5,7 +5,7 @@ using IKVM.CoreLib.Collections;
 namespace IKVM.CoreLib.CodeAnalysis;
 
 /// <summary>
-/// The notes that the verifier leaves about a method whose code is correct: for each instruction whether it can be executed, the operand stack
+/// The notes that the analyzer leaves about a method whose code is correct: for each instruction whether it can be executed, the operand stack
 /// before and after it and the CIL variable that it works with, and for each merge point what is known there.
 /// </summary>
 /// <remarks>

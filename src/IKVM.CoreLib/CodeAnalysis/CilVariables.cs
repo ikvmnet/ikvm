@@ -10,7 +10,7 @@ namespace IKVM.CoreLib.CodeAnalysis;
 /// <remarks>
 /// <para>
 /// They aren't the local variables of the Java code, because that uses one and the same for things that have nothing to do with each
-/// other. So the verifier makes a new variable of each store, and one of several where instructions can load what any of them has stored. By that
+/// other. So the analyzer makes a new variable of each store, and one of several where instructions can load what any of them has stored. By that
 /// each variable can have an exact type.
 /// </para>
 /// <para>
@@ -263,7 +263,7 @@ sealed class CilVariables<TJvmVerifierSystem, TJvmType> : IDisposable
     }
 
     /// <summary>
-    /// Gets what is certain about a value: if the verifier hasn't checked its class, it can be any object.
+    /// Gets what is certain about a value: if the analyzer hasn't checked its class, it can be any object.
     /// </summary>
     /// <param name="type"></param>
     /// <returns></returns>
@@ -275,7 +275,7 @@ sealed class CilVariables<TJvmVerifierSystem, TJvmType> : IDisposable
     /// <param name="first"></param>
     /// <param name="second"></param>
     /// <param name="mergedType">
-    /// The type that the verifier has found for both, which may be a superclass of them. It can't be taken without a look, because the verifier
+    /// The type that the analyzer has found for both, which may be a superclass of them. It can't be taken without a look, because the analyzer
     /// doesn't check interfaces.
     /// </param>
     /// <returns></returns>
@@ -374,7 +374,7 @@ sealed class CilVariables<TJvmVerifierSystem, TJvmType> : IDisposable
     public VerificationType<TJvmType> GetType(CilVariable variable) => Get(GetRepresentative(variable)).Type;
 
     /// <summary>
-    /// Gets whether a variable holds a value that exists in .NET. What an instruction new or jsr pushes only exists for the verifier.
+    /// Gets whether a variable holds a value that exists in .NET. What an instruction new or jsr pushes only exists for the analyzer.
     /// </summary>
     /// <param name="variable"></param>
     /// <returns></returns>

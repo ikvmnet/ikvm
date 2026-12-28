@@ -37,7 +37,7 @@ public abstract class BytecodeTestBase
     private protected string ClassName { get; set; } = "Subject";
 
     /// <summary>
-    /// Gets or sets the version of the class file. In the default one a method needs no stack map frames, because the verifier infers the types.
+    /// Gets or sets the version of the class file. In the default one a method needs no stack map frames, because the analyzer infers the types.
     /// </summary>
     private protected ClassFormatVersion Version { get; set; } = ClassFormatVersion.Java5;
 

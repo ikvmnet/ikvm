@@ -15,10 +15,10 @@ sealed class CompilerEventSource : EventSource
 
     const int MethodStartId = 1;
     const int MethodStopId = 2;
-    const int VerifyStartId = 3;
-    const int VerifyStopId = 4;
-    const int AnalyzeStartId = 5;
-    const int AnalyzeStopId = 6;
+    const int AnalyzeStartId = 3;
+    const int AnalyzeStopId = 4;
+    const int PrepareStartId = 5;
+    const int PrepareStopId = 6;
     const int WriteStartId = 7;
     const int WriteStopId = 8;
 
@@ -58,28 +58,28 @@ sealed class CompilerEventSource : EventSource
     public void MethodStop() => WriteEvent(MethodStopId);
 
     /// <summary>
-    /// The decoding and verification of the method begins.
-    /// </summary>
-    [Event(VerifyStartId, Level = EventLevel.Verbose)]
-    public void VerifyStart() => WriteStep(VerifyStartId);
-
-    /// <summary>
-    /// The method has been verified.
-    /// </summary>
-    [Event(VerifyStopId, Level = EventLevel.Verbose)]
-    public void VerifyStop() => WriteStep(VerifyStopId);
-
-    /// <summary>
-    /// The local variables and try blocks of the method begin to be determined.
+    /// The method begins to be decoded, verified and analyzed.
     /// </summary>
     [Event(AnalyzeStartId, Level = EventLevel.Verbose)]
     public void AnalyzeStart() => WriteStep(AnalyzeStartId);
 
     /// <summary>
-    /// The local variables and try blocks of the method are known.
+    /// The method is correct, and what the CIL needs to know about its values is known. Or its code is wrong.
     /// </summary>
     [Event(AnalyzeStopId, Level = EventLevel.Verbose)]
     public void AnalyzeStop() => WriteStep(AnalyzeStopId);
+
+    /// <summary>
+    /// The scopes and try blocks of the method begin to be determined.
+    /// </summary>
+    [Event(PrepareStartId, Level = EventLevel.Verbose)]
+    public void PrepareStart() => WriteStep(PrepareStartId);
+
+    /// <summary>
+    /// The scopes and try blocks of the method are known.
+    /// </summary>
+    [Event(PrepareStopId, Level = EventLevel.Verbose)]
+    public void PrepareStop() => WriteStep(PrepareStopId);
 
     /// <summary>
     /// The CIL begins to be written.

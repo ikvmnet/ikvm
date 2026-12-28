@@ -20,7 +20,7 @@ readonly struct VerificationType<TJvmType>
     public readonly JvmTypeKind Kind;
 
     /// <summary>
-    /// Whether an object may be of another class than <see cref="Type"/>, because the verifier has only been told that it has this one. The JVM
+    /// Whether an object may be of another class than <see cref="Type"/>, because the analyzer has only been told that it has this one. The JVM
     /// specification treats interfaces like Object (JVMS 4.10.1.2), and a class that can't be loaded can't be compared with another one.
     /// </summary>
     public readonly bool IsUnchecked;

@@ -7,7 +7,7 @@ using Microsoft.VisualStudio.TestTools.UnitTesting;
 namespace IKVM.CoreLib.Tests.Compiler2;
 
 /// <summary>
-/// Classes that are something else in .NET than in Java, and objects whose class the verifier doesn't know for certain.
+/// Classes that are something else in .NET than in Java, and objects whose class the analyzer doesn't know for certain.
 /// </summary>
 [TestClass]
 public class TypeTests : CompilerTestBase
@@ -399,7 +399,7 @@ public class TypeTests : CompilerTestBase
     }
 
     /// <summary>
-    /// The verifier accepts any object for an interface (JVMS 4.10.1.2), .NET doesn't.
+    /// The analyzer accepts any object for an interface (JVMS 4.10.1.2), .NET doesn't.
     /// </summary>
     [TestMethod]
     public void ObjectAsInterface()

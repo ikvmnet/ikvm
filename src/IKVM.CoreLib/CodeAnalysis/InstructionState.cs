@@ -1,7 +1,7 @@
 ﻿namespace IKVM.CoreLib.CodeAnalysis;
 
 /// <summary>
-/// What the verifier has found out about an instruction, except for the types.
+/// What the analyzer has found out about an instruction, except for the types.
 /// </summary>
 /// <remarks>
 /// The type with the same name in IKVM.CoreLib.Verification belongs to MethodVerifier, which the existing compiler uses.

@@ -137,7 +137,7 @@ public class MethodCompilerTests : CompilerTestBase
     }
 
     /// <summary>
-    /// A class file of Java 6 can have wrong stack map frames. Then the verifier infers the types, as HotSpot does.
+    /// A class file of Java 6 can have wrong stack map frames. Then the analyzer infers the types, as HotSpot does.
     /// </summary>
     [TestMethod]
     public void WrongFrameInJava6()
@@ -161,7 +161,7 @@ public class MethodCompilerTests : CompilerTestBase
     #region Limits
 
     /// <summary>
-    /// The verifier keeps the types of all local variables for each merge point. Here that would be 600 million types, for a method of 60 KB. It gives
+    /// The analyzer keeps the types of all local variables for each merge point. Here that would be 600 million types, for a method of 60 KB. It gives
     /// up long before.
     /// </summary>
     [TestMethod]
@@ -192,7 +192,7 @@ public class MethodCompilerTests : CompilerTestBase
 
     /// <summary>
     /// In every pass over the loop, each type moves to the next local variable. So the last local variable only gets its type after as many passes as
-    /// there are local variables, and the verifier must not keep what it has found out in each of them.
+    /// there are local variables, and the analyzer must not keep what it has found out in each of them.
     /// </summary>
     [TestMethod]
     [Timeout(60000)]

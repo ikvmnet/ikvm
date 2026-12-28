@@ -165,7 +165,7 @@ partial class MethodCompiler<TCompilerSystem, TCompilingClass, TJvmClassSystem, 
     /// <returns></returns>
     bool IsAccessibleWithoutHostRights(TJvmMember member, TJvmType type) =>
         _linker.IsAccessibleFrom(member, type, _currentClass, type)
-        || _verifier.IsProtectedInOtherPackage(member, type);       // the verifier has made sure that the object is one of the current class
+        || _analyzer.IsProtectedInOtherPackage(member, type);       // the analyzer has made sure that the object is one of the current class
 
     /// <summary>
     /// Gets whether there is a host class, and it can use a field or a method.

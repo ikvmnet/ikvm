@@ -11,7 +11,7 @@ using Microsoft.VisualStudio.TestTools.UnitTesting;
 namespace IKVM.CoreLib.Tests.CodeAnalysis;
 
 /// <summary>
-/// What the verifier finds out about a correct method, for whoever compiles it.
+/// What the analyzer finds out about a correct method, for whoever compiles it.
 /// </summary>
 [TestClass]
 public class MethodAnalysisTests : VerifierTestBase
@@ -72,7 +72,7 @@ public class MethodAnalysisTests : VerifierTestBase
     }
 
     /// <summary>
-    /// The verifier accepts every object for an interface (JVMS 4.10.1.2), .NET doesn't. So the compiler has to know where an object is only
+    /// The analyzer accepts every object for an interface (JVMS 4.10.1.2), .NET doesn't. So the compiler has to know where an object is only
     /// said to implement one.
     /// </summary>
     [TestMethod]

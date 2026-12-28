@@ -11,7 +11,7 @@ namespace IKVM.CoreLib.Compiler2;
 /// </summary>
 /// <remarks>
 /// Java compilers read the static field $assertionsDisabled before each assertion. Its value is known here, so the condition becomes a
-/// branch, and the assertion can't be reached any more. This can only be done after the verifier, because assertions have to be correct even
+/// branch, and the assertion can't be reached any more. This can only be done after the analyzer, because assertions have to be correct even
 /// if they are never executed.
 /// </remarks>
 sealed class AssertionRemover

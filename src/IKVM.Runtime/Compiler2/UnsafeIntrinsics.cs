@@ -136,7 +136,7 @@ static class UnsafeIntrinsics
     internal static bool IsSupportedArray(RuntimeJavaType type) => !type.IsUnloadable && type.IsArray && !type.IsGhostArray && !type.ElementTypeWrapper.IsPrimitive && !type.ElementTypeWrapper.IsNonPrimitiveValueType;
 
     /// <summary>
-    /// Gets whether an array that the verifier knows as a type is certain to be of exactly that type. An Object[] can be a String[], and then
+    /// Gets whether an array that the analyzer knows as a type is certain to be of exactly that type. An Object[] can be a String[], and then
     /// ldelema throws an exception.
     /// </summary>
     /// <param name="arrayType"></param>

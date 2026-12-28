@@ -189,7 +189,7 @@ public class TypeCheckingTests : VerifierTestBase
     }
 
     /// <summary>
-    /// The verifier accepts every object for an interface, but an array only for the two that all arrays implement (JVMS 4.10.1.2).
+    /// The analyzer accepts every object for an interface, but an array only for the two that all arrays implement (JVMS 4.10.1.2).
     /// </summary>
     /// <param name="type">The descriptor of the value.</param>
     /// <param name="fieldType">The descriptor of the field that it is stored in.</param>
@@ -218,7 +218,7 @@ public class TypeCheckingTests : VerifierTestBase
     }
 
     /// <summary>
-    /// If a class can't be loaded, its superclasses are unknown, so the verifier accepts it. But its name says whether it is an array, and of what.
+    /// If a class can't be loaded, its superclasses are unknown, so the analyzer accepts it. But its name says whether it is an array, and of what.
     /// </summary>
     /// <param name="type">The class of the value, as in a stack map frame.</param>
     /// <param name="declaredType">The class that the stack map frame declares.</param>

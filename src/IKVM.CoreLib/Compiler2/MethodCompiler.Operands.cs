@@ -32,7 +32,7 @@ partial class MethodCompiler<TCompilerSystem, TCompilingClass, TJvmClassSystem, 
         ToBoolean,
 
         /// <summary>
-        /// The verifier has accepted the object without knowing its class, so .NET has to look.
+        /// The analyzer has accepted the object without knowing its class, so .NET has to look.
         /// </summary>
         Cast,
 
@@ -66,7 +66,7 @@ partial class MethodCompiler<TCompilerSystem, TCompilingClass, TJvmClassSystem, 
     readonly ArrayBuilder<Conversion> _conversions = new();
 
     /// <summary>
-    /// Converts the operands of an instruction that the verifier has accepted without knowing that they have the right type.
+    /// Converts the operands of an instruction that the analyzer has accepted without knowing that they have the right type.
     /// </summary>
     /// <param name="index"></param>
     void ConvertOperands(int index)
@@ -114,7 +114,7 @@ partial class MethodCompiler<TCompilerSystem, TCompilingClass, TJvmClassSystem, 
     }
 
     /// <summary>
-    /// Sets <see cref="_conversions"/> to what the verifier has found out about the operands of an instruction.
+    /// Sets <see cref="_conversions"/> to what the analyzer has found out about the operands of an instruction.
     /// </summary>
     /// <param name="count">The number of operands.</param>
     /// <param name="conversions"></param>

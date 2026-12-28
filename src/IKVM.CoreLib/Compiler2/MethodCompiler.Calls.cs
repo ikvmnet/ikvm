@@ -122,7 +122,7 @@ partial class MethodCompiler<TCompilerSystem, TCompilingClass, TJvmClassSystem, 
 
         var isSpecial = _code[index].OpCode == OpCode.InvokeSpecial;
         if (_system.IsFinalizeOrClone(method))
-            method = FindFinalizeOrClone(method, isSpecial || _verifier.IsProtectedInOtherPackage(method, constant.GetClassType()!) ? _currentClass : constant.GetClassType()!);
+            method = FindFinalizeOrClone(method, isSpecial || _analyzer.IsProtectedInOtherPackage(method, constant.GetClassType()!) ? _currentClass : constant.GetClassType()!);
 
         // callvirt throws an exception if the object is null, call doesn't. "This" is never null
         var needsNullCheck = isSpecial && !IsThis(receiver);

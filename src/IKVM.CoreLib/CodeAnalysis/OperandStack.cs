@@ -3,7 +3,7 @@
 namespace IKVM.CoreLib.CodeAnalysis;
 
 /// <summary>
-/// The operand stack of a method at one place in the code, for those who read what the verifier has found out.
+/// The operand stack of a method at one place in the code, for those who read what the analyzer has found out.
 /// </summary>
 /// <typeparam name="TJvmType">The representation of a JVM type.</typeparam>
 readonly struct OperandStack<TJvmType>

@@ -53,7 +53,7 @@ partial class MethodCompiler<TCompilerSystem, TCompilingClass, TJvmClassSystem, 
     bool CastEndsWithCall(TJvmType type) => _system.IsUnloadable(type) || _system.IsRemapped(type) && _system.IsClrType(type);
 
     /// <summary>
-    /// Gets whether .NET has to look at an object that the verifier has accepted for a class without checking it. Unboxing a value type looks at
+    /// Gets whether .NET has to look at an object that the analyzer has accepted for a class without checking it. Unboxing a value type looks at
     /// the object itself. The value type of a ghost interface can hold any object, and calling a method on it throws if it isn't the right one.
     /// In signatures a class that can't be loaded is System.Object.
     /// </summary>
@@ -158,7 +158,7 @@ partial class MethodCompiler<TCompilerSystem, TCompilingClass, TJvmClassSystem, 
     }
 
     /// <summary>
-    /// Gets whether the System.Type of a value says of which class it is. If the verifier hasn't checked the object, it can be anything. And an
+    /// Gets whether the System.Type of a value says of which class it is. If the analyzer hasn't checked the object, it can be anything. And an
     /// object of some types can be an array, and not every array has a System.Type of its own.
     /// </summary>
     /// <param name="type"></param>

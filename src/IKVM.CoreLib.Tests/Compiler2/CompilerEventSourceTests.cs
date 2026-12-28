@@ -68,8 +68,8 @@ public class CompilerEventSourceTests : CompilerTestBase
     {
         GetEvents(EventLevel.Verbose, code => code.Iload0().Ireturn()).Should().Equal(
             "MethodStart Subject m (I)I 2",
-            "VerifyStart", "VerifyStop",
             "AnalyzeStart", "AnalyzeStop",
+            "PrepareStart", "PrepareStop",
             "WriteStart", "WriteStop",
             "MethodStop");
     }
@@ -89,7 +89,7 @@ public class CompilerEventSourceTests : CompilerTestBase
     [TestMethod]
     public void WrongMethod()
     {
-        GetEvents(EventLevel.Verbose, code => code.Iadd().Ireturn()).Should().Equal("MethodStart Subject m (I)I 2", "VerifyStart", "VerifyStop", "MethodStop");
+        GetEvents(EventLevel.Verbose, code => code.Iadd().Ireturn()).Should().Equal("MethodStart Subject m (I)I 2", "AnalyzeStart", "AnalyzeStop", "MethodStop");
     }
 
 }

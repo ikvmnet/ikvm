@@ -3,7 +3,7 @@
 /// <summary>
 /// An instruction that several control flow paths can lead to. What is known there about the local variables and the operand stack,
 /// whichever path was taken, comes from <see cref="MethodAnalysis{TJvmType}"/>: the class file declares these types in a stack map frame
-/// (JVMS 4.7.4), or the verifier infers them (JVMS 4.10.2.2).
+/// (JVMS 4.7.4), or the analyzer infers them (JVMS 4.10.2.2).
 /// </summary>
 sealed class MergePoint
 {
@@ -61,12 +61,12 @@ sealed class MergePoint
     public bool IsUnreachable { get; set; }
 
     /// <summary>
-    /// Gets or sets whether the types have changed since the verifier has worked with them. This is the changed bit of JVMS 4.10.2.2.
+    /// Gets or sets whether the types have changed since the analyzer has worked with them. This is the changed bit of JVMS 4.10.2.2.
     /// </summary>
     public bool IsChanged { get; set; }
 
     /// <summary>
-    /// Gets or sets whether the verifier has already come here in its current pass over the code.
+    /// Gets or sets whether the analyzer has already come here in its current pass over the code.
     /// </summary>
     public bool IsVisited { get; set; }
 

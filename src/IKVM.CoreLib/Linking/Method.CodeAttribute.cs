@@ -74,7 +74,7 @@ partial class Method<TJvmLinkerSystem, TJvmType, TJvmMember, TJvmField, TJvmMeth
         }
         catch (Exception e) when (e is BytecodeVerificationException or MalformedAttributeException)
         {
-            // the verifier will find the same error, which only concerns the method
+            // the analyzer will find the same error, which only concerns the method
         }
     }
 

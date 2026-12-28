@@ -7,12 +7,12 @@ enum Assignability : byte
 {
 
     /// <summary>
-    /// The verifier has to refuse it.
+    /// The analyzer has to refuse it.
     /// </summary>
     NotAssignable,
 
     /// <summary>
-    /// The verifier accepts it without knowing that the value has the expected type. See
+    /// The analyzer accepts it without knowing that the value has the expected type. See
     /// <see cref="VerificationTypeSystem{TJvmVerifierSystem, TJvmType}.IsUnchecked"/>.
     /// </summary>
     Unchecked,

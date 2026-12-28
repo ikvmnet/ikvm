@@ -153,7 +153,7 @@ public class StackMapTableFormatTests : VerifierTestBase
     }
 
     /// <summary>
-    /// A tool has changed the code of a class file of Java 6 and left the frames as they were. Then the verifier infers the types, as HotSpot does.
+    /// A tool has changed the code of a class file of Java 6 and left the frames as they were. Then the analyzer infers the types, as HotSpot does.
     /// </summary>
     /// <param name="stackMapTable"></param>
     [TestMethod]

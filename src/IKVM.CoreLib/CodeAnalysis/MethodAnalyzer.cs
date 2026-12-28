@@ -35,7 +35,7 @@ namespace IKVM.CoreLib.CodeAnalysis;
 /// <typeparam name="TJvmMember">The common representation of JVM fields and methods.</typeparam>
 /// <typeparam name="TJvmField">The representation of a JVM field.</typeparam>
 /// <typeparam name="TJvmMethod">The representation of a JVM method.</typeparam>
-sealed partial class BytecodeVerifier<TJvmClassSystem, TJvmVerifierSystem, TJvmLinkerSystem, TJvmClass, TJvmClassMethod, TJvmType, TJvmMember, TJvmField, TJvmMethod> : IDisposable
+sealed partial class MethodAnalyzer<TJvmClassSystem, TJvmVerifierSystem, TJvmLinkerSystem, TJvmClass, TJvmClassMethod, TJvmType, TJvmMember, TJvmField, TJvmMethod> : IDisposable
     where TJvmClassSystem : struct, IJvmClassSystem<TJvmClass, TJvmClassMethod>
     where TJvmVerifierSystem : struct, IJvmVerifierSystem<TJvmType>
     where TJvmLinkerSystem : struct, IJvmLinkerSystem<TJvmType, TJvmMember, TJvmField, TJvmMethod>
@@ -168,7 +168,7 @@ sealed partial class BytecodeVerifier<TJvmClassSystem, TJvmVerifierSystem, TJvmL
     /// <param name="currentClass">Its class in the type system.</param>
     /// <param name="hostClass">The class that lends it its access rights, or nil if it doesn't come from Unsafe.defineAnonymousClass.</param>
     /// <param name="classFile">The same class file, which has been linked. It says which types, fields and methods its constants stand for.</param>
-    public BytecodeVerifier(TJvmClassSystem classSystem, TJvmVerifierSystem system, TJvmClass jvmClass, TJvmType currentClass, TJvmType? hostClass, ClassFile<TJvmLinkerSystem, TJvmType, TJvmMember, TJvmField, TJvmMethod> classFile)
+    public MethodAnalyzer(TJvmClassSystem classSystem, TJvmVerifierSystem system, TJvmClass jvmClass, TJvmType currentClass, TJvmType? hostClass, ClassFile<TJvmLinkerSystem, TJvmType, TJvmMember, TJvmField, TJvmMethod> classFile)
     {
         _classSystem = classSystem;
         _system = system;
@@ -211,7 +211,7 @@ sealed partial class BytecodeVerifier<TJvmClassSystem, TJvmVerifierSystem, TJvmL
     /// <returns></returns>
     /// <exception cref="MalformedAttributeException">The exception table or the StackMapTable attribute can't be read.</exception>
     /// <exception cref="BytecodeVerificationException">The code is wrong.</exception>
-    public MethodAnalysis<TJvmType> Verify(TJvmClassMethod method, TJvmType[] parameterTypes, TJvmType returnType)
+    public MethodAnalysis<TJvmType> Analyze(TJvmClassMethod method, TJvmType[] parameterTypes, TJvmType returnType)
     {
         _method = method;
         _parameterTypes = parameterTypes;
@@ -219,17 +219,17 @@ sealed partial class BytecodeVerifier<TJvmClassSystem, TJvmVerifierSystem, TJvmL
 
         // older class files have no stack map frames, which type checking needs
         if (_version < ClassFormatVersion.Java6)
-            return Verify(usesTypeChecking: false);
+            return Analyze(usesTypeChecking: false);
 
         try
         {
-            return Verify(usesTypeChecking: true);
+            return Analyze(usesTypeChecking: true);
         }
         catch (Exception e) when (_version < ClassFormatVersion.Java7 && e is BytecodeVerificationException or MalformedAttributeException { IsOutdated: true })
         {
             // Some tools that didn't know the frames of Java 6 yet left wrong ones behind when they changed a class file. For this version a
             // JVM may ignore them (JVMS 4.10).
-            return Verify(usesTypeChecking: false);
+            return Analyze(usesTypeChecking: false);
         }
     }
 
@@ -238,7 +238,7 @@ sealed partial class BytecodeVerifier<TJvmClassSystem, TJvmVerifierSystem, TJvmL
     /// </summary>
     /// <param name="usesTypeChecking">Whether the class file has to declare the types at all merge points.</param>
     /// <returns></returns>
-    MethodAnalysis<TJvmType> Verify(bool usesTypeChecking)
+    MethodAnalysis<TJvmType> Analyze(bool usesTypeChecking)
     {
         _maxLocals = _classSystem.GetMaxLocals(_method);
         _maxStack = _classSystem.GetMaxStack(_method);

@@ -136,7 +136,7 @@ static class Intrinsics
             'B' or 'Z' => helpers.arraycopy_primitive_1,
 
             // If the class of the components is final, every component fits. An array type is also final, but not its components.
-            // TODO once the verifier tracks actual types (i.e. it knows that a particular reference is the result of a "new" opcode) we can use
+            // TODO once the analyzer tracks actual types (i.e. it knows that a particular reference is the result of a "new" opcode) we can use
             // the fast version if the exact destination type is known
             _ when !arrayType.ElementTypeWrapper.IsArray && arrayType.ElementTypeWrapper.IsFinal => helpers.arraycopy_fast,
             _ => helpers.arraycopy,

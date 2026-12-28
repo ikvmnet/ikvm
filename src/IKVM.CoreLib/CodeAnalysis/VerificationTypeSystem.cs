@@ -288,7 +288,7 @@ sealed class VerificationTypeSystem<TJvmVerifierSystem, TJvmType>
     public TJvmType GetClass(in VerificationType<TJvmType> type) => type.Type!;
 
     /// <summary>
-    /// Gets whether a value may be an object of another type, because the verifier has only been told that it has this one. The JVM
+    /// Gets whether a value may be an object of another type, because the analyzer has only been told that it has this one. The JVM
     /// specification treats interfaces like Object (JVMS 4.10.1.2), and a class that can't be loaded can't be compared with another one.
     /// </summary>
     /// <param name="type"></param>
@@ -392,7 +392,7 @@ sealed class VerificationTypeSystem<TJvmVerifierSystem, TJvmType>
         if (_system.IsUnloadable(target))
             return true;
 
-        // the verifier doesn't look at interfaces, except that arrays only implement two of them
+        // the analyzer doesn't look at interfaces, except that arrays only implement two of them
         if (_system.IsInterface(target))
             return !IsArray(source) || _system.GetName(target) is "java.lang.Cloneable" or "java.io.Serializable";
 

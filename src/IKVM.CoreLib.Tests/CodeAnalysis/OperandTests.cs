@@ -107,7 +107,7 @@ public class OperandTests : VerifierTestBase
     /// <returns></returns>
     static bool CanTake(OpCode opCode, string type, string otherType) => type switch
     {
-        // the verifier treats an interface like java.lang.Object
+        // the analyzer treats an interface like java.lang.Object
         "Ljava/lang/Object;" or "LShape;" => otherType[0] is 'L' or '[',
 
         // an array of another type

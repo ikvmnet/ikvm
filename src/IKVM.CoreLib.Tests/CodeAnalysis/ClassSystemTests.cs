@@ -176,7 +176,7 @@ public class ClassSystemTests : BytecodeTestBase
     }
 
     /// <summary>
-    /// The verifier needs the classes that a stack map frame names. No class may be loaded while it works, so they are loaded when the class file is
+    /// The analyzer needs the classes that a stack map frame names. No class may be loaded while it works, so they are loaded when the class file is
     /// linked. A class that nothing needs isn't loaded at all.
     /// </summary>
     [TestMethod]

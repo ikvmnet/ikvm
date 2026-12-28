@@ -1,7 +1,7 @@
 ﻿namespace IKVM.CoreLib.CodeAnalysis;
 
 /// <summary>
-/// An operand that the verifier accepts for an instruction, although it may not have the type that the instruction expects. Whoever
+/// An operand that the analyzer accepts for an instruction, although it may not have the type that the instruction expects. Whoever
 /// executes the instruction has to convert it before: to the class with a cast that can fail, or from an int to a boolean, of which only
 /// the lowest bit counts (JVMS 6.5, bastore and putfield).
 /// </summary>

@@ -203,7 +203,7 @@ sealed class SubroutineInliner
             copy.SetResultIndex(index, resultIndex);
             _sourceIndexes.Add(index);
 
-            // a subroutine that calls itself gets no copies without end. The verifier refuses the call if it can be reached
+            // a subroutine that calls itself gets no copies without end. The analyzer refuses the call if it can be reached
             if (copy.Body.Contains(index) && _source[index].OpCode == OpCode.Jsr && _subroutines.TryGetValue(_source[index].BranchTarget, out var body) && !copy.IsIn(body))
                 return _calls[resultIndex] = new(copy, body);
         }

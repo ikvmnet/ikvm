@@ -5,7 +5,7 @@ using IKVM.CoreLib.Collections;
 namespace IKVM.CoreLib.CodeAnalysis;
 
 /// <summary>
-/// What the verifier has found out about a method whose code is correct, except for the types of its values. <see cref="MethodAnalysis{TJvmType}"/>
+/// What the analyzer has found out about a method whose code is correct, except for the types of its values. <see cref="MethodAnalysis{TJvmType}"/>
 /// has those, too.
 /// </summary>
 /// <remarks>

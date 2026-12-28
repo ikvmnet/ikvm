@@ -39,7 +39,7 @@ partial class MethodCompiler<TCompilerSystem, TCompilingClass, TJvmClassSystem, 
     #region Single values
 
     /// <summary>
-    /// Pops the topmost value of the operand stack into a CIL variable. Nothing is written if the value only exists for the verifier.
+    /// Pops the topmost value of the operand stack into a CIL variable. Nothing is written if the value only exists for the analyzer.
     /// </summary>
     /// <param name="type">The type of the value.</param>
     /// <param name="variable">The variable, or <see cref="CilVariable.None"/> if the value isn't needed any more.</param>

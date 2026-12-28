@@ -50,7 +50,7 @@ public class BranchTests : CompilerTestBase
     }
 
     /// <summary>
-    /// The verifier infers the types at the merge point.
+    /// The analyzer infers the types at the merge point.
     /// </summary>
     [TestMethod]
     public void MergeWithoutStackMapFrame()
