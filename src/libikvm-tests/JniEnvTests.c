@@ -2290,6 +2290,13 @@ JNIEXPORT void JNICALL Java_ikvm_tests_jni_JniEnvTests_objectArrayCovariance(JNI
     EXPECT_EXCEPTION("java/lang/ArrayStoreException");
 }
 
+JNIEXPORT jobject JNICALL Java_ikvm_tests_jni_JniEnvTests_cloneArray(JNIEnv* env, jobject self, jobject array)
+{
+    jmethodID clone = (*env)->GetMethodID(env, (*env)->GetObjectClass(env, array), "clone", "()Ljava/lang/Object;");
+    CHECK_R(clone != NULL, NULL);
+    return (*env)->CallObjectMethod(env, array, clone);
+}
+
 JNIEXPORT void JNICALL Java_ikvm_tests_jni_JniEnvTests_ghostInterfaceArrayStoreCheck(JNIEnv* env, jobject self)
 {
     // CharSequence is implemented by String only on the Java side, so an array of it needs its own store check

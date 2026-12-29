@@ -1045,6 +1045,23 @@ namespace IKVM.Tests.JNI
         [TestMethod]
         public void ObjectArrayCovariance() => Invoke("objectArrayCovariance");
 
+        /// <summary>
+        /// The clone has the class of the array, also if that is a ghost interface's, which .NET only knows as an array of objects.
+        /// </summary>
+        /// <param name="elementClass"></param>
+        [DataTestMethod]
+        [DataRow("java.lang.CharSequence")]
+        [DataRow("[Ljava.lang.CharSequence;")]
+        [DataRow("java.lang.Object")]
+        [DataRow("java.lang.String")]
+        public void CloneArray(string elementClass)
+        {
+            var array = java.lang.reflect.Array.newInstance(java.lang.Class.forName(elementClass), 1);
+            var clone = Invoke("cloneArray", array);
+            clone.Should().NotBeSameAs(array);
+            ClassOf(clone).Should().BeSameAs(ClassOf(array));
+        }
+
         [TestMethod]
         [Ignore("Arrays of a ghost interface such as CharSequence are object arrays, so they take any reference. Compiled Java code has the same limitation, which avoids a check on every object array store; see the newarray case in compiler.cs.")]
         public void GhostInterfaceArrayStoreCheck() => Invoke("ghostInterfaceArrayStoreCheck");
