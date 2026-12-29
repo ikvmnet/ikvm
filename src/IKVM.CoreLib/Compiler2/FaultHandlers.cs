@@ -11,7 +11,7 @@ namespace IKVM.CoreLib.Compiler2;
 /// </summary>
 /// <remarks>
 /// Three things are necessary: the instructions have to look like what Java compilers write for finally and synchronized, they must be
-/// protected by the same handlers as the try block that they belong to, because in .NET they stand directly after it, and only the athrow at
+/// protected by the same handlers as the try block that they belong to, because they are written directly after it, and only the athrow at
 /// the end may use the exception, because a fault handler doesn't have it. The last two can only be decided when there are try blocks.
 /// </remarks>
 static class FaultHandlers

@@ -1,7 +1,7 @@
 ﻿namespace IKVM.CoreLib.Tests.Compiler2.JavaClasses;
 
 /// <summary>
-/// A class with intrinsic methods. The type system knows something better for them if it knows the last argument.
+/// A class with intrinsic methods. The context of the tests replaces their calls if the last argument is a constant.
 /// </summary>
 public class Unsafe
 {

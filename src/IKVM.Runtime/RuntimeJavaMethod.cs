@@ -84,10 +84,10 @@ namespace IKVM.Runtime
         }
 
         /// <summary>
-        /// Writes what does the same as a call of the method, for the second compiler.
+        /// Writes the code that replaces a call of the method, if it is an intrinsic and there is any for these arguments. The second compiler uses this.
         /// </summary>
         /// <param name="context"></param>
-        /// <returns>Whether there is something better than the call.</returns>
+        /// <returns>Whether something has been written.</returns>
         internal virtual bool EmitIntrinsic(Compiler2.IntrinsicContext context)
         {
             return Compiler2.Intrinsics.Emit(context);

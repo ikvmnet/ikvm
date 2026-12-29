@@ -11,7 +11,7 @@ namespace IKVM.CoreLib.CodeAnalysis;
 /// <remarks>
 /// <para>
 /// All encodings of an operation have the same opcode here. iload_1 and wide iload are <see cref="OpCode.Iload"/>, goto_w is
-/// <see cref="OpCode.Goto"/>, and tableswitch is <see cref="OpCode.LookupSwitch"/>. Every instruction that pushes a constant is
+/// <see cref="OpCode.Goto"/>, and tableswitch is <see cref="OpCode.LookupSwitch"/>. Every instruction that pushes a constant other than null is
 /// <see cref="OpCode.Ldc"/>, for example iconst_1, sipush and ldc2_w. Instructions refer to each other by their index in
 /// <see cref="JvmCode"/>, not by their bytecode offset.
 /// </para>

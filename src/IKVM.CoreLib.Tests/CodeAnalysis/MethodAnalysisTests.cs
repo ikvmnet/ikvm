@@ -40,6 +40,27 @@ public class MethodAnalysisTests : VerifierTestBase
     }
 
     /// <summary>
+    /// The method <c>name</c> in the README of the code analysis. Its table shows these types and variables.
+    /// </summary>
+    [TestMethod]
+    public void ExampleInReadme()
+    {
+        var analysis = Verify("(Ljava/lang/Object;)Ljava/lang/String;", code =>
+        {
+            var end = code.DefineLabel();
+
+            code.Ldc(String("none")).Astore1();
+            code.Aload0().IfNull(end);
+            code.Aload0().InvokeVirtual(Method("java/lang/Object", "toString", "()Ljava/lang/String;")).Astore1();
+            code.MarkLabel(end).Aload1().Areturn();
+        });
+
+        GetStacks(analysis).Should().Equal("", "java.lang.String", "", "java.lang.Object", "", "java.lang.Object", "java.lang.String", "", "java.lang.String");
+        Enumerable.Range(0, analysis.Code.Count).Select(i => analysis[i].Variable.Number).Should().Equal(0, 2, 1, 0, 1, 0, 3, 2, 0);
+        analysis.GetVariable(new(2)).Should().Be(analysis.GetVariable(new(3)));
+    }
+
+    /// <summary>
     /// A constructor call initializes all references to the object.
     /// </summary>
     [TestMethod]

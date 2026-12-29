@@ -8,7 +8,7 @@ namespace IKVM.CoreLib.Compiler2;
 /// The order in which the instructions of a method are written, and where its try blocks begin and end.
 /// </summary>
 /// <remarks>
-/// The order is that of the Java code, with one exception: in .NET a handler has to stand directly after its try block. For a catch handler a
+/// The order is that of the Java code, with one exception: <c>ILGenerator</c> writes a handler directly after its try block. For a catch handler a
 /// few instructions are enough that hand the exception over. The instructions of a fault handler are copied after every block that needs
 /// them, and left out at their own place.
 /// </remarks>
@@ -30,8 +30,8 @@ sealed class MethodLayout<TJvmType>
     readonly bool[] _removedReleases;
 
     /// <summary>
-    /// For each merge point whether the evaluation stack has to be empty there, by its number. The array is empty if there is never a value on the
-    /// operand stack.
+    /// For each merge point whether the evaluation stack has to be empty there, by its number. The array is empty if there is no value on the operand
+    /// stack at any merge point.
     /// </summary>
     readonly bool[] _requiresEmptyStack;
 

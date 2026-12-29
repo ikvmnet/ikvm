@@ -176,20 +176,6 @@ interface IMethodAnalyzerContext<TJvmClassMethod, TJvmType, TJvmField, TJvmMetho
     TJvmType GetClass(int constantIndex);
 
     /// <summary>
-    /// Gets whether there is no field, because the value is the default of <typeparamref name="TJvmField"/>.
-    /// </summary>
-    /// <param name="field"></param>
-    /// <returns></returns>
-    bool IsNil([NotNullWhen(false)] TJvmField? field);
-
-    /// <summary>
-    /// Gets whether there is no method, because the value is the default of <typeparamref name="TJvmMethod"/>.
-    /// </summary>
-    /// <param name="method"></param>
-    /// <returns></returns>
-    bool IsNil([NotNullWhen(false)] TJvmMethod? method);
-
-    /// <summary>
     /// Gets the field that a constant names (JVMS 5.4.3.2).
     /// </summary>
     /// <param name="constantIndex"></param>
@@ -242,6 +228,20 @@ interface IMethodAnalyzerContext<TJvmClassMethod, TJvmType, TJvmField, TJvmMetho
     #endregion
 
     #region Fields and methods
+
+    /// <summary>
+    /// Gets whether there is no field, because the value is the default of <typeparamref name="TJvmField"/>.
+    /// </summary>
+    /// <param name="field"></param>
+    /// <returns></returns>
+    bool IsNil([NotNullWhen(false)] TJvmField? field);
+
+    /// <summary>
+    /// Gets whether there is no method, because the value is the default of <typeparamref name="TJvmMethod"/>.
+    /// </summary>
+    /// <param name="method"></param>
+    /// <returns></returns>
+    bool IsNil([NotNullWhen(false)] TJvmMethod? method);
 
     /// <summary>
     /// Gets the class that declares a field.

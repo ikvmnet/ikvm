@@ -7,6 +7,8 @@
 
 It knows neither `System.Reflection` nor `IKVM.Reflection`, and not even IKVM's own type system. All of that is behind type parameters and interfaces. So the same code compiles classes at run time and in `ikvmc`, and the unit tests can run it without either.
 
+The type parameters with `TJvm` stand for Java's types and members, those with `TClr` for .NET's. `TContext` answers the questions, `TCilGenerator` takes the CIL, and `TLabel` and `TLocal` are what that one has for a label and a local variable. Only the list of CIL instructions, `ILOpCode`, comes from `System.Reflection.Metadata`.
+
 It builds on [`CodeAnalysis`](../CodeAnalysis/README.md), which decodes and verifies a method. Read about that first.
 
 ## The four steps
@@ -29,7 +31,7 @@ _writer.Write(layout, method, il);
 
 Each step gets the result of the one before and makes a new one. Nobody changes a result after it has been handed out. Each result also leads to the ones before: `layout.Analysis.Code` is the code.
 
-One `MethodCompiler` compiles one method of a class after the other.
+One `MethodCompiler` compiles one method of a class after the other. In IKVM, `CompileMethodBody` in `src/IKVM.Runtime/RuntimeByteCodeJavaType.FinishContext.cs` calls it for each method when a class is written, or the first compiler instead. That is a good place for a first breakpoint.
 
 ## An example
 
@@ -60,7 +62,9 @@ static void run()
 | 6 | `athrow` | |
 | 7 | `return` | |
 
-The layout sees that the handler only cleans up. .NET has fault handlers for that, which throw the exception again by themselves. So the handler moves behind its try block, and the instructions that store, load and throw the exception are left out:
+The layout sees that the handler only cleans up. .NET has fault handlers for that, which throw the exception again by themselves. So the handler moves behind its try block, and the instructions that store, load and throw the exception are left out.
+
+The two numbers of an item are its first instruction and the one after its last: `Instructions 1-3` are 1 and 2. For the `goto` at 2 nothing is written, because its target comes next.
 
 | Layout item | CIL |
 |---|---|
@@ -84,22 +88,24 @@ An exception table and the try blocks of .NET are different things:
 | An entry protects any range of instructions. | Blocks are nested, or lie side by side. |
 | The code can branch into the middle of a range. | A block can only be entered at its beginning. |
 | The first entry that fits counts. | The innermost block that fits counts. |
-| A handler can be anywhere, and several ranges can share it. | A handler stands directly after its block. |
-| A handler is ordinary code, and can go on anywhere. | A handler is left with `leave`. |
+| A handler can be anywhere, and several ranges can share it. | `ILGenerator` writes a handler directly after its block. |
+| A handler is ordinary code, and can go on anywhere. | A catch handler is left with `leave`, a fault or finally handler with `endfinally`. |
 | The operand stack can have values where a range begins or ends. | The evaluation stack is empty where a block begins or ends. |
+
+The rules for .NET are in ECMA-335, I.12.4.2.
 
 `MethodLayout.Create` gets from one to the other. If the method has no exception table, as nine out of ten, most of this is skipped.
 
 1. `FaultHandlers.FindCandidates` finds the handlers that clean up and throw the same exception again.
 2. `TryBlocks.Create` makes nested blocks from the exception table (`TryBlockTree`). An entry becomes several blocks side by side if it overlaps with another one, or if something branches into its middle.
 3. `FaultHandlers.RemoveUnsuitable` takes out the handlers that can't stand after their block after all. If there are any, step 2 is done again without them.
-4. `SynchronizedBlocks.Find` finds the blocks of `synchronized` statements. They get a finally handler, which releases the lock on every way out. Java's own releases on the normal ways out are left out then.
+4. `SynchronizedBlocks.Find` finds the blocks of `synchronized` statements. They get a finally handler, which releases the lock on every way out. Java's own releases on the normal ways out are left out then. With a fault handler, a thread of .NET Framework that is aborted right after Java's own release would release the lock twice.
 5. `LayoutItems.TryCreate` puts everything in order.
 6. `EvaluationStack.FindEmptyMergePoints` says at which merge points the evaluation stack has to be empty.
 
 A catch handler stays where it is. After the try block there are only a few instructions, which store the exception in a variable and leave to the handler. The instructions of a fault handler are copied to every block that needs them.
 
-All of these are static methods that take data and return data. The lists that they need meanwhile are in `LayoutBuffers`, which is used again for the next method.
+All of these are static methods that take data and return data. Nearly all lists that they need meanwhile are in `LayoutBuffers`, which is used again for the next method.
 
 ## Step 4: the writer
 
@@ -107,13 +113,15 @@ All of these are static methods that take data and return data. The lists that t
 
 ### The two stacks
 
-Values stay on the evaluation stack of .NET as they are on Java's operand stack. There are three exceptions:
+Values stay on the evaluation stack of .NET as they are on Java's operand stack, as far as that is possible. The most important exceptions:
 
 - An object whose constructor hasn't been called yet isn't there, because .NET creates it with the constructor call.
 - At some merge points the evaluation stack has to be empty: at the border of a try block, and where a branch leads backwards. Each value gets there in a CIL variable: it is stored before the branch and loaded again after the label.
 - .NET can only convert the topmost value. If an operand further down needs a cast, everything above it is popped into local variables first and pushed again afterwards (`Spill` and `Reload`).
+- .NET has nothing like `swap`, `dup_x1` or a `dup2` of two values. The values are popped into local variables and pushed again in the new order (`RearrangeStack`), for example for `a[i]++`.
+- Sometimes something has to be below values that are already there: a delegate below the arguments of an `invokedynamic`, or the array with the lengths for `multianewarray`. Then these values wait in local variables as well.
 
-A CIL variable becomes an argument of the .NET method if it is a parameter, and otherwise a local variable. Variables that come from the same local variable of the Java code and have the same type share one.
+The CIL variable of a parameter stays an argument of the .NET method, unless its value has to be converted first (see below), or the code stores something of another type in it. Every other one becomes a local variable. Variables that come from the same local variable of the Java code and have the same type share one.
 
 ### The two forms of a value
 
@@ -133,9 +141,9 @@ Some values look different in a field, a parameter or a result than on the stack
 | `new` creates an object, and the constructor is called later. | `newobj` does both at the constructor call. Then the object is put wherever the Java code already has a reference to it. | `Objects` |
 | Java only finds out when an instruction is executed that a field or a method is missing or private. | The CIL throws that error in the same place (`LinkageError`), and `ikvmc` warns about it. | `LinkageErrors` |
 | A class may only be there when the program runs. | The first time, a stub looks for the member and keeps a delegate for it. | `DynamicBinding` |
-| `invokedynamic` | The call goes through a delegate in a static field. At first that is a stub, which calls the bootstrap method. | `CallSites` |
+| `invokedynamic` | Most lambda expressions become a class of their own, which the context writes (`EmitLambdaMetafactory`). Every other call goes through a delegate in a static field. At first that is a stub, which calls the bootstrap method. | `CallSites` |
 | Some exceptions of .NET stand for exceptions of Java. | They are mapped when they are caught, and mapped back when they are thrown. | `Exceptions` |
-| The JIT can drop a method from stack traces, if its last instruction is a call. | A `nop` or a `leave` stands between the call and `ret`. | `Returns` |
+| The JIT can drop a method from stack traces, if its last instruction is a call. | A `leave` stands between the call and `ret`, or a `nop` if the method has a result. The JIT of .NET Framework overlooks a `nop`, so there it is `ldnull` and `pop`. | `Returns` |
 | .NET may finalize an object while its constructor is still running. | If the class has a finalizer, `GC.KeepAlive` stands at every exit and in every loop of the constructor. | `Branches` |
 | Division, shifts, conversions and comparisons have different corner cases. | A few more instructions. | `Arithmetic`, and `CilGenerator` |
 
@@ -150,7 +158,9 @@ case [{ OpCode: OpCode.Baload }, { Int32Constant: byte.MaxValue }, { OpCode: OpC
     return 3;
 ```
 
-Nothing may lead into the middle of a pattern, and all of its instructions have to be on the same line of the source, so that a stack trace has the right one.
+`BeginsPattern` has to name the first opcode of each pattern, or else nobody looks for it. A pattern can have up to four instructions (`MaxPatternLength`).
+
+Nothing else may lead into the middle of a pattern, and all of its instructions have to be on the same line of the source, so that a stack trace has the right one. Only a condition that just decides between 0 and 1 can have several lines (`PushesBoolean`), because nothing in it can throw.
 
 ## Where the CIL goes
 
@@ -208,7 +218,7 @@ They are in `src/IKVM.CoreLib.Tests/Compiler2`.
 - Those that begin with `Isolated` run one part alone. In `IsolatedWriterTests`, for example, a .NET type is only a name and a label only a number.
 - `src/IKVM.Tests/Runtime/Compiler2*.cs` run compiled Java classes in the real runtime with this compiler.
 
-To compare it with the first compiler, compile a library with `ikvmc`, once with `-compiler2` and once without.
+To see the CIL of a method, compile its class with `ikvmc -compiler2` and open the DLL in ILSpy or `ildasm`. Without the option you get the CIL of the first compiler, to compare it with.
 
 ## The files
 

@@ -8,7 +8,7 @@ readonly record struct RuntimeJvmType(RuntimeJavaType JavaType)
 {
 
     /// <summary>
-    /// The type in the type system of the runtime.
+    /// The type in the type system of the runtime, or null if the handle is nil.
     /// </summary>
     public readonly RuntimeJavaType JavaType = JavaType;
 

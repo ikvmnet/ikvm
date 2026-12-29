@@ -4,7 +4,7 @@
 /// What the analyzer has found out about an instruction, except for the types.
 /// </summary>
 /// <remarks>
-/// The type with the same name in IKVM.CoreLib.Verification belongs to MethodVerifier, which the existing compiler uses.
+/// The type with the same name in IKVM.CoreLib.Verification belongs to MethodVerifier, which the first compiler uses.
 /// </remarks>
 struct InstructionState
 {

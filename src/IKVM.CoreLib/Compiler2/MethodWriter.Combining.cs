@@ -10,7 +10,8 @@ namespace IKVM.CoreLib.Compiler2;
 /// <para>
 /// Instruction combining, as compiler books call it: writes a few instructions of the Java code as one if .NET has something better for all
 /// of them together. Only instructions are combined that are always executed one after the other and belong to the same line of the source. If
-/// one of them throws, the stack trace has the right line.
+/// one of them throws, the stack trace has the right line. A condition that only decides between 0 and 1 can have several lines, because nothing in it
+/// can throw.
 /// </para>
 /// </remarks>
 partial class MethodWriter<TContext, TCilGenerator, TJvmClassMethod, TJvmType, TJvmField, TJvmMethod, TClrType, TClrField, TClrMethod, TLabel, TLocal>
@@ -52,6 +53,9 @@ partial class MethodWriter<TContext, TCilGenerator, TJvmClassMethod, TJvmType, T
     /// <summary>
     /// Writes the instructions from an index on, if they match a pattern.
     /// </summary>
+    /// <remarks>
+    /// <see cref="BeginsPattern"/> has to know the opcode of the first instruction of each pattern. Otherwise the pattern is never tried.
+    /// </remarks>
     /// <param name="index"></param>
     /// <param name="end">The index after the last instruction that a pattern may look at.</param>
     /// <returns>How many instructions have been written, or 0 if there is no pattern for them.</returns>

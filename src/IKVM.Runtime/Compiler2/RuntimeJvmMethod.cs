@@ -8,7 +8,7 @@ readonly record struct RuntimeJvmMethod(RuntimeJavaMethod JavaMethod)
 {
 
     /// <summary>
-    /// The method in the type system of the runtime.
+    /// The method in the type system of the runtime, or null if the handle is nil.
     /// </summary>
     public readonly RuntimeJavaMethod JavaMethod = JavaMethod;
 

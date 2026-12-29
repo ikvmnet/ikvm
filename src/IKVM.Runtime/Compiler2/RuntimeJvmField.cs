@@ -8,7 +8,7 @@ readonly record struct RuntimeJvmField(RuntimeJavaField JavaField)
 {
 
     /// <summary>
-    /// The field in the type system of the runtime.
+    /// The field in the type system of the runtime, or null if the handle is nil.
     /// </summary>
     public readonly RuntimeJavaField JavaField = JavaField;
 

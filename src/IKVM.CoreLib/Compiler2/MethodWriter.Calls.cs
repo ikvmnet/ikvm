@@ -156,7 +156,7 @@ partial class MethodWriter<TContext, TCilGenerator, TJvmClassMethod, TJvmType, T
     }
 
     /// <summary>
-    /// Writes the instruction that calls a method, with what brings its result into the form that Java code works with.
+    /// Writes the call of a method, and the conversion of its result to the form that Java code works with.
     /// </summary>
     /// <param name="method"></param>
     /// <param name="isVirtual">Whether the call throws an exception if the object is null.</param>
@@ -181,7 +181,7 @@ partial class MethodWriter<TContext, TCilGenerator, TJvmClassMethod, TJvmType, T
     bool IsDeclaredByObject(TJvmMethod method) => _context.IsSameType(_context.GetDeclaringType(method), _context.TypeOfJavaLangObject);
 
     /// <summary>
-    /// Gets what brings an object into the form that the methods of a type expect. Those of a value type need its address.
+    /// Gets the conversion of the object that a method of a type is called on. The methods of a value type need the address of the value.
     /// </summary>
     /// <param name="declaringType"></param>
     /// <returns></returns>

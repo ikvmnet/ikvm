@@ -10,7 +10,7 @@ using Microsoft.VisualStudio.TestTools.UnitTesting;
 namespace IKVM.CoreLib.Tests.Compiler2;
 
 /// <summary>
-/// Calls that are replaced by something better.
+/// Calls of intrinsic methods, which are replaced by other code.
 /// </summary>
 [TestClass]
 public class IntrinsicTests : CompilerTestBase
@@ -241,7 +241,7 @@ public class IntrinsicTests : CompilerTestBase
     }
 
     /// <summary>
-    /// There can be something better for a call if an argument is a constant.
+    /// Some calls can only be replaced if an argument is a constant.
     /// </summary>
     [TestMethod]
     public void CallWithConstant()

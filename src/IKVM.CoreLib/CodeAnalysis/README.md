@@ -2,7 +2,7 @@
 
 `IKVM.CoreLib.CodeAnalysis` turns the bytecode of a Java method into something that a compiler can work with. It decodes the `Code` attribute, verifies it by the rules of the JVM specification, and returns what it has found out on the way: the type of every value, which instructions can be executed, and which variables the same method needs in .NET.
 
-It writes no CIL, loads no class, and doesn't know IKVM's type system. What it wants to know about a type, a field or a constant, it asks an interface that the caller implements. The only user today is the second compiler in [`Compiler2`](../Compiler2/README.md).
+It writes no CIL, loads no class, and doesn't know IKVM's type system. What it wants to know about a type, a field or a constant, it asks an interface that the caller implements. Its user is the second compiler in [`Compiler2`](../Compiler2/README.md). Only `InstructionReader` and `StackMapFrameReader` have another one: the code that reads class files, see [What it asks](#what-it-asks).
 
 "JVMS" is The Java Virtual Machine Specification, in the edition for the latest JDK. Where the editions differ, that one counts, and the version of the class file decides which of its rules apply.
 
@@ -12,6 +12,8 @@ It writes no CIL, loads no class, and doesn't know IKVM's type system. What it w
 JvmCode code = decoder.Decode(method);
 MethodAnalysis<TJvmType> analysis = analyzer.Analyze(code, method);
 ```
+
+`method` is whatever the caller uses to name a method. The decoder and the analyzer only pass it on when they ask something about it.
 
 | Step | Goes in | Comes out |
 |---|---|---|
@@ -52,19 +54,19 @@ Variable 1 is the parameter. Each of the two stores into local variable 1 made a
 
 `InstructionReader` goes through the bytes, from one instruction to the next. `BytecodeDecoder` checks each instruction and adds it to a `JvmCodeBuilder`, which makes the `JvmCode`.
 
-**There is one form for each operation.** Class files have several encodings for most of them. `JvmInstruction` has one:
+**There is one form for each operation.** Class files have several encodings for some of them. `JvmInstruction` has one:
 
 - `iload_1`, `iload 1` and `wide iload 1` are all `Iload` with the local variable 1.
 - `goto_w` is `Goto`, and `tableswitch` is `LookupSwitch`.
-- Whatever pushes a constant is `Ldc`: `iconst_1`, `sipush` and `ldc2_w` too. The value of a number is in the instruction. A string, a class or a method handle is only named by its index in the constant pool.
+- Whatever pushes a constant other than null is `Ldc`: `iconst_1`, `sipush` and `ldc2_w` too. The value of a number is in the instruction. A string, a class or a method handle is only named by its index in the constant pool.
 
 What the operands of an instruction mean depends on its opcode. So they are only reachable through properties that say it, such as `LocalIndex`, `BranchTarget`, `ConstantIndex` and `Int32Constant`.
 
-**An instruction is named by its index.** Branches, the exception table and all results use the index in `JvmCode`, which is an `int`. The position in the bytes (`pc` in the specification) is a type of its own, `BytecodeOffset`, so that nobody mixes up the two. It is still needed for error messages, for the line numbers and for the stack map frames. After the last instruction there is one more entry that stands for the end of the code.
+**An instruction is named by its index.** Branches, the exception table and the results use the index in `JvmCode`, which is an `int`. The position in the bytes (`pc` in the specification) is a type of its own, `BytecodeOffset`, so that nobody mixes up the two. It is still needed for error messages, for the line numbers, for the stack map frames and for the scopes of the variables. After the last instruction there is one more entry that stands for the end of the code.
 
 **The static constraints are checked here** (JVMS 4.9.1). They hold for every instruction, even for one that can never be executed: the opcode exists, all operands are there, a local variable is below `max_locals`, a constant has the right kind, a branch leads to the beginning of an instruction.
 
-**Every call of a subroutine gets a copy.** Up to Java 5, `javac` wrote the code of a finally block once, as a subroutine: `jsr` calls it and `ret` returns. Class files since Java 7 must not do that any more, and .NET has nothing like it. `Subroutines` puts a copy of the subroutine after each `jsr` that calls it. All instructions that can't be reached without calling it belong to the subroutine. If it can't return, it isn't copied, because the call is no more than a branch then. Afterwards every `ret` returns to exactly one instruction, and the analyzer can treat both like a `goto`.
+**Every call of a subroutine gets a copy.** In old class files, the code of a finally block can be there once, as a subroutine: `jsr` calls it and `ret` returns. Class files since Java 7 must not do that any more, and .NET has nothing like it. `Subroutines` puts a copy of the subroutine after each `jsr` that calls it. All instructions that can't be reached without calling it belong to the subroutine. If it can't return, it isn't copied, because the call is no more than a branch then. Afterwards every `ret` returns to exactly one instruction, and the analyzer can treat both like a `goto`.
 
 ## Step 2: analyzing
 
@@ -72,11 +74,11 @@ What the operands of an instruction mean depends on its opcode. So they are only
 
 The analyzer goes through the instructions once, from the first one to the last, and carries the type state with it: what each local variable holds, and what is on the operand stack. For each instruction it checks that the operands have the right types, and changes the type state as the specification says (JVMS 6.5). For most opcodes a table says what they pop and push (`InstructionSignature`). The others are in the parts of `MethodAnalyzer`, one file for each topic.
 
-An instruction that can throw also leads to the exception handlers around it. So the local variables are merged into the handlers whenever they have changed.
+Every instruction that the exception table covers also leads to the handler, whether it can throw or not (JVMS 4.10.1.6 and 4.10.2.2). So the local variables are merged into the handlers where a range begins, and whenever they have changed.
 
 ### Merge points
 
-An instruction that several paths can lead to is a merge point. The type state of each path is merged into it, and the walk goes on with what is true for all of them.
+Every instruction that a branch or an exception leads to is a merge point, because paths can meet there. If the class file has stack map frames, it is every instruction with a frame. The type state of each path is merged into it, and the walk goes on with what is true for all of them.
 
 A branch backwards leads to a merge point that the walk has already passed. If it changes a type there, everything after that point was checked with the wrong type. Then the analyzer first finds the final types of all merge points (`VerifyUntilStable`, the algorithm of JVMS 4.10.2.2), and does the walk again. That is rare.
 
@@ -100,7 +102,9 @@ If the class is compiled with debugging information, all variables that belong t
 
 ### Types that aren't certain
 
-A class that can't be loaded is no error here. It has a type like every other class, but it can't be compared with others. The specification also demands that an interface is treated like `Object`, so an object of any class can arrive where an interface is expected (JVMS 4.10.1.2). In both cases the analyzer accepts the value, marks its type as `IsUnchecked`, and adds an `OperandConversion` to the instruction that needs more. Whoever compiles the instruction has to put a cast there.
+A class that can't be loaded is no error here. It has a type like every other class, but it can't be compared with others. The specification also demands that an interface is treated like `Object`, so an object of any class can arrive where an interface is expected (JVMS 4.10.1.2). In both cases the analyzer accepts the value, and adds an `OperandConversion` to the instruction that needs more. Whoever compiles the instruction has to put a cast there. If the value arrives at a merge point where another type is known, that type is marked as `IsUnchecked`, and the instruction that uses it later gets the conversion.
+
+An `int` that is used as a `boolean` gets a conversion, too, because only its lowest bit counts (JVMS 6.5, `bastore`).
 
 ### New objects
 
@@ -111,20 +115,20 @@ Between `new` and the call of its constructor, an object is `Uninitialized`, and
 Some instructions won't be executed as they are in the class file. The analyzer replaces them in a new `JvmCode`, which is the one in the result. The code that it was given stays as it is.
 
 - `jsr` and `ret` become `goto`.
-- If the class is compiled without assertions, a `goto` skips each of them (`Assertions`).
+- If the class is compiled without assertions, a `goto` skips each of them, and `nop`s take the place of the instructions that initialize `$assertionsDisabled` (`Assertions`).
 
 ## The result
 
 | Question | Answer in `MethodAnalysis` |
 |---|---|
-| Can instruction `i` be executed at all? | `analysis[i].IsReachable` |
+| Can instruction `i` be executed? | `analysis[i].IsReachable`. It is also true for code that nothing leads to, if a stack map frame stands there. |
 | What is on the operand stack before it, and after it? | `GetIncomingStack(i)`, `GetOutgoingStack(i)` |
 | Which instruction has pushed a value? | `GetProducer(entry)` |
-| Which operands need a cast? | `GetConversions(i)` |
+| Which operands have to be converted? | `GetConversions(i)` |
 | Which CIL variable does it use, and what is in there? | `analysis[i].Variable`, `GetVariable(variable)` |
 | Does an instruction load the variable? | `GetLoadCount(variable)` |
-| Do several paths lead to the instruction? | `analysis[i].MergePointNumber`, `GetMergePoint(i)`, `GetStackValues(mergePoint)` |
-| Can it be executed more than once in a call? | `IsExecutedOnce(i)` |
+| Does something else than the instruction before lead to it? | `analysis[i].MergePointNumber`, `GetMergePoint(i)`, `GetStackValues(mergePoint)` |
+| Is it certain that it isn't executed twice in a call? | `IsExecutedOnce(i)`, which is only true before the first merge point |
 | What are the variables called in the source, and where? | `Scopes` |
 
 Only ask about instructions that can be executed. For the others there is nothing to know.
@@ -145,7 +149,7 @@ The types behind the type parameters `TJvmType`, `TJvmField`, `TJvmMethod` and `
 
 A handle or a context can be a struct or a class. For structs, .NET compiles a version of its own of all this code, in which the questions are ordinary calls that can be inlined. With classes each question is a call through the interface. IKVM uses structs. The unit tests use both.
 
-**Nothing here may load a class.** That can execute Java code, which may need the very class that is being compiled. So everything that the code refers to has to be loaded before, and an answer must not load anything either.
+**Nothing here may load a class.** That can execute Java code, which may need the very class that is being compiled. So everything is loaded before. When a class file is read for this compiler, `MarkCodeConstants` (`src/IKVM.CoreLib/Linking/Method.CodeAttribute.cs`) goes through the instructions and the stack map frames, and marks the constants that they name. `ClassFile.Link` then loads what these stand for. An answer must not load anything either.
 
 ## Errors
 
@@ -184,6 +188,9 @@ var code = new TestCode()
 
 using var analyzer = new MethodAnalyzer<FakeAnalyzerContext, FakeClassMethod, FakeType, FakeField, FakeMethod>(new(tables, ClassFormatVersion.Java5));
 var analysis = analyzer.Analyze(code, new() { ReturnType = a });
+
+// the constructor has been called, so areturn gets an A
+analysis.GetIncomingStack(3).Top.Type.Type.Should().Be(a);
 ```
 
 The tests are in `src/IKVM.CoreLib.Tests/CodeAnalysis`. Those whose names begin with `Isolated` run one part alone, like this one. The others work with real class files.
@@ -206,6 +213,6 @@ The tests are in `src/IKVM.CoreLib.Tests/CodeAnalysis`. Those whose names begin 
 | What it asks | `IBytecodeDecoderContext`, `IVerificationTypeSystemContext`, `IMethodAnalyzerContext` |
 | Errors | `BytecodeVerificationException`, `MalformedAttributeException` |
 
-To get into the code, read `MethodAnalyzer.cs` from `Analyze` on. Then `VerifyInstruction` and `MergeInto` in `MethodAnalyzer.MergePoints.cs` are the center of everything.
+To get into the code, read `MethodAnalyzer.cs` from `Analyze` to `VerifyInstruction`, and then `MergeInto` in `MethodAnalyzer.MergePoints.cs`. These are the center of everything.
 
 `IKVM.CoreLib.Verification` has some types with the same names. They belong to `MethodVerifier`, which the first compiler uses, and have nothing to do with these.

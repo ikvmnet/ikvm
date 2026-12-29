@@ -15,7 +15,7 @@ namespace IKVM.CoreLib.CodeAnalysis;
 /// </para>
 /// <para>
 /// What stands for a method, a type or a member is an opaque handle: only the context looks into it. So nobody else compares a handle with null either. If
-/// there is nothing behind it, it is nil, which is the default value, and the context says so.
+/// there is nothing behind it, it is nil. That is the default value, and <c>IsNil</c> of the context tells whether a handle is nil.
 /// </para>
 /// <para>
 /// The context and the handles can be structs or classes. For structs the JIT compiles code of its own, in which the calls are bound statically and can be

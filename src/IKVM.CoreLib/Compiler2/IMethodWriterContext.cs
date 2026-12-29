@@ -449,8 +449,12 @@ interface IMethodWriterContext<TCilGenerator, TJvmClassMethod, TJvmType, TJvmFie
     bool IsMapUnsafeException(TJvmType type);
 
     /// <summary>
-    /// Gets a method of a class by its name.
+    /// Gets a method of a class by its name, so that it can be called. The classes that its descriptor names can be loaded for that.
     /// </summary>
+    /// <remarks>
+    /// A class loader can execute Java code to load a class. So this is only for the classes of the class library and of .NET. For all others there is
+    /// <see cref="FindDeclaringType"/>.
+    /// </remarks>
     /// <param name="type"></param>
     /// <param name="name"></param>
     /// <param name="descriptor">The descriptor with dots instead of slashes.</param>

@@ -41,12 +41,12 @@ sealed class LayoutBuffers : IDisposable
     public ArrayBuilder<ProtectedRange> ActiveRanges { get; } = new();
 
     /// <summary>
-    /// Gets a list for those of these ranges whose handler can be executed.
+    /// Gets a list for the ranges that cover the same instruction, without those whose handler is never executed because an inner range has the same one.
     /// </summary>
     public ArrayBuilder<ProtectedRange> VisibleRanges { get; } = new();
 
     /// <summary>
-    /// Gets a set for the handlers of these ranges.
+    /// Gets a set for the handlers of the ranges that cover the same instruction, to find the ranges that have the same one.
     /// </summary>
     public HashSet<(int Handler, int CatchType)> VisibleHandlers { get; } = [];
 

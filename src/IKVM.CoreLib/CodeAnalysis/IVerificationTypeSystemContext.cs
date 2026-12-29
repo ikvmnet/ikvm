@@ -8,7 +8,8 @@ namespace IKVM.CoreLib.CodeAnalysis;
 /// <remarks>
 /// <para>
 /// A class that can't be loaded has a type like every other one. Only its name is known, so nothing else but <see cref="GetKind"/>,
-/// <see cref="IsSameType"/>, <see cref="GetName"/>, <see cref="GetDescriptor"/> and <see cref="IsUnloadable"/> is asked about it.
+/// <see cref="IsPrimitive"/>, <see cref="IsSameType"/>, <see cref="GetName"/>, <see cref="GetDescriptor"/> and <see cref="IsUnloadable"/> is asked about
+/// it, and whether another class names it as its interface (<see cref="NamesInterface"/>).
 /// </para>
 /// <para>
 /// See <see cref="IBytecodeDecoderContext{TJvmClassMethod}"/> for how to implement a context.
