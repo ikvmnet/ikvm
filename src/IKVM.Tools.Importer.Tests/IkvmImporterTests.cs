@@ -393,6 +393,7 @@ namespace IKVM.Tools.Importer.Tests
         [DataRow("-warnaserror:0105,0101")]
         [DataRow("-warnaserror IKVM0101")]
         [DataRow("-warnaserror ,NU1605,IKVM0101")]
+        [DataRow("-warnaserror nullable,IKVM0101")]
         public async Task WarnAsErrorReportsWarningAsError(string options)
         {
             var j = WriteJarWithTruncatedClass();
@@ -407,6 +408,8 @@ namespace IKVM.Tools.Importer.Tests
         [DataRow("")]
         [DataRow("-warnaserror:IKVM0105")]
         [DataRow("-warnaserror ,NU1605")]
+        [DataRow("-warnaserror nullable")]
+        [DataRow("-warnaserror:nullable,AVLN:0005,MY-001")]
         [DataRow("-nowarn:IKVM0101 -warnaserror")]
         public async Task WarnAsErrorLeavesOtherWarningsAlone(string options)
         {
@@ -416,6 +419,16 @@ namespace IKVM.Tools.Importer.Tests
             ret.Should().Be(0);
             ReadDiagnosticLevels(j).Should().NotContain(i => i.Level == "error");
             File.Exists(Path.ChangeExtension(j, ".dll")).Should().BeTrue();
+        }
+
+        [TestMethod]
+        public async Task WarnAsErrorListCanHaveSpaces()
+        {
+            var j = WriteJarWithTruncatedClass();
+
+            var (ret, _) = await ImportWithDiagnosticsAsync(j, "-warnaserror", "CS8600; IKVM0101");
+            ret.Should().Be(1);
+            ReadDiagnosticLevels(j).Should().ContainSingle(i => i.Id == 101).Which.Level.Should().Be("error");
         }
 
         [TestMethod]
@@ -431,7 +444,9 @@ namespace IKVM.Tools.Importer.Tests
         }
 
         [TestMethod]
-        public async Task WarnAsErrorDoesNotTakeInputFile()
+        [DataRow("-warnaserror")]
+        [DataRow("-warnaserror:nullable -warnaserror")]
+        public async Task WarnAsErrorDoesNotTakeInputFile(string options)
         {
             var j = WriteJar(new() { ["test/A.class"] = BuildClass(52, "test/A") });
             var truncated = WriteJarWithTruncatedClass();
@@ -440,7 +455,7 @@ namespace IKVM.Tools.Importer.Tests
             File.WriteAllText(Path.ChangeExtension(j, ".log"), "");
 
             // the jar used to be taken as the value of the option and left out of the assembly without a word
-            var (ret, _) = await ImportWithDiagnosticsAsync(j, "-warnaserror", truncated);
+            var (ret, _) = await ImportWithDiagnosticsAsync(j, [.. options.Split(' '), truncated]);
             ret.Should().Be(1);
             File.Exists(Path.ChangeExtension(j, ".dll")).Should().BeFalse();
         }
