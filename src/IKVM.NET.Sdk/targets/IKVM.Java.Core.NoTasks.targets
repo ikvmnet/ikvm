@@ -263,9 +263,10 @@ Value = b.ToString();
             <_IkvmCompilerArgs Include="-debug $(DebugType)" Condition=" '$(DebugType)' != 'none' " />
             <_IkvmCompilerArgs Include="-deterministic" Condition=" '$(Deterministic)' != 'false' " />
             <_IkvmCompilerArgs Include="-deterministic:false" Condition=" '$(Deterministic)' == 'false' " />
-            <_IkvmCompilerArgs Include="-nowarn $(NoWarn.Replace(';', ','))" Condition=" '$(NoWarn)' != '' " />
+            <!-- the lists of warnings can have spaces and line breaks between their entries, but the value of an option can't -->
+            <_IkvmCompilerArgs Include="-nowarn $([System.Text.RegularExpressions.Regex]::Replace('$(NoWarn)', '[;,\s]+', ','))" Condition=" '$(NoWarn)' != '' " />
             <_IkvmCompilerArgs Include="-warnaserror" Condition=" '$(TreatWarningsAsErrors)' == 'true' " />
-            <_IkvmCompilerArgs Include="-warnaserror $(WarningsAsErrors.Replace(';', ','))" Condition=" '$(TreatWarningsAsErrors)' != 'true' And '$(WarningsAsErrors)' != '' " />
+            <_IkvmCompilerArgs Include="-warnaserror $([System.Text.RegularExpressions.Regex]::Replace('$(WarningsAsErrors)', '[;,\s]+', ','))" Condition=" '$(TreatWarningsAsErrors)' != 'true' And '$(WarningsAsErrors)' != '' " />
             <_IkvmCompilerArgs Include="-assembly $(AssemblyName)" />
             <_IkvmCompilerArgs Include="-version $(AssemblyVersion)" />
             <_IkvmCompilerArgs Include="-runtime &quot;$(IkvmRuntimeAssembly)&quot;" />
