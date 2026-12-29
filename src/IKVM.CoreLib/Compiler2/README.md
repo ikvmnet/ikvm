@@ -112,7 +112,7 @@ A fault handler is executed before the runtime has seen the exception, and while
 - In a stack trace, the method has the line that threw, not the one in the handler.
 - If a handler calls its own method, and that throws again, and so on, the stack overflows after about a hundred levels. That ends the process.
 
-The `finally` blocks of the first compiler behave in the same way.
+The `finally` blocks of the first compiler behave in the same way, except for those inside of another `try` statement. For them it writes catch handlers, and each one catches the exception and throws it again. That takes 2 to 3 µs every time. A fault handler takes next to nothing.
 
 All of these are static methods that take data and return data. Nearly all lists that they need meanwhile are in `LayoutBuffers`, which is used again for the next method.
 
