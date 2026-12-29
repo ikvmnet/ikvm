@@ -22,6 +22,7 @@
   
 */
 using System.Collections.Generic;
+using System.Reflection;
 using System.Reflection.Metadata;
 using System.Reflection.Metadata.Ecma335;
 
@@ -68,7 +69,7 @@ namespace IKVM.Reflection.Reader
         public override int GetHashCode() => _declaringType.GetHashCode() * 123 + MetadataTokens.GetRowNumber(_handle);
 
         /// <inheritdoc />
-        public override EventAttributes Attributes => (EventAttributes)_definition.Attributes;
+        public override EventAttributes Attributes => _definition.Attributes;
 
         /// <inheritdoc />
         public override MethodInfo GetAddMethod(bool nonPublic) => Accessor(_definition.GetAccessors().Adder, nonPublic);

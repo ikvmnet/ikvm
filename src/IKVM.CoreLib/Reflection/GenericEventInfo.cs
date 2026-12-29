@@ -21,6 +21,8 @@
   jeroen@frijters.net
   
 */
+using System.Reflection;
+
 namespace IKVM.Reflection
 {
 

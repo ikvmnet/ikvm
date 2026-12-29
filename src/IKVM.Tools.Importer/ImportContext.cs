@@ -40,6 +40,8 @@ using IKVM.Tools.Core.Diagnostics;
 
 using Microsoft.Extensions.DependencyInjection;
 
+using PortableExecutableKinds = System.Reflection.PortableExecutableKinds;
+
 namespace IKVM.Tools.Importer
 {
 
