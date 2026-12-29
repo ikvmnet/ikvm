@@ -74,7 +74,6 @@ static class UnsafeIntrinsics
     /// <returns>Whether there is any for these arguments.</returns>
     internal static bool Emit(IntrinsicContext context) => context.Method.Name switch
     {
-        "ensureClassInitialized" => EmitEnsureClassInitialized(context),
         "getObject" or "getObjectVolatile" => EmitGetObject(context),
         "putObject" or "putOrderedObject" => EmitPutObject(context, isVolatile: false),
         "putObjectVolatile" => EmitPutObject(context, isVolatile: true),
@@ -85,22 +84,6 @@ static class UnsafeIntrinsics
         "getAndAddInt" => EmitGetAndAddInt(context),
         _ => false,
     };
-
-    /// <summary>
-    /// Replaces ensureClassInitialized by running the static initializer, if the class is a constant.
-    /// </summary>
-    /// <param name="context"></param>
-    /// <returns></returns>
-    static bool EmitEnsureClassInitialized(IntrinsicContext context)
-    {
-        if (context.GetClassConstant(TargetArgument) is not { IsUnloadable: false } type)
-            return false;
-
-        context.Emitter.Emit(OpCodes.Pop);
-        context.Emitter.EmitNullCheck();
-        type.EmitRunClassConstructor(context.Emitter);
-        return true;
-    }
 
     /// <summary>
     /// Writes the instructions that drop the Unsafe. It must not be null.

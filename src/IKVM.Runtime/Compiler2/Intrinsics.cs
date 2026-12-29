@@ -51,7 +51,6 @@ static class Intrinsics
     /// <returns>Whether there is any for these arguments.</returns>
     internal static bool Emit(IntrinsicContext context) => (context.Method.DeclaringType.Name, context.Method.Name) switch
     {
-        ("java.lang.Class", "desiredAssertionStatus") => EmitDesiredAssertionStatus(context),
         ("java.lang.Float", "floatToRawIntBits") => EmitConversion(context, "IKVM.Runtime.FloatConverter", "ToInt"),
         ("java.lang.Float", "intBitsToFloat") => EmitConversion(context, "IKVM.Runtime.FloatConverter", "ToFloat"),
         ("java.lang.Double", "doubleToRawLongBits") => EmitConversion(context, "IKVM.Runtime.DoubleConverter", "ToLong"),
@@ -59,7 +58,6 @@ static class Intrinsics
         ("java.lang.System", "arraycopy") => EmitArrayCopy(context),
         ("java.lang.ThreadLocal", "<init>") => EmitThreadLocal(context),
         ("java.util.concurrent.atomic.AtomicReferenceFieldUpdater", "newUpdater") => EmitAtomicReferenceFieldUpdater(context),
-        ("ikvm.runtime.Util", "getInstanceTypeFromClass") => EmitInstanceType(context),
         ("sun.misc.Unsafe", _) => UnsafeIntrinsics.Emit(context),
 #if IMPORTER
         ("sun.reflect.Reflection", "getCallerClass") => EmitCallerClass(context),
@@ -69,21 +67,6 @@ static class Intrinsics
 #endif
         _ => false,
     };
-
-    /// <summary>
-    /// Replaces Class.desiredAssertionStatus by false, if the class is compiled without assertions.
-    /// </summary>
-    /// <param name="context"></param>
-    /// <returns></returns>
-    static bool EmitDesiredAssertionStatus(IntrinsicContext context)
-    {
-        if (context.GetClassConstant(0) is not { IsUnloadable: false, ClassLoader.RemoveAsserts: true })
-            return false;
-
-        context.Emitter.Emit(OpCodes.Pop);
-        context.Emitter.EmitLdc_I4(0);
-        return true;
-    }
 
     /// <summary>
     /// Replaces the conversion between a floating-point number and its bits by a method of a value type, which the JIT can inline.
@@ -177,22 +160,6 @@ static class Intrinsics
         context.Emitter.Emit(OpCodes.Pop);
         context.Emitter.Emit(OpCodes.Pop);
         context.Emitter.Emit(OpCodes.Newobj, context.Context.GetAtomicReferenceFieldUpdater(field));
-        return true;
-    }
-
-    /// <summary>
-    /// Replaces ikvm.runtime.Util.getInstanceTypeFromClass by the load of the System.Type, if the class is a constant.
-    /// </summary>
-    /// <param name="context"></param>
-    /// <returns></returns>
-    static bool EmitInstanceType(IntrinsicContext context)
-    {
-        if (context.GetClassConstant(0) is not { IsUnloadable: false } type)
-            return false;
-
-        context.Emitter.Emit(OpCodes.Pop);
-        context.Emitter.Emit(OpCodes.Ldtoken, type.IsRemapped && type.IsFinal ? type.TypeAsTBD : type.TypeAsBaseType);
-        context.Emitter.Emit(OpCodes.Call, context.Context.Context.CompilerFactory.GetTypeFromHandleMethod);
         return true;
     }
 
