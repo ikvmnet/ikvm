@@ -19,16 +19,9 @@ namespace IKVM.CoreLib.Tests.Compiler2;
 sealed class TestCodeGenerator(ILGenerator il) : CilGenerator<Type, FieldInfo, MethodBase, Label, LocalBuilder>
 {
 
-    /// <summary>
-    /// A line of the listing.
-    /// </summary>
-    /// <param name="Text">The instruction without its targets, or an empty text for a label.</param>
-    /// <param name="Labels">The targets, or the label.</param>
-    readonly record struct Line(string Text, Label[] Labels);
-
     static readonly Dictionary<ushort, OpCode> s_opCodes = typeof(OpCodes).GetFields().Select(i => (OpCode)i.GetValue(null)!).ToDictionary(i => (ushort)i.Value);
 
-    readonly List<Line> _lines = [];
+    readonly CilListing<Label> _listing = new();
     readonly List<string> _locals = [];
 
     /// <summary>
@@ -37,36 +30,10 @@ sealed class TestCodeGenerator(ILGenerator il) : CilGenerator<Type, FieldInfo, M
     public IReadOnlyList<string> Locals => _locals;
 
     /// <summary>
-    /// Lists the instructions. A label that nothing branches to is left out, and the others are numbered in the order in which they appear.
+    /// Lists the instructions.
     /// </summary>
     /// <returns></returns>
-    public string[] List()
-    {
-        var used = new HashSet<Label>(_lines.Where(i => i.Text != "").SelectMany(i => i.Labels));
-        var numbers = new Dictionary<Label, int>();
-        return _lines.Where(i => i.Text != "" || used.Contains(i.Labels[0])).Select(i => i.Text switch
-        {
-            "" => getName(i.Labels[0]) + ":",
-            "switch" => $"switch ({string.Join(", ", i.Labels.Select(getName))})",
-            _ when i.Labels.Length > 0 => i.Text + " " + getName(i.Labels[0]),
-            _ => i.Text,
-        }).ToArray();
-
-        string getName(Label label)
-        {
-            if (!numbers.TryGetValue(label, out var number))
-                numbers[label] = number = numbers.Count;
-
-            return "L" + number;
-        }
-    }
-
-    /// <summary>
-    /// Adds a line to the listing.
-    /// </summary>
-    /// <param name="text"></param>
-    /// <param name="labels"></param>
-    void Add(string text, params Label[] labels) => _lines.Add(new(text, labels));
+    public string[] List() => _listing.ToArray();
 
     /// <summary>
     /// Adds an instruction to the listing.
@@ -76,8 +43,7 @@ sealed class TestCodeGenerator(ILGenerator il) : CilGenerator<Type, FieldInfo, M
     /// <returns>The instruction for the <see cref="ILGenerator"/>.</returns>
     OpCode Add(ILOpCode opCode, string? operand = null)
     {
-        var name = opCode.ToString().ToLowerInvariant().Replace('_', '.');
-        Add(operand == null ? name : name + " " + operand);
+        _listing.Add(opCode, operand);
         return s_opCodes[(ushort)opCode];
     }
 
@@ -107,7 +73,7 @@ sealed class TestCodeGenerator(ILGenerator il) : CilGenerator<Type, FieldInfo, M
     /// <inheritdoc />
     public override void MarkLabel(Label label)
     {
-        Add("", label);
+        _listing.AddLabel(label);
         il.MarkLabel(label);
     }
 
@@ -143,7 +109,7 @@ sealed class TestCodeGenerator(ILGenerator il) : CilGenerator<Type, FieldInfo, M
     /// <inheritdoc />
     public override void Emit(ILOpCode opCode, Label target)
     {
-        Add(opCode.ToString().ToLowerInvariant().Replace('_', '.'), target);
+        _listing.Add(opCode, [target]);
         il.Emit(s_opCodes[(ushort)opCode], target);
     }
 
@@ -153,7 +119,7 @@ sealed class TestCodeGenerator(ILGenerator il) : CilGenerator<Type, FieldInfo, M
     /// <inheritdoc />
     public override void EmitSwitch(Label[] targets)
     {
-        Add("switch", targets);
+        _listing.Add(ILOpCode.Switch, targets);
         il.Emit(OpCodes.Switch, targets);
     }
 
@@ -193,35 +159,35 @@ sealed class TestCodeGenerator(ILGenerator il) : CilGenerator<Type, FieldInfo, M
     /// <inheritdoc />
     public override void BeginExceptionBlock()
     {
-        Add("try");
+        _listing.Add("try");
         il.BeginExceptionBlock();
     }
 
     /// <inheritdoc />
     public override void BeginCatchBlock(Type exceptionType)
     {
-        Add("catch " + GetName(exceptionType));
+        _listing.Add("catch " + GetName(exceptionType));
         il.BeginCatchBlock(exceptionType);
     }
 
     /// <inheritdoc />
     public override void BeginFaultBlock()
     {
-        Add("fault");
+        _listing.Add("fault");
         il.BeginFaultBlock();
     }
 
     /// <inheritdoc />
     public override void BeginFinallyBlock()
     {
-        Add("finally");
+        _listing.Add("finally");
         il.BeginFinallyBlock();
     }
 
     /// <inheritdoc />
     public override void EndExceptionBlock()
     {
-        Add("end");
+        _listing.Add("end");
         il.EndExceptionBlock();
     }
 
@@ -230,16 +196,16 @@ sealed class TestCodeGenerator(ILGenerator il) : CilGenerator<Type, FieldInfo, M
     #region Debugging information
 
     /// <inheritdoc />
-    public override void SetLineNumber(int line) => Add("// line " + line);
+    public override void SetLineNumber(int line) => _listing.Add("// line " + line);
 
     /// <inheritdoc />
-    public override void BeginScope() => Add("{");
+    public override void BeginScope() => _listing.Add("{");
 
     /// <inheritdoc />
-    public override void EndScope() => Add("}");
+    public override void EndScope() => _listing.Add("}");
 
     /// <inheritdoc />
-    public override void SetLocalName(LocalBuilder local, string name) => Add($"// {name} is in {local.LocalIndex}");
+    public override void SetLocalName(LocalBuilder local, string name) => _listing.Add($"// {name} is in {local.LocalIndex}");
 
     #endregion
 
