@@ -589,9 +589,6 @@ namespace IKVM.Runtime
 
                 }
 
-                // all methods are compiled now, so another class can use the memory
-                methodCompiler?.Dispose();
-
                 // add all interfaces that we implement (including the magic ones) and handle ghost conversions
                 ImplementInterfaces(wrapper.Interfaces, new List<RuntimeJavaType>());
 

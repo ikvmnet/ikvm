@@ -1,5 +1,4 @@
-﻿using System;
-using System.Collections.Generic;
+﻿using System.Collections.Generic;
 
 using IKVM.CoreLib.Collections;
 
@@ -12,7 +11,7 @@ namespace IKVM.CoreLib.Compiler2;
 /// <remarks>
 /// Nothing in it is a part of the result. Whoever uses a list clears it first.
 /// </remarks>
-sealed class LayoutBuffers : IDisposable
+sealed class LayoutBuffers
 {
 
     /// <summary>
@@ -64,19 +63,5 @@ sealed class LayoutBuffers : IDisposable
     /// Gets a list for the parts of the method in the order in which they are written.
     /// </summary>
     public ArrayBuilder<LayoutItem> Items { get; } = new();
-
-    /// <summary>
-    /// Returns the rented arrays to the pool. The object can still be used.
-    /// </summary>
-    public void Dispose()
-    {
-        Branches.Dispose();
-        Ranges.Dispose();
-        ActiveRanges.Dispose();
-        VisibleRanges.Dispose();
-        Blocks.Dispose();
-        OpenBlocks.Dispose();
-        Items.Dispose();
-    }
 
 }

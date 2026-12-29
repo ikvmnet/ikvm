@@ -41,8 +41,8 @@ public class IsolatedLayoutTests
     /// <returns></returns>
     MethodLayout<FakeType> CreateLayout(TestCode code)
     {
-        using var analyzer = new MethodAnalyzer<FakeAnalyzerContext, FakeClassMethod, FakeType, FakeField, FakeMethod>(new(_tables, ClassFormatVersion.Java5));
-        using var buffers = new LayoutBuffers();
+        var analyzer = new MethodAnalyzer<FakeAnalyzerContext, FakeClassMethod, FakeType, FakeField, FakeMethod>(new(_tables, ClassFormatVersion.Java5));
+        var buffers = new LayoutBuffers();
         return MethodLayout<FakeType>.Create(analyzer.Analyze(code.ToCode(), new() { MaxLocals = 3, ParameterTypes = [_tables.Object] }), buffers);
     }
 

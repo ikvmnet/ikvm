@@ -199,7 +199,7 @@ static class Subroutines
     /// <returns></returns>
     static JvmCode WriteCopies(JvmCode code, SubroutineCopies copies, JvmCodeBuilder builder)
     {
-        builder.Clear();
+        builder.Clear(capacity: copies.SourceIndexes.Count);
         builder.HasSubroutines = true;
         builder.StoresIntoLocal0 = code.StoresIntoLocal0;
         foreach (var (copy, start, end) in copies.Ranges)

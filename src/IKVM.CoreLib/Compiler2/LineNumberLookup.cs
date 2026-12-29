@@ -12,7 +12,7 @@ namespace IKVM.CoreLib.Compiler2;
 /// <remarks>
 /// One object finds the lines of one method after the other.
 /// </remarks>
-sealed class LineNumberLookup : IDisposable
+sealed class LineNumberLookup
 {
 
     /// <summary>
@@ -107,10 +107,5 @@ sealed class LineNumberLookup : IDisposable
         EndOffset = low == _entries.Count ? s_endOfMethod : _entries[low].Offset;
         return true;
     }
-
-    /// <summary>
-    /// Returns the rented arrays to the pool. The object can still be used.
-    /// </summary>
-    public void Dispose() => _entries.Dispose();
 
 }

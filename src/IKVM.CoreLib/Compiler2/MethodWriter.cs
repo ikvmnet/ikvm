@@ -1,6 +1,4 @@
-﻿using System;
-
-using IKVM.CoreLib.Cil;
+﻿using IKVM.CoreLib.Cil;
 using IKVM.CoreLib.CodeAnalysis;
 
 namespace IKVM.CoreLib.Compiler2;
@@ -41,7 +39,7 @@ namespace IKVM.CoreLib.Compiler2;
 /// <typeparam name="TClrMethod">The representation of a .NET method or constructor.</typeparam>
 /// <typeparam name="TLabel">The label of a place in the CIL.</typeparam>
 /// <typeparam name="TLocal">A local variable in the CIL.</typeparam>
-sealed partial class MethodWriter<TContext, TCilGenerator, TJvmClassMethod, TJvmType, TJvmField, TJvmMethod, TClrType, TClrField, TClrMethod, TLabel, TLocal> : IDisposable
+sealed partial class MethodWriter<TContext, TCilGenerator, TJvmClassMethod, TJvmType, TJvmField, TJvmMethod, TClrType, TClrField, TClrMethod, TLabel, TLocal>
     where TContext : IMethodWriterContext<TCilGenerator, TJvmClassMethod, TJvmType, TJvmField, TJvmMethod, TClrType, TClrField, TClrMethod>
     where TCilGenerator : CilGenerator<TClrType, TClrField, TClrMethod, TLabel, TLocal>
     where TJvmClassMethod : notnull
@@ -159,21 +157,6 @@ sealed partial class MethodWriter<TContext, TCilGenerator, TJvmClassMethod, TJvm
     /// <param name="className">The class of the error.</param>
     /// <param name="message"></param>
     public void WriteError(TCilGenerator il, string className, string message) => EmitThrow(il, className, message);
-
-    /// <summary>
-    /// Returns the rented arrays to the pool. The object can still be used.
-    /// </summary>
-    public void Dispose()
-    {
-        _localNumbers.Dispose();
-        _sharedLocals.Dispose();
-        _labels.Dispose();
-        _areArgumentsConverted.Dispose();
-        _conversions.Dispose();
-        _entries.Dispose();
-        _parameterTypes.Dispose();
-        _lines.Dispose();
-    }
 
     /// <summary>
     /// Gets whether a value is certain to be "this" of an instance method, and a constructor has called another one before.

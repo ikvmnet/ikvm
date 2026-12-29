@@ -1,6 +1,4 @@
-﻿using System;
-using System.Collections.Generic;
-using System.Reflection.Metadata;
+﻿using System.Reflection.Metadata;
 
 using IKVM.ByteCode;
 using IKVM.CoreLib.CodeAnalysis;
@@ -21,13 +19,14 @@ partial class MethodWriter<TContext, TCilGenerator, TJvmClassMethod, TJvmType, T
 {
 
     /// <summary>
-    /// The label at an instruction.
+    /// The labels that instructions have got so far.
     /// </summary>
-    /// <param name="IsDefined">Whether there is one, because something branches there.</param>
-    /// <param name="Label"></param>
-    readonly record struct InstructionLabel(bool IsDefined, TLabel Label);
+    readonly ArrayBuilder<TLabel> _labels = new();
 
-    readonly ArrayBuilder<InstructionLabel> _labels = new();
+    /// <summary>
+    /// For each instruction the position of its label in <see cref="_labels"/>, beginning with 1, or 0 if it has none yet.
+    /// </summary>
+    readonly ArrayBuilder<int> _labelNumbers = new();
 
     /// <summary>
     /// The index of the instruction whose label has already been written, because a try block begins with it.
@@ -46,7 +45,8 @@ partial class MethodWriter<TContext, TCilGenerator, TJvmClassMethod, TJvmType, T
     void ResetLabels()
     {
         _labels.Clear();
-        _labels.AddDefault(_code.Count + 1);
+        _labelNumbers.Clear();
+        _labelNumbers.AddDefault(_code.Count + 1);
         _markedInstruction = null;
     }
 
@@ -59,11 +59,14 @@ partial class MethodWriter<TContext, TCilGenerator, TJvmClassMethod, TJvmType, T
     /// <returns></returns>
     TLabel GetLabel(int index)
     {
-        ref var label = ref _labels[index];
-        if (!label.IsDefined)
-            label = new(true, _il.DefineLabel());
+        ref var number = ref _labelNumbers[index];
+        if (number == 0)
+        {
+            _labels.Add(_il.DefineLabel());
+            number = _labels.Count;
+        }
 
-        return label.Label;
+        return _labels[number - 1];
     }
 
     /// <summary>
@@ -71,7 +74,7 @@ partial class MethodWriter<TContext, TCilGenerator, TJvmClassMethod, TJvmType, T
     /// </summary>
     /// <param name="start"></param>
     /// <param name="end"></param>
-    void ClearLabels(int start, int end) => _labels.AsSpan(start, end - start).Clear();
+    void ClearLabels(int start, int end) => _labelNumbers.AsSpan(start, end - start).Clear();
 
     /// <summary>
     /// Writes the label at an instruction. If a try block begins with the instruction, the label has to be before the block. Branches from inside
@@ -84,7 +87,7 @@ partial class MethodWriter<TContext, TCilGenerator, TJvmClassMethod, TJvmType, T
             return;
 
         _markedInstruction = index;
-        if (_analysis[index].MergePointNumber != MergePoint.None || _labels[index].IsDefined)
+        if (_analysis[index].MergePointNumber != MergePoint.None || _labelNumbers[index] != 0)
             _il.MarkLabel(GetLabel(index));
     }
 

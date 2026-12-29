@@ -21,11 +21,7 @@ public class IsolatedSubroutinesTests
     /// </summary>
     /// <param name="code"></param>
     /// <returns></returns>
-    static JvmCode Inline(JvmCode code)
-    {
-        using var builder = new JvmCodeBuilder();
-        return Subroutines.Inline(code, builder);
-    }
+    static JvmCode Inline(JvmCode code) => Subroutines.Inline(code, new JvmCodeBuilder());
 
     /// <summary>
     /// Each copy stands directly after its call, and returns to the instruction after that. The original code stays as it was.

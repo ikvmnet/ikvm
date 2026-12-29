@@ -23,7 +23,7 @@ public class IsolatedTryBlocksTests
     /// <returns></returns>
     static TryBlockTree Create(JvmCode code)
     {
-        using var buffers = new LayoutBuffers();
+        var buffers = new LayoutBuffers();
         var states = TestCode.GetStates(code);
         return TryBlocks.Create(code, states, TryBlocks.FindBranches(code, states, buffers.Branches), [], buffers);
     }

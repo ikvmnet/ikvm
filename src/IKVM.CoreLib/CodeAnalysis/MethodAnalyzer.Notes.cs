@@ -48,10 +48,13 @@ partial class MethodAnalyzer<TContext, TJvmClassMethod, TJvmType, TJvmField, TJv
     /// </summary>
     void ClearWalkNotes()
     {
-        _stackEntries.Clear();
-        _stackEntries.Add(default);
         _conversions.Clear();
         _initializedVariables.Clear();
+
+        // hardly any method pushes more values than it has instructions. The first entry stands for the empty stack
+        _stackEntries.Clear();
+        _stackEntries.EnsureCapacity(_code.Count + 1);
+        _stackEntries.Add(default);
     }
 
     /// <summary>

@@ -186,7 +186,7 @@ var code = new TestCode()
     .Add(OpCode.Areturn)
     .ToCode();
 
-using var analyzer = new MethodAnalyzer<FakeAnalyzerContext, FakeClassMethod, FakeType, FakeField, FakeMethod>(new(tables, ClassFormatVersion.Java5));
+var analyzer = new MethodAnalyzer<FakeAnalyzerContext, FakeClassMethod, FakeType, FakeField, FakeMethod>(new(tables, ClassFormatVersion.Java5));
 var analysis = analyzer.Analyze(code, new() { ReturnType = a });
 
 // the constructor has been called, so areturn gets an A

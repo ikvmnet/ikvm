@@ -30,7 +30,7 @@ public class IsolatedAnalyzerTests
     /// <returns></returns>
     MethodAnalysis<FakeType> Analyze(JvmCode code, FakeClassMethod method, ClassFormatVersion? version = null)
     {
-        using var analyzer = new MethodAnalyzer(new(_tables, version ?? ClassFormatVersion.Java5));
+        var analyzer = new MethodAnalyzer(new(_tables, version ?? ClassFormatVersion.Java5));
         return analyzer.Analyze(code, method);
     }
 
@@ -264,7 +264,7 @@ public class IsolatedAnalyzerTests
         var a = _tables.AddClass("A");
         var first = CreateConditionalExpression(_tables.AddClass("B", a), _tables.AddClass("C", a));
         var second = new TestCode().AddLocal(OpCode.Iload, 0).AddLocal(OpCode.Iload, 1).Add(OpCode.Iadd, OpCode.Ireturn).ToCode();
-        using var analyzer = new MethodAnalyzer(new(_tables, ClassFormatVersion.Java5));
+        var analyzer = new MethodAnalyzer(new(_tables, ClassFormatVersion.Java5));
 
         var analysis = analyzer.Analyze(first, new() { MaxLocals = 1, ParameterTypes = [_tables.Int], ReturnType = a });
         analyzer.Analyze(second, new() { MaxLocals = 2, ParameterTypes = [_tables.Int, _tables.Int], ReturnType = _tables.Int });

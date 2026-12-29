@@ -11,7 +11,7 @@ namespace IKVM.CoreLib.CodeAnalysis;
 /// One object is used for one method after the other.
 /// </remarks>
 /// <typeparam name="TJvmType">The representation of a JVM type.</typeparam>
-sealed class MergePointList<TJvmType> : IDisposable
+sealed class MergePointList<TJvmType>
     where TJvmType : notnull
 {
 
@@ -45,16 +45,6 @@ sealed class MergePointList<TJvmType> : IDisposable
         _stackValues.Clear();
         _mergePoints.Clear();
         _mergePoints.Add(default);        // for MergePoint.None
-    }
-
-    /// <summary>
-    /// Returns the rented arrays to the pool. The object can still be used.
-    /// </summary>
-    public void Dispose()
-    {
-        _locals.Dispose();
-        _stackValues.Dispose();
-        _mergePoints.Dispose();
     }
 
     /// <summary>

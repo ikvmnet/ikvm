@@ -1,6 +1,4 @@
-﻿using System;
-
-using IKVM.CoreLib.Cil;
+﻿using IKVM.CoreLib.Cil;
 using IKVM.CoreLib.CodeAnalysis;
 using IKVM.CoreLib.Compiler;
 using IKVM.CoreLib.Linking;
@@ -42,7 +40,7 @@ namespace IKVM.CoreLib.Compiler2;
 /// <typeparam name="TClrMethod">The representation of a .NET method or constructor.</typeparam>
 /// <typeparam name="TLabel">The label of a place in the CIL.</typeparam>
 /// <typeparam name="TLocal">A local variable in the CIL.</typeparam>
-sealed class MethodCompiler<TContext, TCilGenerator, TJvmClassMethod, TJvmType, TJvmField, TJvmMethod, TClrType, TClrField, TClrMethod, TLabel, TLocal> : IDisposable
+sealed class MethodCompiler<TContext, TCilGenerator, TJvmClassMethod, TJvmType, TJvmField, TJvmMethod, TClrType, TClrField, TClrMethod, TLabel, TLocal>
     where TContext : IMethodCompilerContext<TCilGenerator, TJvmClassMethod, TJvmType, TJvmField, TJvmMethod, TClrType, TClrField, TClrMethod>
     where TCilGenerator : CilGenerator<TClrType, TClrField, TClrMethod, TLabel, TLocal>
     where TJvmClassMethod : notnull
@@ -134,17 +132,6 @@ sealed class MethodCompiler<TContext, TCilGenerator, TJvmClassMethod, TJvmType, 
             events.MethodStop();
 
         return new(error);
-    }
-
-    /// <summary>
-    /// Returns the rented arrays to the pool. The object can still be used.
-    /// </summary>
-    public void Dispose()
-    {
-        _decoder.Dispose();
-        _analyzer.Dispose();
-        _layoutBuffers.Dispose();
-        _writer.Dispose();
     }
 
 }

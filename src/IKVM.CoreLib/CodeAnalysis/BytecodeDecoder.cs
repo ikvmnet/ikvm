@@ -16,7 +16,7 @@ namespace IKVM.CoreLib.CodeAnalysis;
 /// </remarks>
 /// <typeparam name="TContext">What answers the questions about the method and its constants.</typeparam>
 /// <typeparam name="TJvmClassMethod">The representation of a method of the class.</typeparam>
-sealed class BytecodeDecoder<TContext, TJvmClassMethod> : IDisposable
+sealed class BytecodeDecoder<TContext, TJvmClassMethod>
     where TContext : IBytecodeDecoderContext<TJvmClassMethod>
     where TJvmClassMethod : notnull
 {
@@ -72,7 +72,9 @@ sealed class BytecodeDecoder<TContext, TJvmClassMethod> : IDisposable
     {
         _method = method;
         _maxLocals = _context.GetMaxLocals(method);
-        _builder.Clear();
+
+        // most methods have at least three bytes for two instructions. The end of the code is one more element
+        _builder.Clear(capacity: _context.GetCode(method).Length * 2 / 3 + 1);
         _branches.Clear();
         _switchTargets.Clear();
         DecodeInstructions();
@@ -80,16 +82,6 @@ sealed class BytecodeDecoder<TContext, TJvmClassMethod> : IDisposable
 
         var code = _builder.ToCode(DecodeExceptionTable());
         return code.HasSubroutines ? Subroutines.Inline(code, _builder) : code;
-    }
-
-    /// <summary>
-    /// Returns the rented arrays to the pool. The object can still be used.
-    /// </summary>
-    public void Dispose()
-    {
-        _builder.Dispose();
-        _branches.Dispose();
-        _switchTargets.Dispose();
     }
 
     /// <summary>

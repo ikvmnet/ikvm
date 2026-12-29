@@ -1,6 +1,4 @@
-﻿using System;
-
-using FluentAssertions;
+﻿using FluentAssertions;
 
 using IKVM.ByteCode;
 using IKVM.CoreLib.CodeAnalysis;
@@ -13,7 +11,7 @@ namespace IKVM.CoreLib.Tests.CodeAnalysis;
 /// How <see cref="CilVariables{TContext, TJvmType}"/> makes the variables of the CIL from the stores of the Java code.
 /// </summary>
 [TestClass]
-public sealed class IsolatedCilVariablesTests : IDisposable
+public class IsolatedCilVariablesTests
 {
 
     readonly FakeTables _tables = new();
@@ -29,11 +27,6 @@ public sealed class IsolatedCilVariablesTests : IDisposable
         _variables = new(_types);
         _variables.Clear();
     }
-
-    /// <summary>
-    /// Returns the rented arrays to the pool.
-    /// </summary>
-    public void Dispose() => _variables.Dispose();
 
     /// <summary>
     /// Two stores into the same local variable of the Java code are two variables. Where their paths meet they become one, with the class that both

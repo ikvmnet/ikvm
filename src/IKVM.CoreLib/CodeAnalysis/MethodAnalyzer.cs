@@ -30,7 +30,7 @@ namespace IKVM.CoreLib.CodeAnalysis;
 /// <typeparam name="TJvmType">The representation of a JVM type.</typeparam>
 /// <typeparam name="TJvmField">The representation of a field that the code accesses.</typeparam>
 /// <typeparam name="TJvmMethod">The representation of a method that the code calls.</typeparam>
-sealed partial class MethodAnalyzer<TContext, TJvmClassMethod, TJvmType, TJvmField, TJvmMethod> : IDisposable
+sealed partial class MethodAnalyzer<TContext, TJvmClassMethod, TJvmType, TJvmField, TJvmMethod>
     where TContext : IMethodAnalyzerContext<TJvmClassMethod, TJvmType, TJvmField, TJvmMethod>
     where TJvmClassMethod : notnull
     where TJvmType : notnull
@@ -225,22 +225,6 @@ sealed partial class MethodAnalyzer<TContext, TJvmClassMethod, TJvmType, TJvmFie
             NameVariables();
 
         return CreateAnalysis();
-    }
-
-    /// <summary>
-    /// Returns the rented arrays to the pool. The object can still be used.
-    /// </summary>
-    public void Dispose()
-    {
-        _mergePoints.Dispose();
-        _stackEntries.Dispose();
-        _conversions.Dispose();
-        _initializedVariables.Dispose();
-        _caughtTypes.Dispose();
-        _variables.Dispose();
-        _assertionStatusAccesses.Dispose();
-        _frameLocals.Dispose();
-        _frameStack.Dispose();
     }
 
     #region Walk

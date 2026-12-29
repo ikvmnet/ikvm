@@ -1,33 +1,26 @@
 ﻿using System;
-using System.Buffers;
+using System.Collections.Generic;
 using System.Diagnostics;
 
 namespace IKVM.CoreLib.Collections;
 
 /// <summary>
-/// A list that gives access to its elements by reference and as spans. Its array comes from the shared <see cref="ArrayPool{T}"/>.
+/// A list that gives access to its elements by reference and as spans.
 /// </summary>
 /// <remarks>
-/// Clearing the list keeps the array, so that one instance can be used again and again. <see cref="Dispose"/> gives the array back, and
-/// clears it before, so that the pool doesn't keep anything alive that the elements refer to. Without it the garbage collector frees the
-/// array like any other.
+/// A <see cref="List{T}"/> can do neither on .NET Framework. Clearing the list keeps the array, so that one instance can be used again and again.
 /// </remarks>
 /// <typeparam name="T"></typeparam>
-sealed class ArrayBuilder<T> : IDisposable
+sealed class ArrayBuilder<T>
 {
 
     /// <summary>
-    /// The smallest array that the pool is asked for. It is enough for most lists, so that they needn't grow.
+    /// The size of the smallest array. It is enough for many lists, so that they needn't grow.
     /// </summary>
-    const int MinCapacity = 256;
+    const int MinCapacity = 16;
 
     T[] _items = [];
     int _count;
-
-    /// <summary>
-    /// The highest number of elements since the array has come from the pool. Behind them the array doesn't have to be cleared.
-    /// </summary>
-    int _usedCount;
 
     /// <summary>
     /// Gets the number of elements.
@@ -49,19 +42,24 @@ sealed class ArrayBuilder<T> : IDisposable
     }
 
     /// <summary>
+    /// Makes sure that the array has room for a number of elements. A new array is at least twice as large as the one before, so that a list
+    /// which grows again and again isn't copied each time.
+    /// </summary>
+    /// <param name="capacity">The number of all elements, with those that the list already has.</param>
+    public void EnsureCapacity(int capacity)
+    {
+        if (capacity > _items.Length)
+            Array.Resize(ref _items, Math.Max(Math.Max(_items.Length * 2, capacity), MinCapacity));
+    }
+
+    /// <summary>
     /// Appends an element.
     /// </summary>
     /// <param name="item"></param>
     public void Add(in T item)
     {
         if (_count == _items.Length)
-        {
-            // the element may be one of this list, whose array goes back to the pool
-            var copy = item;
-            SetCapacity(_count + 1);
-            _items[_count++] = copy;
-            return;
-        }
+            EnsureCapacity(_count + 1);
 
         _items[_count++] = item;
     }
@@ -73,9 +71,7 @@ sealed class ArrayBuilder<T> : IDisposable
     /// <returns></returns>
     public Span<T> AddDefault(int count)
     {
-        if (_count + count > _items.Length)
-            SetCapacity(_count + count);
-
+        EnsureCapacity(_count + count);
         var added = new Span<T>(_items, _count, count);
         added.Clear();
         _count += count;
@@ -115,51 +111,11 @@ sealed class ArrayBuilder<T> : IDisposable
     /// Removes a number of elements from the end.
     /// </summary>
     /// <param name="count"></param>
-    public void RemoveLast(int count)
-    {
-        _usedCount = Math.Max(_usedCount, _count);
-        _count -= count;
-    }
+    public void RemoveLast(int count) => _count -= count;
 
     /// <summary>
     /// Removes all elements.
     /// </summary>
-    public void Clear() => RemoveLast(_count);
-
-    /// <summary>
-    /// Removes all elements and gives the array back to the pool. The list can still be used afterwards.
-    /// </summary>
-    public void Dispose()
-    {
-        Clear();
-        Return(_items, _usedCount);
-        (_items, _usedCount) = ([], 0);
-    }
-
-    /// <summary>
-    /// Replaces the array with a larger one.
-    /// </summary>
-    /// <param name="count">The number of elements that must fit in.</param>
-    void SetCapacity(int count)
-    {
-        var items = ArrayPool<T>.Shared.Rent(Math.Max(Math.Max(_items.Length * 2, count), MinCapacity));
-        Array.Copy(_items, items, _count);
-        Return(_items, Math.Max(_usedCount, _count));
-        (_items, _usedCount) = (items, _count);
-    }
-
-    /// <summary>
-    /// Gives an array back to the pool.
-    /// </summary>
-    /// <param name="items"></param>
-    /// <param name="usedCount">The number of elements that may have to be cleared.</param>
-    static void Return(T[] items, int usedCount)
-    {
-        if (items.Length == 0)
-            return;
-
-        Array.Clear(items, 0, usedCount);
-        ArrayPool<T>.Shared.Return(items);
-    }
+    public void Clear() => _count = 0;
 
 }

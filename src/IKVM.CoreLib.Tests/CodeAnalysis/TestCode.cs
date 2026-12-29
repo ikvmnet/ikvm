@@ -120,11 +120,8 @@ sealed class TestCode
     /// <returns></returns>
     public JvmCode ToCode()
     {
-        using (_builder)
-        {
-            _builder.Add(JvmInstruction.CreateEndOfCode(NextOffset));
-            return _builder.ToCode(_exceptionTable.ToArray());
-        }
+        _builder.Add(JvmInstruction.CreateEndOfCode(NextOffset));
+        return _builder.ToCode(_exceptionTable.ToArray());
     }
 
     /// <summary>

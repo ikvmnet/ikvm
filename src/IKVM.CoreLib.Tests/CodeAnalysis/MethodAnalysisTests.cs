@@ -185,7 +185,7 @@ public class MethodAnalysisTests : VerifierTestBase
     [TestMethod]
     public void NumberOfTypesIsLimited()
     {
-        using var mergePoints = new MergePointList<TestJavaType>();
+        var mergePoints = new MergePointList<TestJavaType>();
         var mergePoint = new MergePoint();
 
         mergePoints.TryAddValues(ref mergePoint, localCount: 1 << 26, stackCount: 1).Should().BeFalse();

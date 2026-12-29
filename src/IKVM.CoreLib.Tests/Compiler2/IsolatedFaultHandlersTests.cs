@@ -30,7 +30,7 @@ public class IsolatedFaultHandlersTests
     /// <returns></returns>
     static Dictionary<int, FaultHandler> FindCandidates(TestCode code)
     {
-        using var buffers = new LayoutBuffers();
+        var buffers = new LayoutBuffers();
         var result = code.ToCode();
         var states = TestCode.GetStates(result);
         FaultHandlers.FindCandidates(result, states, TryBlocks.FindBranches(result, states, buffers.Branches), buffers);

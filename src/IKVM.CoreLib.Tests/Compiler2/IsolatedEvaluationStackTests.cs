@@ -31,7 +31,7 @@ public class IsolatedEvaluationStackTests
             states[i].OutgoingStackTop = 1;
 
         var mergePoint = new MergePoint { Number = 1, InstructionIndex = index, StackCount = 1, HasUnusableStackValue = hasUnusableValue };
-        using var buffers = new LayoutBuffers();
+        var buffers = new LayoutBuffers();
         var blocks = TryBlocks.Create(code, states, TryBlocks.FindBranches(code, states, buffers.Branches), [], buffers);
         return EvaluationStack.FindEmptyMergePoints(code, states, [mergePoint], blocks)[1];
     }

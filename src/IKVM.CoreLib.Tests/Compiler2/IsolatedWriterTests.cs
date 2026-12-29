@@ -31,9 +31,9 @@ public class IsolatedWriterTests
     /// <returns>The listing of its CIL.</returns>
     string[] Write(TestCode code, FakeClassMethod method, bool ignoresNopBeforeReturn = false)
     {
-        using var analyzer = new MethodAnalyzer(new(_tables, ClassFormatVersion.Java5));
-        using var buffers = new LayoutBuffers();
-        using var writer = new MethodWriter(new(_tables, ignoresNopBeforeReturn));
+        var analyzer = new MethodAnalyzer(new(_tables, ClassFormatVersion.Java5));
+        var buffers = new LayoutBuffers();
+        var writer = new MethodWriter(new(_tables, ignoresNopBeforeReturn));
 
         var analysis = analyzer.Analyze(code.ToCode(), method);
         var layout = MethodLayout<FakeType>.Create(analysis, buffers);
@@ -112,6 +112,29 @@ public class IsolatedWriterTests
                 "catch Exception", "ldc.i4 2", "call MapException<Exception>", "pop", "leave L1", "end",
                 "L0:", "ret",
                 "L1:", "ret");
+    }
+
+    /// <summary>
+    /// <c>finally { if (isOpen) close(); }</c> after a try block that the exception table protects in two parts. javac does that if there is a return in the
+    /// middle. The handler is written after each part, and its condition needs a label of its own in each copy.
+    /// </summary>
+    [TestMethod]
+    public void CopiesOfHandlerHaveTheirOwnLabels()
+    {
+        Write(new TestCode()
+            .AddConstant(OpCode.InvokeStatic, AddMethod("first", _tables.Void))                        // 0, the first part
+            .AddConstant(OpCode.InvokeStatic, AddMethod("between", _tables.Void))                      // 1
+            .AddConstant(OpCode.InvokeStatic, AddMethod("second", _tables.Void)).Add(OpCode.Return)    // 2, the second part
+            .AddLocal(OpCode.Astore, 1).AddLocal(OpCode.Iload, 0).AddBranch(OpCode.Ifeq, 8)            // 4, the handler
+            .AddConstant(OpCode.InvokeStatic, AddMethod("close", _tables.Void))                        // 7
+            .AddLocal(OpCode.Aload, 1).Add(OpCode.Athrow)                                              // 8
+            .Catch(0, 1, 4).Catch(2, 3, 4), new() { MaxLocals = 2, ParameterTypes = [_tables.Int] }).Should().Equal(
+                "try", "call first", "leave L0",
+                "fault", "ldarg 0", "brfalse L1", "call close", "L1:", "endfinally", "end",
+                "L0:", "call between",
+                "try", "call second", "leave L2",
+                "fault", "ldarg 0", "brfalse L3", "call close", "L3:", "endfinally", "end",
+                "L2:", "ret");
     }
 
     /// <summary>

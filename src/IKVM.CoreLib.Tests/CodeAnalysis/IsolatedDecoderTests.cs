@@ -27,7 +27,7 @@ public class IsolatedDecoderTests
     /// <returns></returns>
     static JvmInstruction[] Decode(FakeClass jvmClass, int maxLocals, params byte[] code)
     {
-        using var decoder = new BytecodeDecoder<FakeDecoderContext, FakeClassMethod>(new(jvmClass));
+        var decoder = new BytecodeDecoder<FakeDecoderContext, FakeClassMethod>(new(jvmClass));
         var instructions = decoder.Decode(new() { Code = code, MaxLocals = maxLocals });
         return instructions.GetRange(0, instructions.Count).ToArray();
     }

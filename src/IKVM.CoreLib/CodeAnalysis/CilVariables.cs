@@ -1,6 +1,4 @@
-﻿using System;
-
-using IKVM.CoreLib.Collections;
+﻿using IKVM.CoreLib.Collections;
 
 namespace IKVM.CoreLib.CodeAnalysis;
 
@@ -21,7 +19,7 @@ namespace IKVM.CoreLib.CodeAnalysis;
 /// </remarks>
 /// <typeparam name="TContext">What answers the questions about types.</typeparam>
 /// <typeparam name="TJvmType">The representation of a JVM type.</typeparam>
-sealed class CilVariables<TContext, TJvmType> : IDisposable
+sealed class CilVariables<TContext, TJvmType>
     where TContext : IVerificationTypeSystemContext<TJvmType>
     where TJvmType : notnull
 {
@@ -85,15 +83,6 @@ sealed class CilVariables<TContext, TJvmType> : IDisposable
         _parameterTypes.Clear();
         _variables.Clear();
         _variables.Add(default);        // for CilVariable.None
-    }
-
-    /// <summary>
-    /// Returns the rented arrays to the pool. The object can still be used.
-    /// </summary>
-    public void Dispose()
-    {
-        _parameterTypes.Dispose();
-        _variables.Dispose();
     }
 
     /// <summary>

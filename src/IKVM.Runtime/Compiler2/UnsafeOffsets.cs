@@ -69,7 +69,7 @@ static class UnsafeOffsets
     static string FindFieldName(RuntimeByteCodeJavaType.FinishContext context, Method initializer, ConstantPoolItemFieldref offsetField)
     {
         var classFile = context.ClassFile;
-        using var decoder = new BytecodeDecoder<RuntimeMethodCompilerContext, RuntimeJvmClassMethod>(new(context));
+        var decoder = new BytecodeDecoder<RuntimeMethodCompilerContext, RuntimeJvmClassMethod>(new(context));
         var code = decoder.Decode(new(initializer, null));
         for (var i = 0; i + StatementLength <= code.Count; i++)
         {

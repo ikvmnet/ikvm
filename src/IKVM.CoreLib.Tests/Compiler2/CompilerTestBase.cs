@@ -59,7 +59,7 @@ public abstract class CompilerTestBase : BytecodeTestBase
 
         var compilingClass = new TestCompilingClass(type);
         var context = new TestMethodCompilerContext(classFile, TypeSystem, Settings, compilingClass);
-        using var compiler = new MethodCompiler(context);
+        var compiler = new MethodCompiler(context);
 
         var compiled = new Func<MethodInfo, CompiledMethod>[definitions.Length];
         for (var i = 0; i < definitions.Length; i++)

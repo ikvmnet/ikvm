@@ -12,7 +12,7 @@ namespace IKVM.CoreLib.CodeAnalysis;
 /// <remarks>
 /// One object is used for one method after the other.
 /// </remarks>
-sealed class JvmCodeBuilder : IDisposable
+sealed class JvmCodeBuilder
 {
 
     readonly ArrayBuilder<JvmInstruction> _instructions = new();
@@ -40,22 +40,14 @@ sealed class JvmCodeBuilder : IDisposable
     /// <summary>
     /// Prepares for another method. The instructions of the previous one are discarded.
     /// </summary>
-    public void Clear()
+    /// <param name="capacity">About how many instructions the method has.</param>
+    public void Clear(int capacity)
     {
         _instructions.Clear();
+        _instructions.EnsureCapacity(capacity);
         _branches.Clear();
         _switchTargets.Clear();
         StoresIntoLocal0 = HasSubroutines = false;
-    }
-
-    /// <summary>
-    /// Returns the rented arrays to the pool. The object can still be used.
-    /// </summary>
-    public void Dispose()
-    {
-        _instructions.Dispose();
-        _branches.Dispose();
-        _switchTargets.Dispose();
     }
 
     /// <summary>
