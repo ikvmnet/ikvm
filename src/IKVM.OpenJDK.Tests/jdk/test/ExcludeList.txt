@@ -1145,9 +1145,7 @@ java/lang/Throwable/LegacyChainedExceptionSerialization.java                    
 java/lang/Throwable/StackTraceSerialization.java                                                                        generic-all
 java/lang/Throwable/SuppressedExceptions.java                                                                           generic-all
 java/lang/annotation/AnnotationType/AnnotationTypeDeadlockTest.java                                                     generic-all
-java/lang/annotation/AnnotationType/AnnotationTypeRuntimeAssumptionTest.java                                            generic-all
 java/lang/annotation/ParameterAnnotations.java                                                                          generic-all
-java/lang/annotation/RecursiveAnnotation.java                                                                           generic-all
 java/lang/annotation/UnitTest.java                                                                                      generic-all
 java/lang/annotation/loaderLeak/Main.java                                                                               generic-all
 java/lang/annotation/typeAnnotations/BadCPIndex.java                                                                    generic-all
