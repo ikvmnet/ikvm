@@ -255,7 +255,7 @@ readonly partial struct RuntimeMethodCompilerContext
     public bool EmitIntrinsic(RuntimeJvmMethod method, CodeEmitter il, RuntimeJvmClassMethod caller, IntrinsicArgument<RuntimeJvmType>[] arguments, bool isExecutedOnce) => method.JavaMethod.EmitIntrinsic(new IntrinsicContext(method.JavaMethod, finishContext, il, caller.JavaMethod, arguments, isExecutedOnce));
 
     /// <inheritdoc />
-    public RuntimeJvmType GetIntrinsicResultType(RuntimeJvmMethod method, IntrinsicArgument<RuntimeJvmType>[] arguments) => new(Intrinsics.GetResultType(method.JavaMethod, arguments));
+    public RuntimeJvmType GetIntrinsicResultType(RuntimeJvmMethod method, IntrinsicArgument<RuntimeJvmType>[] arguments) => new(UnsafeIntrinsics.GetResultType(method.JavaMethod, arguments));
 
     /// <inheritdoc />
     public RuntimeJvmMethod CreateMethodHandleMethod(int constantIndex, bool isLambdaForm) => new(new RuntimeMethodHandleJavaMethod(finishContext, GetConstantName(constantIndex), GetConstantDescriptor(constantIndex), _classFile.Constants.GetReturnType(constantIndex), _classFile.Constants.GetParameterTypes(constantIndex), isLambdaForm));

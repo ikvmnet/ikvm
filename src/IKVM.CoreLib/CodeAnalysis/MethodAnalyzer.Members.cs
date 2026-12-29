@@ -177,7 +177,8 @@ partial class MethodAnalyzer<TContext, TJvmClassMethod, TJvmType, TJvmField, TJv
 
         // clone is protected in java.lang.Object, but arrays have a public one (JVMS 4.10.1.8)
         var isCloneOfArray = _context.GetConstantName(constantIndex) == StringConstants.CLONE && _types.IsArray(Peek(stackIndex).Type);
-        var needsOwnObject = !isCloneOfArray && _context.GetMethod(constantIndex) is var method && !_context.IsNil(method) && _context.IsProtectedInOtherPackage(method, type);
+        var method = _context.GetMethod(constantIndex);
+        var needsOwnObject = !isCloneOfArray && !_context.IsNil(method) && _context.IsProtectedInOtherPackage(method, type);
         CheckOperand(stackIndex, needsOwnObject ? _types.CurrentClass : _types.GetVerificationType(type));
     }
 
@@ -228,8 +229,8 @@ partial class MethodAnalyzer<TContext, TJvmClassMethod, TJvmType, TJvmField, TJv
     TJvmType GetTypeOfFieldValue(int constantIndex)
     {
         var field = _context.GetField(constantIndex);
-        if (!_context.IsNil(field) && _context.GetFieldType(field) is var declaredType && _context.IsUnloadable(declaredType))
-            return declaredType;
+        if (!_context.IsNil(field) && _context.IsUnloadable(_context.GetFieldType(field)))
+            return _context.GetFieldType(field);
 
         return _context.GetFieldType(constantIndex);
     }
@@ -243,8 +244,8 @@ partial class MethodAnalyzer<TContext, TJvmClassMethod, TJvmType, TJvmField, TJv
     TJvmType GetTypeOfReturnValue(int constantIndex)
     {
         var method = _context.GetMethod(constantIndex);
-        if (!_context.IsNil(method) && _context.GetReturnType(method) is var declaredType && _context.IsUnloadable(declaredType))
-            return declaredType;
+        if (!_context.IsNil(method) && _context.IsUnloadable(_context.GetReturnType(method)))
+            return _context.GetReturnType(method);
 
         return _context.GetReturnType(constantIndex);
     }

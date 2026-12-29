@@ -58,7 +58,8 @@ partial class MethodWriter<TContext, TCilGenerator, TJvmClassMethod, TJvmType, T
         ref readonly var instruction = ref _code[index];
         var constantIndex = instruction.ConstantIndex;
         var createsObject = CreatesObject(index);
-        if (_hasReplacedMethods && _context.GetReplacement(_method, constantIndex) is var replacement && !_context.IsNil(replacement))
+        var replacement = _hasReplacedMethods ? _context.GetReplacement(_method, constantIndex) : default;
+        if (!_context.IsNil(replacement))
         {
             CompileReplacedCall(index, replacement, createsObject);
             return;
@@ -294,12 +295,12 @@ partial class MethodWriter<TContext, TCilGenerator, TJvmClassMethod, TJvmType, T
     /// <returns></returns>
     IntrinsicArgument<TJvmType>[] GetArguments(int index)
     {
-        var stack = _analysis.GetIncomingStack(index);
         var parameterCount = _context.GetParameterCount(_code[index].ConstantIndex);
         var arguments = new IntrinsicArgument<TJvmType>[_code[index].OpCode == OpCode.InvokeStatic ? parameterCount : parameterCount + 1];
+        var entries = GetEntries(_analysis.GetIncomingStack(index), arguments.Length);
         for (var i = 0; i < arguments.Length; i++)
         {
-            var entry = stack[arguments.Length - 1 - i];
+            var entry = entries[arguments.Length - 1 - i];
             arguments[i] = new(entry.Type.IsObject ? _types.GetVerificationType(entry.Type.Type) : entry.Type, _analysis.GetProducer(entry));
         }
 

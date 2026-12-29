@@ -128,6 +128,10 @@ partial class MethodAnalyzer<TContext, TJvmClassMethod, TJvmType, TJvmField, TJv
     /// </summary>
     /// <param name="type"></param>
     /// <returns></returns>
-    bool IsSuperclass(TJvmType type) => _context.GetBaseType(_currentClass) is var superclass && !_context.IsNil(superclass) && _types.IsSameClass(type, superclass);
+    bool IsSuperclass(TJvmType type)
+    {
+        var superclass = _context.GetBaseType(_currentClass);
+        return !_context.IsNil(superclass) && _types.IsSameClass(type, superclass);
+    }
 
 }

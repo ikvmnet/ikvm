@@ -119,11 +119,14 @@ partial class MethodWriter<TContext, TCilGenerator, TJvmClassMethod, TJvmType, T
     /// </summary>
     /// <param name="type"></param>
     /// <returns></returns>
-    bool CapturesStackTrace(TJvmType type) =>
-        _context.IsSubTypeOf(type, _context.TypeOfJavaLangThrowable)
-        && _context.FindDeclaringType(type, "fillInStackTrace", "()Ljava.lang.Throwable;") is var declaringType
-        && !_context.IsNil(declaringType)
-        && _context.IsSameType(declaringType, _context.TypeOfJavaLangThrowable);
+    bool CapturesStackTrace(TJvmType type)
+    {
+        if (!_context.IsSubTypeOf(type, _context.TypeOfJavaLangThrowable))
+            return false;
+
+        var declaringType = _context.FindDeclaringType(type, "fillInStackTrace", "()Ljava.lang.Throwable;");
+        return !_context.IsNil(declaringType) && _context.IsSameType(declaringType, _context.TypeOfJavaLangThrowable);
+    }
 
     /// <summary>
     /// Writes the call of another constructor for the object that the method itself is initializing.
@@ -223,8 +226,7 @@ partial class MethodWriter<TContext, TCilGenerator, TJvmClassMethod, TJvmType, T
         var createdObject = GetLocal(new(VariableOriginKind.OperandStack, stack.Count), type);
         _il.Emit(ILOpCode.Stloc, createdObject);
 
-        Spill(stack, count);
-        var entries = GetEntries(stack, count);
+        var entries = Spill(stack, count);
         for (var i = count - 1; i >= 0; i--)
             if (_types.IsSame(entries[i].Type, uninitialized))
                 _il.Emit(ILOpCode.Ldloc, createdObject);

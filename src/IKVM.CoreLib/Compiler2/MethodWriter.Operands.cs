@@ -144,7 +144,7 @@ partial class MethodWriter<TContext, TCilGenerator, TJvmClassMethod, TJvmType, T
         if (stackIndex < 0)
             return;
 
-        Spill(stack, stackIndex);
+        var popped = Spill(stack, stackIndex);
         if (checksDeepest)
         {
             _il.Emit(ILOpCode.Dup);
@@ -154,7 +154,7 @@ partial class MethodWriter<TContext, TCilGenerator, TJvmClassMethod, TJvmType, T
         EmitConversion(_conversions[stackIndex]);
         for (stackIndex--; stackIndex >= 0; stackIndex--)
         {
-            Reload(stack[stackIndex]);
+            Reload(popped[stackIndex]);
             EmitConversion(_conversions[stackIndex]);
         }
     }

@@ -22,19 +22,19 @@ partial class MethodWriter<TContext, TCilGenerator, TJvmClassMethod, TJvmType, T
     const int FixedBootstrapArgumentCount = 3;
 
     /// <summary>
-    /// The number of the argument that gets the lookup object.
+    /// The number of the argument of a bootstrap method that gets the lookup object.
     /// </summary>
-    const int LookupArgument = 0;
+    const int BootstrapLookupArgument = 0;
 
     /// <summary>
-    /// The number of the argument that gets the name in the constant for the call site.
+    /// The number of the argument of a bootstrap method that gets the name in the constant for the call site.
     /// </summary>
-    const int NameArgument = 1;
+    const int BootstrapNameArgument = 1;
 
     /// <summary>
-    /// The number of the argument that gets the type of the call site.
+    /// The number of the argument of a bootstrap method that gets the type of the call site.
     /// </summary>
-    const int TypeArgument = 2;
+    const int BootstrapTypeArgument = 2;
 
     /// <summary>
     /// The call sites of the method that is being written, by the index of their instruction. All copies of a fault handler share those of its
@@ -242,12 +242,14 @@ partial class MethodWriter<TContext, TCilGenerator, TJvmClassMethod, TJvmType, T
     /// <param name="kind"></param>
     /// <param name="reference">The constant that names the method. If the method can't be found now, it is what the method handle says.</param>
     /// <returns></returns>
-    bool CanBeBootstrapMethod(MethodHandleKind kind, int reference) => kind switch
+    bool CanBeBootstrapMethod(MethodHandleKind kind, int reference)
     {
-        MethodHandleKind.InvokeStatic => _context.GetMethod(reference) is var method && (_context.IsNil(method) || _context.IsStatic(method)),
-        MethodHandleKind.NewInvokeSpecial => _context.GetMethod(reference) is var method && (_context.IsNil(method) || _context.IsConstructor(method)),
-        _ => false,
-    };
+        if (kind is not (MethodHandleKind.InvokeStatic or MethodHandleKind.NewInvokeSpecial))
+            return false;
+
+        var method = _context.GetMethod(reference);
+        return _context.IsNil(method) || (kind == MethodHandleKind.InvokeStatic ? _context.IsStatic(method) : _context.IsConstructor(method));
+    }
 
     #endregion
 
@@ -349,17 +351,17 @@ partial class MethodWriter<TContext, TCilGenerator, TJvmClassMethod, TJvmType, T
         switch (index)
         {
             // the lookup object has the access rights of the current class
-            case LookupArgument:
+            case BootstrapLookupArgument:
                 var lookup = GetLibraryMethod("java.lang.invoke.MethodHandles", "lookup", "()Ljava.lang.invoke.MethodHandles$Lookup;");
                 _context.EmitCallerID(il, _isLambdaForm);
                 _context.EmitCall(lookup, il);
                 return _context.GetReturnType(lookup);
 
-            case NameArgument:
+            case BootstrapNameArgument:
                 il.EmitLdstr(_context.GetConstantName(constantIndex));
                 return _context.TypeOfJavaLangString;
 
-            case TypeArgument:
+            case BootstrapTypeArgument:
                 EmitCallSiteType(il, constantIndex);
                 return _context.TypeOfJavaLangInvokeMethodType;
 

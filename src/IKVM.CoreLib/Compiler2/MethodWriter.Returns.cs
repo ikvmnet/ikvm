@@ -243,12 +243,13 @@ partial class MethodWriter<TContext, TCilGenerator, TJvmClassMethod, TJvmType, T
     /// <returns></returns>
     bool CallsConstructor(int index)
     {
-        if (_code[index].OpCode != OpCode.InvokeSpecial)
+        if (_code[index].OpCode != OpCode.InvokeSpecial || !CreatesObject(index))
             return false;
 
         // .NET creates a String by calling a method
         var type = _context.GetClass(_code[index].ConstantIndex);
-        return CreatesObject(index) && _context.GetMethod(_code[index].ConstantIndex) is var constructor && !_context.IsNil(constructor) && !IsBoundDynamically(type, constructor) && !_context.IsRemapped(type);
+        var constructor = _context.GetMethod(_code[index].ConstantIndex);
+        return !_context.IsNil(constructor) && !IsBoundDynamically(type, constructor) && !_context.IsRemapped(type);
     }
 
     /// <summary>

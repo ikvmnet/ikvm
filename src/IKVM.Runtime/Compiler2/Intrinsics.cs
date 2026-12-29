@@ -70,21 +70,6 @@ static class Intrinsics
     };
 
     /// <summary>
-    /// Gets the type of the object that a call of Unsafe.getObject or Unsafe.getObjectVolatile returns, if it is replaced by the load of an
-    /// array component.
-    /// </summary>
-    /// <param name="method"></param>
-    /// <param name="arguments">The second one is the object that the method reads from.</param>
-    /// <returns>Null if nothing more is known than that it is an object.</returns>
-    internal static RuntimeJavaType GetResultType(RuntimeJavaMethod method, IntrinsicArgument<RuntimeJvmType>[] arguments)
-    {
-        if (method.DeclaringType.Name != "sun.misc.Unsafe" || method.Name is not ("getObject" or "getObjectVolatile"))
-            return null;
-
-        return arguments[1].Type is { IsObject: true, Type.JavaType: var type } && UnsafeIntrinsics.IsSupportedArray(type) ? type.ElementTypeWrapper : null;
-    }
-
-    /// <summary>
     /// Replaces Class.desiredAssertionStatus by false, if the class is compiled without assertions.
     /// </summary>
     /// <param name="context"></param>
@@ -174,7 +159,13 @@ static class Intrinsics
         const int DeclaringClassArgument = 0, FieldClassArgument = 1, FieldNameArgument = 2;
 
         var declaringType = context.Caller.DeclaringType;
-        if (context.GetClassConstant(DeclaringClassArgument) != declaringType || context.GetClassConstant(FieldClassArgument) is not { IsUnloadable: false, IsPrimitive: false, IsNonPrimitiveValueType: false, IsGhost: false } fieldType || context.GetStringConstant(FieldNameArgument) is not { } fieldName)
+        if (context.GetClassConstant(DeclaringClassArgument) != declaringType)
+            return false;
+
+        if (context.GetClassConstant(FieldClassArgument) is not { IsUnloadable: false, IsPrimitive: false, IsNonPrimitiveValueType: false, IsGhost: false } fieldType)
+            return false;
+
+        if (context.GetStringConstant(FieldNameArgument) is not { } fieldName)
             return false;
 
         var field = declaringType.GetFieldWrapper(fieldName, fieldType.SignatureName);

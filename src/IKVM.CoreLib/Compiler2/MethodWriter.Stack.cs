@@ -118,13 +118,17 @@ partial class MethodWriter<TContext, TCilGenerator, TJvmClassMethod, TJvmType, T
     /// </summary>
     /// <param name="stack">The operand stack with the values.</param>
     /// <param name="count">How many values are popped.</param>
-    void Spill(OperandStack<TJvmType> stack, int count)
+    /// <returns>The values that have been popped, beginning with the topmost one. They are only valid until the next call.</returns>
+    ReadOnlySpan<OperandStackEntry<TJvmType>> Spill(OperandStack<TJvmType> stack, int count)
     {
-        foreach (var entry in GetEntries(stack, count))
+        var entries = GetEntries(stack, count);
+        foreach (var entry in entries)
             if (entry.Type.IsStoredInVariable && !CanBeRepeated(entry))
                 _il.Emit(ILOpCode.Stloc, GetLocal(entry));
             else if (entry.Type.IsOnEvaluationStack)
                 _il.Emit(ILOpCode.Pop);
+
+        return entries;
     }
 
     /// <summary>
@@ -232,9 +236,9 @@ partial class MethodWriter<TContext, TCilGenerator, TJvmClassMethod, TJvmType, T
         }
         else
         {
-            Spill(stack, popCount);
+            var popped = Spill(stack, popCount);
             foreach (var stackIndex in form.Pushed)
-                Reload(stack[stackIndex]);
+                Reload(popped[stackIndex]);
         }
     }
 

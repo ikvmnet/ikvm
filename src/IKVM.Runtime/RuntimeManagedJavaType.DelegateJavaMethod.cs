@@ -64,8 +64,13 @@ namespace IKVM.Runtime
 
             internal override bool EmitIntrinsic(EmitIntrinsicContext context) => EmitIntrinsic(context.Context, context.Emitter, context.GetStackTypeWrapper(0, 0));
 
+            /// <summary>
+            /// The index of the argument with the object whose method the delegate calls. The new delegate comes first.
+            /// </summary>
+            const int TargetArgument = 1;
+
             /// <inheritdoc />
-            internal override bool EmitIntrinsic(Compiler2.IntrinsicContext context) => EmitIntrinsic(context.Context, context.Emitter, context.GetArgumentType(1));
+            internal override bool EmitIntrinsic(Compiler2.IntrinsicContext context) => EmitIntrinsic(context.Context, context.Emitter, context.GetArgumentType(TargetArgument));
 
             /// <summary>
             /// Writes the creation of the delegate, if the class of the object that it calls is known.

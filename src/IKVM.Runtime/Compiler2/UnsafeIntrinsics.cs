@@ -24,6 +24,7 @@
 
 using System;
 
+using IKVM.CoreLib.Compiler2;
 using IKVM.CoreLib.Runtime;
 
 #if IMPORTER
@@ -133,7 +134,7 @@ static class UnsafeIntrinsics
     /// </summary>
     /// <param name="type"></param>
     /// <returns></returns>
-    internal static bool IsSupportedArray(RuntimeJavaType type) => !type.IsUnloadable && type.IsArray && !type.IsGhostArray && !type.ElementTypeWrapper.IsPrimitive && !type.ElementTypeWrapper.IsNonPrimitiveValueType;
+    static bool IsSupportedArray(RuntimeJavaType type) => !type.IsUnloadable && type.IsArray && !type.IsGhostArray && !type.ElementTypeWrapper.IsPrimitive && !type.ElementTypeWrapper.IsNonPrimitiveValueType;
 
     /// <summary>
     /// Gets whether an array that the analyzer knows as a type is certain to be of exactly that type. An Object[] can be a String[], and then
@@ -145,6 +146,20 @@ static class UnsafeIntrinsics
     {
         var elementType = arrayType.GetUltimateElementTypeWrapper();
         return elementType.IsPrimitive || elementType.IsNonPrimitiveValueType || elementType.IsFinal && !elementType.IsInterface && !elementType.IsUnloadable;
+    }
+
+    /// <summary>
+    /// Gets the type of the object that a call of getObject or getObjectVolatile returns, if it is replaced by the load of an array component.
+    /// </summary>
+    /// <param name="method">Any method, not only one of the Unsafe.</param>
+    /// <param name="arguments"></param>
+    /// <returns>Null if nothing more is known than that it is an object.</returns>
+    internal static RuntimeJavaType GetResultType(RuntimeJavaMethod method, IntrinsicArgument<RuntimeJvmType>[] arguments)
+    {
+        if (method.DeclaringType.Name != "sun.misc.Unsafe" || method.Name is not ("getObject" or "getObjectVolatile"))
+            return null;
+
+        return arguments[TargetArgument].Type is { IsObject: true, Type.JavaType: var type } && IsSupportedArray(type) ? type.ElementTypeWrapper : null;
     }
 
     /// <summary>

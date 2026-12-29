@@ -146,7 +146,7 @@ readonly struct FakeAnalyzerContext(FakeTables tables, ClassFormatVersion versio
     public bool HasUnloadableBaseType(FakeType type) => false;
 
     /// <inheritdoc />
-    public bool IsSubTypeOf(FakeType type, FakeType baseType) => type == baseType || tables[type].Superclass is var superclass && !IsNil(superclass) && IsSubTypeOf(superclass, baseType);
+    public bool IsSubTypeOf(FakeType type, FakeType baseType) => type == baseType || !IsNil(tables[type].Superclass) && IsSubTypeOf(tables[type].Superclass, baseType);
 
     /// <inheritdoc />
     public bool ImplementsInterface(FakeType type, FakeType interfaceType) => false;

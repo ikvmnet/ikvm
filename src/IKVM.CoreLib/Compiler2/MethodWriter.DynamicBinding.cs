@@ -28,7 +28,11 @@ partial class MethodWriter<TContext, TCilGenerator, TJvmClassMethod, TJvmType, T
     /// </summary>
     /// <param name="constantIndex"></param>
     /// <returns>Nil if .NET can't access it directly.</returns>
-    TJvmField? GetDirectField(int constantIndex) => _context.GetField(constantIndex) is var field && !_context.IsNil(field) && IsAccessibleWithoutHostRights(field, _context.GetClass(constantIndex)) ? field : default;
+    TJvmField? GetDirectField(int constantIndex)
+    {
+        var field = _context.GetField(constantIndex);
+        return !_context.IsNil(field) && IsAccessibleWithoutHostRights(field, _context.GetClass(constantIndex)) ? field : default;
+    }
 
     /// <summary>
     /// Gets whether a method is looked for when the code is executed, although it is known now: its class isn't there, only the host class can call it, or
