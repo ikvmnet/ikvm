@@ -3,6 +3,7 @@
 using FluentAssertions;
 
 using IKVM.ByteCode;
+using IKVM.CoreLib.Tests.CodeAnalysis;
 using IKVM.CoreLib.Tests.Compiler2.JavaClasses;
 
 using Microsoft.VisualStudio.TestTools.UnitTesting;
@@ -366,6 +367,33 @@ public class LocalVariableTests : CompilerTestBase
             "pop",
             "ldnull",
             "pop",
+            "ret");
+    }
+
+    /// <summary>
+    /// Nothing but null is ever stored in the local variable, although the stack map frame has the type of its declaration.
+    /// </summary>
+    [TestMethod]
+    public void OnlyNullIsStored()
+    {
+        Version = ClassFormatVersion.Java8;
+        Compile("(I)Ljava/lang/Object;", (code, method) =>
+        {
+            var next = code.DefineLabel();
+
+            code.AconstNull().Astore1().Iload0().Ifeq(next);
+            code.InvokeStatic(Method("Lib", "work", "()V"));
+            code.MarkLabel(next);
+            method.Frame([StackMapType.Int, "java/lang/Object"]);
+            code.Aload1().Areturn();
+        }).Cil.Should().Equal(
+            "ldnull",
+            "stloc 0",
+            "ldarg 0",
+            "brfalse L0",
+            "call Lib.work",
+            "L0:",
+            "ldnull",
             "ret");
     }
 

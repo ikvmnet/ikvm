@@ -5,6 +5,7 @@ using FluentAssertions;
 using IKVM.ByteCode;
 using IKVM.ByteCode.Encoding;
 using IKVM.CoreLib.CodeAnalysis;
+using IKVM.CoreLib.Tests.CodeAnalysis;
 
 using Microsoft.VisualStudio.TestTools.UnitTesting;
 
@@ -155,6 +156,31 @@ public class ArrayTests : CompilerTestBase
             "leave L0",
             "L0:",
             "ret");
+    }
+
+    /// <summary>
+    /// The array and the value are always null, but the stack map frames have the types of their declarations. The code that the JIT of .NET Framework makes
+    /// of that must not end the process.
+    /// </summary>
+    [TestMethod]
+    public void NullInArrayThatIsNull()
+    {
+        Version = ClassFormatVersion.Java8;
+        var store = Compile("()V", (code, method) =>
+        {
+            var before = code.DefineLabel();
+            var after = code.DefineLabel();
+
+            code.AconstNull().Astore0().AconstNull().Astore1().Goto(before);
+            code.MarkLabel(after);
+            method.Frame(["[Ljava/lang/Object;", "java/lang/Object"]);
+            code.Aload0().Iconst3().Aload1().Aastore().Return();
+            code.MarkLabel(before);
+            method.Frame(["[Ljava/lang/Object;", "java/lang/Object"]);
+            code.InvokeStatic(Method("Lib", "work", "()V")).Goto(after);
+        }).CreateDelegate<Action>();
+
+        store.Should().Throw<NullReferenceException>();
     }
 
 }

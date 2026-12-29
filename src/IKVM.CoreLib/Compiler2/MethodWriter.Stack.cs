@@ -61,7 +61,15 @@ partial class MethodWriter<TContext, TCilGenerator, TJvmClassMethod, TJvmType, T
     /// <param name="variable"></param>
     void PushFrom(VerificationType<TJvmType> type, CilVariable variable)
     {
-        if (!TryPushWithoutVariable(type))
+        if (TryPushWithoutVariable(type))
+            return;
+
+        // If nothing but null is ever stored in the variable, null is a constant. The type of the value doesn't always say so, because a stack map frame has
+        // the type that the variable was declared with. It matters for a store in an array that is null as well: if the JIT of .NET Framework only finds
+        // out later that the value is null, its code ends the process with an AccessViolationException.
+        if (type.IsObject && _analysis.GetVariable(variable).Type.Kind == JvmTypeKind.Null)
+            _il.Emit(ILOpCode.Ldnull);
+        else
             EmitLoad(variable);
     }
 
