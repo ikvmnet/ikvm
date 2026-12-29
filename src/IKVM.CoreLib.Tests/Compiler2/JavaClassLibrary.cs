@@ -67,6 +67,7 @@ sealed class JavaClassLibrary : ITestJavaMembers
 
         AddMembers(TestTypes.Throwable,
             (typeof(Exception).GetConstructor([])!, "<init>"),
+            (typeof(RuntimeMethods).GetMethod(nameof(RuntimeMethods.cloneException))!, "clone"),
             (typeof(RuntimeMethods).GetMethod(nameof(RuntimeMethods.fillInStackTrace))!, "fillInStackTrace"),
             (typeof(RuntimeMethods).GetMethod(nameof(RuntimeMethods.initCause))!, "initCause"));
 

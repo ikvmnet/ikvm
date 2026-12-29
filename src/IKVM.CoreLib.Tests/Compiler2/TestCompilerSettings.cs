@@ -67,6 +67,11 @@ sealed record class TestCompilerSettings
     public string? LoaderConstraintViolation { get; init; }
 
     /// <summary>
+    /// Gets the name of the methods that .NET can't call directly, or <c>null</c> if there are none.
+    /// </summary>
+    public string? DynamicOnlyMethod { get; init; }
+
+    /// <summary>
     /// Gets the methods that are called instead of others with the same class, name and signature.
     /// </summary>
     public TestJavaMethod[]? ReplacedMethods { get; init; }

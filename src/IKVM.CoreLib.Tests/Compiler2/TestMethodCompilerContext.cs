@@ -493,10 +493,10 @@ readonly partial struct TestMethodCompilerContext(ClassFile classFile, TestJvmTy
     public bool IsVarArgs(TestJvmMethod method) => (method.JavaMethod.AccessFlags & ClassFileAccessFlags.VarArgs) != 0;
 
     /// <inheritdoc />
-    public bool IsFinalizeOrClone(TestJvmMethod method) => false;
+    public bool IsFinalizeOrClone(TestJvmMethod method) => method.JavaMethod.Name is "finalize" or "clone" && (method.JavaMethod.DeclaringType == TestTypes.Object || method.JavaMethod.DeclaringType == TestTypes.Throwable);
 
     /// <inheritdoc />
-    public bool IsDynamicOnly(TestJvmMethod method) => false;
+    public bool IsDynamicOnly(TestJvmMethod method) => method.JavaMethod.Name == settings.DynamicOnlyMethod;
 
     /// <inheritdoc />
     public bool IsAccessibleFrom(TestJvmMethod method, TestJvmType referencedType, TestJvmType caller) => IsAccessibleFrom(method.JavaMethod, referencedType.JavaType, caller.JavaType);

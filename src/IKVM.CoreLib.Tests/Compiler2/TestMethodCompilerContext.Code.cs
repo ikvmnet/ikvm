@@ -22,6 +22,11 @@ namespace IKVM.CoreLib.Tests.Compiler2;
 readonly partial struct TestMethodCompilerContext
 {
 
+    /// <summary>
+    /// The highest number of parameters that a delegate has, as in the runtime.
+    /// </summary>
+    const int MaxDelegateParameterCount = 8;
+
     static readonly JavaClassLibrary s_library = JavaClassLibrary.Instance;
 
     #region .NET types of Java types
@@ -48,7 +53,14 @@ readonly partial struct TestMethodCompilerContext
     public FieldInfo GetGhostRefField(TestJvmType type) => typeof(CharSequence).GetField(nameof(CharSequence.__ref))!;
 
     /// <inheritdoc />
-    public Type GetDelegateType(ReadOnlySpan<TestJvmType> parameterTypes, TestJvmType returnType) => Expression.GetDelegateType([.. TypesAsSignatureTypes(parameterTypes), TypeAsSignatureType(returnType)]);
+    public Type GetDelegateType(ReadOnlySpan<TestJvmType> parameterTypes, TestJvmType returnType)
+    {
+        var clrTypes = TypesAsSignatureTypes(parameterTypes);
+        if (clrTypes.Length > MaxDelegateParameterCount)
+            clrTypes = [.. clrTypes.Take(clrTypes.Length - 2), typeof(ArgumentPack<,>).MakeGenericType(clrTypes[clrTypes.Length - 2], clrTypes[clrTypes.Length - 1])];
+
+        return Expression.GetDelegateType([.. clrTypes, TypeAsSignatureType(returnType)]);
+    }
 
     /// <inheritdoc />
     public Type GetMethodTypeDelegate(int constantIndex) => GetDelegateType(GetParameterTypes(constantIndex), GetReturnType(constantIndex));
@@ -341,7 +353,11 @@ readonly partial struct TestMethodCompilerContext
     public MethodBase GetDelegateInvokeMethod(Type delegateType) => delegateType.GetMethod("Invoke")!;
 
     /// <inheritdoc />
-    public MethodBase[] GetArgumentPackConstructors(Type delegateType) => [];
+    public MethodBase[] GetArgumentPackConstructors(Type delegateType)
+    {
+        var lastParameterType = GetDelegateInvokeMethod(delegateType).GetParameters().LastOrDefault()?.ParameterType;
+        return lastParameterType is { IsGenericType: true } && lastParameterType.GetGenericTypeDefinition() == typeof(ArgumentPack<,>) ? [lastParameterType.GetConstructors()[0]] : [];
+    }
 
     #endregion
 
@@ -357,7 +373,10 @@ readonly partial struct TestMethodCompilerContext
     public void EmitHostCallerID(TestCodeGenerator il) => EmitCall(il, nameof(RuntimeMethods.GetHostCallerID));
 
     /// <inheritdoc />
-    public void EmitLiveObject(int constantIndex, TestCodeGenerator il) => throw new NotSupportedException();
+    /// <remarks>
+    /// The runtime loads the object from a field. Here it is a string, too, so that the listing shows which one it is.
+    /// </remarks>
+    public void EmitLiveObject(int constantIndex, TestCodeGenerator il) => il.EmitLdstr((string)classFile.GetConstantPoolConstantLiveObject((ushort)constantIndex));
 
     /// <inheritdoc />
     public FieldInfo GetMethodTypeField(int constantIndex) => compilingClass!.GetField("methodType", constantIndex);

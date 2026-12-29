@@ -52,10 +52,10 @@ public class IsolatedReachabilityTests
     public void HandlerThatLeadsToAnotherOne()
     {
         var code = new TestCode()
-            .Add(OpCode.Nop, OpCode.Return)
-            .Add(OpCode.Nop, OpCode.Return)
-            .Add(OpCode.Pop).AddBranch(OpCode.Goto, 2)
-            .Add(OpCode.Athrow)
+            .Add(OpCode.Nop, OpCode.Return)               // 0
+            .Add(OpCode.Nop, OpCode.Return)               // 2
+            .Add(OpCode.Pop).AddBranch(OpCode.Goto, 2)    // 4
+            .Add(OpCode.Athrow)                           // 6
             .Catch(2, 3, 6)
             .Catch(0, 1, 4)
             .ToCode();

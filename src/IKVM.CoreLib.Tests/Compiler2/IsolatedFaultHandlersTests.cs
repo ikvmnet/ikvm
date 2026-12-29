@@ -44,8 +44,8 @@ public class IsolatedFaultHandlersTests
     public void HandlerForFinally()
     {
         FindCandidates(new TestCode()
-            .Add(OpCode.Nop, OpCode.Return)
-            .AddLocal(OpCode.Astore, 1).AddConstant(OpCode.InvokeStatic, CleanUp).AddLocal(OpCode.Aload, 1).Add(OpCode.Athrow)
+            .Add(OpCode.Nop, OpCode.Return)                                                                                       // 0
+            .AddLocal(OpCode.Astore, 1).AddConstant(OpCode.InvokeStatic, CleanUp).AddLocal(OpCode.Aload, 1).Add(OpCode.Athrow)    // 2
             .Catch(0, 1, 2)).Should().Equal(new Dictionary<int, FaultHandler> { [2] = new(Handler: 2, Start: 3, End: 6, ExceptionLocal: 1) });
     }
 
@@ -56,8 +56,8 @@ public class IsolatedFaultHandlersTests
     public void HandlerWithExceptionOnStack()
     {
         FindCandidates(new TestCode()
-            .Add(OpCode.Nop, OpCode.Return)
-            .AddLocal(OpCode.Aload, 1).Add(OpCode.MonitorExit, OpCode.Athrow)
+            .Add(OpCode.Nop, OpCode.Return)                                      // 0
+            .AddLocal(OpCode.Aload, 1).Add(OpCode.MonitorExit, OpCode.Athrow)    // 2
             .Catch(0, 1, 2)).Should().Equal(new Dictionary<int, FaultHandler> { [2] = new(Handler: 2, Start: 2, End: 5, FaultHandler.OnOperandStack) });
     }
 
@@ -68,8 +68,8 @@ public class IsolatedFaultHandlersTests
     public void HandlerWithReturn()
     {
         FindCandidates(new TestCode()
-            .Add(OpCode.Nop, OpCode.Return)
-            .AddLocal(OpCode.Astore, 1).Add(OpCode.Return)
+            .Add(OpCode.Nop, OpCode.Return)                   // 0
+            .AddLocal(OpCode.Astore, 1).Add(OpCode.Return)    // 2
             .Catch(0, 1, 2)).Should().BeEmpty();
     }
 
@@ -80,8 +80,8 @@ public class IsolatedFaultHandlersTests
     public void HandlerForOneClass()
     {
         FindCandidates(new TestCode()
-            .Add(OpCode.Nop, OpCode.Return)
-            .AddLocal(OpCode.Astore, 1).AddLocal(OpCode.Aload, 1).Add(OpCode.Athrow)
+            .Add(OpCode.Nop, OpCode.Return)                                             // 0
+            .AddLocal(OpCode.Astore, 1).AddLocal(OpCode.Aload, 1).Add(OpCode.Athrow)    // 2
             .Catch(0, 1, 2, catchType: 1)).Should().BeEmpty();
     }
 
@@ -92,9 +92,9 @@ public class IsolatedFaultHandlersTests
     public void BranchIntoHandler()
     {
         FindCandidates(new TestCode()
-            .AddLocal(OpCode.Iload, 0).AddBranch(OpCode.Ifeq, 4)
-            .Add(OpCode.Return)
-            .AddLocal(OpCode.Astore, 1).AddConstant(OpCode.InvokeStatic, CleanUp).AddLocal(OpCode.Aload, 1).Add(OpCode.Athrow)
+            .AddLocal(OpCode.Iload, 0).AddBranch(OpCode.Ifeq, 4)                                                                  // 0
+            .Add(OpCode.Return)                                                                                                   // 2
+            .AddLocal(OpCode.Astore, 1).AddConstant(OpCode.InvokeStatic, CleanUp).AddLocal(OpCode.Aload, 1).Add(OpCode.Athrow)    // 3
             .Catch(0, 2, 3)).Should().BeEmpty();
     }
 

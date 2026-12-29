@@ -34,6 +34,14 @@ public static class RuntimeMethods
     public static object clone(object value) => value;
 
     /// <summary>
+    /// Stands for the clone method of java.lang.Throwable, which in .NET isn't a subclass of java.lang.Object.
+    /// </summary>
+    /// <param name="exception"></param>
+    /// <returns></returns>
+    [JavaFlags(ClassFileAccessFlags.Protected)]
+    public static object cloneException(Exception exception) => exception;
+
+    /// <summary>
     /// Stands for the private method of <see cref="Named"/>. In .NET a private method of an interface is static.
     /// </summary>
     /// <param name="self"></param>

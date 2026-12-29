@@ -1,15 +1,20 @@
-﻿using IKVM.ByteCode.Decoding;
-
-namespace IKVM.CoreLib.Tests.CodeAnalysis;
+﻿namespace IKVM.CoreLib.Tests.CodeAnalysis;
 
 /// <summary>
 /// Stands for a method in a class file that doesn't exist.
 /// </summary>
-/// <param name="Code">The bytes of its instructions.</param>
-/// <param name="MaxLocals"></param>
-/// <param name="ExceptionTable"></param>
-readonly record struct FakeClassMethod(byte[] Code, int MaxLocals = 0, ExceptionHandlerTable ExceptionTable = default)
+readonly record struct FakeClassMethod()
 {
+
+    /// <summary>
+    /// Gets the bytes of its instructions. Only the decoder asks for them.
+    /// </summary>
+    public byte[] Code { get; init; } = [];
+
+    /// <summary>
+    /// Gets how many local variables it has.
+    /// </summary>
+    public int MaxLocals { get; init; }
 
     /// <summary>
     /// Gets the depth that its operand stack can have.

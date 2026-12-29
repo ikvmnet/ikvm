@@ -34,11 +34,11 @@ public class IsolatedSubroutinesTests
     public void EveryCallHasItsOwnCopy()
     {
         var code = new TestCode()
-            .AddBranch(OpCode.Jsr, 3)
-            .AddBranch(OpCode.Jsr, 3)
-            .Add(OpCode.Return)
-            .AddLocal(OpCode.Astore, 1)
-            .AddLocal(OpCode.Ret, 1)
+            .AddBranch(OpCode.Jsr, 3)      // 0
+            .AddBranch(OpCode.Jsr, 3)      // 1
+            .Add(OpCode.Return)            // 2
+            .AddLocal(OpCode.Astore, 1)    // 3
+            .AddLocal(OpCode.Ret, 1)       // 4
             .ToCode();
 
         var result = Inline(code);
@@ -56,10 +56,10 @@ public class IsolatedSubroutinesTests
     public void SubroutineThatDoesntReturnIsntCopied()
     {
         var code = new TestCode()
-            .AddLocal(OpCode.Iload, 0).AddBranch(OpCode.Ifeq, 3)
-            .AddBranch(OpCode.Jsr, 4)
-            .AddBranch(OpCode.Jsr, 4)
-            .Add(OpCode.Pop, OpCode.Return)
+            .AddLocal(OpCode.Iload, 0).AddBranch(OpCode.Ifeq, 3)    // 0
+            .AddBranch(OpCode.Jsr, 4)                               // 2
+            .AddBranch(OpCode.Jsr, 4)                               // 3
+            .Add(OpCode.Pop, OpCode.Return)                         // 4
             .ToCode();
 
         var result = Inline(code);
@@ -75,13 +75,13 @@ public class IsolatedSubroutinesTests
     public void CopiesKeepTheirExceptionHandler()
     {
         var code = new TestCode()
-            .AddBranch(OpCode.Jsr, 3)
-            .AddBranch(OpCode.Jsr, 3)
-            .Add(OpCode.Return)
-            .AddLocal(OpCode.Astore, 1)
-            .Add(OpCode.Nop)
-            .AddLocal(OpCode.Ret, 1)
-            .Add(OpCode.Athrow)
+            .AddBranch(OpCode.Jsr, 3)      // 0
+            .AddBranch(OpCode.Jsr, 3)      // 1
+            .Add(OpCode.Return)            // 2
+            .AddLocal(OpCode.Astore, 1)    // 3
+            .Add(OpCode.Nop)               // 4
+            .AddLocal(OpCode.Ret, 1)       // 5
+            .Add(OpCode.Athrow)            // 6
             .Catch(4, 5, 6)
             .ToCode();
 
@@ -98,11 +98,11 @@ public class IsolatedSubroutinesTests
     public void OnlySubroutineWithRetReturns()
     {
         var code = new TestCode()
-            .AddBranch(OpCode.Jsr, 3)
-            .AddBranch(OpCode.Jsr, 5)
-            .Add(OpCode.Return)
-            .AddLocal(OpCode.Astore, 1).AddLocal(OpCode.Ret, 1)
-            .Add(OpCode.Pop, OpCode.Return)
+            .AddBranch(OpCode.Jsr, 3)                              // 0
+            .AddBranch(OpCode.Jsr, 5)                              // 1
+            .Add(OpCode.Return)                                    // 2
+            .AddLocal(OpCode.Astore, 1).AddLocal(OpCode.Ret, 1)    // 3
+            .Add(OpCode.Pop, OpCode.Return)                        // 5
             .ToCode();
 
         var isReturning = ReturningSubroutines.Find(code);

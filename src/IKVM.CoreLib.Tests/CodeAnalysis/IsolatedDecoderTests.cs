@@ -3,6 +3,8 @@
 using FluentAssertions;
 
 using IKVM.ByteCode;
+using IKVM.ByteCode.Buffers;
+using IKVM.ByteCode.Encoding;
 using IKVM.CoreLib.CodeAnalysis;
 
 using Microsoft.VisualStudio.TestTools.UnitTesting;
@@ -26,7 +28,7 @@ public class IsolatedDecoderTests
     static JvmInstruction[] Decode(FakeClass jvmClass, int maxLocals, params byte[] code)
     {
         using var decoder = new BytecodeDecoder<FakeDecoderContext, FakeClassMethod>(new(jvmClass));
-        var instructions = decoder.Decode(new(code, maxLocals));
+        var instructions = decoder.Decode(new() { Code = code, MaxLocals = maxLocals });
         return instructions.GetRange(0, instructions.Count).ToArray();
     }
 
@@ -36,15 +38,22 @@ public class IsolatedDecoderTests
     [TestMethod]
     public void ConditionalExpression()
     {
-        var jvmClass = new FakeClass(ClassFormatVersion.Java8, new(ConstantKind.Class, "java.lang.Object"), new(ConstantKind.String), new(ConstantKind.Methodref, "toString"));
-        var code = Decode(jvmClass, 1, 0x2a, 0xc7, 0, 8, 0x12, 2, 0xa7, 0, 7, 0x2a, 0xb6, 0, 3, 0xb0);
+        var none = new ConstantHandle(ConstantKind.String, 1);
+        var toString = new ConstantHandle(ConstantKind.Methodref, 2);
+        var bytes = new BlobBuilder();
+        var writer = new CodeBuilder(bytes).DefineLabel(out var isObject).DefineLabel(out var end);
+        writer.Aload0().IfNonNull(isObject).Ldc(none).Goto(end);
+        writer.MarkLabel(isObject).Aload0().InvokeVirtual(toString);
+        writer.MarkLabel(end).Areturn();
+
+        var code = Decode(new(ClassFormatVersion.Java8, new(ConstantKind.String), new(ConstantKind.Methodref, "toString")), 1, bytes.ToArray());
 
         code.Select(i => (i.Offset.Value, i.OpCode)).Should().Equal((0, OpCode.Aload), (1, OpCode.IfNonNull), (4, OpCode.Ldc), (6, OpCode.Goto), (9, OpCode.Aload), (10, OpCode.InvokeVirtual), (13, OpCode.Areturn));
         code[0].LocalIndex.Should().Be(0);
         code[1].BranchTarget.Should().Be(4);
-        code[2].ConstantIndex.Should().Be(2);
+        code[2].ConstantIndex.Should().Be(none.Slot);
         code[3].BranchTarget.Should().Be(6);
-        code[5].ConstantIndex.Should().Be(3);
+        code[5].ConstantIndex.Should().Be(toString.Slot);
     }
 
     /// <summary>
@@ -101,7 +110,7 @@ public class IsolatedDecoderTests
     [TestMethod]
     public void WrongLocalVariableFails()
     {
-        FluentActions.Invoking(() => Decode(new(ClassFormatVersion.Java8), 1, (byte)OpCode.Iload, 1)).Should().Throw<BytecodeVerificationException>().WithMessage("* (offset 0)");
+        FluentActions.Invoking(() => Decode(new(ClassFormatVersion.Java8), 1, (byte)OpCode.Iload, 1)).Should().Throw<BytecodeVerificationException>().WithMessage("Illegal local variable number 1 (offset 0)");
     }
 
 }

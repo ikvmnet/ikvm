@@ -54,7 +54,7 @@ readonly struct FakeAnalyzerContext(FakeTables tables, ClassFormatVersion versio
     public int GetMaxLocals(FakeClassMethod method) => method.MaxLocals;
 
     /// <inheritdoc />
-    public ExceptionHandlerTable GetExceptionTable(FakeClassMethod method) => method.ExceptionTable;
+    public ExceptionHandlerTable GetExceptionTable(FakeClassMethod method) => default;
 
     /// <inheritdoc />
     public ReadOnlyMemory<byte>? GetStackMapTable(FakeClassMethod method) => method.StackMapTable is { } content ? content : null;

@@ -64,12 +64,12 @@ public class IsolatedAnalyzerTests
     /// <param name="second">The type of the result of the second method.</param>
     /// <returns></returns>
     JvmCode CreateConditionalExpression(FakeType first, FakeType second) => new TestCode()
-        .AddLocal(OpCode.Iload, 0)
-        .AddBranch(OpCode.Ifeq, 4)
-        .AddConstant(OpCode.InvokeStatic, _tables.AddMethod(_tables.CurrentClass, "makeFirst", first))
-        .AddBranch(OpCode.Goto, 5)
-        .AddConstant(OpCode.InvokeStatic, _tables.AddMethod(_tables.CurrentClass, "makeSecond", second))
-        .Add(OpCode.Areturn)
+        .AddLocal(OpCode.Iload, 0)                                                                          // 0
+        .AddBranch(OpCode.Ifeq, 4)                                                                          // 1
+        .AddConstant(OpCode.InvokeStatic, _tables.AddMethod(_tables.CurrentClass, "makeFirst", first))      // 2
+        .AddBranch(OpCode.Goto, 5)                                                                          // 3
+        .AddConstant(OpCode.InvokeStatic, _tables.AddMethod(_tables.CurrentClass, "makeSecond", second))    // 4
+        .Add(OpCode.Areturn)                                                                                // 5
         .ToCode();
 
     /// <summary>
@@ -81,7 +81,7 @@ public class IsolatedAnalyzerTests
         var a = _tables.AddClass("A");
         var code = CreateConditionalExpression(_tables.AddClass("B", a), _tables.AddClass("C", a));
 
-        var analysis = Analyze(code, new([], MaxLocals: 1) { ParameterTypes = [_tables.Int], ReturnType = a });
+        var analysis = Analyze(code, new() { MaxLocals = 1, ParameterTypes = [_tables.Int], ReturnType = a });
 
         GetStacks(analysis).Should().Equal("", "Int", "", "B", "", "A");
         analysis.GetMergePoint(5).IsDeclared.Should().BeFalse();
@@ -98,7 +98,7 @@ public class IsolatedAnalyzerTests
 
         // one frame without a value on the stack for the second call, and one with an A for the return directly after it
         byte[] frames = [0, 2, 4, StackMapTable.LastSameFrame + 1, (byte)VerificationTypeInfoKind.Object, 0, (byte)_tables.AddClassConstant(a)];
-        var analysis = Analyze(code, new([], MaxLocals: 1) { ParameterTypes = [_tables.Int], ReturnType = a, StackMapTable = frames }, ClassFormatVersion.Java8);
+        var analysis = Analyze(code, new() { MaxLocals = 1, ParameterTypes = [_tables.Int], ReturnType = a, StackMapTable = frames }, ClassFormatVersion.Java8);
 
         GetStacks(analysis).Should().Equal("", "Int", "", "B", "", "A");
         analysis.GetMergePoint(5).IsDeclared.Should().BeTrue();
@@ -114,7 +114,7 @@ public class IsolatedAnalyzerTests
         var c = _tables.AddClass("C");
         var code = new TestCode().AddLocal(OpCode.Aload, 0).AddConstant(OpCode.InvokeStatic, _tables.AddMethod(_tables.CurrentClass, "use", _tables.Void, b)).Add(OpCode.Return).ToCode();
 
-        FluentActions.Invoking(() => Analyze(code, new([], MaxLocals: 1) { ParameterTypes = [c] })).Should().Throw<BytecodeVerificationException>().WithMessage("Bad type on operand stack: expected B, found C (offset 1)");
+        FluentActions.Invoking(() => Analyze(code, new() { MaxLocals = 1, ParameterTypes = [c] })).Should().Throw<BytecodeVerificationException>().WithMessage("Bad type on operand stack: expected B, found C (offset 1)");
     }
 
     /// <summary>
@@ -127,7 +127,7 @@ public class IsolatedAnalyzerTests
         var missing = _tables.AddUnloadableClass("Missing");
         var code = new TestCode().AddLocal(OpCode.Aload, 0).AddConstant(OpCode.InvokeStatic, _tables.AddMethod(_tables.CurrentClass, "use", _tables.Void, known)).Add(OpCode.Return).ToCode();
 
-        var analysis = Analyze(code, new([], MaxLocals: 1) { ParameterTypes = [missing] });
+        var analysis = Analyze(code, new() { MaxLocals = 1, ParameterTypes = [missing] });
 
         analysis.GetConversions(1).Length.Should().Be(1);
     }
@@ -160,7 +160,7 @@ public class IsolatedAnalyzerTests
             .AddLocal(OpCode.Iload, 0).AddBranch(OpCode.Ifne, 2)                                                                                    // 10
             .Add(OpCode.Return);
 
-        var analysis = Analyze(code.ToCode(), new([], MaxLocals: 2) { ParameterTypes = [_tables.Int] });
+        var analysis = Analyze(code.ToCode(), new() { MaxLocals = 2, ParameterTypes = [_tables.Int] });
 
         analysis.GetConversions(7).Length.Should().Be(1);
     }
@@ -173,13 +173,13 @@ public class IsolatedAnalyzerTests
     {
         var a = _tables.AddClass("A");
         var code = new TestCode()
-            .AddUnresolvedConstant(ConstantKind.Dynamic, _tables.AddDynamicConstant(_tables.Byte))
-            .AddUnresolvedConstant(ConstantKind.Dynamic, _tables.AddDynamicConstant(_tables.Long))
-            .AddUnresolvedConstant(ConstantKind.Dynamic, _tables.AddDynamicConstant(a))
-            .Add(OpCode.Areturn)
+            .AddUnresolvedConstant(ConstantKind.Dynamic, _tables.AddDynamicConstant(_tables.Byte))    // 0
+            .AddUnresolvedConstant(ConstantKind.Dynamic, _tables.AddDynamicConstant(_tables.Long))    // 1
+            .AddUnresolvedConstant(ConstantKind.Dynamic, _tables.AddDynamicConstant(a))               // 2
+            .Add(OpCode.Areturn)                                                                      // 3
             .ToCode();
 
-        GetStacks(Analyze(code, new([]) { ReturnType = a })).Should().Equal("", "Int", "Int Long", "Int Long A");
+        GetStacks(Analyze(code, new() { ReturnType = a })).Should().Equal("", "Int", "Int Long", "Int Long A");
     }
 
     /// <summary>
@@ -190,15 +190,15 @@ public class IsolatedAnalyzerTests
     {
         var a = _tables.AddClass("A");
         var code = new TestCode()
-            .AddConstant(OpCode.New, _tables.AddClassConstant(a))
-            .Add(OpCode.Dup)
-            .AddLocal(OpCode.Astore, 0)
-            .AddConstant(OpCode.InvokeSpecial, _tables.AddMethod(a, "<init>", _tables.Void))
-            .AddLocal(OpCode.Aload, 0)
-            .Add(OpCode.Areturn)
+            .AddConstant(OpCode.New, _tables.AddClassConstant(a))                               // 0
+            .Add(OpCode.Dup)                                                                    // 1
+            .AddLocal(OpCode.Astore, 0)                                                         // 2
+            .AddConstant(OpCode.InvokeSpecial, _tables.AddMethod(a, "<init>", _tables.Void))    // 3
+            .AddLocal(OpCode.Aload, 0)                                                          // 4
+            .Add(OpCode.Areturn)                                                                // 5
             .ToCode();
 
-        GetStacks(Analyze(code, new([], MaxLocals: 1) { ReturnType = a })).Should().Equal("", "Uninitialized", "Uninitialized Uninitialized", "Uninitialized", "", "A");
+        GetStacks(Analyze(code, new() { MaxLocals = 1, ReturnType = a })).Should().Equal("", "Uninitialized", "Uninitialized Uninitialized", "Uninitialized", "", "A");
     }
 
     /// <summary>
@@ -209,13 +209,13 @@ public class IsolatedAnalyzerTests
     {
         var failure = _tables.AddClass("Failure", _tables.Throwable);
         var code = new TestCode()
-            .AddConstant(OpCode.InvokeStatic, _tables.AddMethod(_tables.CurrentClass, "work", _tables.Void))
-            .Add(OpCode.Return)
-            .Add(OpCode.Athrow)
+            .AddConstant(OpCode.InvokeStatic, _tables.AddMethod(_tables.CurrentClass, "work", _tables.Void))    // 0
+            .Add(OpCode.Return)                                                                                 // 1
+            .Add(OpCode.Athrow)                                                                                 // 2
             .Catch(0, 1, 2, _tables.AddClassConstant(failure))
             .ToCode();
 
-        GetStacks(Analyze(code, new([]))).Should().Equal("", "", "Failure");
+        GetStacks(Analyze(code, new())).Should().Equal("", "", "Failure");
     }
 
     /// <summary>
@@ -228,7 +228,7 @@ public class IsolatedAnalyzerTests
         _tables.AssertionStatusConstant = _tables.AddField(_tables.CurrentClass, "$assertionsDisabled", _tables.Boolean);
         var code = new TestCode().AddConstant(OpCode.GetStatic, _tables.AssertionStatusConstant).AddBranch(OpCode.Ifne, 3).Add(OpCode.Return, OpCode.Return).ToCode();
 
-        var analysis = Analyze(code, new([]));
+        var analysis = Analyze(code, new());
 
         TestCode.GetInstructions(analysis.Code).Should().Equal("Goto 3", "Ifne 3", "Return", "Return");
         analysis.States.ToArray().Select(i => i.IsReachable).Should().Equal(true, false, false, true, false);
@@ -246,8 +246,8 @@ public class IsolatedAnalyzerTests
         var second = new TestCode().AddLocal(OpCode.Iload, 0).AddLocal(OpCode.Iload, 1).Add(OpCode.Iadd, OpCode.Ireturn).ToCode();
         using var analyzer = new MethodAnalyzer(new(_tables, ClassFormatVersion.Java5));
 
-        var analysis = analyzer.Analyze(first, new([], MaxLocals: 1) { ParameterTypes = [_tables.Int], ReturnType = a });
-        analyzer.Analyze(second, new([], MaxLocals: 2) { ParameterTypes = [_tables.Int, _tables.Int], ReturnType = _tables.Int });
+        var analysis = analyzer.Analyze(first, new() { MaxLocals = 1, ParameterTypes = [_tables.Int], ReturnType = a });
+        analyzer.Analyze(second, new() { MaxLocals = 2, ParameterTypes = [_tables.Int, _tables.Int], ReturnType = _tables.Int });
 
         GetStacks(analysis).Should().Equal("", "Int", "", "B", "", "A");
         analysis.Code.Should().BeSameAs(first);

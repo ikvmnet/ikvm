@@ -48,6 +48,12 @@ public abstract class BytecodeTestBase
     private protected bool HasAssertionStatus { get; set; }
 
     /// <summary>
+    /// Gets or sets the string constant that another object takes the place of, as in a class from Unsafe.defineAnonymousClass, or <c>null</c> if there is
+    /// none.
+    /// </summary>
+    private protected string? ReplacedString { get; set; }
+
+    /// <summary>
     /// Gets the type system that class files are linked with.
     /// </summary>
     private protected static TestJvmTypeSystem TypeSystem { get; } = new(importer: false, JavaClassLibrary.Instance, JavaClassLibrary.Instance.Classes);
@@ -186,11 +192,19 @@ public abstract class BytecodeTestBase
                     });
             });
 
+        object?[] replacements = [];
+        if (ReplacedString != null)
+        {
+            var index = String(ReplacedString).Slot;
+            replacements = new object?[index + 1];
+            replacements[index] = ReplacedString.ToUpperInvariant();
+        }
+
         var bytes = new BlobBuilder();
         builder.Serialize(bytes);
         _class = null;
 
-        var classFile = new ClassFile(TypeSystem, ByteCode.Decoding.ClassFile.Read(bytes.ToArray()), type.Name, options, []);
+        var classFile = new ClassFile(TypeSystem, ByteCode.Decoding.ClassFile.Read(bytes.ToArray()), type.Name, options, replacements!);
         classFile.Link(type, LoadMode.Link);
         return classFile;
     }

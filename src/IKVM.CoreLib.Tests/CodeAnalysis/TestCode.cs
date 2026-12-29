@@ -10,6 +10,10 @@ namespace IKVM.CoreLib.Tests.CodeAnalysis;
 /// <summary>
 /// Puts the code of a method together by hand, without a class file. Every instruction counts as one byte, so its offset is the same as its index.
 /// </summary>
+/// <remarks>
+/// Branches, exception tables and expected results name an instruction by its index. In the tests, the number at the end of a line is that of the first
+/// instruction in the line.
+/// </remarks>
 sealed class TestCode
 {
 
@@ -54,6 +58,7 @@ sealed class TestCode
     public TestCode AddLocal(OpCode opCode, int localIndex)
     {
         _builder.HasSubroutines |= opCode == OpCode.Ret;
+        _builder.StoresIntoLocal0 |= localIndex == 0 && opCode is >= OpCode.Istore and <= OpCode.Astore;
         _builder.Add(JvmInstruction.CreateLocalAccess(opCode, NextOffset, localIndex));
         return this;
     }

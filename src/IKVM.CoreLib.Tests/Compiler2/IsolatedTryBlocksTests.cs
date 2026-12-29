@@ -35,9 +35,9 @@ public class IsolatedTryBlocksTests
     public void NestedEntries()
     {
         var blocks = Create(new TestCode()
-            .Add(OpCode.Nop, OpCode.Nop, OpCode.Nop, OpCode.Return)
-            .Add(OpCode.Athrow)
-            .Add(OpCode.Athrow)
+            .Add(OpCode.Nop, OpCode.Nop, OpCode.Nop, OpCode.Return)    // 0
+            .Add(OpCode.Athrow)                                        // 4
+            .Add(OpCode.Athrow)                                        // 5
             .Catch(1, 2, 4)
             .Catch(0, 3, 5)
             .ToCode());
@@ -57,9 +57,9 @@ public class IsolatedTryBlocksTests
     public void OverlappingEntries()
     {
         var blocks = Create(new TestCode()
-            .Add(OpCode.Nop, OpCode.Nop, OpCode.Nop, OpCode.Return)
-            .Add(OpCode.Athrow)
-            .Add(OpCode.Athrow)
+            .Add(OpCode.Nop, OpCode.Nop, OpCode.Nop, OpCode.Return)    // 0
+            .Add(OpCode.Athrow)                                        // 4
+            .Add(OpCode.Athrow)                                        // 5
             .Catch(1, 3, 4)
             .Catch(0, 2, 5)
             .ToCode());
@@ -77,9 +77,9 @@ public class IsolatedTryBlocksTests
     public void BranchIntoMiddle()
     {
         var blocks = Create(new TestCode()
-            .AddLocal(OpCode.Iload, 0).AddBranch(OpCode.Ifeq, 3)
-            .Add(OpCode.Nop, OpCode.Nop, OpCode.Return)
-            .Add(OpCode.Athrow)
+            .AddLocal(OpCode.Iload, 0).AddBranch(OpCode.Ifeq, 3)    // 0
+            .Add(OpCode.Nop, OpCode.Nop, OpCode.Return)             // 2
+            .Add(OpCode.Athrow)                                     // 5
             .Catch(2, 4, 5)
             .ToCode());
 

@@ -23,7 +23,7 @@ readonly struct FakeDecoderContext(FakeClass jvmClass) : IBytecodeDecoderContext
     public int GetMaxLocals(FakeClassMethod method) => method.MaxLocals;
 
     /// <inheritdoc />
-    public ExceptionHandlerTable GetExceptionTable(FakeClassMethod method) => method.ExceptionTable;
+    public ExceptionHandlerTable GetExceptionTable(FakeClassMethod method) => default;
 
     /// <inheritdoc />
     public ConstantKind GetConstantKind(int constantIndex) => constantIndex > 0 && constantIndex <= jvmClass.Constants.Length ? jvmClass.Constants[constantIndex - 1].Kind : ConstantKind.Unknown;

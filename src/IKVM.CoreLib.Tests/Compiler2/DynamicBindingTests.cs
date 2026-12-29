@@ -115,6 +115,42 @@ public class DynamicBindingTests : CompilerTestBase
     }
 
     /// <summary>
+    /// .NET can't call the method directly, although its class is there. So the call looks for it as if the class weren't.
+    /// </summary>
+    [TestMethod]
+    public void MethodThatClrCannotCall()
+    {
+        Settings = new() { DynamicOnlyMethod = "close" };
+
+        var method = Compile("(LSubject;)V", code => code.Aload0().InvokeVirtual(Method("Subject", "close", "()V")).Return());
+
+        method.Cil.Should().Equal("ldarg 0", "call stub2", "leave L0", "L0:", "ret");
+        method.Stubs["stub2"].Should().ContainInOrder("ldstr \"Subject\"", "ldstr \"close\"", "call DynamicBinderMemberLookup<Action<Subject>>", "callvirt Action<Subject>.Invoke");
+    }
+
+    /// <summary>
+    /// The method has more parameters than a delegate can have. The last arguments are packed into one.
+    /// </summary>
+    [TestMethod]
+    public void ManyArguments()
+    {
+        var method = Compile("(I)V", code =>
+        {
+            for (var i = 0; i < 9; i++)
+                code.Iload0();
+
+            code.InvokeStatic(Method("Lost", "run", "(IIIIIIIII)V")).Return();
+        }, maxStack: 9);
+
+        method.Stubs["stub2"].Skip(11).Should().Equal(
+            "ldsfld target",
+            "ldarg 0", "ldarg 1", "ldarg 2", "ldarg 3", "ldarg 4", "ldarg 5", "ldarg 6", "ldarg 7", "ldarg 8",
+            "newobj ArgumentPack<Int32, Int32>",
+            "callvirt Action<Int32, Int32, Int32, Int32, Int32, Int32, Int32, ArgumentPack<Int32, Int32>>.Invoke",
+            "ret");
+    }
+
+    /// <summary>
     /// The same for the call of a method, with every instruction.
     /// </summary>
     [TestMethod]

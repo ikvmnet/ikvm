@@ -46,11 +46,11 @@ public class IsolatedAssertionsTests
     public void InitializationIsRemoved()
     {
         var code = new TestCode()
-            .AddUnresolvedConstant(ConstantKind.Class, 2).AddConstant(OpCode.InvokeVirtual, 3).AddBranch(OpCode.Ifne, 5)
-            .AddInt32(1).AddBranch(OpCode.Goto, 6)
-            .AddInt32(0)
-            .AddConstant(OpCode.PutStatic, StatusConstant)
-            .Add(OpCode.Return)
+            .AddUnresolvedConstant(ConstantKind.Class, 2).AddConstant(OpCode.InvokeVirtual, 3).AddBranch(OpCode.Ifne, 5)    // 0
+            .AddInt32(1).AddBranch(OpCode.Goto, 6)                                                                          // 3
+            .AddInt32(0)                                                                                                    // 5
+            .AddConstant(OpCode.PutStatic, StatusConstant)                                                                  // 6
+            .Add(OpCode.Return)                                                                                             // 7
             .ToCode();
         var states = TestCode.GetStates(code);
         (states[5].MergePointNumber, states[6].MergePointNumber) = (1, 2);

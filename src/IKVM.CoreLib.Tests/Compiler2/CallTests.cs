@@ -455,6 +455,22 @@ public class CallTests : CompilerTestBase
     }
 
     /// <summary>
+    /// java.lang.Throwable has a clone method of its own in .NET, because System.Exception isn't one of the classes that java.lang.Object stands for. The
+    /// constant names that of java.lang.Object, but the object is an exception.
+    /// </summary>
+    [TestMethod]
+    public void CloneOfException()
+    {
+        ClassName = "Failure";
+        CompileInstanceMethod().Cil.Should().Equal("ldarg 0", "call cloneException", "nop", "ret");
+
+        ClassName = "Subject";
+        CompileInstanceMethod().Cil.Should().Equal("ldarg 0", "call clone", "nop", "ret");
+
+        CompiledMethod CompileInstanceMethod() => Compile(AccessFlag.Public, "copy", "()Ljava/lang/Object;", (code, _) => code.Aload0().InvokeSpecial(Method("java/lang/Object", "clone", "()Ljava/lang/Object;")).Areturn());
+    }
+
+    /// <summary>
     /// Some methods of the class library look at their caller. In .NET they get what identifies it as a last argument.
     /// </summary>
     [TestMethod]

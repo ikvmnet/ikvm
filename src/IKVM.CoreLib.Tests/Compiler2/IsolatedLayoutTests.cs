@@ -43,7 +43,7 @@ public class IsolatedLayoutTests
     {
         using var analyzer = new MethodAnalyzer<FakeAnalyzerContext, FakeClassMethod, FakeType, FakeField, FakeMethod>(new(_tables, ClassFormatVersion.Java5));
         using var buffers = new LayoutBuffers();
-        return MethodLayout<FakeType>.Create(analyzer.Analyze(code.ToCode(), new([], MaxLocals: 3) { ParameterTypes = [_tables.Object] }), buffers);
+        return MethodLayout<FakeType>.Create(analyzer.Analyze(code.ToCode(), new() { MaxLocals = 3, ParameterTypes = [_tables.Object] }), buffers);
     }
 
     /// <summary>
@@ -69,8 +69,8 @@ public class IsolatedLayoutTests
     public void CatchHandler()
     {
         GetItems(CreateLayout(new TestCode()
-            .AddConstant(OpCode.InvokeStatic, _work).Add(OpCode.Return)
-            .Add(OpCode.Pop, OpCode.Return)
+            .AddConstant(OpCode.InvokeStatic, _work).Add(OpCode.Return)    // 0
+            .Add(OpCode.Pop, OpCode.Return)                                // 2
             .Catch(0, 1, 2, _tables.AddClassConstant(_tables.Throwable)))).Should().Equal(
                 "TryBegin 0",
                 "Instructions 0-1",
@@ -87,8 +87,8 @@ public class IsolatedLayoutTests
     public void FaultHandlerAfterTryBlock()
     {
         GetItems(CreateLayout(new TestCode()
-            .AddConstant(OpCode.InvokeStatic, _work).AddConstant(OpCode.InvokeStatic, _work).Add(OpCode.Return)
-            .AddLocal(OpCode.Astore, 1).AddConstant(OpCode.InvokeStatic, _work).AddLocal(OpCode.Aload, 1).Add(OpCode.Athrow)
+            .AddConstant(OpCode.InvokeStatic, _work).AddConstant(OpCode.InvokeStatic, _work).Add(OpCode.Return)                 // 0
+            .AddLocal(OpCode.Astore, 1).AddConstant(OpCode.InvokeStatic, _work).AddLocal(OpCode.Aload, 1).Add(OpCode.Athrow)    // 3
             .Catch(0, 1, 3))).Should().Equal(
                 "TryBegin 0",
                 "Instructions 0-1",
@@ -110,14 +110,14 @@ public class IsolatedLayoutTests
     public void FinallyHandlerForSynchronized()
     {
         var layout = CreateLayout(new TestCode()
-            .AddLocal(OpCode.Aload, 0).Add(OpCode.Dup).AddLocal(OpCode.Astore, 1).Add(OpCode.MonitorEnter)
-            .AddConstant(OpCode.InvokeStatic, _work)
-            .AddLocal(OpCode.Aload, 1).Add(OpCode.MonitorExit)
-            .AddBranch(OpCode.Goto, 13)
-            .AddLocal(OpCode.Astore, 2)
-            .AddLocal(OpCode.Aload, 1).Add(OpCode.MonitorExit)
-            .AddLocal(OpCode.Aload, 2).Add(OpCode.Athrow)
-            .Add(OpCode.Return)
+            .AddLocal(OpCode.Aload, 0).Add(OpCode.Dup).AddLocal(OpCode.Astore, 1).Add(OpCode.MonitorEnter)    // 0
+            .AddConstant(OpCode.InvokeStatic, _work)                                                          // 4
+            .AddLocal(OpCode.Aload, 1).Add(OpCode.MonitorExit)                                                // 5
+            .AddBranch(OpCode.Goto, 13)                                                                       // 7
+            .AddLocal(OpCode.Astore, 2)                                                                       // 8
+            .AddLocal(OpCode.Aload, 1).Add(OpCode.MonitorExit)                                                // 9
+            .AddLocal(OpCode.Aload, 2).Add(OpCode.Athrow)                                                     // 11
+            .Add(OpCode.Return)                                                                               // 13
             .Catch(4, 7, 8)
             .Catch(8, 11, 8));
 
