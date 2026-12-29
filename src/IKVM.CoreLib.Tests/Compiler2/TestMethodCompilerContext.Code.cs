@@ -71,7 +71,6 @@ readonly partial struct TestMethodCompilerContext
         for (var i = 0; i < clrTypes.Length; i++)
             clrTypes[i] = TypeAsSignatureType(types[i]);
 
-    /// <inheritdoc />
         return clrTypes;
     }
 
@@ -145,7 +144,6 @@ readonly partial struct TestMethodCompilerContext
         if (GetClrType(type).TypeInitializer == null)
             return;
 
-    /// <inheritdoc />
         il.Emit(ILOpCode.Ldtoken, GetClrType(type));
         EmitCall(il, nameof(RuntimeMethods.RunClassConstructor));
     }
@@ -189,7 +187,6 @@ readonly partial struct TestMethodCompilerContext
                 break;
         }
 
-    /// <inheritdoc />
         il.Emit(IsStatic(field) ? ILOpCode.Ldsfld : ILOpCode.Ldfld, (FieldInfo)s_library.GetClrMember(field.JavaField));
     }
 
@@ -214,7 +211,6 @@ readonly partial struct TestMethodCompilerContext
                 break;
         }
 
-    /// <inheritdoc />
         il.Emit(IsStatic(field) ? ILOpCode.Stsfld : ILOpCode.Stfld, (FieldInfo)s_library.GetClrMember(field.JavaField));
     }
 
@@ -265,7 +261,6 @@ readonly partial struct TestMethodCompilerContext
         if (arguments[2].Producer is not { Int64Constant: not null })
             return false;
 
-    /// <inheritdoc />
         EmitCall(il, method.JavaMethod.Name == "getInt" ? isExecutedOnce ? nameof(RuntimeMethods.getIntOnce) : nameof(RuntimeMethods.getIntAtKnownOffset) : nameof(RuntimeMethods.getObjectAtKnownOffset));
         return true;
     }
@@ -281,7 +276,6 @@ readonly partial struct TestMethodCompilerContext
         if (method.JavaMethod.Name != "getObject" || arguments[2].Producer is not { Int64Constant: not null })
             return null;
 
-    /// <inheritdoc />
         return arguments[1].Type is { IsObject: true, Type.JavaType.ElementType: { } componentType } ? new(componentType) : null;
     }
 
@@ -378,7 +372,6 @@ readonly partial struct TestMethodCompilerContext
         if (takesAddress)
             clrTypes[0] = clrTypes[0].MakeByRefType();
 
-    /// <inheritdoc />
         return compilingClass!.DefineStub("stub", TypeAsSignatureType(returnType), clrTypes, out il);
     }
 
@@ -394,7 +387,6 @@ readonly partial struct TestMethodCompilerContext
         if (!settings.CreatesLambdas)
             return false;
 
-    /// <inheritdoc />
         il.Emit(ILOpCode.Newobj, typeof(Box).GetConstructor([])!);
         return true;
     }

@@ -215,7 +215,6 @@ readonly partial struct RuntimeMethodCompilerContext
         for (var i = 0; i < javaTypes.Length; i++)
             javaTypes[i] = types[i].JavaType;
 
-    /// <inheritdoc />
         return javaTypes;
     }
 

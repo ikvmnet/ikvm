@@ -515,7 +515,6 @@ readonly partial struct TestMethodCompilerContext(ClassFile classFile, TestJvmTy
             if (method.Name == constant.Name && method.Signature == constant.Signature && method.DeclaringType == constant.GetClassType())
                 return new(method);
 
-    /// <inheritdoc />
         return null;
     }
 

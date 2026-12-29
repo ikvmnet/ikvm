@@ -166,13 +166,11 @@ readonly partial struct RuntimeMethodCompilerContext
         if (!HasSameClrType(returnType, javaMethod.ReturnType))
             return CreateViolationMessage(javaMethod, constantIndex, "return type", "a return type", javaMethod.ReturnType, returnType);
 
-    /// <inheritdoc />
         var parameterTypes = _classFile.Constants.GetParameterTypes(constantIndex);
         for (var i = 0; i < parameterTypes.Length; i++)
             if (!HasSameClrType(parameterTypes[i], javaMethod.GetParameters()[i]))
                 return CreateViolationMessage(javaMethod, constantIndex, "arg " + i, "an argument type", javaMethod.GetParameters()[i], parameterTypes[i]);
 
-    /// <inheritdoc />
         return null;
     }
 
@@ -230,7 +228,6 @@ readonly partial struct RuntimeMethodCompilerContext
             if (method.Name == constant.Name && method.Signature == constant.Signature && method.DeclaringType == constant.GetClassType())
                 return Link(method);
 
-    /// <inheritdoc />
         return null;
     }
 #else
