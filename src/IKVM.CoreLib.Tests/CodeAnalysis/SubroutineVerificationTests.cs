@@ -196,7 +196,7 @@ public class SubroutineVerificationTests : VerifierTestBase
 
     /// <summary>
     /// Each handler can only be reached through the one before it, and the exception table has them in reverse order. So a search for the instructions
-    /// that can be executed finds one handler each time it goes over the table, and there are two searches for each subroutine.
+    /// that can be executed finds one handler each time it goes over the table, and there is a search for each subroutine.
     /// </summary>
     [TestMethod]
     [Timeout(20000)]

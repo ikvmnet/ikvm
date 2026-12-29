@@ -64,7 +64,7 @@ What the operands of an instruction mean depends on its opcode. So they are only
 
 **The static constraints are checked here** (JVMS 4.9.1). They hold for every instruction, even for one that can never be executed: the opcode exists, all operands are there, a local variable is below `max_locals`, a constant has the right kind, a branch leads to the beginning of an instruction.
 
-**Every call of a subroutine gets a copy.** Up to Java 5, `javac` wrote the code of a finally block once, as a subroutine: `jsr` calls it and `ret` returns. Class files since Java 7 must not do that any more, and .NET has nothing like it. `Subroutines` puts a copy of the subroutine after each `jsr` that calls it. Afterwards every `ret` returns to exactly one instruction, and the analyzer can treat both like a `goto`.
+**Every call of a subroutine gets a copy.** Up to Java 5, `javac` wrote the code of a finally block once, as a subroutine: `jsr` calls it and `ret` returns. Class files since Java 7 must not do that any more, and .NET has nothing like it. `Subroutines` puts a copy of the subroutine after each `jsr` that calls it. All instructions that can't be reached without calling it belong to the subroutine. If it can't return, it isn't copied, because the call is no more than a branch then. Afterwards every `ret` returns to exactly one instruction, and the analyzer can treat both like a `goto`.
 
 ## Step 2: analyzing
 

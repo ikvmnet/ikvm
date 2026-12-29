@@ -22,6 +22,11 @@ static class Reachability
     const long MaxStepCount = 1L << 34;
 
     /// <summary>
+    /// Stands for no subroutine.
+    /// </summary>
+    const int NoSubroutine = -1;
+
+    /// <summary>
     /// Finds the instructions that can be executed after one of them.
     /// </summary>
     /// <param name="code"></param>
@@ -31,10 +36,10 @@ static class Reachability
     /// <param name="stepCount">How many protected instructions all searches for the method have looked at so far. It begins with 0.</param>
     /// <param name="returningSubroutines">For each instruction whether it begins a subroutine that returns. If it is empty, none does. The instruction
     /// after the call of such a subroutine can be executed.</param>
-    /// <param name="skippedSubroutines">For each instruction whether it begins a subroutine that doesn't count when it is called. If it is empty, all of
-    /// them count.</param>
+    /// <param name="skippedSubroutine">The index of the first instruction of a subroutine that is not entered where it is called, or
+    /// <see cref="NoSubroutine"/>.</param>
     /// <exception cref="BytecodeVerificationException">The searches would take too long.</exception>
-    public static void Find(JvmCode code, int start, Span<bool> isReachable, ref long stepCount, ReadOnlySpan<bool> returningSubroutines = default, ReadOnlySpan<bool> skippedSubroutines = default)
+    public static void Find(JvmCode code, int start, Span<bool> isReachable, ref long stepCount, ReadOnlySpan<bool> returningSubroutines = default, int skippedSubroutine = NoSubroutine)
     {
         // the instructions that can be executed, but haven't been looked at yet. Each of them is only added once
         var pending = isReachable.Length <= StackallocThreshold ? stackalloc int[StackallocThreshold] : new int[isReachable.Length];
@@ -50,7 +55,7 @@ static class Reachability
                 if (instruction.CanFallThrough || isCall && !returningSubroutines.IsEmpty && returningSubroutines[instruction.BranchTarget])
                     Reach(index + 1, isReachable, pending, ref count);
 
-                if (isCall && !skippedSubroutines.IsEmpty && skippedSubroutines[instruction.BranchTarget])
+                if (isCall && instruction.BranchTarget == skippedSubroutine)
                     continue;
 
                 foreach (var target in code.GetBranchTargets(index))

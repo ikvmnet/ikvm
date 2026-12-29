@@ -191,6 +191,33 @@ public class SubroutineTests : CompilerTestBase
     }
 
     /// <summary>
+    /// A finally block contains two try statements with a finally block of their own, and a break leads from either of these to the same instruction. That
+    /// can only be reached through the outer subroutine, and leads back into it.
+    /// </summary>
+    [TestMethod]
+    public void BreakOutOfTwoInnerSubroutines()
+    {
+        var method = Compile("(I)I", code =>
+        {
+            var outer = code.DefineLabel();
+            var loop = code.DefineLabel();
+            var first = code.DefineLabel();
+            var second = code.DefineLabel();
+            var afterBreak = code.DefineLabel();
+
+            code.Jsr(outer);
+            code.Iload0().Ireturn();
+            code.MarkLabel(outer).Astore1();
+            code.MarkLabel(loop).Jsr(first).Jsr(second).Goto(loop);
+            code.MarkLabel(first).Astore2().Iload0().Bipush(10).IfIcmpgt(afterBreak).Iinc(0, 1).Ret(2);
+            code.MarkLabel(second).Astore3().Iload0().Bipush(10).IfIcmpgt(afterBreak).Iinc(0, 100).Ret(3);
+            code.MarkLabel(afterBreak).Iinc(0, 1000).Iload0().Sipush(2000).IfIcmplt(loop).Ret(1);
+        }).CreateDelegate<Func<int, int>>();
+        method(4).Should().Be(2105);
+        method(10).Should().Be(2011);
+    }
+
+    /// <summary>
     /// The finally block returns itself, so the call is only a branch.
     /// </summary>
     [TestMethod]

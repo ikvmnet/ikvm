@@ -92,6 +92,69 @@ public class IsolatedSubroutinesTests
     }
 
     /// <summary>
+    /// A finally block contains two try statements with a finally block of their own, and a break leads from either of these to the same instruction. It can
+    /// only be reached through the outer one, so it belongs to that.
+    /// </summary>
+    [TestMethod]
+    public void InstructionsAfterTwoInnerSubroutinesBelongToOuterOne()
+    {
+        var code = new TestCode()
+            .AddBranch(OpCode.Jsr, 2).Add(OpCode.Return)                                                                 // 0
+            .AddLocal(OpCode.Astore, 1).AddBranch(OpCode.Jsr, 6).AddBranch(OpCode.Jsr, 10).AddBranch(OpCode.Goto, 4)    // 2
+            .AddLocal(OpCode.Astore, 2).AddLocal(OpCode.Iload, 0).AddBranch(OpCode.Ifne, 14).AddLocal(OpCode.Ret, 2)    // 6
+            .AddLocal(OpCode.Astore, 3).AddLocal(OpCode.Iload, 0).AddBranch(OpCode.Ifne, 14).AddLocal(OpCode.Ret, 3)    // 10
+            .AddLocal(OpCode.Iload, 0).AddBranch(OpCode.Ifne, 3).AddLocal(OpCode.Ret, 1)                                // 14
+            .ToCode();
+
+        TestCode.GetInstructions(Inline(code)).Should().Equal(
+            "Jsr 1",
+            "Astore 1",
+            "Jsr 3", "Astore 2", "Iload 0", "Ifne 13", "Ret 2",
+            "Jsr 8", "Astore 3", "Iload 0", "Ifne 13", "Ret 3",
+            "Goto 7",
+            "Iload 0", "Ifne 2", "Ret 1",
+            "Return");
+    }
+
+    /// <summary>
+    /// The outer subroutine is called twice, so the inner one is copied twice, too.
+    /// </summary>
+    [TestMethod]
+    public void CopiesOfInnerSubroutine()
+    {
+        var code = new TestCode()
+            .AddBranch(OpCode.Jsr, 3).AddBranch(OpCode.Jsr, 3).Add(OpCode.Return)                      // 0
+            .AddLocal(OpCode.Astore, 1).AddBranch(OpCode.Jsr, 6).AddLocal(OpCode.Ret, 1)               // 3
+            .AddLocal(OpCode.Astore, 2).Add(OpCode.Nop).AddLocal(OpCode.Ret, 2)                        // 6
+            .ToCode();
+
+        TestCode.GetInstructions(Inline(code)).Should().Equal(
+            "Jsr 1", "Astore 1", "Jsr 3", "Astore 2", "Nop", "Ret 2", "Ret 1",
+            "Jsr 8", "Astore 1", "Jsr 10", "Astore 2", "Nop", "Ret 2", "Ret 1",
+            "Return");
+    }
+
+    /// <summary>
+    /// A finally block contains a break out of the statement around it. The instructions after that statement can also be reached without the subroutine, so
+    /// there is only one copy of them.
+    /// </summary>
+    [TestMethod]
+    public void BreakOutOfSubroutine()
+    {
+        var code = new TestCode()
+            .AddBranch(OpCode.Jsr, 3).AddBranch(OpCode.Jsr, 3).AddBranch(OpCode.Goto, 7)                                 // 0
+            .AddLocal(OpCode.Astore, 1).AddLocal(OpCode.Iload, 0).AddBranch(OpCode.Ifne, 7).AddLocal(OpCode.Ret, 1)      // 3
+            .Add(OpCode.Nop, OpCode.Return)                                                                              // 7
+            .ToCode();
+
+        TestCode.GetInstructions(Inline(code)).Should().Equal(
+            "Jsr 1", "Astore 1", "Iload 0", "Ifne 11", "Ret 1",
+            "Jsr 6", "Astore 1", "Iload 0", "Ifne 11", "Ret 1",
+            "Goto 11",
+            "Nop", "Return");
+    }
+
+    /// <summary>
     /// A subroutine drops its address, or it stores it and a ret for the same local variable can follow.
     /// </summary>
     [TestMethod]

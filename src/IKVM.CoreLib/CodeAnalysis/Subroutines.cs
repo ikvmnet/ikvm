@@ -80,55 +80,45 @@ static class Subroutines
     /// <summary>
     /// Finds the subroutines that return, and the instructions that belong to them and to the code around them.
     /// </summary>
+    /// <remarks>
+    /// An instruction belongs to a subroutine if it can't be reached without calling it, and to the innermost one if there are several. What can also be
+    /// reached otherwise, for example after a break in a finally block, belongs to the code around it.
+    /// </remarks>
     /// <param name="code"></param>
     /// <returns></returns>
     static SubroutineBodies FindBodies(JvmCode code)
     {
-        // the end of the code counts, too, because it has to be copied
         var returning = ReturningSubroutines.Find(code);
-        var mainBody = new bool[code.Count + 1];
+        var isReached = new bool[code.Count + 1];
         var stepCount = 0L;
-        Reachability.Find(code, start: 0, mainBody, ref stepCount, returning);
-        mainBody[code.Count] = true;
+        Reachability.Find(code, start: 0, isReached, ref stepCount, returning);
 
-        var subroutines = new Dictionary<int, SubroutineBody>();
-        var body = new bool[code.Count + 1];
+        var owners = new int[code.Count + 1];
+        for (var i = 0; i < code.Count; i++)
+            owners[i] = isReached[i] ? SubroutineBody.Main : SubroutineBody.Unreachable;
+
+        // the end of the code counts, too, because it has to be copied
+        owners[code.Count] = SubroutineBody.Main;
+
         for (var entry = 0; entry < returning.Length; entry++)
         {
             if (!returning[entry])
                 continue;
 
-            FindBody(code, entry, returning, body, ref stepCount);
-            subroutines.Add(entry, new(code, body));
+            // without calling this one
+            Array.Clear(isReached, 0, isReached.Length);
+            Reachability.Find(code, start: 0, isReached, ref stepCount, returning, skippedSubroutine: entry);
             for (var i = 0; i < code.Count; i++)
-                mainBody[i] &= !body[i];
+                if (!isReached[i] && (owners[i] == SubroutineBody.Main || owners[i] >= 0 && isReached[owners[i]]))
+                    owners[i] = entry;
         }
 
-        return new(new(code, mainBody), subroutines);
-    }
+        var subroutines = new Dictionary<int, SubroutineBody>();
+        for (var entry = 0; entry < returning.Length; entry++)
+            if (returning[entry])
+                subroutines.Add(entry, new(code, owners, entry));
 
-    /// <summary>
-    /// Finds the instructions of a subroutine: those that can only be reached through its first instruction. What can also be reached
-    /// otherwise, for example after a break in a finally block, belongs to the code around it.
-    /// </summary>
-    /// <param name="code"></param>
-    /// <param name="entry">The index of its first instruction.</param>
-    /// <param name="returning">For each instruction whether it begins a subroutine that returns.</param>
-    /// <param name="body">Receives for each instruction whether it belongs to the subroutine.</param>
-    /// <param name="stepCount">See <see cref="Reachability.Find"/>.</param>
-    static void FindBody(JvmCode code, int entry, bool[] returning, bool[] body, ref long stepCount)
-    {
-        // the subroutines that it calls have their own instructions
-        Array.Clear(body, 0, body.Length);
-        Reachability.Find(code, entry, body, ref stepCount, returning, skippedSubroutines: returning);
-
-        var thisSubroutine = new bool[body.Length];
-        thisSubroutine[entry] = true;
-        var elsewhere = new bool[body.Length];
-        Reachability.Find(code, start: 0, elsewhere, ref stepCount, returning, skippedSubroutines: thisSubroutine);
-
-        for (var i = 0; i < body.Length; i++)
-            body[i] &= !elsewhere[i];
+        return new(new(code, owners, SubroutineBody.Main), subroutines);
     }
 
     #endregion
