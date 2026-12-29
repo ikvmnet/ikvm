@@ -302,7 +302,7 @@ namespace IKVM.CoreLib.Jvm
 
                                         var type = s.PopArrayType();
                                         if (!IsNullOrUnloadable(type) && type.Type != ArrayOf(_typeSystem.TypeOfByte) && type.Type != ArrayOf(_typeSystem.TypeOfBoolean))
-                                            throw new VerifyException();
+                                            throw new VerifyException("Expecting to find array of bytes on stack");
 
                                         s.PushInt();
                                         break;
@@ -314,7 +314,7 @@ namespace IKVM.CoreLib.Jvm
 
                                         var type = s.PopArrayType();
                                         if (!IsNullOrUnloadable(type) && type.Type != ArrayOf(_typeSystem.TypeOfByte) && type.Type != ArrayOf(_typeSystem.TypeOfBoolean))
-                                            throw new VerifyException();
+                                            throw new VerifyException("Expecting to find array of bytes on stack");
 
                                         break;
                                     }
@@ -438,7 +438,7 @@ namespace IKVM.CoreLib.Jvm
                                                 break;
                                             case 'L':
                                             case '[':
-                                                throw new VerifyException();
+                                                throw new VerifyException("Primitive static field expected");
                                             default:
                                                 throw new InvalidOperationException();
                                         }
@@ -478,7 +478,7 @@ namespace IKVM.CoreLib.Jvm
                                             case 'L':
                                             case '[':
                                                 if (!s.PopAnyType().IsNull)
-                                                    throw new VerifyException();
+                                                    throw new VerifyException("Bad type in putfield/putstatic");
                                                 break;
                                             default:
                                                 throw new InvalidOperationException();
@@ -1168,22 +1168,22 @@ namespace IKVM.CoreLib.Jvm
                                 {
                                     case OpCodeFlowControl.Switch:
                                         for (int j = 0; j < inst.SwitchEntryCount; j++)
-                                            _state[inst.GetSwitchTargetIndex(j)] += s;
+                                            MergeSuccessor(inst.GetSwitchTargetIndex(j), ref s);
 
-                                        _state[inst.DefaultTarget] += s;
+                                        MergeSuccessor(inst.DefaultTarget, ref s);
                                         break;
                                     case OpCodeFlowControl.ConditionalBranch:
-                                        _state[i + 1] += s;
-                                        _state[inst.TargetIndex] += s;
+                                        MergeSuccessor(i + 1, ref s);
+                                        MergeSuccessor(inst.TargetIndex, ref s);
                                         break;
                                     case OpCodeFlowControl.Branch:
-                                        _state[inst.TargetIndex] += s;
+                                        MergeSuccessor(inst.TargetIndex, ref s);
                                         break;
                                     case OpCodeFlowControl.Return:
                                     case OpCodeFlowControl.Throw:
                                         break;
                                     case OpCodeFlowControl.Next:
-                                        _state[i + 1] += s;
+                                        MergeSuccessor(i + 1, ref s);
                                         break;
                                     default:
                                         throw new InvalidOperationException();
@@ -1210,6 +1210,24 @@ namespace IKVM.CoreLib.Jvm
                     }
                 }
             }
+        }
+
+        /// <summary>
+        /// Merges the state after an instruction into the state of an instruction that can follow it.
+        /// </summary>
+        /// <param name="index"></param>
+        /// <param name="s"></param>
+        void MergeSuccessor(int index, ref InstructionState<TTypeSystem, TType, TMember, TField, TMethod> s)
+        {
+            ref var next = ref _state[index];
+            next += s;
+
+            // The code of a handler has got back to the start of that handler, with the exception on the stack. It can now
+            // read the exception it stored before, which a fault block doesn't have. This must not be done when another
+            // exception leads back to the start: javac makes the handler of a synchronized block cover its own start, and
+            // that is a fault block.
+            if (next.GetStackHeight() > 0 && next.GetStackByIndex(0) is { IsFaultBlockException: true } exception && exception.Index == index)
+                next.ClearFaultBlockException();
         }
 
         void MergeExceptionHandler(int exceptionIndex, ref InstructionState<TTypeSystem, TType, TMember, TField, TMethod> curr)

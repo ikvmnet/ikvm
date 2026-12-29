@@ -62,7 +62,7 @@ namespace IKVM.CoreLib.Jvm
 
         /// <summary>
         /// A <see cref="VerificationTypeKind.Reference"/> that is the 'this' reference of an instance method, loaded
-        /// directly from local 0.
+        /// directly from local 0. It is never null, so merging it with anything but itself drops the flag.
         /// </summary>
         This = 2,
 

@@ -1415,7 +1415,7 @@ namespace IKVM.Runtime
                             case '[':
                                 if (!stack.PopAnyType().IsNull)
                                 {
-                                    throw new VerifyException();
+                                    throw new VerifyException("Bad type in putfield/putstatic");
                                 }
                                 break;
                             default:

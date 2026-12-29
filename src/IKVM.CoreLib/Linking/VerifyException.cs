@@ -12,14 +12,6 @@ namespace IKVM.CoreLib.Linking
         /// <summary>
         /// Initializes a new instance.
         /// </summary>
-        public VerifyException()
-        {
-
-        }
-
-        /// <summary>
-        /// Initializes a new instance.
-        /// </summary>
         /// <param name="message"></param>
         public VerifyException(string message) :
             base(message)

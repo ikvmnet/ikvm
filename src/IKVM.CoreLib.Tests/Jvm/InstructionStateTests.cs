@@ -81,7 +81,7 @@ namespace IKVM.CoreLib.Tests.Jvm
         public void MergingAReferenceWithAnythingElseGivesTop()
         {
             foreach (var reference in new[] { Ref(TestTypes.Object), VT.Null, Ref(TestTypes.String), VT.FaultBlockException(TestTypes.Throwable, 0) })
-                foreach (var other in new[] { VT.Top, VT.Int, VT.Long, VT.Float, VT.Double, VT.UninitializedThis, VT.Uninitialized(TestTypes.Object, 3) })
+                foreach (var other in new[] { VT.Top, VT.Int, VT.Long, VT.Float, VT.ExtendedFloat, VT.Double, VT.ExtendedDouble, VT.UninitializedThis, VT.Uninitialized(TestTypes.Object, 3) })
                     Merge(reference, other).Should().Be(VT.Top, "{0} is merged with {1}", reference, other);
         }
 
@@ -180,18 +180,55 @@ namespace IKVM.CoreLib.Tests.Jvm
         }
 
         [TestMethod]
+        public void MergingThisWithNullGivesThePlainType()
+        {
+            // the result may be null, and 'this' never is
+            Merge(VT.This(TestTypes.String), VT.Null).Should().Be(Ref(TestTypes.String));
+            Merge(VT.This(TestTypes.Object), VT.Null).Should().Be(Ref(TestTypes.Object));
+        }
+
+        [TestMethod]
+        public void MergingThisWithNullInAStateGivesThePlainType()
+        {
+            // the receiver of '(b ? null : this).m()', and local 0 after one path stores null into it
+            var withThis = NewState();
+            withThis.PushType(VT.This(TestTypes.String));
+            withThis.SetLocalType(0, VT.This(TestTypes.String), -1);
+            withThis._changed = false;
+            var withNull = NewState();
+            withNull.PushType(VT.Null);
+            withNull.SetLocalType(0, VT.Null, 2);
+            withNull._changed = false;
+
+            foreach (var s in new[] { withThis + withNull, withNull + withThis })
+            {
+                s._changed.Should().BeTrue();
+                s.GetStackSlotEx(0).Should().Be(Ref(TestTypes.String));
+                s.GetLocalType(0).Should().Be(Ref(TestTypes.String));
+            }
+        }
+
+        [TestMethod]
         public void MergingAFaultBlockExceptionClearsItAtItsHandler()
         {
-            var states = new State[3];
-            states[2] = new State(Runtime, states, 0, 1);
-            states[2].PushType(VT.FaultBlockException(TestTypes.Throwable, 2));
-            states[2]._changed = false;
+            var exception = VT.FaultBlockException(TestTypes.Throwable, 2);
 
-            var result = State.FindCommonBaseType(Runtime, states, VT.FaultBlockException(TestTypes.Throwable, 2), Ref(TestTypes.Exception));
+            foreach (var (other, expected) in new[] { (Ref(TestTypes.Exception), Ref(TestTypes.Throwable)), (Ref(TestTypes.Object), Ref(TestTypes.Object)), (VT.Null, Ref(TestTypes.Throwable)) })
+            {
+                foreach (var (type1, type2) in new[] { (exception, other), (other, exception) })
+                {
+                    var states = new State[3];
+                    states[2] = new State(Runtime, states, 0, 1);
+                    states[2].PushType(exception);
+                    states[2]._changed = false;
 
-            result.Should().Be(Ref(TestTypes.Throwable));
-            states[2].GetStackSlotEx(0).Should().Be(Ref(TestTypes.Throwable));
-            states[2]._changed.Should().BeTrue("the handler must be analyzed again");
+                    var result = State.FindCommonBaseType(Runtime, states, type1, type2);
+
+                    result.Should().Be(expected);
+                    states[2].GetStackSlotEx(0).Should().Be(Ref(TestTypes.Throwable), "the exception met {0}", other);
+                    states[2]._changed.Should().BeTrue("the handler must be analyzed again");
+                }
+            }
         }
 
         [TestMethod]
@@ -280,11 +317,15 @@ namespace IKVM.CoreLib.Tests.Jvm
         [TestMethod]
         public void MergingAStackReferenceWithAPrimitiveFails()
         {
-            var s1 = NewState();
-            s1.PushType(Ref(TestTypes.String));
-            var s2 = NewState();
-            s2.PushInt();
-            FluentActions.Invoking(() => s1 + s2).Should().Throw<VerifyException>().WithMessage("cannot merge*");
+            foreach (var type in new[] { Ref(TestTypes.String), Ref(TestTypes.Object), VT.Null })
+            {
+                var s1 = NewState();
+                s1.PushType(type);
+                var s2 = NewState();
+                s2.PushInt();
+                FluentActions.Invoking(() => s1 + s2).Should().Throw<VerifyException>().WithMessage("cannot merge*");
+                FluentActions.Invoking(() => s2 + s1).Should().Throw<VerifyException>().WithMessage("cannot merge*");
+            }
         }
 
         [TestMethod]
