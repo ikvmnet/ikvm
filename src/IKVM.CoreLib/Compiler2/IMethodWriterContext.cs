@@ -476,6 +476,14 @@ interface IMethodWriterContext<TCilGenerator, TJvmClassMethod, TJvmType, TJvmFie
     #region .NET types of Java types
 
     /// <summary>
+    /// Gets whether the .NET type of a class is in the same assembly as that of the current class. A class that isn't public is internal in .NET, so the
+    /// code of the current class can use it then, in contrast to Java also from another package.
+    /// </summary>
+    /// <param name="type"></param>
+    /// <returns></returns>
+    bool IsInSameAssembly(TJvmType type);
+
+    /// <summary>
     /// Gets the .NET type of a type itself.
     /// </summary>
     /// <param name="type"></param>

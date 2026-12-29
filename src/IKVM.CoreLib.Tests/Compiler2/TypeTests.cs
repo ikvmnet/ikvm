@@ -368,6 +368,36 @@ public class TypeTests : CompilerTestBase
     }
 
     /// <summary>
+    /// A class that isn't public is internal in .NET, so all code of the same assembly can use it. Then an object that the analyzer has accepted without
+    /// knowing its class is checked. Otherwise the method that is called would work with an object that is something else.
+    /// </summary>
+    [TestMethod]
+    public void UncheckedArgumentOfInaccessibleClassInSameAssembly()
+    {
+        Settings = new() { HasOneAssembly = true };
+
+        var method = Compile("(Lmissing/Lost;)V", code => code.Aload0().InvokeStatic(Method("other/Factory", "use", "(Lother/HiddenShape;)V")).Return());
+
+        method.Cil.Should().Contain("castclass HiddenShape");
+        FluentActions.Invoking(() => method.CreateDelegate<Action<object>>()("text")).Should().Throw<InvalidCastException>();
+        method.CreateDelegate<Action<object>>()(new HiddenCircle());
+        Lib.Said.Should().Equal("HiddenCircle");
+    }
+
+    /// <summary>
+    /// The same with an interface. The verification of the JVM accepts any object for it, and the call throws an IncompatibleClassChangeError.
+    /// </summary>
+    [TestMethod]
+    public void ArgumentWithoutInaccessibleInterfaceInSameAssembly()
+    {
+        Settings = new() { HasOneAssembly = true };
+
+        var method = Compile("()V", code => code.Ldc(String("text")).InvokeStatic(Method("other/Factory", "speak", "(Lother/HiddenSpeaker;)V")).Return());
+
+        FluentActions.Invoking(() => method.CreateDelegate<Action>()()).Should().Throw<JavaError>().WithMessage("java.lang.IncompatibleClassChangeError");
+    }
+
+    /// <summary>
     /// All instructions that create an array.
     /// </summary>
     [TestMethod]

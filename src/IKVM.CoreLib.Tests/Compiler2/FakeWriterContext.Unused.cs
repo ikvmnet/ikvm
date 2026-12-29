@@ -214,6 +214,9 @@ readonly partial struct FakeWriterContext
     #region .NET types of Java types
 
     /// <inheritdoc />
+    public bool IsInSameAssembly(FakeType type) => throw new NotSupportedException();
+
+    /// <inheritdoc />
     public FakeClrType GetClrType(FakeType type) => throw new NotSupportedException();
 
     /// <inheritdoc />

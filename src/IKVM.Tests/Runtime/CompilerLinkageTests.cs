@@ -6,6 +6,7 @@ using FluentAssertions;
 using IKVM.ByteCode;
 using IKVM.ByteCode.Encoding;
 using IKVM.Java.Tests.Util;
+using IKVM.Runtime;
 
 using Microsoft.VisualStudio.TestTools.UnitTesting;
 
@@ -23,6 +24,8 @@ public class CompilerLinkageTests
     const string Abstract = "LinkageAbstract";
     const string Face = "LinkageFace";
     const string Hidden = "linkage/Hidden";
+    const string HiddenFace = "linkage/HiddenFace";
+    const string HiddenFaceUser = "linkage/HiddenFaceUser";
     const string Missing = "does/not/Exist";
 
     /// <summary>
@@ -49,6 +52,16 @@ public class CompilerLinkageTests
         hidden.AddDefaultConstructor();
         loader.Define(Hidden.Replace('/', '.'), hidden.ToArray());
 
+        var hiddenFace = new ClassFileBuilder(49, AccessFlag.Interface | AccessFlag.Abstract, HiddenFace, "java/lang/Object");
+        hiddenFace.AddMethod(AccessFlag.Public | AccessFlag.Abstract, "instance", "()V", new AttributeTableBuilder(hiddenFace.Constants));
+        var hiddenFaceBytes = new IKVM.ByteCode.Buffers.BlobBuilder();
+        hiddenFace.Serialize(hiddenFaceBytes);
+        loader.Define(HiddenFace.Replace('/', '.'), hiddenFaceBytes.ToArray());
+
+        var hiddenFaceUser = new TestClassBuilder(HiddenFaceUser);
+        hiddenFaceUser.AddMethod("use", $"(L{HiddenFace};)V", 1, 1, (code, handlers) => code.Aload0().InvokeInterface(hiddenFaceUser.Constants.GetOrAddInterfaceMethodref(HiddenFace, "instance", "()V"), 1, 0).Return());
+        loader.Define(HiddenFaceUser.Replace('/', '.'), hiddenFaceUser.ToArray());
+
         var isAbstract = new TestClassBuilder(Abstract, AccessFlag.Public | AccessFlag.Super | AccessFlag.Abstract, 49);
         isAbstract.AddDefaultConstructor();
         isAbstract.Load(loader);
@@ -69,7 +82,8 @@ public class CompilerLinkageTests
     /// <typeparam name="TError">The class of the error.</typeparam>
     /// <param name="className">The name of the class with the method.</param>
     /// <param name="emit">Writes the instruction.</param>
-    static void Throws<TError>(string className, Action<TestClassBuilder, CodeBuilder> emit)
+    /// <param name="loader">What <see cref="LoadTargets"/> has returned, or null to load the classes that the instruction names anew.</param>
+    static void Throws<TError>(string className, Action<TestClassBuilder, CodeBuilder> emit, ByteArrayClassLoader loader = null)
         where TError : java.lang.Throwable
     {
         var c = new TestClassBuilder(className);
@@ -82,7 +96,7 @@ public class CompilerLinkageTests
             code.Return();
         });
 
-        var method = c.Load(LoadTargets()).GetRuntimeType().GetMethod("m", [typeof(int)]);
+        var method = c.Load(loader ?? LoadTargets()).GetRuntimeType().GetMethod("m", [typeof(int)]);
         FluentActions.Invoking(() => method.Invoke(null, [0])).Should().NotThrow();
         for (int i = 0; i < 2; i++)
             FluentActions.Invoking(() => method.Invoke(null, [1])).Should().Throw<TargetInvocationException>().Which.InnerException.Should().BeOfType<TError>();
@@ -235,6 +249,23 @@ public class CompilerLinkageTests
         Throws<java.lang.IllegalAccessError>("LinkageHiddenCast", (c, code) => code.Ldc(c.Constants.GetOrAddString("x")).Checkcast(c.Class(Hidden)).Pop());
         Throws<java.lang.IllegalAccessError>("LinkageHiddenTest", (c, code) => code.Ldc(c.Constants.GetOrAddString("x")).InstanceOf(c.Class(Hidden)).Pop());
         Throws<java.lang.IllegalAccessError>("LinkageHiddenCall", (c, code) => code.InvokeStatic(c.Constants.GetOrAddMethodref(Hidden, "f", "()V")));
+    }
+
+    /// <summary>
+    /// A method takes an object of an interface that only its package can use. The verifier accepts every object for an interface, so the error only comes
+    /// when the interface is used.
+    /// </summary>
+    /// <param name="isFinished">Whether the interface has been used before.</param>
+    [TestMethod]
+    [DataRow(false)]
+    [DataRow(true)]
+    public void ArgumentDoesNotImplementHiddenInterface(bool isFinished)
+    {
+        var loader = LoadTargets();
+        if (isFinished)
+            RuntimeJavaType.FromClass(loader.loadClass(HiddenFace.Replace('/', '.'))).Finish();
+
+        Throws<java.lang.IncompatibleClassChangeError>("LinkageHiddenFaceArgument", (c, code) => code.Ldc(c.Constants.GetOrAddString("x")).InvokeStatic(c.Constants.GetOrAddMethodref(HiddenFaceUser, "use", $"(L{HiddenFace};)V")), loader);
     }
 
     /// <summary>

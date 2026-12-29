@@ -62,6 +62,11 @@ sealed record class TestCompilerSettings
     public TestJavaType? HostClass { get; init; }
 
     /// <summary>
+    /// Gets whether the classes of other packages are in the same .NET assembly as the current class.
+    /// </summary>
+    public bool HasOneAssembly { get; init; }
+
+    /// <summary>
     /// Gets why the class loaders of two classes don't agree about the types in the signature of a method, or <c>null</c> if they do.
     /// </summary>
     public string? LoaderConstraintViolation { get; init; }

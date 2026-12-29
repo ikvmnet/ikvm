@@ -25,4 +25,10 @@ public static class Factory
     /// <param name="shape"></param>
     public static void use(HiddenShape shape) => Lib.say(shape.GetType().Name);
 
+    /// <summary>
+    /// Lets an object say something.
+    /// </summary>
+    /// <param name="speaker"></param>
+    public static void speak(HiddenSpeaker speaker) => speaker.speak();
+
 }

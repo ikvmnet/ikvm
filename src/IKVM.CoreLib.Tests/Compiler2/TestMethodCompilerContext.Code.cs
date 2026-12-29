@@ -32,6 +32,9 @@ sealed partial class TestMethodCompilerContext
     #region .NET types of Java types
 
     /// <inheritdoc />
+    public bool IsInSameAssembly(TestJavaType type) => settings.HasOneAssembly;
+
+    /// <inheritdoc />
     public Type GetClrType(TestJavaType type) => s_library.GetClrType(type);
 
     /// <inheritdoc />

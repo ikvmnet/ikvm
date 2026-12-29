@@ -181,6 +181,15 @@ readonly partial struct RuntimeMethodCompilerContext
     #region .NET types of Java types
 
     /// <inheritdoc />
+    public bool IsInSameAssembly(RuntimeJvmType type)
+    {
+        // The factory of a class loader has the assembly that its classes are written to. The assemblies themselves can't be compared, because that of a
+        // finished type isn't equal to the one that is still being written.
+        var javaType = type.JavaType.IsArray ? type.JavaType.GetUltimateElementTypeWrapper() : type.JavaType;
+        return javaType is RuntimeByteCodeJavaType && javaType.ClassLoader.GetTypeWrapperFactory() == JavaType.ClassLoader.GetTypeWrapperFactory();
+    }
+
+    /// <inheritdoc />
     public Type GetClrType(RuntimeJvmType type) => type.JavaType.TypeAsTBD;
 
     /// <inheritdoc />
