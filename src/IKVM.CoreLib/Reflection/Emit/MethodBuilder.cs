@@ -55,7 +55,8 @@ namespace IKVM.Reflection.Emit
         MethodImplAttributes _implFlags;
 
         List<ParameterBuilder> _parameters;
-        ILGenerator _ilGenerator;
+        ILGenerator? _ilGenerator; // released when the method is baked
+        BakedSymbols? _symbols;
         GenericTypeParameterBuilder[] _gtpb;
         MethodSignature _methodSignature;
         readonly CallingConventions _callingConvention;
@@ -64,6 +65,7 @@ namespace IKVM.Reflection.Emit
         StringHandle _nameIndex;
         BlobHandle _signature;
         int _rva = -1;
+        bool _baked; // whether Bake has taken the body from the generator
 
         // the IL for the method
         byte[] _body;
@@ -110,20 +112,20 @@ namespace IKVM.Reflection.Emit
         /// stream size of 16 bytes.
         /// </summary>
         /// <returns>An <see cref="ILGenerator"/> object for this method.</returns>
-        /// <exception cref="InvalidOperationException">The method body has already been written.</exception>
+        /// <exception cref="InvalidOperationException">The type that declares the method has been created.</exception>
         public ILGenerator GetILGenerator() => GetILGenerator(16);
 
         /// <summary>
         /// Returns an <see cref="ILGenerator"/> for this method with the specified Microsoft intermediate language
-        /// (MSIL) stream size. The same generator is returned on every call.
+        /// (MSIL) stream size. The same generator is returned on every call, until the type is created.
         /// </summary>
         /// <param name="streamSize">The size of the MSIL stream, in bytes.</param>
         /// <returns>An <see cref="ILGenerator"/> object for this method.</returns>
-        /// <exception cref="InvalidOperationException">The method body has already been written.</exception>
+        /// <exception cref="InvalidOperationException">The type that declares the method has been created.</exception>
         public ILGenerator GetILGenerator(int streamSize)
         {
-            if (_rva != -1)
-                throw new InvalidOperationException();
+            if (_baked)
+                throw new InvalidOperationException("The type that declares the method has been created.");
 
             return _ilGenerator ??= new ILGenerator(this, streamSize);
         }
@@ -624,7 +626,9 @@ namespace IKVM.Reflection.Emit
 
         /// <summary>
         /// Completes the method: adds its name and signature to the metadata, and takes the IL, local signature,
-        /// exception handlers and token fixups from its <see cref="ILGenerator"/>, if it has one.
+        /// exception handlers and token fixups from its <see cref="ILGenerator"/>, if it has one. The generator is
+        /// released then, unlike in <c>System.Reflection.Emit</c>, keeping only the debugging information the symbol
+        /// writer reads when the module is written.
         /// </summary>
         /// <exception cref="InvalidOperationException">A local variable scope is still open.</exception>
         internal void Bake()
@@ -642,7 +646,16 @@ namespace IKVM.Reflection.Emit
                 // the body can use a tiny header
                 var localSignature = _ilGenerator.LocalCount > 0 ? _ilGenerator.LocalSignature.GetSignature() : null;
                 SetMethodBody(_ilGenerator.BakeByteArray(), _ilGenerator.GetMaxStackSize(), localSignature, GetExceptions(_ilGenerator.GetExceptions()), _ilGenerator.GetTokenFixups());
+
+                // the module is written only after every type is created, and until then the generator would keep its
+                // IL stream, labels, fixups and local signature alive for every method of the module
+                if (ModuleBuilder.GetSymWriter() != null)
+                    _symbols = new BakedSymbols(_ilGenerator.ScopeTree, _ilGenerator.LineNumberInfo, _ilGenerator.ILOffset);
+
+                _ilGenerator = null;
             }
+
+            _baked = true;
         }
 
         /// <summary>
@@ -743,11 +756,7 @@ namespace IKVM.Reflection.Emit
             // encode local signature into metadata
             var localSignatureHandle = default(StandaloneSignatureHandle);
             if (_localSignature != null)
-            {
-                var buf = new BlobBuilder();
-                buf.WriteBytes(_localSignature);
-                localSignatureHandle = ModuleBuilder.GetStandAloneSignature(ModuleBuilder.GetOrAddBlob(buf));
-            }
+                localSignatureHandle = ModuleBuilder.GetStandAloneSignature(ModuleBuilder.GetOrAddBlob(_localSignature));
 
             // write the body to the metadata
             WriteBody(localSignatureHandle);
@@ -772,9 +781,11 @@ namespace IKVM.Reflection.Emit
                 paramList += _parameters.Count;
 
             // release IL information
-            _ilGenerator = null;
+            _symbols = null;
             _body = null;
+            _localSignature = null;
             _exceptions = null;
+            _mdMethodFixups = null;
             LocalSymInfo = null;
         }
 
@@ -857,18 +868,18 @@ namespace IKVM.Reflection.Emit
                 else
                     symWriter.OpenMethod(tk);
 
-                // we do write method (since the method exists), but not the contents
-                if (_ilGenerator != null)
+                // a method without a body has a row too, but no contents
+                if (_symbols is { } symbols)
                 {
                     // call OpenScope because OpenMethod no longer implicitly creates the top-level method scope
                     symWriter.OpenScope(0);
 
                     // emit debug information for method
                     LocalSymInfo?.EmitLocalSymInfo(symWriter);
-                    _ilGenerator.ScopeTree.EmitScopeTree(symWriter);
-                    _ilGenerator.LineNumberInfo.EmitLineNumberInfo(symWriter);
+                    symbols.ScopeTree.EmitScopeTree(symWriter);
+                    symbols.LineNumberInfo.EmitLineNumberInfo(symWriter);
 
-                    symWriter.CloseScope(_ilGenerator.ILOffset);
+                    symWriter.CloseScope(symbols.ILLength);
                 }
 
                 // exit the method
@@ -934,6 +945,32 @@ namespace IKVM.Reflection.Emit
 
         /// <inheritdoc />
         internal override bool IsBaked => _type.IsBaked;
+
+        /// <summary>
+        /// The debugging information of a baked method that the symbol writer reads when the module is written: the
+        /// scopes with their locals, the line numbers and the length of the IL.
+        /// </summary>
+        sealed class BakedSymbols
+        {
+
+            internal readonly ScopeTree ScopeTree;
+            internal readonly LineNumberInfo LineNumberInfo;
+            internal readonly int ILLength;
+
+            /// <summary>
+            /// Initializes a new instance.
+            /// </summary>
+            /// <param name="scopeTree">The scopes and their locals, from the <see cref="ILGenerator"/>.</param>
+            /// <param name="lineNumberInfo">The line numbers, from the <see cref="ILGenerator"/>.</param>
+            /// <param name="ilLength">The length of the IL.</param>
+            internal BakedSymbols(ScopeTree scopeTree, LineNumberInfo lineNumberInfo, int ilLength)
+            {
+                ScopeTree = scopeTree;
+                LineNumberInfo = lineNumberInfo;
+                ILLength = ilLength;
+            }
+
+        }
 
     }
 

@@ -38,7 +38,7 @@ namespace IKVM.Reflection.Emit
     {
 
         /// <summary>
-        /// The leading byte of the signature: the calling convention, or <see cref="Signature.FIELD"/> or <see cref="Signature.LOCAL_SIG"/>.
+        /// The leading byte of the signature: the calling convention, or <see cref="Signature.LOCAL_SIG"/>.
         /// </summary>
         protected readonly byte type;
 
@@ -135,9 +135,7 @@ namespace IKVM.Reflection.Emit
                 // the argument count precedes the arguments but is only known once they have all been added
                 var bb = new BlobBuilder(16 + _arguments.Count);
                 bb.WriteByte(type);
-                if (type != Signature.FIELD)
-                    bb.WriteCompressedInteger(argumentCount);
-
+                bb.WriteCompressedInteger(argumentCount);
                 _arguments.WriteContentTo(bb);
                 return bb;
             }
@@ -181,13 +179,6 @@ namespace IKVM.Reflection.Emit
         /// <returns>The signature helper.</returns>
         static SignatureHelper Create(Module mod, byte type) =>
             mod is not ModuleBuilder mb ? new Lazy(type) : new Eager(mb, type);
-
-        /// <summary>
-        /// Returns a signature helper for a field.
-        /// </summary>
-        /// <param name="mod">The dynamic module that contains the field for which the signature helper is requested.</param>
-        /// <returns>The signature helper object.</returns>
-        public static SignatureHelper GetFieldSigHelper(Module mod) => Create(mod, Signature.FIELD);
 
         /// <summary>
         /// Returns a signature helper for a local variable.

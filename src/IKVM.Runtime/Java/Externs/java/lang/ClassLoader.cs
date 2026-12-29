@@ -59,7 +59,7 @@ namespace IKVM.Java.Externs.java.lang
 #else
             var buf = new byte[len];
             Array.Copy(b, off, buf, 0, len);
-            return DefineClass(self, name, ReadClass(buf, name), pd, null);
+            return DefineClass(self, name, buf, pd, null);
 #endif
         }
 
@@ -82,7 +82,7 @@ namespace IKVM.Java.Externs.java.lang
 #else
             var buf = new byte[len];
             Array.Copy(b, off, buf, 0, len);
-            return DefineClass(self, name, ReadClass(buf, name), pd, source);
+            return DefineClass(self, name, buf, pd, source);
 #endif
         }
 
@@ -104,7 +104,7 @@ namespace IKVM.Java.Externs.java.lang
 #else
             var buf = new byte[bb.remaining()];
             bb.get(buf);
-            return DefineClass(self, name, ReadClass(buf, name), pd, source);
+            return DefineClass(self, name, buf, pd, source);
 #endif
         }
 
@@ -141,16 +141,17 @@ namespace IKVM.Java.Externs.java.lang
         /// </summary>
         /// <param name="self"></param>
         /// <param name="name"></param>
-        /// <param name="clazz"></param>
+        /// <param name="buffer"></param>
         /// <param name="pd"></param>
         /// <param name="source"></param>
         /// <returns></returns>
-        static global::java.lang.Class DefineClass(global::java.lang.ClassLoader self, string name, IKVM.ByteCode.Decoding.ClassFile clazz, global::java.security.ProtectionDomain pd, string source)
+        static global::java.lang.Class DefineClass(global::java.lang.ClassLoader self, string name, byte[] buffer, global::java.security.ProtectionDomain pd, string source)
         {
             try
             {
+                using var decoder = ReadClass(buffer, name);
                 var runtimeClassLoader = JVM.Context.ClassLoaderFactory.GetClassLoaderWrapper(self);
-                var classFile = new ClassFile(new RuntimeJvmTypeSystem(JVM.Context), clazz, name, runtimeClassLoader.ClassFileParseOptions, []);
+                var classFile = new ClassFile(new RuntimeJvmTypeSystem(JVM.Context), decoder, name, runtimeClassLoader.ClassFileParseOptions, []);
                 if (name != null && classFile.Name != name)
                     throw new global::java.lang.NoClassDefFoundError(name + " (wrong name: " + classFile.Name + ")");
 
