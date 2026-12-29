@@ -84,6 +84,13 @@ interface IBytecodeDecoderContext<TJvmClassMethod>
     /// <returns></returns>
     string GetConstantName(int constantIndex);
 
+    /// <summary>
+    /// Gets the descriptor of a dynamic constant (JVMS 4.4.10), which says of what type its value is.
+    /// </summary>
+    /// <param name="constantIndex"></param>
+    /// <returns></returns>
+    string GetConstantDescriptor(int constantIndex);
+
     #endregion
 
 }

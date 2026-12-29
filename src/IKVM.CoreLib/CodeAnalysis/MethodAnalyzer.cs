@@ -93,7 +93,7 @@ sealed partial class MethodAnalyzer<TContext, TJvmClassMethod, TJvmType, TJvmFie
     /// <summary>
     /// The number of the topmost value on the operand stack in <see cref="_stackEntries"/>, or 0 if the stack is empty.
     /// </summary>
-    int _stack;
+    int _stackTop;
 
     /// <summary>
     /// Whether anything leads to the instruction. After a goto or a return nothing does, until the next merge point (afterGoto in JVMS 4.10.1.6).
@@ -102,7 +102,7 @@ sealed partial class MethodAnalyzer<TContext, TJvmClassMethod, TJvmType, TJvmFie
 
     /// <summary>
     /// Whether the instruction can be executed if something leads to it. After a merge point that is unreachable
-    /// (<see cref="MergePointState.IsUnreachable"/>) it can't, but the code there has to be correct all the same.
+    /// (<see cref="MergePoint.IsUnreachable"/>) it can't, but the code there has to be correct all the same.
     /// </summary>
     bool _isReachable;
 
@@ -256,8 +256,8 @@ sealed partial class MethodAnalyzer<TContext, TJvmClassMethod, TJvmType, TJvmFie
         var end = _code.Count;
         for (var i = 0; i <= end; i++)
         {
-            if (_states[i].MergePoint != MergePoint.None)
-                PassMergePoint(ref _mergePoints[_states[i].MergePoint]);
+            if (_states[i].MergePointNumber != MergePoint.None)
+                PassMergePoint(ref _mergePoints[_states[i].MergePointNumber]);
 
             if (_hasTypes)
                 VerifyInstruction(i);
@@ -277,7 +277,7 @@ sealed partial class MethodAnalyzer<TContext, TJvmClassMethod, TJvmType, TJvmFie
         state.IsReachable = _isReachable;
         state.IsThisUninitialized = _isThisUninitialized;
         state.ConversionCount = 0;
-        state.IncomingStack = _stack;
+        state.IncomingStackTop = _stackTop;
 
         // the instruction may throw, so the handlers around it have to accept the local variables as they are now
         if (_haveLocalsChanged || state.BeginsExceptionRange)
@@ -289,7 +289,7 @@ sealed partial class MethodAnalyzer<TContext, TJvmClassMethod, TJvmType, TJvmFie
         else
             VerifyWithoutSignature(instruction);
 
-        state.OutgoingStack = _stack;
+        state.OutgoingStackTop = _stackTop;
         FollowControlFlow(instruction);
     }
 
@@ -338,7 +338,7 @@ sealed partial class MethodAnalyzer<TContext, TJvmClassMethod, TJvmType, TJvmFie
             var index = mergePoint.InstructionIndex;
             do
                 VerifyInstruction(index++);
-            while (_hasTypes && _states[index].MergePoint == MergePoint.None);
+            while (_hasTypes && _states[index].MergePointNumber == MergePoint.None);
 
             if (_hasTypes)
                 MergeInto(index);

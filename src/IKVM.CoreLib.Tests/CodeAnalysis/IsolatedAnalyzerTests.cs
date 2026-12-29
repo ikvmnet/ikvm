@@ -166,6 +166,23 @@ public class IsolatedAnalyzerTests
     }
 
     /// <summary>
+    /// The descriptor of a dynamic constant says what ldc pushes. A byte becomes an int, as everywhere on the operand stack.
+    /// </summary>
+    [TestMethod]
+    public void TypeOfDynamicConstant()
+    {
+        var a = _tables.AddClass("A");
+        var code = new TestCode()
+            .AddUnresolvedConstant(ConstantKind.Dynamic, _tables.AddDynamicConstant(_tables.Byte))
+            .AddUnresolvedConstant(ConstantKind.Dynamic, _tables.AddDynamicConstant(_tables.Long))
+            .AddUnresolvedConstant(ConstantKind.Dynamic, _tables.AddDynamicConstant(a))
+            .Add(OpCode.Areturn)
+            .ToCode();
+
+        GetStacks(Analyze(code, new([]) { ReturnType = a })).Should().Equal("", "Int", "Int Long", "Int Long A");
+    }
+
+    /// <summary>
     /// The call of a constructor initializes every copy of the reference, also the one in a local variable.
     /// </summary>
     [TestMethod]

@@ -10,7 +10,7 @@ struct InstructionState
 {
 
     /// <summary>
-    /// Whether the instruction can be executed at all. If not, only <see cref="BeginsExceptionRange"/> and <see cref="MergePoint"/> say
+    /// Whether the instruction can be executed at all. If not, only <see cref="BeginsExceptionRange"/> and <see cref="MergePointNumber"/> say
     /// something.
     /// </summary>
     public bool IsReachable;
@@ -39,13 +39,13 @@ struct InstructionState
     /// The number of the topmost value on the operand stack before the instruction is executed among all values of the method. 0
     /// means that the stack is empty. <see cref="MethodAnalysis{TJvmType}.GetIncomingStack"/> gets the stack.
     /// </summary>
-    public int IncomingStack;
+    public int IncomingStackTop;
 
     /// <summary>
     /// The number of the topmost value on the operand stack that the instruction leaves to all instructions which can follow it. 0 means that
     /// the stack is empty. <see cref="MethodAnalysis{TJvmType}.GetOutgoingStack"/> gets the stack.
     /// </summary>
-    public int OutgoingStack;
+    public int OutgoingStackTop;
 
     /// <summary>
     /// The CIL variable for the local variable that the instruction loads, stores or increments.
@@ -56,6 +56,6 @@ struct InstructionState
     /// The number of the merge point at the instruction, or 0 if only the instruction before it leads here.
     /// <see cref="MethodAnalysis{TJvmType}.GetMergePoint"/> gets the merge point.
     /// </summary>
-    public int MergePoint;
+    public int MergePointNumber;
 
 }

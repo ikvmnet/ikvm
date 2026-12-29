@@ -289,7 +289,7 @@ partial class MethodWriter<TContext, TCilGenerator, TJvmClassMethod, TJvmType, T
     /// </summary>
     /// <param name="index"></param>
     /// <returns></returns>
-    bool IsMergePoint(int index) => _analysis[index].MergePoint != MergePoint.None && index != _removedMergePoint;
+    bool IsMergePoint(int index) => _analysis[index].MergePointNumber != MergePoint.None && index != _removedMergePoint;
 
     /// <summary>
     /// Finds the end of the instructions that may be combined with one: nothing leads between them, and none of them has operands which have
@@ -301,7 +301,7 @@ partial class MethodWriter<TContext, TCilGenerator, TJvmClassMethod, TJvmType, T
     int FindCombineEnd(int index, int end)
     {
         var next = index + 1;
-        while (next < end && _analysis[next].MergePoint == MergePoint.None && _analysis[next].ConversionCount == 0)
+        while (next < end && _analysis[next].MergePointNumber == MergePoint.None && _analysis[next].ConversionCount == 0)
             next++;
 
         return next;
@@ -353,7 +353,7 @@ partial class MethodWriter<TContext, TCilGenerator, TJvmClassMethod, TJvmType, T
         if (isDropped)
             _il.Emit(ILOpCode.Pop);
         else
-            EmitStore(_analysis.GetStack(_analysis.GetMergePoint(handler))[0].Variable);
+            EmitStore(_analysis.GetStackValues(_analysis.GetMergePoint(handler))[0].Variable);
 
         _il.Emit(ILOpCode.Leave, GetLabel(handler));
     }

@@ -32,9 +32,9 @@ static class Assertions
             if (IsCondition(code, index))
             {
                 instructions[index] = JvmInstruction.CreateBranch(OpCode.Goto, code[index].Offset, code[index + 1].BranchTarget);
-                LeaveStack(ref states[index], states[index].IncomingStack);
+                LeaveStack(ref states[index], states[index].IncomingStackTop);
             }
-            else if (initializer >= 0 && IsInitializer(code, initializer) && states[initializer].IncomingStack == 0)
+            else if (initializer >= 0 && IsInitializer(code, initializer) && states[initializer].IncomingStackTop == 0)
             {
                 RemoveInitializer(code, instructions, states, initializer);
             }
@@ -50,7 +50,7 @@ static class Assertions
     /// <param name="code"></param>
     /// <param name="index">The index of an instruction that accesses $assertionsDisabled.</param>
     /// <returns></returns>
-    static bool IsCondition(JvmCode code, int index) => code[index].OpCode == OpCode.GetStatic && code[index + 1].OpCode == OpCode.Ifne && code.GetIncomingBranchCount(index + 1) == 0;
+    static bool IsCondition(JvmCode code, int index) => code.GetRange(index, code.Count) is [{ OpCode: OpCode.GetStatic }, { OpCode: OpCode.Ifne }, ..] && code.GetIncomingBranchCount(index + 1) == 0;
 
     /// <summary>
     /// Gets whether an instruction begins the initialization of the field:
@@ -99,11 +99,11 @@ static class Assertions
         for (var i = start; i < start + InitializerLength; i++)
         {
             instructions[i] = JvmInstruction.Create(OpCode.Nop, code[i].Offset);
-            LeaveStack(ref states[i], stack: 0);
+            LeaveStack(ref states[i], stackTop: 0);
 
             // its own branches are gone
             if (i > start)
-                states[i].MergePoint = MergePoint.None;
+                states[i].MergePointNumber = MergePoint.None;
         }
     }
 
@@ -111,11 +111,11 @@ static class Assertions
     /// Notes that an instruction leaves the operand stack as it is.
     /// </summary>
     /// <param name="state"></param>
-    /// <param name="stack">The number of the topmost value on the operand stack before and after the instruction.</param>
-    static void LeaveStack(ref InstructionState state, int stack)
+    /// <param name="stackTop">The number of the topmost value on the operand stack before and after the instruction.</param>
+    static void LeaveStack(ref InstructionState state, int stackTop)
     {
-        state.IncomingStack = stack;
-        state.OutgoingStack = stack;
+        state.IncomingStackTop = stackTop;
+        state.OutgoingStackTop = stackTop;
         state.ConversionCount = 0;
     }
 

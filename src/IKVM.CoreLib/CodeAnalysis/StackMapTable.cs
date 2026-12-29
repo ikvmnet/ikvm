@@ -13,7 +13,12 @@ static class StackMapTable
     public const byte LastSameFrame = 63;
 
     /// <summary>
-    /// The highest type of a same_locals_1_stack_item_frame, which has the same local variables and one value on the stack.
+    /// The lowest type of a same_locals_1_stack_item_frame, which has the same local variables and one value on the stack.
+    /// </summary>
+    public const byte FirstSameLocalsOneStackItemFrame = 64;
+
+    /// <summary>
+    /// The highest type of a same_locals_1_stack_item_frame.
     /// </summary>
     public const byte LastSameLocalsOneStackItemFrame = 127;
 

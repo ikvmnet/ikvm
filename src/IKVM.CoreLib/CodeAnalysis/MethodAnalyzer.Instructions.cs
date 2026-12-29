@@ -2,6 +2,9 @@
 
 namespace IKVM.CoreLib.CodeAnalysis;
 
+/// <remarks>
+/// What each instruction does with the operand stack and the local variables (JVMS 6.5). Fields, calls and subroutines have files of their own.
+/// </remarks>
 partial class MethodAnalyzer<TContext, TJvmClassMethod, TJvmType, TJvmField, TJvmMethod>
 {
 
@@ -153,6 +156,43 @@ partial class MethodAnalyzer<TContext, TJvmClassMethod, TJvmType, TJvmField, TJv
     /// <param name="type"></param>
     void PushObject(TJvmType type) => Push(_types.GetVerificationType(type));
 
+    /// <summary>
+    /// Verifies a return from the method.
+    /// </summary>
+    /// <param name="opCode"></param>
+    void Return(OpCode opCode)
+    {
+        if (_isThisUninitialized && _context.IsConstructor(_method))
+            throw CreateException("Constructor must call super() or this() before return");
+
+        var kind = _returnType.Kind;
+        if (opCode == OpCode.Return)
+        {
+            if (kind != JvmTypeKind.Void)
+                throw CreateException("Method expects a return value");
+
+            return;
+        }
+
+        if (kind == JvmTypeKind.Void)
+            throw CreateException("Method does not expect a return value");
+
+        var isRightInstruction = opCode switch
+        {
+            OpCode.Ireturn => _returnType.IsInt,
+            OpCode.Lreturn => kind == JvmTypeKind.Long,
+            OpCode.Freturn => kind == JvmTypeKind.Float,
+            OpCode.Dreturn => kind == JvmTypeKind.Double,
+            _ => kind == JvmTypeKind.Object,
+        };
+
+        if (!isRightInstruction)
+            throw CreateException($"Bad return type: the method returns {GetDisplayName(_returnType)}");
+
+        CheckStoredValue(_returnType);
+        Pop();
+    }
+
     #region Operands
 
     /// <summary>
@@ -222,22 +262,24 @@ partial class MethodAnalyzer<TContext, TJvmClassMethod, TJvmType, TJvmField, TJv
         ConstantKind.Float => _types.Float,
         ConstantKind.Long => _types.Long,
         ConstantKind.Double => _types.Double,
-        _ => _types.GetVerificationType(GetResolvedConstantType(instruction)),
+        ConstantKind.Dynamic => _types.ToStackType(_types.GetVerificationType(_context.GetFieldType(instruction.ConstantIndex))),
+        _ => _types.GetVerificationType(GetUnresolvedConstantType(instruction)),
     };
 
     /// <summary>
-    /// Gets the class of a constant that has to be resolved, such as a string or a class.
+    /// Gets the class of the object for a constant that still has to be resolved: a string, a class, a method handle or a method type.
     /// </summary>
     /// <param name="instruction"></param>
     /// <returns></returns>
-    TJvmType GetResolvedConstantType(in JvmInstruction instruction) => instruction.ConstantKind switch
+    TJvmType GetUnresolvedConstantType(in JvmInstruction instruction) => instruction.ConstantKind switch
     {
         // Unsafe.defineAnonymousClass can have put any object in the place of a string
         ConstantKind.String => _context.IsLiveObject(instruction.ConstantIndex) ? _context.TypeOfJavaLangObject : _context.TypeOfJavaLangString,
 
         ConstantKind.Class => _context.TypeOfJavaLangClass,
         ConstantKind.MethodHandle => _context.TypeOfJavaLangInvokeMethodHandle,
-        _ => _context.TypeOfJavaLangInvokeMethodType,
+        ConstantKind.MethodType => _context.TypeOfJavaLangInvokeMethodType,
+        _ => throw CreateException($"Bad constant: {instruction.ConstantKind}"),
     };
 
     #endregion

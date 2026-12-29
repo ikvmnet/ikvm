@@ -142,7 +142,7 @@ partial class MethodWriter<TContext, TCilGenerator, TJvmClassMethod, TJvmType, T
         if (first.Int32Constant == second.Int32Constant || condition.BranchTarget != other || skip.BranchTarget != end)
             return false;
 
-        return _analysis[branch + 1].MergePoint == MergePoint.None && _analysis[branch + 2].MergePoint == MergePoint.None && _code.GetIncomingBranchCount(other) == 1;
+        return _analysis[branch + 1].MergePointNumber == MergePoint.None && _analysis[branch + 2].MergePointNumber == MergePoint.None && _code.GetIncomingBranchCount(other) == 1;
     }
 
     #endregion

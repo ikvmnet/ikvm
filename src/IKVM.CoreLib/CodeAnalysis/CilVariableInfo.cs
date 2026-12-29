@@ -10,8 +10,8 @@
 /// <see cref="NoArgument"/>. They don't fit if the code also stores others, such as an int into a short.
 /// </param>
 /// <param name="VariableToClear">
-/// If no instruction loads the variable, the one in which null has to be stored when the Java code stores it here. It is
-/// <see cref="CilVariable.None"/> if there is none.
+/// The variable that still holds the last object, if the Java code stores null in this one and no instruction loads it. It gets the null instead, so
+/// that the garbage collector can free the object. It is <see cref="CilVariable.None"/> if there is none.
 /// </param>
 /// <typeparam name="TJvmType">The representation of a JVM type.</typeparam>
 readonly record struct CilVariableInfo<TJvmType>(VariableOrigin Origin, VerificationType<TJvmType> Type, int ArgumentIndex, CilVariable VariableToClear)

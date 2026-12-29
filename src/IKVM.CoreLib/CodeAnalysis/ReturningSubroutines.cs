@@ -18,7 +18,7 @@ namespace IKVM.CoreLib.CodeAnalysis;
 /// there to the jsr. It does so later, when it has found that subroutine.
 /// </para>
 /// </remarks>
-sealed class ReturningSubroutines
+ref struct ReturningSubroutines
 {
 
     /// <summary>
@@ -52,12 +52,12 @@ sealed class ReturningSubroutines
     /// <summary>
     /// The instructions that can lead to a ret, for each local variable that has the address of a subroutine.
     /// </summary>
-    readonly Dictionary<int, BitArray> _reached = [];
+    readonly Dictionary<int, BitArray> _reached;
 
     /// <summary>
     /// The instructions that have been reached, but whose predecessors have not been looked at yet, each with the local variable of the ret.
     /// </summary>
-    readonly Stack<(int Index, int LocalIndex)> _pending = new();
+    readonly Stack<(int Index, int LocalIndex)> _pending;
 
     /// <summary>
     /// For each instruction whether it begins a subroutine that has been found.
@@ -70,12 +70,14 @@ sealed class ReturningSubroutines
     int _stepCount;
 
     /// <summary>
-    /// Initializes a new instance.
+    /// Initializes a new instance, which is the state of one search.
     /// </summary>
     /// <param name="code"></param>
     ReturningSubroutines(JvmCode code)
     {
         _code = code;
+        _reached = [];
+        _pending = new();
         _branches = new List<int>?[code.Count + 1];
         _calls = new List<int>?[code.Count + 1];
         _handlers = new List<JvmExceptionTableEntry>?[code.Count + 1];

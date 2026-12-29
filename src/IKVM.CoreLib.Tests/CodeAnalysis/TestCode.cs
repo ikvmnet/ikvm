@@ -66,7 +66,19 @@ sealed class TestCode
     /// <returns></returns>
     public TestCode AddConstant(OpCode opCode, int constantIndex)
     {
-        _builder.Add(opCode == OpCode.Ldc ? JvmInstruction.CreateResolvedConstant(NextOffset, ConstantKind.Class, constantIndex) : JvmInstruction.CreateSymbolicReference(opCode, NextOffset, constantIndex));
+        _builder.Add(JvmInstruction.CreateSymbolicReference(opCode, NextOffset, constantIndex));
+        return this;
+    }
+
+    /// <summary>
+    /// Adds an instruction that pushes a constant which still has to be resolved.
+    /// </summary>
+    /// <param name="kind"></param>
+    /// <param name="constantIndex"></param>
+    /// <returns></returns>
+    public TestCode AddUnresolvedConstant(ConstantKind kind, int constantIndex)
+    {
+        _builder.Add(JvmInstruction.CreateUnresolvedConstant(NextOffset, kind, constantIndex));
         return this;
     }
 

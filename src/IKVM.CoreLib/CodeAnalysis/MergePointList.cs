@@ -24,19 +24,25 @@ sealed class MergePointList<TJvmType> : IDisposable
     /// <summary>
     /// The merge points by their number. The first one stands for none.
     /// </summary>
-    readonly ArrayBuilder<MergePointState> _mergePoints = new();
+    readonly ArrayBuilder<MergePoint> _mergePoints = new();
 
     /// <summary>
-    /// The values at all merge points.
+    /// The local variables at all merge points.
     /// </summary>
-    readonly ArrayBuilder<StoredValue<TJvmType>> _values = new();
+    readonly ArrayBuilder<StoredValue<TJvmType>> _locals = new();
+
+    /// <summary>
+    /// The values on the operand stacks at all merge points.
+    /// </summary>
+    readonly ArrayBuilder<StoredValue<TJvmType>> _stackValues = new();
 
     /// <summary>
     /// Removes all merge points, to begin with another method.
     /// </summary>
     public void Clear()
     {
-        _values.Clear();
+        _locals.Clear();
+        _stackValues.Clear();
         _mergePoints.Clear();
         _mergePoints.Add(default);        // for MergePoint.None
     }
@@ -46,7 +52,8 @@ sealed class MergePointList<TJvmType> : IDisposable
     /// </summary>
     public void Dispose()
     {
-        _values.Dispose();
+        _locals.Dispose();
+        _stackValues.Dispose();
         _mergePoints.Dispose();
     }
 
@@ -60,7 +67,7 @@ sealed class MergePointList<TJvmType> : IDisposable
     /// </summary>
     /// <param name="number"></param>
     /// <returns></returns>
-    public ref MergePointState this[int number] => ref _mergePoints[number];
+    public ref MergePoint this[int number] => ref _mergePoints[number];
 
     /// <summary>
     /// Adds a merge point. They have to be added in the order of the code.
@@ -68,7 +75,7 @@ sealed class MergePointList<TJvmType> : IDisposable
     /// <param name="index">The index of the instruction.</param>
     /// <param name="isDeclared">Whether the class file declares the types there.</param>
     /// <returns>The merge point. The reference is valid until the next one is added.</returns>
-    public ref MergePointState Add(int index, bool isDeclared)
+    public ref MergePoint Add(int index, bool isDeclared)
     {
         var number = _mergePoints.Count;
         _mergePoints.Add(new() { Number = number, InstructionIndex = index, IsDeclared = isDeclared });
@@ -82,16 +89,18 @@ sealed class MergePointList<TJvmType> : IDisposable
     /// <param name="localCount"></param>
     /// <param name="stackCount"></param>
     /// <returns>Whether there was enough memory.</returns>
-    public bool TryAddValues(ref MergePointState mergePoint, int localCount, int stackCount)
+    public bool TryAddValues(ref MergePoint mergePoint, int localCount, int stackCount)
     {
-        if (_values.Count + localCount + stackCount > MaxValueCount)
+        if (_locals.Count + _stackValues.Count + localCount + stackCount > MaxValueCount)
             return false;
 
-        mergePoint.FirstValueIndex = _values.Count;
+        mergePoint.FirstLocalIndex = _locals.Count;
         mergePoint.LocalCount = localCount;
+        mergePoint.FirstStackValueIndex = _stackValues.Count;
         mergePoint.StackCount = stackCount;
         mergePoint.HasTypes = true;
-        _values.AddDefault(localCount + stackCount);
+        _locals.AddDefault(localCount);
+        _stackValues.AddDefault(stackCount);
         return true;
     }
 
@@ -100,14 +109,14 @@ sealed class MergePointList<TJvmType> : IDisposable
     /// </summary>
     /// <param name="mergePoint"></param>
     /// <returns></returns>
-    public Span<StoredValue<TJvmType>> GetLocals(in MergePointState mergePoint) => _values.AsSpan(mergePoint.FirstValueIndex, mergePoint.LocalCount);
+    public Span<StoredValue<TJvmType>> GetLocals(in MergePoint mergePoint) => _locals.AsSpan(mergePoint.FirstLocalIndex, mergePoint.LocalCount);
 
     /// <summary>
     /// Gets the values on the operand stack at a merge point, beginning with the bottom of the stack.
     /// </summary>
     /// <param name="mergePoint"></param>
     /// <returns></returns>
-    public Span<StoredValue<TJvmType>> GetStack(in MergePointState mergePoint) => _values.AsSpan(mergePoint.FirstValueIndex + mergePoint.LocalCount, mergePoint.StackCount);
+    public Span<StoredValue<TJvmType>> GetStackValues(in MergePoint mergePoint) => _stackValues.AsSpan(mergePoint.FirstStackValueIndex, mergePoint.StackCount);
 
     /// <summary>
     /// Forgets which merge points the analyzer has already come to, because it begins with a new walk over the code.
@@ -123,30 +132,23 @@ sealed class MergePointList<TJvmType> : IDisposable
     /// </summary>
     public void ClearVariables()
     {
-        foreach (ref var value in _values.AsSpan())
+        foreach (ref var value in _locals.AsSpan())
+            value.Variable = CilVariable.None;
+
+        foreach (ref var value in _stackValues.AsSpan())
             value.Variable = CilVariable.None;
     }
 
     /// <summary>
-    /// Gets the merge points as they are in the end, by their number. The first one stands for none.
+    /// Gets a copy of the merge points, by their number. The first one stands for none.
     /// </summary>
     /// <returns></returns>
-    public MergePoint[] ToArray()
-    {
-        var mergePoints = new MergePoint[_mergePoints.Count];
-        for (var i = 1; i < mergePoints.Length; i++)
-        {
-            ref readonly var state = ref _mergePoints[i];
-            mergePoints[i] = new(state.Number, state.InstructionIndex, state.FirstValueIndex, state.LocalCount, state.StackCount, state.IsDeclared, state.HasUnusableStackValue);
-        }
-
-        return mergePoints;
-    }
+    public MergePoint[] ToArray() => _mergePoints.ToArray();
 
     /// <summary>
-    /// Gets a copy of the values at all merge points.
+    /// Gets a copy of the values on the operand stacks at all merge points.
     /// </summary>
     /// <returns></returns>
-    public StoredValue<TJvmType>[] CopyValues() => _values.ToArray();
+    public StoredValue<TJvmType>[] CopyStackValues() => _stackValues.ToArray();
 
 }

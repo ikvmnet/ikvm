@@ -1,7 +1,8 @@
 ﻿namespace IKVM.CoreLib.CodeAnalysis;
 
 /// <summary>
-/// What a <see cref="CilVariable"/> holds, in terms of the Java code. Two variables with the same origin are never in use at the same time.
+/// What a local variable of the CIL is needed for. Two values with the same origin are never needed at the same time, so they can share one if they have
+/// the same type.
 /// </summary>
 /// <param name="Kind"></param>
 /// <param name="Index">

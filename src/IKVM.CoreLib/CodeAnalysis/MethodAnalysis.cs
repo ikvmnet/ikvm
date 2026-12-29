@@ -19,7 +19,7 @@ sealed class MethodAnalysis<TJvmType>
     readonly OperandStackEntry<TJvmType>[] _stackEntries;
     readonly OperandConversion<TJvmType>[] _conversions;
     readonly MergePoint[] _mergePoints;
-    readonly StoredValue<TJvmType>[] _mergePointValues;
+    readonly StoredValue<TJvmType>[] _mergePointStackValues;
     readonly CilVariableInfo<TJvmType>[] _variables;
     readonly int[] _loadCounts;
     readonly InitializedVariable[] _initializedVariables;
@@ -33,19 +33,19 @@ sealed class MethodAnalysis<TJvmType>
     /// <param name="stackEntries">The values that are on the operand stack anywhere in the method. The first one stands for the empty stack.</param>
     /// <param name="conversions">The operands that have to be converted, one instruction after the other.</param>
     /// <param name="mergePoints">The merge points by their number. The first one stands for none.</param>
-    /// <param name="mergePointValues">The local variables and the operand stacks at all merge points.</param>
+    /// <param name="mergePointStackValues">The values on the operand stacks at all merge points.</param>
     /// <param name="variables">The CIL variables by their number. The first one stands for none.</param>
     /// <param name="loadCounts">How many instructions load each CIL variable, by its number.</param>
     /// <param name="initializedVariables"></param>
     /// <param name="scopes"></param>
-    public MethodAnalysis(JvmCode code, InstructionState[] states, OperandStackEntry<TJvmType>[] stackEntries, OperandConversion<TJvmType>[] conversions, MergePoint[] mergePoints, StoredValue<TJvmType>[] mergePointValues, CilVariableInfo<TJvmType>[] variables, int[] loadCounts, InitializedVariable[] initializedVariables, LocalVariableScope[] scopes)
+    public MethodAnalysis(JvmCode code, InstructionState[] states, OperandStackEntry<TJvmType>[] stackEntries, OperandConversion<TJvmType>[] conversions, MergePoint[] mergePoints, StoredValue<TJvmType>[] mergePointStackValues, CilVariableInfo<TJvmType>[] variables, int[] loadCounts, InitializedVariable[] initializedVariables, LocalVariableScope[] scopes)
     {
         Code = code;
         _states = states;
         _stackEntries = stackEntries;
         _conversions = conversions;
         _mergePoints = mergePoints;
-        _mergePointValues = mergePointValues;
+        _mergePointStackValues = mergePointStackValues;
         _variables = variables;
         _loadCounts = loadCounts;
         _initializedVariables = initializedVariables;
@@ -77,14 +77,14 @@ sealed class MethodAnalysis<TJvmType>
     /// </summary>
     /// <param name="index"></param>
     /// <returns></returns>
-    public OperandStack<TJvmType> GetIncomingStack(int index) => new(_stackEntries, _states[index].IncomingStack);
+    public OperandStack<TJvmType> GetIncomingStack(int index) => new(_stackEntries, _states[index].IncomingStackTop);
 
     /// <summary>
     /// Gets the operand stack that an instruction leaves to all instructions which can follow it.
     /// </summary>
     /// <param name="index"></param>
     /// <returns></returns>
-    public OperandStack<TJvmType> GetOutgoingStack(int index) => new(_stackEntries, _states[index].OutgoingStack);
+    public OperandStack<TJvmType> GetOutgoingStack(int index) => new(_stackEntries, _states[index].OutgoingStackTop);
 
     /// <summary>
     /// Gets the operands of an instruction that have to be converted before it is executed.
@@ -121,21 +121,14 @@ sealed class MethodAnalysis<TJvmType>
     /// </summary>
     /// <param name="index"></param>
     /// <returns></returns>
-    public ref readonly MergePoint GetMergePoint(int index) => ref _mergePoints[_states[index].MergePoint];
-
-    /// <summary>
-    /// Gets the local variables at a merge point.
-    /// </summary>
-    /// <param name="mergePoint"></param>
-    /// <returns></returns>
-    public ReadOnlySpan<StoredValue<TJvmType>> GetLocals(in MergePoint mergePoint) => new(_mergePointValues, mergePoint.FirstValueIndex, mergePoint.LocalCount);
+    public ref readonly MergePoint GetMergePoint(int index) => ref _mergePoints[_states[index].MergePointNumber];
 
     /// <summary>
     /// Gets the values on the operand stack at a merge point, beginning with the bottom of the stack.
     /// </summary>
     /// <param name="mergePoint"></param>
     /// <returns></returns>
-    public ReadOnlySpan<StoredValue<TJvmType>> GetStack(in MergePoint mergePoint) => new(_mergePointValues, mergePoint.FirstValueIndex + mergePoint.LocalCount, mergePoint.StackCount);
+    public ReadOnlySpan<StoredValue<TJvmType>> GetStackValues(in MergePoint mergePoint) => new(_mergePointStackValues, mergePoint.FirstStackValueIndex, mergePoint.StackCount);
 
     #endregion
 

@@ -29,12 +29,12 @@ public class IsolatedAssertionsTests
     {
         var code = new TestCode().AddConstant(OpCode.GetStatic, StatusConstant).AddBranch(OpCode.Ifne, 3).Add(OpCode.Return, OpCode.Return).ToCode();
         var states = TestCode.GetStates(code);
-        states[0].OutgoingStack = states[1].IncomingStack = 1;
+        states[0].OutgoingStackTop = states[1].IncomingStackTop = 1;
 
         var result = Assertions.Remove(code, states, [0]);
 
         TestCode.GetInstructions(result).Should().Equal("Goto 3", "Ifne 3", "Return", "Return");
-        states[0].OutgoingStack.Should().Be(0);
+        states[0].OutgoingStackTop.Should().Be(0);
         TestCode.GetInstructions(code).Should().Equal("GetStatic", "Ifne 3", "Return", "Return");
     }
 
@@ -46,19 +46,19 @@ public class IsolatedAssertionsTests
     public void InitializationIsRemoved()
     {
         var code = new TestCode()
-            .AddConstant(OpCode.Ldc, 2).AddConstant(OpCode.InvokeVirtual, 3).AddBranch(OpCode.Ifne, 5)
+            .AddUnresolvedConstant(ConstantKind.Class, 2).AddConstant(OpCode.InvokeVirtual, 3).AddBranch(OpCode.Ifne, 5)
             .AddInt32(1).AddBranch(OpCode.Goto, 6)
             .AddInt32(0)
             .AddConstant(OpCode.PutStatic, StatusConstant)
             .Add(OpCode.Return)
             .ToCode();
         var states = TestCode.GetStates(code);
-        (states[5].MergePoint, states[6].MergePoint) = (1, 2);
+        (states[5].MergePointNumber, states[6].MergePointNumber) = (1, 2);
 
         var result = Assertions.Remove(code, states, [6]);
 
         TestCode.GetInstructions(result).Should().Equal(Enumerable.Repeat("Nop", 7).Append("Return"));
-        states.Select(i => i.MergePoint).Should().OnlyContain(i => i == MergePoint.None);
+        states.Select(i => i.MergePointNumber).Should().OnlyContain(i => i == MergePoint.None);
     }
 
     /// <summary>

@@ -1,8 +1,10 @@
-﻿using System.Linq;
+﻿using System;
+using System.Linq;
 
 using FluentAssertions;
 
 using IKVM.ByteCode;
+using IKVM.ByteCode.Encoding;
 using IKVM.CoreLib.CodeAnalysis;
 using IKVM.CoreLib.Tests.Compiler2;
 
@@ -68,7 +70,6 @@ public class MethodAnalysisTests : VerifierTestBase
 
         GetStacks(analysis).Should().Equal("", "int", "", "B", "", "A", "");
         analysis.GetMergePoint(5).IsDeclared.Should().BeFalse();
-        analysis.GetLocals(analysis.GetMergePoint(5)).ToArray().Select(i => i.ToString()).Should().Equal("int", "B", "C");
     }
 
     /// <summary>
@@ -101,24 +102,30 @@ public class MethodAnalysisTests : VerifierTestBase
     }
 
     /// <summary>
-    /// A long takes two local variables. The second one can't be used, and a store in it makes the first one unusable as well.
+    /// A long takes two local variables. The second one can't be used, and a store in it makes the first one unusable as well. A merge point after the
+    /// store remembers that.
     /// </summary>
     [TestMethod]
     public void LongTakesTwoLocalVariables()
     {
-        var analysis = Verify("(JI)V", code =>
+        verify(code => code.Lload0().Pop2(), code => code.Iload1().Pop());
+        FluentActions.Invoking(() => verify(code => code.Iload1().Pop(), code => { })).Should().Throw<BytecodeVerificationException>().WithMessage("*expected int in local variable 1, found top*");
+        FluentActions.Invoking(() => verify(code => { }, code => code.Lload0().Pop2())).Should().Throw<BytecodeVerificationException>().WithMessage("*expected long in local variable 0, found top*");
+
+        void verify(Action<CodeBuilder> writeBefore, Action<CodeBuilder> writeAfter) => Verify("(JI)V", code =>
         {
             var first = code.DefineLabel();
             var second = code.DefineLabel();
 
-            code.MarkLabel(first).Iload2().Ifeq(first);
+            code.MarkLabel(first);
+            writeBefore(code);
+            code.Iload2().Ifeq(first);
             code.Iload2().Istore1();
-            code.MarkLabel(second).Iload2().Ifeq(second);
+            code.MarkLabel(second);
+            writeAfter(code);
+            code.Iload2().Ifeq(second);
             code.Return();
         });
-
-        analysis.GetLocals(analysis.GetMergePoint(0)).ToArray().Select(i => i.ToString()).Should().Equal("long", "top", "int");
-        analysis.GetLocals(analysis.GetMergePoint(4)).ToArray().Select(i => i.ToString()).Should().Equal("top", "int", "int");
     }
 
     /// <summary>
@@ -157,7 +164,7 @@ public class MethodAnalysisTests : VerifierTestBase
     public void NumberOfTypesIsLimited()
     {
         using var mergePoints = new MergePointList<TestJvmType>();
-        var mergePoint = new MergePointState();
+        var mergePoint = new MergePoint();
 
         mergePoints.TryAddValues(ref mergePoint, localCount: 1 << 26, stackCount: 1).Should().BeFalse();
         mergePoints.TryAddValues(ref mergePoint, localCount: 2, stackCount: 1).Should().BeTrue();

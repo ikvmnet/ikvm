@@ -59,7 +59,7 @@ partial class MethodAnalyzer<TContext, TJvmClassMethod, TJvmType, TJvmField, TJv
                 _scopes.Add(new(new(entry.StartPc), new(entry.StartPc + entry.Length), entry.Slot, entry.Name.Slot));
         }
 
-        _scopes.Sort(static (first, second) => (first.StartOffset.Value, -first.EndOffset.Value).CompareTo((second.StartOffset.Value, -second.EndOffset.Value)));
+        _scopes.Sort();
     }
 
     /// <summary>

@@ -73,6 +73,29 @@ public class IsolatedDecoderTests
     }
 
     /// <summary>
+    /// Since Java 11 a bootstrap method can compute a constant of any type. Its descriptor says which of the instructions can push it.
+    /// </summary>
+    /// <param name="descriptor"></param>
+    /// <param name="opCode"></param>
+    [TestMethod]
+    [DataRow("I", OpCode.Ldc)]
+    [DataRow("Ljava.lang.String;", OpCode.Ldc)]
+    [DataRow("J", OpCode.Ldc2W)]
+    [DataRow("D", OpCode.Ldc2W)]
+    public void DynamicConstant(string descriptor, OpCode opCode)
+    {
+        var constant = new FakeConstant(ConstantKind.Dynamic, "constant", Descriptor: descriptor);
+
+        decode(ClassFormatVersion.Java11, opCode).Single().Should().Match<JvmInstruction>(i => i.OpCode == OpCode.Ldc && i.ConstantKind == ConstantKind.Dynamic && i.ConstantIndex == 1);
+
+        const string Message = "Illegal type at constant pool entry 1 (offset 0)";
+        FluentActions.Invoking(() => decode(ClassFormatVersion.Java11, opCode == OpCode.Ldc ? OpCode.Ldc2W : OpCode.Ldc)).Should().Throw<BytecodeVerificationException>().WithMessage(Message);
+        FluentActions.Invoking(() => decode(ClassFormatVersion.Java10, opCode)).Should().Throw<BytecodeVerificationException>().WithMessage(Message);
+
+        JvmInstruction[] decode(ClassFormatVersion version, OpCode actualOpCode) => Decode(new(version, constant), 0, actualOpCode == OpCode.Ldc ? [(byte)OpCode.Ldc, 1] : [(byte)OpCode.Ldc2W, 0, 1]);
+    }
+
+    /// <summary>
     /// The method has fewer local variables.
     /// </summary>
     [TestMethod]

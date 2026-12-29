@@ -80,7 +80,7 @@ partial class MethodAnalyzer<TContext, TJvmClassMethod, TJvmType, TJvmField, TJv
             _stackEntries.ToArray(),
             _conversions.ToArray(),
             _mergePoints.ToArray(),
-            _mergePoints.CopyValues(),
+            _mergePoints.CopyStackValues(),
             _variables.ToArray(),
             _variables.GetLoadCounts(),
             _initializedVariables.ToArray(),

@@ -110,13 +110,13 @@ readonly record struct JvmInstruction
     public static JvmInstruction CreateDoubleConstant(BytecodeOffset offset, long bits) => new(OpCode.Ldc, offset, secondOperand: bits, constantKind: ConstantKind.Double);
 
     /// <summary>
-    /// Creates an instruction that pushes a constant which has to be resolved at run time, such as a class or a string.
+    /// Creates an instruction that pushes a constant which still has to be resolved, such as a class, a string or a dynamic constant.
     /// </summary>
     /// <param name="offset"></param>
     /// <param name="kind"></param>
     /// <param name="constantIndex"></param>
     /// <returns></returns>
-    public static JvmInstruction CreateResolvedConstant(BytecodeOffset offset, ConstantKind kind, int constantIndex) => new(OpCode.Ldc, offset, operand: constantIndex, constantKind: kind);
+    public static JvmInstruction CreateUnresolvedConstant(BytecodeOffset offset, ConstantKind kind, int constantIndex) => new(OpCode.Ldc, offset, operand: constantIndex, constantKind: kind);
 
     /// <summary>
     /// Creates an instruction that loads or stores a local variable, or ret.
@@ -266,7 +266,14 @@ readonly record struct JvmInstruction
     /// <summary>
     /// Gets the index of the constant pool entry that the instruction refers to.
     /// </summary>
-    public int ConstantIndex => GetOperandIf(OpCode == OpCode.Ldc ? !IsNumericConstant : AccessesField || InvokesMethod || OpCode is OpCode.New or OpCode.Anewarray or OpCode.Multianewarray or OpCode.Checkcast or OpCode.InstanceOf);
+    public int ConstantIndex
+    {
+        get
+        {
+            AssertOperand(OpCode == OpCode.Ldc ? !IsNumericConstant : AccessesField || InvokesMethod || OpCode is OpCode.New or OpCode.Anewarray or OpCode.Multianewarray or OpCode.Checkcast or OpCode.InstanceOf);
+            return _operand;
+        }
+    }
 
     #endregion
 
@@ -290,7 +297,14 @@ readonly record struct JvmInstruction
     /// <summary>
     /// Gets the index of the local variable that the instruction uses.
     /// </summary>
-    public int LocalIndex => GetOperandIf(AccessesLocal || OpCode == OpCode.Ret);
+    public int LocalIndex
+    {
+        get
+        {
+            AssertOperand(AccessesLocal || OpCode == OpCode.Ret);
+            return _operand;
+        }
+    }
 
     /// <summary>
     /// Gets what iinc adds to the local variable.
@@ -324,7 +338,14 @@ readonly record struct JvmInstruction
     /// <summary>
     /// Gets the index of the instruction that a branch leads to.
     /// </summary>
-    public int BranchTarget => GetOperandIf(IsBranch);
+    public int BranchTarget
+    {
+        get
+        {
+            AssertOperand(IsBranch);
+            return _operand;
+        }
+    }
 
     /// <summary>
     /// Gets the index of the instruction that the subroutine called by jsr returns to, or 0 if it doesn't return.
@@ -389,7 +410,7 @@ readonly record struct JvmInstruction
     /// <returns></returns>
     int GetOperandIf(bool hasMeaning)
     {
-        Debug.Assert(hasMeaning, $"{OpCode} doesn't have this operand");
+        AssertOperand(hasMeaning);
         return _operand;
     }
 
@@ -400,9 +421,19 @@ readonly record struct JvmInstruction
     /// <returns></returns>
     long GetSecondOperandIf(bool hasMeaning)
     {
-        Debug.Assert(hasMeaning, $"{OpCode} doesn't have this operand");
+        AssertOperand(hasMeaning);
         return _secondOperand;
     }
+
+    /// <summary>
+    /// Asserts that an operand has the meaning that the caller expects.
+    /// </summary>
+    /// <remarks>
+    /// In a release build not even the argument is computed. So the operands that are read most often don't go through <see cref="GetOperandIf"/>.
+    /// </remarks>
+    /// <param name="hasMeaning"></param>
+    [Conditional("DEBUG")]
+    void AssertOperand(bool hasMeaning) => Debug.Assert(hasMeaning, $"{OpCode} doesn't have this operand");
 
     /// <inheritdoc />
     public override string ToString() => IsEndOfCode ? $"{Offset}: end of code" : $"{Offset}: {OpCode} {_operand} {_secondOperand}";

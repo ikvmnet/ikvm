@@ -66,7 +66,7 @@ partial class MethodWriter<TContext, TCilGenerator, TJvmClassMethod, TJvmType, T
     {
         // if the initialization throws, an exception handler can see what is in the local variables
         var isInTryBlock = _layout.Blocks.IsInTryBlock(index);
-        for (var i = index + 1; i < _rangeEnd && _analysis[i].MergePoint == MergePoint.None; i++)
+        for (var i = index + 1; i < _rangeEnd && _analysis[i].MergePointNumber == MergePoint.None; i++)
         {
             ref readonly var next = ref _code[i];
             if (next.OpCode == OpCode.InvokeSpecial && NamesConstructor(next.ConstantIndex))

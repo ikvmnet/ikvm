@@ -40,13 +40,13 @@ static class EvaluationStack
         var requiresEmptyStack = new bool[mergePoints.Length + 1];
         for (var i = 0; i < code.Count; i++)
         {
-            if (!states[i].IsReachable || states[i].OutgoingStack == 0)
+            if (!states[i].IsReachable || states[i].OutgoingStackTop == 0)
                 continue;
 
             foreach (var target in code.GetBranchTargets(i))
                 FollowPath(i, target, states, blocks, requiresEmptyStack, isReachedFromAbove);
 
-            if (states[i + 1].MergePoint != MergePoint.None && code[i].CanFallThrough)
+            if (states[i + 1].MergePointNumber != MergePoint.None && code[i].CanFallThrough)
                 FollowPath(i, i + 1, states, blocks, requiresEmptyStack, isReachedFromAbove);
         }
 
@@ -55,8 +55,8 @@ static class EvaluationStack
                 requiresEmptyStack[mergePoint.Number] = true;
 
         foreach (ref readonly var entry in code.ExceptionTable)
-            if (states[entry.Handler].MergePoint != MergePoint.None)
-                requiresEmptyStack[states[entry.Handler].MergePoint] = true;
+            if (states[entry.Handler].MergePointNumber != MergePoint.None)
+                requiresEmptyStack[states[entry.Handler].MergePointNumber] = true;
 
         return requiresEmptyStack;
     }
@@ -86,7 +86,7 @@ static class EvaluationStack
     /// <param name="isReachedFromAbove"></param>
     static void FollowPath(int source, int target, ReadOnlySpan<InstructionState> states, TryBlockTree blocks, bool[] requiresEmptyStack, Span<bool> isReachedFromAbove)
     {
-        var mergePoint = states[target].MergePoint;
+        var mergePoint = states[target].MergePointNumber;
         if (mergePoint == MergePoint.None)
             return;
 

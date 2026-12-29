@@ -1,18 +1,21 @@
 ﻿namespace IKVM.CoreLib.CodeAnalysis;
 
 /// <summary>
-/// What the values of a <see cref="CilVariable"/> are in the Java code.
+/// Where the values in a local variable of the CIL come from.
 /// </summary>
+/// <remarks>
+/// The first three are those of a <see cref="CilVariable"/>. The writer needs the others.
+/// </remarks>
 enum VariableOriginKind : byte
 {
 
     /// <summary>
-    /// The content of a local variable.
+    /// The content of a local variable of the Java code.
     /// </summary>
     LocalVariable,
 
     /// <summary>
-    /// The content of a local variable while it has a name in the source, for a debugger.
+    /// The content of a local variable of the Java code while it has a name in the source, for a debugger.
     /// </summary>
     NamedLocalVariable,
 
@@ -27,7 +30,7 @@ enum VariableOriginKind : byte
     ComparedNumber,
 
     /// <summary>
-    /// A value that the Java code doesn't know, and that is only needed for a few instructions.
+    /// A value that isn't one of the Java code. It is only needed for a few instructions.
     /// </summary>
     Temporary,
 

@@ -4,13 +4,16 @@ using IKVM.CoreLib.Collections;
 
 namespace IKVM.CoreLib.CodeAnalysis;
 
+/// <remarks>
+/// The notes that change when the assertions are removed.
+/// </remarks>
 partial class MethodAnalyzer<TContext, TJvmClassMethod, TJvmType, TJvmField, TJvmMethod>
 {
 
     /// <summary>
-    /// How many instructions a method may have so that what is only needed for a moment is on the stack.
+    /// The number of instructions below which working memory is allocated with stackalloc.
     /// </summary>
-    const int MaxStackCount = 1024;
+    const int StackallocThreshold = 1024;
 
     /// <summary>
     /// The indexes of the instructions that load or store the field $assertionsDisabled, if the class is compiled without assertions.
@@ -24,7 +27,7 @@ partial class MethodAnalyzer<TContext, TJvmClassMethod, TJvmType, TJvmField, TJv
     {
         _code = Assertions.Remove(_code, _states, _assertionStatusAccesses.AsSpan());
 
-        Span<bool> isReachable = _code.Count < MaxStackCount ? stackalloc bool[MaxStackCount] : new bool[_code.Count + 1];
+        Span<bool> isReachable = _code.Count < StackallocThreshold ? stackalloc bool[StackallocThreshold] : new bool[_code.Count + 1];
         isReachable = isReachable.Slice(0, _code.Count + 1);
         var stepCount = 0L;
         Reachability.Find(_code, start: 0, isReachable, ref stepCount);
@@ -46,7 +49,7 @@ partial class MethodAnalyzer<TContext, TJvmClassMethod, TJvmType, TJvmField, TJv
     /// <param name="index"></param>
     void RemoveLoad(int index)
     {
-        if (CountsAsLoad(_stackEntries[_states[index].OutgoingStack].Type))
+        if (CountsAsLoad(_stackEntries[_states[index].OutgoingStackTop].Type))
             _variables.RemoveLoad(_states[index].Variable);
     }
 

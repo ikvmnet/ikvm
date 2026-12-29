@@ -226,7 +226,12 @@ sealed class BytecodeDecoder<TContext, TJvmClassMethod> : IDisposable
             case ConstantKind.String when !isCategory2:
             case ConstantKind.Class when !isCategory2 && _version >= ClassFormatVersion.Java5:
             case ConstantKind.MethodType or ConstantKind.MethodHandle when !isCategory2 && _version >= ClassFormatVersion.Java7:
-                _builder.Add(JvmInstruction.CreateResolvedConstant(offset, kind, constantIndex));
+                _builder.Add(JvmInstruction.CreateUnresolvedConstant(offset, kind, constantIndex));
+                break;
+
+            // since Java 11 a bootstrap method can compute a constant, which can also be a long or a double
+            case ConstantKind.Dynamic when _version >= ClassFormatVersion.Java11 && (_context.GetConstantDescriptor(constantIndex) is "J" or "D") == isCategory2:
+                _builder.Add(JvmInstruction.CreateUnresolvedConstant(offset, kind, constantIndex));
                 break;
 
             default:

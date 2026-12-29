@@ -213,6 +213,13 @@ sealed class FakeTables
     public int AddField(FakeType declaringType, string name, FakeType type) => AddMember(ConstantKind.Fieldref, new(declaringType, name, type));
 
     /// <summary>
+    /// Adds a dynamic constant.
+    /// </summary>
+    /// <param name="type">The type of its value.</param>
+    /// <returns>The index of the constant.</returns>
+    public int AddDynamicConstant(FakeType type) => AddMember(ConstantKind.Dynamic, new(default, "_", type));
+
+    /// <summary>
     /// Adds a method and a constant that names it.
     /// </summary>
     /// <param name="declaringType"></param>

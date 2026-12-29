@@ -1,8 +1,8 @@
 ﻿namespace IKVM.CoreLib.CodeAnalysis;
 
 /// <summary>
-/// A variable of the CIL: it holds one of the things that a local variable of the Java code is used for, or a value that the compiler needs
-/// itself.
+/// What becomes a local variable or an argument of the CIL. The analyzer makes one for each store into a local variable of the Java code, and one for
+/// each value that is on the operand stack at a merge point.
 /// </summary>
 /// <param name="Number"></param>
 readonly record struct CilVariable(int Number)

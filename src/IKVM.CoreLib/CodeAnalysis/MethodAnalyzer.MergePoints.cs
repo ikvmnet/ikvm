@@ -2,6 +2,10 @@
 
 namespace IKVM.CoreLib.CodeAnalysis;
 
+/// <remarks>
+/// The merge points: the types that arrive there on each path are merged. If that changes the ones that are known there, the code after the merge point
+/// has to be verified again.
+/// </remarks>
 partial class MethodAnalyzer<TContext, TJvmClassMethod, TJvmType, TJvmField, TJvmMethod>
 {
 
@@ -31,10 +35,10 @@ partial class MethodAnalyzer<TContext, TJvmClassMethod, TJvmType, TJvmField, TJv
     /// <param name="index">The index of the instruction.</param>
     /// <param name="isDeclared">Whether the class file declares the types there.</param>
     /// <returns>The merge point. The reference is valid until the next one is added.</returns>
-    ref MergePointState AddMergePoint(int index, bool isDeclared)
+    ref MergePoint AddMergePoint(int index, bool isDeclared)
     {
         ref var mergePoint = ref _mergePoints.Add(index, isDeclared);
-        _states[index].MergePoint = mergePoint.Number;
+        _states[index].MergePointNumber = mergePoint.Number;
         return ref mergePoint;
     }
 
@@ -68,7 +72,7 @@ partial class MethodAnalyzer<TContext, TJvmClassMethod, TJvmType, TJvmField, TJv
     /// Notes that the types of a merge point have changed, so that the code after it has to be verified again.
     /// </summary>
     /// <param name="mergePoint"></param>
-    void SetChanged(ref MergePointState mergePoint)
+    void SetChanged(ref MergePoint mergePoint)
     {
         mergePoint.IsChanged = true;
         _needsAnotherWalk |= mergePoint.IsVisited;
@@ -81,7 +85,7 @@ partial class MethodAnalyzer<TContext, TJvmClassMethod, TJvmType, TJvmField, TJv
     /// Goes on at a merge point that comes next in the code.
     /// </summary>
     /// <param name="mergePoint"></param>
-    void PassMergePoint(ref MergePointState mergePoint)
+    void PassMergePoint(ref MergePoint mergePoint)
     {
         if (_hasTypes)
             MergeInto(ref mergePoint);
@@ -97,7 +101,7 @@ partial class MethodAnalyzer<TContext, TJvmClassMethod, TJvmType, TJvmField, TJv
     /// Goes to a merge point and takes over what is known there.
     /// </summary>
     /// <param name="mergePoint"></param>
-    void EnterMergePoint(ref MergePointState mergePoint)
+    void EnterMergePoint(ref MergePoint mergePoint)
     {
         mergePoint.IsChanged = false;
         _hasTypes = true;
@@ -114,14 +118,14 @@ partial class MethodAnalyzer<TContext, TJvmClassMethod, TJvmType, TJvmField, TJv
         locals.CopyTo(_locals);
         Array.Clear(_locals, locals.Length, _maxLocals - locals.Length);
 
-        _stack = 0;
-        var stack = _mergePoints.GetStack(mergePoint);
-        for (var i = 0; i < stack.Length; i++)
+        _stackTop = 0;
+        var values = _mergePoints.GetStackValues(mergePoint);
+        for (var i = 0; i < values.Length; i++)
         {
-            if (stack[i].Variable.IsNone)
-                stack[i].Variable = _variables.Add(new(VariableOriginKind.OperandStack, i));
+            if (values[i].Variable.IsNone)
+                values[i].Variable = _variables.Add(new(VariableOriginKind.OperandStack, i));
 
-            Push(stack[i].Type, OperandStackEntry<TJvmType>.UnknownProducer);
+            Push(values[i].Type, OperandStackEntry<TJvmType>.UnknownProducer);
         }
     }
 
@@ -139,9 +143,9 @@ partial class MethodAnalyzer<TContext, TJvmClassMethod, TJvmType, TJvmField, TJv
     /// Merges the type state into a merge point.
     /// </summary>
     /// <param name="mergePoint"></param>
-    void MergeInto(ref MergePointState mergePoint)
+    void MergeInto(ref MergePoint mergePoint)
     {
-        int stackCount = _stackEntries[_stack].Count;
+        int stackCount = _stackEntries[_stackTop].Count;
         if (!mergePoint.HasTypes)
             Initialize(ref mergePoint, stackCount);
 
@@ -151,7 +155,7 @@ partial class MethodAnalyzer<TContext, TJvmClassMethod, TJvmType, TJvmField, TJv
         MergeLocals(ref mergePoint);
 
         // the topmost value is the last one at the merge point
-        var number = _stack;
+        var number = _stackTop;
         for (var i = stackCount - 1; i >= 0; i--)
         {
             MergeStackValue(ref mergePoint, i, _stackEntries[number].Type);
@@ -190,9 +194,9 @@ partial class MethodAnalyzer<TContext, TJvmClassMethod, TJvmType, TJvmField, TJv
     /// </summary>
     /// <param name="target"></param>
     /// <returns></returns>
-    ref MergePointState GetMergePoint(int target)
+    ref MergePoint GetMergePoint(int target)
     {
-        var number = _states[target].MergePoint;
+        var number = _states[target].MergePointNumber;
         if (number == MergePoint.None)
             throw CreateException($"Expecting a stackmap frame at branch target {_code[target].Offset}");
 
@@ -205,7 +209,7 @@ partial class MethodAnalyzer<TContext, TJvmClassMethod, TJvmType, TJvmField, TJv
     /// </summary>
     /// <param name="mergePoint"></param>
     /// <param name="stackCount"></param>
-    void Initialize(ref MergePointState mergePoint, int stackCount)
+    void Initialize(ref MergePoint mergePoint, int stackCount)
     {
         // what comes after the last local variable with a value can't be used there
         var localCount = _maxLocals;
@@ -228,7 +232,7 @@ partial class MethodAnalyzer<TContext, TJvmClassMethod, TJvmType, TJvmField, TJv
     /// Merges the local variables into those of a merge point: their types, and with them the CIL variables.
     /// </summary>
     /// <param name="mergePoint"></param>
-    void MergeLocals(ref MergePointState mergePoint)
+    void MergeLocals(ref MergePoint mergePoint)
     {
         if (_isThisUninitialized && !mergePoint.IsThisUninitialized)
         {
@@ -259,9 +263,9 @@ partial class MethodAnalyzer<TContext, TJvmClassMethod, TJvmType, TJvmField, TJv
     /// <param name="mergePoint"></param>
     /// <param name="index">The position of the value from the bottom of the stack.</param>
     /// <param name="type"></param>
-    void MergeStackValue(ref MergePointState mergePoint, int index, in VerificationType<TJvmType> type)
+    void MergeStackValue(ref MergePoint mergePoint, int index, in VerificationType<TJvmType> type)
     {
-        ref var known = ref _mergePoints.GetStack(mergePoint)[index];
+        ref var known = ref _mergePoints.GetStackValues(mergePoint)[index];
 
         // in the first walk without stack map frames nothing is known yet
         if (known.Type.IsTop && !mergePoint.IsDeclared)
@@ -296,7 +300,7 @@ partial class MethodAnalyzer<TContext, TJvmClassMethod, TJvmType, TJvmField, TJv
     /// <param name="mergePoint"></param>
     /// <param name="known">The type that the value has if it comes from elsewhere. Receives what is true for both.</param>
     /// <param name="arriving">The type that the value has if it comes from here.</param>
-    void MergeType(ref MergePointState mergePoint, ref VerificationType<TJvmType> known, in VerificationType<TJvmType> arriving)
+    void MergeType(ref MergePoint mergePoint, ref VerificationType<TJvmType> known, in VerificationType<TJvmType> arriving)
     {
         // Top: the value isn't used after the merge point, so it doesn't matter what it is
         if (known.IsTop || _types.IsSame(known, arriving))
@@ -317,7 +321,7 @@ partial class MethodAnalyzer<TContext, TJvmClassMethod, TJvmType, TJvmField, TJv
     /// <param name="known"></param>
     /// <param name="arriving"></param>
     /// <returns></returns>
-    VerificationType<TJvmType> GetMergedType(in MergePointState mergePoint, in VerificationType<TJvmType> known, in VerificationType<TJvmType> arriving)
+    VerificationType<TJvmType> GetMergedType(in MergePoint mergePoint, in VerificationType<TJvmType> known, in VerificationType<TJvmType> arriving)
     {
         // one is a boolean and the other one isn't
         if (known.IsInt && arriving.IsInt)
@@ -368,7 +372,7 @@ partial class MethodAnalyzer<TContext, TJvmClassMethod, TJvmType, TJvmField, TJv
     /// <param name="mergePoint"></param>
     /// <param name="message"></param>
     /// <returns></returns>
-    BytecodeVerificationException CreateMismatchException(in MergePointState mergePoint, string message) =>
+    BytecodeVerificationException CreateMismatchException(in MergePoint mergePoint, string message) =>
         CreateException($"Inconsistent stackmap frames at branch target {_code[mergePoint.InstructionIndex].Offset}: {message}");
 
     #endregion

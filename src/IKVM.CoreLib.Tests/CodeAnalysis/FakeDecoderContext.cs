@@ -37,4 +37,7 @@ readonly struct FakeDecoderContext(FakeClass jvmClass) : IBytecodeDecoderContext
     /// <inheritdoc />
     public string GetConstantName(int constantIndex) => jvmClass.Constants[constantIndex - 1].Name;
 
+    /// <inheritdoc />
+    public string GetConstantDescriptor(int constantIndex) => jvmClass.Constants[constantIndex - 1].Descriptor;
+
 }

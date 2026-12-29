@@ -8,4 +8,5 @@ namespace IKVM.CoreLib.Tests.CodeAnalysis;
 /// <param name="Kind"></param>
 /// <param name="Name">The name of the class, field, method or call site that it stands for.</param>
 /// <param name="Bits">The bits of a number.</param>
-readonly record struct FakeConstant(ConstantKind Kind, string Name = "", long Bits = 0);
+/// <param name="Descriptor">The descriptor of a dynamic constant.</param>
+readonly record struct FakeConstant(ConstantKind Kind, string Name = "", long Bits = 0, string Descriptor = "");

@@ -160,7 +160,7 @@ partial class MethodWriter<TContext, TCilGenerator, TJvmClassMethod, TJvmType, T
 
         var index = mergePoint.StackCount;
         var isDropped = IsStackValueDropped(mergePoint.InstructionIndex);
-        var values = _analysis.GetStack(mergePoint);
+        var values = _analysis.GetStackValues(mergePoint);
         foreach (var entry in stack)
         {
             index--;
@@ -179,7 +179,7 @@ partial class MethodWriter<TContext, TCilGenerator, TJvmClassMethod, TJvmType, T
         if (!_layout.RequiresEmptyStack(mergePoint.Number) || IsStackValueDropped(mergePoint.InstructionIndex))
             return;
 
-        var values = _analysis.GetStack(mergePoint);
+        var values = _analysis.GetStackValues(mergePoint);
         for (var i = _omittedExceptionCount; i < values.Length; i++)
             PushFrom(values[i].Type, values[i].Variable);
     }
@@ -201,7 +201,7 @@ partial class MethodWriter<TContext, TCilGenerator, TJvmClassMethod, TJvmType, T
             OpCode.Pop => true,
 
             // null can replace an object in the variable
-            OpCode.Astore => _analysis.GetStack(mergePoint)[0].Type.Kind != JvmTypeKind.Null && _analysis.GetLoadCount(_analysis[index].Variable) == 0,
+            OpCode.Astore => _analysis.GetStackValues(mergePoint)[0].Type.Kind != JvmTypeKind.Null && _analysis.GetLoadCount(_analysis[index].Variable) == 0,
             _ => false,
         };
     }

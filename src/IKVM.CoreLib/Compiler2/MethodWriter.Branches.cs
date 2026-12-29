@@ -84,7 +84,7 @@ partial class MethodWriter<TContext, TCilGenerator, TJvmClassMethod, TJvmType, T
             return;
 
         _markedInstruction = index;
-        if (_analysis[index].MergePoint != MergePoint.None || _labels[index].IsDefined)
+        if (_analysis[index].MergePointNumber != MergePoint.None || _labels[index].IsDefined)
             _il.MarkLabel(GetLabel(index));
     }
 
@@ -102,7 +102,7 @@ partial class MethodWriter<TContext, TCilGenerator, TJvmClassMethod, TJvmType, T
         MarkInstruction(index);
         _markedInstruction = null;
 
-        if (_analysis[index].MergePoint != MergePoint.None)
+        if (_analysis[index].MergePointNumber != MergePoint.None)
         {
             LoadStackAt(_analysis.GetMergePoint(index));
             return;
@@ -122,7 +122,7 @@ partial class MethodWriter<TContext, TCilGenerator, TJvmClassMethod, TJvmType, T
     void FallThroughTo(int index)
     {
         var stack = _analysis.GetOutgoingStack(index - 1);
-        if (_analysis[index].MergePoint != MergePoint.None)
+        if (_analysis[index].MergePointNumber != MergePoint.None)
             StoreStackFor(_analysis.GetMergePoint(index), stack);
         else if (CountOnEvaluationStack(stack) > 0)
             Spill(stack, stack.Count);
@@ -147,7 +147,7 @@ partial class MethodWriter<TContext, TCilGenerator, TJvmClassMethod, TJvmType, T
         if (_layout.Blocks.LeavesTryBlock(source, target))
             return false;
 
-        return !_layout.RequiresEmptyStack(_analysis[target].MergePoint) || CountOnEvaluationStack(_analysis.GetOutgoingStack(source)) == 0;
+        return !_layout.RequiresEmptyStack(_analysis[target].MergePointNumber) || CountOnEvaluationStack(_analysis.GetOutgoingStack(source)) == 0;
     }
 
     /// <summary>

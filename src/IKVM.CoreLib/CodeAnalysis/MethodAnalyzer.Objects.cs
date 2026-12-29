@@ -2,6 +2,9 @@
 
 namespace IKVM.CoreLib.CodeAnalysis;
 
+/// <remarks>
+/// Objects between the instruction new and the call of their constructor. Hardly any instruction may use them yet (JVMS 4.10.2.4).
+/// </remarks>
 partial class MethodAnalyzer<TContext, TJvmClassMethod, TJvmType, TJvmField, TJvmMethod>
 {
 
@@ -17,7 +20,7 @@ partial class MethodAnalyzer<TContext, TJvmClassMethod, TJvmType, TJvmField, TJv
     {
         // in a loop there may still be the last object of the same instruction, and the two would have the same type
         var type = _types.GetUninitialized(_index);
-        for (var number = _stack; number != 0; number = _stackEntries[number].Below)
+        for (var number = _stackTop; number != 0; number = _stackEntries[number].Below)
             if (_types.IsSame(_stackEntries[number].Type, type))
                 throw CreateException("The last object of this instruction is still uninitialized on the operand stack");
 

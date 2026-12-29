@@ -3,6 +3,9 @@ using IKVM.CoreLib.Runtime;
 
 namespace IKVM.CoreLib.CodeAnalysis;
 
+/// <remarks>
+/// The instructions that access a field or call a method.
+/// </remarks>
 partial class MethodAnalyzer<TContext, TJvmClassMethod, TJvmType, TJvmField, TJvmMethod>
 {
 
@@ -15,7 +18,7 @@ partial class MethodAnalyzer<TContext, TJvmClassMethod, TJvmType, TJvmField, TJv
     void AccessField(in JvmInstruction instruction)
     {
         var constantIndex = instruction.ConstantIndex;
-        var type = _types.GetVerificationType(GetFieldType(constantIndex));
+        var type = _types.GetVerificationType(GetTypeOfFieldValue(constantIndex));
         if (_context.IsDisabledAssertionStatus(constantIndex))
             _assertionStatusAccesses.Add(_index);
 
@@ -81,7 +84,8 @@ partial class MethodAnalyzer<TContext, TJvmClassMethod, TJvmType, TJvmField, TJv
 
         CheckArguments(constantIndex);
 
-        var isConstructor = _context.GetConstantName(constantIndex) == StringConstants.INIT;
+        // the decoder has made sure that no other instruction calls a constructor
+        var isConstructor = instruction.OpCode == OpCode.InvokeSpecial && _context.GetConstantName(constantIndex) == StringConstants.INIT;
         var hasObject = instruction.OpCode != OpCode.InvokeStatic;
         if (hasObject && !isConstructor)
             CheckMethodObject(constantIndex, instruction.OpCode);
@@ -96,7 +100,7 @@ partial class MethodAnalyzer<TContext, TJvmClassMethod, TJvmType, TJvmField, TJv
         if (hasObject)
             Pop();
 
-        PushResult(GetReturnType(constantIndex));
+        PushResult(GetTypeOfReturnValue(constantIndex));
     }
 
     /// <summary>
@@ -213,16 +217,16 @@ partial class MethodAnalyzer<TContext, TJvmClassMethod, TJvmType, TJvmField, TJv
 
     #endregion
 
-    #region Types of fields and results
+    #region Types of values from elsewhere
 
     /// <summary>
-    /// Gets the type of the field that a constant names.
+    /// Gets the type of the values in the field that a constant names. If the class that declares the field can't load their class, it is one that
+    /// can't be loaded, even if the current class finds it.
     /// </summary>
     /// <param name="constantIndex"></param>
     /// <returns></returns>
-    TJvmType GetFieldType(int constantIndex)
+    TJvmType GetTypeOfFieldValue(int constantIndex)
     {
-        // the class loader of the declaring class may not find the type of the field, even if that of the current class does
         if (_context.GetField(constantIndex) is { } field && _context.GetFieldType(field) is var declaredType && _context.IsUnloadable(declaredType))
             return declaredType;
 
@@ -230,11 +234,12 @@ partial class MethodAnalyzer<TContext, TJvmClassMethod, TJvmType, TJvmField, TJv
     }
 
     /// <summary>
-    /// Gets the type of the result of the method that a constant names.
+    /// Gets the type of the values that the method returns which a constant names. If the class that declares the method can't load their class, it is
+    /// one that can't be loaded, even if the current class finds it.
     /// </summary>
     /// <param name="constantIndex"></param>
     /// <returns></returns>
-    TJvmType GetReturnType(int constantIndex)
+    TJvmType GetTypeOfReturnValue(int constantIndex)
     {
         if (_context.GetMethod(constantIndex) is { } method && _context.GetReturnType(method) is var declaredType && _context.IsUnloadable(declaredType))
             return declaredType;

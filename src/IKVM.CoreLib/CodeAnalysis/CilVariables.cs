@@ -54,7 +54,7 @@ sealed class CilVariables<TContext, TJvmType> : IDisposable
         public int LoadCount;
 
         /// <summary>
-        /// The variable that the same local variable of the Java code was before something was stored in this one.
+        /// The variable of the same local variable before this store, or <see cref="CilVariable.None"/> if there was none.
         /// </summary>
         public CilVariable Previous;
 
@@ -270,14 +270,14 @@ sealed class CilVariables<TContext, TJvmType> : IDisposable
         if (first.IsInt)
             return _types.Int;
 
-        if (IsAssignable(second, first))
+        if (IsCertainlyAssignable(second, first))
             return first;
 
-        if (IsAssignable(first, second))
+        if (IsCertainlyAssignable(first, second))
             return second;
 
         mergedType = GetCertainType(mergedType);
-        return mergedType.IsObject && IsAssignable(first, mergedType) && IsAssignable(second, mergedType) ? mergedType : VerificationType<TJvmType>.Top;
+        return mergedType.IsObject && IsCertainlyAssignable(first, mergedType) && IsCertainlyAssignable(second, mergedType) ? mergedType : VerificationType<TJvmType>.Top;
     }
 
     /// <summary>
@@ -286,7 +286,7 @@ sealed class CilVariables<TContext, TJvmType> : IDisposable
     /// <param name="source"></param>
     /// <param name="target"></param>
     /// <returns></returns>
-    bool IsAssignable(VerificationType<TJvmType> source, VerificationType<TJvmType> target) => _types.GetAssignability(source, target) == Assignability.Assignable;
+    bool IsCertainlyAssignable(VerificationType<TJvmType> source, VerificationType<TJvmType> target) => _types.GetAssignability(source, target) == Assignability.Assignable;
 
     #endregion
 

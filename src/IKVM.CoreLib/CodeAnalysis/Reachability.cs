@@ -11,9 +11,9 @@ static class Reachability
 {
 
     /// <summary>
-    /// How many instructions a method may have so that what is only needed for the search is on the stack.
+    /// The number of instructions up to which working memory is allocated with stackalloc.
     /// </summary>
-    const int MaxStackCount = 256;
+    const int StackallocThreshold = 256;
 
     /// <summary>
     /// How many instructions that an exception handler protects all searches for one method may look at together. No Java compiler writes a method that
@@ -37,7 +37,7 @@ static class Reachability
     public static void Find(JvmCode code, int start, Span<bool> isReachable, ref long stepCount, ReadOnlySpan<bool> returningSubroutines = default, ReadOnlySpan<bool> skippedSubroutines = default)
     {
         // the instructions that can be executed, but haven't been looked at yet. Each of them is only added once
-        var pending = isReachable.Length <= MaxStackCount ? stackalloc int[MaxStackCount] : new int[isReachable.Length];
+        var pending = isReachable.Length <= StackallocThreshold ? stackalloc int[StackallocThreshold] : new int[isReachable.Length];
         var count = 0;
         Reach(start, isReachable, pending, ref count);
         while (count > 0)

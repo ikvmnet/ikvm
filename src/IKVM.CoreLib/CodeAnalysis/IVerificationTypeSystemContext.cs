@@ -79,7 +79,7 @@ interface IVerificationTypeSystemContext<TJvmType>
     #region Types
 
     /// <summary>
-    /// Gets what kind of values have a type.
+    /// Gets the kind of a type.
     /// </summary>
     /// <param name="type"></param>
     /// <returns></returns>
@@ -180,7 +180,7 @@ interface IVerificationTypeSystemContext<TJvmType>
     bool NamesInterface(TJvmType type, TJvmType interfaceType);
 
     /// <summary>
-    /// Gets whether every object of a type is one of another type, and .NET knows it.
+    /// Gets whether every object of a type is certain to be one of another type, with the superclasses and interfaces that the type has in Java.
     /// </summary>
     /// <param name="type"></param>
     /// <param name="target"></param>

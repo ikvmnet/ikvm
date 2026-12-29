@@ -26,11 +26,11 @@ public class IsolatedEvaluationStackTests
     static bool MustBeEmpty(JvmCode code, int index, bool hasUnusableValue = false)
     {
         var states = TestCode.GetStates(code);
-        states[index].MergePoint = 1;
+        states[index].MergePointNumber = 1;
         for (var i = 0; i < states.Length; i++)
-            states[i].OutgoingStack = 1;
+            states[i].OutgoingStackTop = 1;
 
-        var mergePoint = new MergePoint(Number: 1, index, FirstValueIndex: 0, LocalCount: 0, StackCount: 1, IsDeclared: false, hasUnusableValue);
+        var mergePoint = new MergePoint { Number = 1, InstructionIndex = index, StackCount = 1, HasUnusableStackValue = hasUnusableValue };
         using var buffers = new LayoutBuffers();
         var blocks = TryBlocks.Create(code, states, TryBlocks.FindBranches(code, states, buffers.Branches), [], buffers);
         return EvaluationStack.FindEmptyMergePoints(code, states, [mergePoint], blocks)[1];

@@ -2,6 +2,9 @@
 
 namespace IKVM.CoreLib.CodeAnalysis;
 
+/// <remarks>
+/// The local variables: what they hold, and the CIL variable that each store gets.
+/// </remarks>
 partial class MethodAnalyzer<TContext, TJvmClassMethod, TJvmType, TJvmField, TJvmMethod>
 {
 
@@ -17,7 +20,7 @@ partial class MethodAnalyzer<TContext, TJvmClassMethod, TJvmType, TJvmField, TJv
     void SetToMethodEntry()
     {
         _index = 0;
-        _stack = 0;
+        _stackTop = 0;
         _hasTypes = true;
         _isReachable = true;
         _assignsVariables = true;

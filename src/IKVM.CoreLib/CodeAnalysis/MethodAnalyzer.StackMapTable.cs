@@ -5,6 +5,9 @@ using IKVM.CoreLib.Collections;
 
 namespace IKVM.CoreLib.CodeAnalysis;
 
+/// <remarks>
+/// The stack map frames, in which a class file since Java 6 declares the types at all merge points.
+/// </remarks>
 partial class MethodAnalyzer<TContext, TJvmClassMethod, TJvmType, TJvmField, TJvmMethod>
 {
 
@@ -27,48 +30,39 @@ partial class MethodAnalyzer<TContext, TJvmClassMethod, TJvmType, TJvmField, TJv
         if (_context.GetStackMapTable(_method) is not { } attribute)
             return;
 
-        SetToMethodEntry();
         BeginFrames();
-
-        // each frame is one further than its offset_delta says, except for the first one
         var offset = new BytecodeOffset(-1);
         var reader = new StackMapFrameReader(attribute.Span);
         for (int count = reader.ReadUInt16(); count > 0; count--)
         {
+            // each frame is one further than its offset_delta says, except for the first one
             var frameType = reader.ReadByte();
+            offset += 1 + frameType switch
+            {
+                <= StackMapTable.LastSameFrame => frameType,
+                <= StackMapTable.LastSameLocalsOneStackItemFrame => frameType - StackMapTable.FirstSameLocalsOneStackItemFrame,
+                < StackMapTable.SameLocalsOneStackItemFrameExtended => throw StackMapTable.CreateFormatException(new(Math.Max(offset.Value, 0)), "reserved frame type"),
+                _ => reader.ReadUInt16(),
+            };
+
+            // a frame of any other type has the same local variables as the one before, and nothing on the stack
             _frameStack.Clear();
             switch (frameType)
             {
-                case <= StackMapTable.LastSameFrame:
-                    offset += frameType + 1;
-                    break;
-                case <= StackMapTable.LastSameLocalsOneStackItemFrame:
-                    offset += frameType - StackMapTable.LastSameFrame;
+                case >= StackMapTable.FirstSameLocalsOneStackItemFrame and <= StackMapTable.SameLocalsOneStackItemFrameExtended:
                     AddFrameStackValue(ref reader, offset);
                     break;
-                case < StackMapTable.SameLocalsOneStackItemFrameExtended:
-                    throw StackMapTable.CreateFormatException(new(Math.Max(offset.Value, 0)), "reserved frame type");
-                case StackMapTable.SameLocalsOneStackItemFrameExtended:
-                    offset += reader.ReadUInt16() + 1;
-                    AddFrameStackValue(ref reader, offset);
-                    break;
-                case <= StackMapTable.LastChopFrame:
-                    offset += reader.ReadUInt16() + 1;
+                case > StackMapTable.SameLocalsOneStackItemFrameExtended and <= StackMapTable.LastChopFrame:
                     for (var i = StackMapTable.SameFrameExtended - frameType; i > 0; i--)
                         RemoveLastFrameLocal(offset);
 
                     break;
-                case StackMapTable.SameFrameExtended:
-                    offset += reader.ReadUInt16() + 1;
-                    break;
-                case <= StackMapTable.LastAppendFrame:
-                    offset += reader.ReadUInt16() + 1;
+                case > StackMapTable.SameFrameExtended and <= StackMapTable.LastAppendFrame:
                     for (var i = frameType - StackMapTable.SameFrameExtended; i > 0; i--)
                         AddFrameLocal(ref reader, offset);
 
                     break;
                 case StackMapTable.FullFrame:
-                    offset += reader.ReadUInt16() + 1;
                     _frameLocals.Clear();
                     for (int i = reader.ReadUInt16(); i > 0; i--)
                         AddFrameLocal(ref reader, offset);
@@ -87,13 +81,16 @@ partial class MethodAnalyzer<TContext, TJvmClassMethod, TJvmType, TJvmField, TJv
     }
 
     /// <summary>
-    /// Sets the frame to the beginning of the method. Only the local variables up to the last argument belong to it.
+    /// Sets the frame to the beginning of the method, where the local variables hold the arguments.
     /// </summary>
     void BeginFrames()
     {
         _frameLocals.Clear();
-        for (var i = 0; i < _maxLocals && !_locals[i].Type.IsTop; i += _locals[i].Type.Size)
-            AddFrameLocal(_locals[i].Type);
+        if (!_context.IsStatic(_method))
+            AddFrameLocal(HasUninitializedThis ? _types.UninitializedThis : _types.CurrentClass);
+
+        for (var i = 0; i < _context.GetParameterCount(_method); i++)
+            AddFrameLocal(_types.ToComputationalType(_types.GetVerificationType(_context.GetParameterType(_method, i))));
     }
 
     /// <summary>
@@ -167,7 +164,7 @@ partial class MethodAnalyzer<TContext, TJvmClassMethod, TJvmType, TJvmField, TJv
             throw new BytecodeVerificationException(offset, "Too many local variables at too many branch targets");
 
         _frameLocals.AsSpan().CopyTo(_mergePoints.GetLocals(mergePoint));
-        _frameStack.AsSpan().CopyTo(_mergePoints.GetStack(mergePoint));
+        _frameStack.AsSpan().CopyTo(_mergePoints.GetStackValues(mergePoint));
 
         // as in HotSpot, a value on the operand stack doesn't say that no other constructor has been called yet
         mergePoint.IsThisUninitialized = ContainsUninitializedThis(_frameLocals.AsSpan());

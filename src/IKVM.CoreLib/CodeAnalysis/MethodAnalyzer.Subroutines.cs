@@ -4,6 +4,9 @@ using IKVM.ByteCode;
 
 namespace IKVM.CoreLib.CodeAnalysis;
 
+/// <remarks>
+/// Subroutines, which only class files before Java 7 have: jsr and ret. Every call has a copy of its own already (<see cref="Subroutines"/>).
+/// </remarks>
 partial class MethodAnalyzer<TContext, TJvmClassMethod, TJvmType, TJvmField, TJvmMethod>
 {
 
@@ -18,43 +21,6 @@ partial class MethodAnalyzer<TContext, TJvmClassMethod, TJvmType, TJvmField, TJv
     readonly Dictionary<int, int> _returnTargets = [];
 
     /// <summary>
-    /// Verifies a return from the method.
-    /// </summary>
-    /// <param name="opCode"></param>
-    void Return(OpCode opCode)
-    {
-        if (_isThisUninitialized && _context.IsConstructor(_method))
-            throw CreateException("Constructor must call super() or this() before return");
-
-        var kind = _returnType.Kind;
-        if (opCode == OpCode.Return)
-        {
-            if (kind != JvmTypeKind.Void)
-                throw CreateException("Method expects a return value");
-
-            return;
-        }
-
-        if (kind == JvmTypeKind.Void)
-            throw CreateException("Method does not expect a return value");
-
-        var isRightInstruction = opCode switch
-        {
-            OpCode.Ireturn => _returnType.IsInt,
-            OpCode.Lreturn => kind == JvmTypeKind.Long,
-            OpCode.Freturn => kind == JvmTypeKind.Float,
-            OpCode.Dreturn => kind == JvmTypeKind.Double,
-            _ => kind == JvmTypeKind.Object,
-        };
-
-        if (!isRightInstruction)
-            throw CreateException($"Bad return type: the method returns {GetDisplayName(_returnType)}");
-
-        CheckStoredValue(_returnType);
-        Pop();
-    }
-
-    /// <summary>
     /// Verifies jsr. A subroutine must always be called with the same number of values on the stack.
     /// </summary>
     /// <param name="instruction"></param>
@@ -62,10 +28,10 @@ partial class MethodAnalyzer<TContext, TJvmClassMethod, TJvmType, TJvmField, TJv
     {
         var subroutine = _code[instruction.BranchTarget].Offset;
         if (!_subroutineStackCounts.TryGetValue(subroutine, out var count))
-            _subroutineStackCounts.Add(subroutine, count = _stackEntries[_stack].Count);
+            _subroutineStackCounts.Add(subroutine, count = _stackEntries[_stackTop].Count);
 
-        if (count != _stackEntries[_stack].Count)
-            throw CreateException($"Inconsistent stack height {_stackEntries[_stack].Count} != {count}");
+        if (count != _stackEntries[_stackTop].Count)
+            throw CreateException($"Inconsistent stack height {_stackEntries[_stackTop].Count} != {count}");
 
         Push(_types.GetReturnAddress(instruction.SubroutineReturnTarget));
     }

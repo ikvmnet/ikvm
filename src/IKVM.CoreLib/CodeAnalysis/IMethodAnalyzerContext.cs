@@ -182,7 +182,7 @@ interface IMethodAnalyzerContext<TJvmClassMethod, TJvmType, TJvmField, TJvmMetho
     TJvmField? GetField(int constantIndex);
 
     /// <summary>
-    /// Gets the type of the field that a constant names, as the current class sees it.
+    /// Gets the type of the field that a constant names, as the current class sees it, or the type of a dynamic constant.
     /// </summary>
     /// <param name="constantIndex"></param>
     /// <returns></returns>

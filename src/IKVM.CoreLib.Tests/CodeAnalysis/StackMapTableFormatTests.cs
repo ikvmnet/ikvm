@@ -33,27 +33,51 @@ public class StackMapTableFormatTests : VerifierTestBase
     }
 
     /// <summary>
-    /// Verifies a method with two ints as its parameters. It has an ifeq at 1 that leads to 4, where it returns.
+    /// Verifies a method that has an ifeq at 1 which leads to 4, where it returns.
     /// </summary>
     /// <param name="stackMapTable">The content of the attribute.</param>
     /// <param name="maxLocals"></param>
     /// <param name="maxStack"></param>
+    /// <param name="descriptor"></param>
+    /// <param name="loadedLocal">A local variable that is loaded as an int before the method returns, or <c>null</c> for none.</param>
     /// <returns></returns>
-    MethodAnalysis<TestJvmType> VerifyFrames(byte[] stackMapTable, int maxLocals = 2, int maxStack = TestMethodDefinition.DefaultSize) => Verify("(II)V", (code, tables) =>
+    MethodAnalysis<TestJvmType> VerifyFrames(byte[] stackMapTable, int maxLocals = 2, int maxStack = TestMethodDefinition.DefaultSize, string descriptor = "(II)V", int? loadedLocal = null) => Verify(descriptor, (code, tables) =>
     {
         var target = code.DefineLabel();
 
         code.Iload0().Ifeq(target);
-        code.MarkLabel(target).Return();
+        code.MarkLabel(target);
+        if (loadedLocal is { } index)
+            code.Iload((ushort)index).Pop();
+
+        code.Return();
         tables.StackMapTable = stackMapTable;
     }, maxStack, maxLocals);
 
     /// <summary>
-    /// Gets the types of the local variables that the frame at 4 declares.
+    /// Finds the local variables that are ints according to the frame at 4: those that can be loaded as one there.
     /// </summary>
-    /// <param name="analysis"></param>
+    /// <param name="stackMapTable"></param>
+    /// <param name="maxLocals"></param>
+    /// <param name="descriptor"></param>
     /// <returns></returns>
-    static string[] GetLocals(MethodAnalysis<TestJvmType> analysis) => analysis.GetLocals(analysis.GetMergePoint(2)).ToArray().Select(i => i.ToString()).ToArray();
+    int[] GetInts(byte[] stackMapTable, int maxLocals = 2, string descriptor = "(II)V")
+    {
+        return Enumerable.Range(0, maxLocals).Where(isInt).ToArray();
+
+        bool isInt(int index)
+        {
+            try
+            {
+                VerifyFrames(stackMapTable, maxLocals, descriptor: descriptor, loadedLocal: index);
+                return true;
+            }
+            catch (BytecodeVerificationException e) when (e.Message.StartsWith("Bad local variable type"))
+            {
+                return false;
+            }
+        }
+    }
 
     /// <summary>
     /// The frame has the same local variables as the beginning of the method, which consist of the parameters.
@@ -61,8 +85,8 @@ public class StackMapTableFormatTests : VerifierTestBase
     [TestMethod]
     public void SameFrame()
     {
-        GetLocals(VerifyFrames([0, 1, 4])).Should().Equal("int", "int");
-        GetLocals(VerifyFrames([0, 1, StackMapTable.SameFrameExtended, 0, 4])).Should().Equal("int", "int");
+        GetInts([0, 1, 4]).Should().Equal(0, 1);
+        GetInts([0, 1, StackMapTable.SameFrameExtended, 0, 4]).Should().Equal(0, 1);
     }
 
     /// <summary>
@@ -71,8 +95,8 @@ public class StackMapTableFormatTests : VerifierTestBase
     [TestMethod]
     public void ChopFrame()
     {
-        GetLocals(VerifyFrames([0, 1, StackMapTable.LastChopFrame, 0, 4])).Should().Equal("int");
-        GetLocals(VerifyFrames([0, 1, StackMapTable.LastChopFrame - 1, 0, 4])).Should().BeEmpty();
+        GetInts([0, 1, StackMapTable.LastChopFrame, 0, 4]).Should().Equal(0);
+        GetInts([0, 1, StackMapTable.LastChopFrame - 1, 0, 4]).Should().BeEmpty();
     }
 
     /// <summary>
@@ -81,7 +105,10 @@ public class StackMapTableFormatTests : VerifierTestBase
     [TestMethod]
     public void AppendFrame()
     {
-        GetLocals(VerifyFrames([0, 1, StackMapTable.SameFrameExtended + 1, 0, 4, (byte)VerificationTypeInfoKind.Top], maxLocals: 3)).Should().Equal("int", "int", "top");
+        GetInts([0, 1, StackMapTable.SameFrameExtended + 1, 0, 4, (byte)VerificationTypeInfoKind.Top], maxLocals: 3).Should().Equal(0, 1);
+
+        // the third one only gets a value on one of the two ways, so the frame is wrong
+        FluentActions.Invoking(() => VerifyFrames([0, 1, StackMapTable.SameFrameExtended + 1, 0, 4, IntegerTag], maxLocals: 3)).Should().Throw<BytecodeVerificationException>().WithMessage("Inconsistent stackmap frames*");
     }
 
     /// <summary>
@@ -90,7 +117,7 @@ public class StackMapTableFormatTests : VerifierTestBase
     [TestMethod]
     public void FullFrame()
     {
-        GetLocals(VerifyFrames([0, 1, StackMapTable.FullFrame, 0, 4, 0, 1, IntegerTag, 0, 0])).Should().Equal("int");
+        GetInts([0, 1, StackMapTable.FullFrame, 0, 4, 0, 1, IntegerTag, 0, 0]).Should().Equal(0);
     }
 
     /// <summary>
@@ -101,7 +128,7 @@ public class StackMapTableFormatTests : VerifierTestBase
     {
         foreach (var stackMapTable in new byte[][]
         {
-            [0, 1, StackMapTable.LastSameFrame + 1 + 4, IntegerTag],
+            [0, 1, StackMapTable.FirstSameLocalsOneStackItemFrame + 4, IntegerTag],
             [0, 1, StackMapTable.SameLocalsOneStackItemFrameExtended, 0, 4, IntegerTag],
         })
         {
@@ -123,15 +150,7 @@ public class StackMapTableFormatTests : VerifierTestBase
     [TestMethod]
     public void ChopFrameWithLong()
     {
-        var analysis = Verify("(IJ)V", (code, tables) =>
-        {
-            var target = code.DefineLabel();
-
-            code.Iload0().Ifeq(target);
-            code.MarkLabel(target).Return();
-            tables.StackMapTable = [0, 1, StackMapTable.LastChopFrame, 0, 4];
-        });
-        GetLocals(analysis).Should().Equal("int");
+        GetInts([0, 1, StackMapTable.LastChopFrame, 0, 4], maxLocals: 3, "(IJ)V").Should().Equal(0);
     }
 
     /// <summary>

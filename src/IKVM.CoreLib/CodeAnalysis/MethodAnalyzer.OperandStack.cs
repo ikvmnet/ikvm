@@ -5,6 +5,9 @@ using IKVM.ByteCode;
 
 namespace IKVM.CoreLib.CodeAnalysis;
 
+/// <remarks>
+/// The operand stack: pushing and popping values, and which of them an instruction accepts.
+/// </remarks>
 partial class MethodAnalyzer<TContext, TJvmClassMethod, TJvmType, TJvmField, TJvmMethod>
 {
 
@@ -27,13 +30,13 @@ partial class MethodAnalyzer<TContext, TJvmClassMethod, TJvmType, TJvmField, TJv
     /// <param name="producer">See <see cref="OperandStackEntry{TJvmType}.Producer"/>.</param>
     void Push(in VerificationType<TJvmType> type, int producer)
     {
-        ref readonly var below = ref _stackEntries[_stack];
+        ref readonly var below = ref _stackEntries[_stackTop];
         var depth = below.Depth + type.Size;
         if (depth > _maxStack)
             throw CreateException("Operand stack overflow");
 
-        _stackEntries.Add(new(type, producer, _stack, below.Count + 1, depth));
-        _stack = _stackEntries.Count - 1;
+        _stackEntries.Add(new(type, producer, _stackTop, below.Count + 1, depth));
+        _stackTop = _stackEntries.Count - 1;
     }
 
     /// <summary>
@@ -42,11 +45,11 @@ partial class MethodAnalyzer<TContext, TJvmClassMethod, TJvmType, TJvmField, TJv
     /// <returns></returns>
     VerificationType<TJvmType> Pop()
     {
-        if (_stack == 0)
+        if (_stackTop == 0)
             throw CreateException("Operand stack underflow");
 
-        ref readonly var entry = ref _stackEntries[_stack];
-        _stack = entry.Below;
+        ref readonly var entry = ref _stackEntries[_stackTop];
+        _stackTop = entry.Below;
         return entry.Type;
     }
 
@@ -71,10 +74,10 @@ partial class MethodAnalyzer<TContext, TJvmClassMethod, TJvmType, TJvmField, TJv
     /// <returns></returns>
     ref readonly OperandStackEntry<TJvmType> Peek(int index = 0)
     {
-        if (index >= _stackEntries[_stack].Count)
+        if (index >= _stackEntries[_stackTop].Count)
             throw CreateException("Operand stack underflow");
 
-        var number = _stack;
+        var number = _stackTop;
         for (; index > 0; index--)
             number = _stackEntries[number].Below;
 
@@ -91,7 +94,7 @@ partial class MethodAnalyzer<TContext, TJvmClassMethod, TJvmType, TJvmField, TJv
         // everything down to the deepest value with the type has to be pushed again
         var deepest = 0;
         _taken.Clear();
-        for (var number = _stack; number != 0; number = _stackEntries[number].Below)
+        for (var number = _stackTop; number != 0; number = _stackEntries[number].Below)
         {
             _taken.Add(_stackEntries[number]);
             if (_types.IsSame(_stackEntries[number].Type, type))
@@ -99,7 +102,7 @@ partial class MethodAnalyzer<TContext, TJvmClassMethod, TJvmType, TJvmField, TJv
         }
 
         for (var i = 0; i < deepest; i++)
-            _stack = _stackEntries[_stack].Below;
+            _stackTop = _stackEntries[_stackTop].Below;
 
         for (var i = deepest - 1; i >= 0; i--)
             if (_types.IsSame(_taken[i].Type, type))
@@ -120,7 +123,7 @@ partial class MethodAnalyzer<TContext, TJvmClassMethod, TJvmType, TJvmField, TJv
         // a value that can't be used, or one that isn't there, has no size
         Span<int> sizes = stackalloc int[StackManagementForm.MaxValueCount];
         _taken.Clear();
-        for (var number = _stack; number != 0 && _taken.Count < sizes.Length; number = _stackEntries[number].Below)
+        for (var number = _stackTop; number != 0 && _taken.Count < sizes.Length; number = _stackEntries[number].Below)
         {
             ref readonly var entry = ref _stackEntries[number];
             sizes[_taken.Count] = entry.Type.IsTop ? 0 : entry.Type.Size;
