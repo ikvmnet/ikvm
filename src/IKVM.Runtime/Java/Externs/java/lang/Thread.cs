@@ -117,12 +117,23 @@ namespace IKVM.Java.Externs.java.lang
             return AccessControllerAccessor.InvokeDoPrivileged(new FuncPrivilegedAction<object[]>(() =>
             {
                 var root = (global::java.lang.ThreadGroup)JVM.MainThreadGroup;
-                while (true)
-                {
-                    var threads = new global::java.lang.Thread[root.activeCount()];
-                    if (root.enumerate(threads) == threads.Length)
-                        return threads;
-                }
+
+                // activeCount also counts threads that aren't alive, which enumerate leaves out, and threads can start
+                // or end between the two calls. So allow for a few more, and only try again, with twice the room, if
+                // enumerate used all of it, because then it may have left out live threads.
+                var threads = new global::java.lang.Thread[root.activeCount() + 8];
+                int count;
+                while ((count = root.enumerate(threads)) == threads.Length)
+                    threads = new global::java.lang.Thread[threads.Length * 2];
+
+                // return a thread that its groups hold more than once only once
+                var length = 0;
+                for (var i = 0; i < count; i++)
+                    if (Array.FindIndex(threads, 0, length, t => t == threads[i]) == -1)
+                        threads[length++] = threads[i];
+
+                Array.Resize(ref threads, length);
+                return threads;
             }));
 #endif
         }

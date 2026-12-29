@@ -40,7 +40,7 @@ namespace IKVM.Tests.Runtime.Accessors
                 .Single(m => m.ToString() == methodSignature);
 
             // a fresh accessor, so nothing is cached yet and every call has to build its delegate
-            var baseAssembly = JVM.Context.Resolver.ResolveBaseAssembly().AsReflection();
+            var baseAssembly = JVM.Context.Resolver.ResolveBaseAssembly();
             var accessor = Activator.CreateInstance(accessorType, (AccessorTypeResolver)(n => baseAssembly.GetType(n)));
             var args = method.GetParameters().Select(p => p.ParameterType.IsValueType ? Activator.CreateInstance(p.ParameterType) : null).ToArray();
 

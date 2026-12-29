@@ -1,4 +1,10 @@
 ﻿using System;
+using System.IO;
+using System.Runtime.InteropServices;
+using System.Threading.Tasks;
+
+using CliWrap;
+using CliWrap.Buffered;
 
 using FluentAssertions;
 
@@ -100,6 +106,27 @@ namespace IKVM.Tests.Java.java.lang
         {
             foreach (var ste in Thread.currentThread().getStackTrace())
                 TestContext.WriteLine(ste.ToString());
+        }
+
+        /// <summary>
+        /// Java starts once per process, on the first thread that uses it, so this needs a program of its own.
+        /// </summary>
+        [TestMethod]
+        public async Task CanListThreadsAfterFirstThreadEnds()
+        {
+            // the program is published next to the tests, with its own copy of IKVM
+            var path = Path.Combine(Path.GetDirectoryName(typeof(ThreadTests).Assembly.Location), "IKVM.Tests.FirstThread");
+#if NETFRAMEWORK
+            var command = Cli.Wrap(Path.Combine(path, "IKVM.Tests.FirstThread.exe"));
+#else
+            // its app host is built for the machine that built the tests, so start it with the dotnet that runs them
+            var command = Cli.Wrap(Path.Combine(RuntimeEnvironment.GetRuntimeDirectory(), "..", "..", "..", "dotnet")).WithArguments([
+                "exec",
+                Path.Combine(path, "IKVM.Tests.FirstThread.dll")]);
+#endif
+
+            var result = await command.WithValidation(CommandResultValidation.None).ExecuteBufferedAsync();
+            result.ExitCode.Should().Be(0, "the program reported: {0}", result.StandardError);
         }
 
     }

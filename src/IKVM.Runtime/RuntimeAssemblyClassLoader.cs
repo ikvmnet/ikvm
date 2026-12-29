@@ -601,7 +601,7 @@ namespace IKVM.Runtime
 
             try
             {
-                return Context.Resolver.ResolveAssembly(name).AsReflection();
+                return Context.Resolver.ResolveAssembly(name);
             }
             catch
             {

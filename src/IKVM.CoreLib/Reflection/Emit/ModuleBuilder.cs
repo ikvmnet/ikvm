@@ -27,6 +27,8 @@ using System.Diagnostics;
 using System.Diagnostics.SymbolStore;
 using System.IO;
 using System.Linq;
+using System.Reflection;
+using System.Reflection.Emit;
 using System.Reflection.Metadata;
 using System.Reflection.Metadata.Ecma335;
 using System.Resources;
@@ -609,7 +611,7 @@ namespace IKVM.Reflection.Emit
             {
                 var p = sorted[i];
                 p.SetRow(i + 1);
-                _metadata.AddGenericParameter(MetadataTokens.EntityHandle(ResolvePseudoToken(p.OwnerToken)), (System.Reflection.GenericParameterAttributes)p.GenericParameterAttributesValue, GetOrAddString(p.Name), p.Position);
+                _metadata.AddGenericParameter(MetadataTokens.EntityHandle(ResolvePseudoToken(p.OwnerToken)), p.GenericParameterAttributesValue, GetOrAddString(p.Name), p.Position);
             }
 
             for (var i = 0; i < sorted.Count; i++)

@@ -833,7 +833,7 @@ namespace IKVM.Runtime
 #if FIRST_PASS
             throw new NotImplementedException();
 #else
-            exceptions.Add(e, NOT_REMAPPED);
+            SetMappedException(e, NOT_REMAPPED);
 #endif
         }
 
@@ -856,7 +856,7 @@ namespace IKVM.Runtime
                 var org = Interlocked.Exchange(ref t.original, null);
                 if (org != null)
                 {
-                    exceptions.Add(org, e);
+                    SetMappedException(org, e);
                     e = org;
                 }
             }
@@ -872,21 +872,32 @@ namespace IKVM.Runtime
             throw new NotImplementedException();
 #else
             var wrapped = false;
-            var r = MapException<Exception>(t.InnerException, true, false);
-            if (r is not java.lang.Error)
-            {
-                // Forwarding "r" as cause only doesn't make it available in the debugger details
-                // of current versions of VS, so at least provide a text representation instead.
-                // Not wrapping at all might be the even better approach, but it was introduced for
-                // some reason I guess.
-                r = new java.lang.ExceptionInInitializerError(r.ToString());
-                wrapped = true;
-            }
-
+            Exception r;
             if (failedTypes.TryGetValue(t, out _))
             {
                 r = new java.lang.NoClassDefFoundError("Could not initialize class " + t.TypeName);
                 wrapped = true;
+            }
+            else if (t.InnerException is TypeInitializationException inner)
+            {
+                // The type failed because another one did, and Java code gets to see the error of that other type. The
+                // error must not count as reported unless the handler matches it, so the handler is passed on.
+                r = MapTypeInitializeException(inner, handler);
+                if (r == null)
+                    return null;
+            }
+            else
+            {
+                r = MapException<Exception>(t.InnerException, true, false);
+                if (r is not java.lang.Error)
+                {
+                    // Forwarding "r" as cause only doesn't make it available in the debugger details
+                    // of current versions of VS, so at least provide a text representation instead.
+                    // Not wrapping at all might be the even better approach, but it was introduced for
+                    // some reason I guess.
+                    r = new java.lang.ExceptionInInitializerError(r.ToString());
+                    wrapped = true;
+                }
             }
 
             if (handler != null && !handler.IsInstanceOfType(r))
@@ -910,6 +921,27 @@ namespace IKVM.Runtime
             throw new NotImplementedException();
 #else
             return remap || typeof(T) != typeof(Exception) ? t is T : t is not Throwable;
+#endif
+        }
+
+        /// <summary>
+        /// Remembers which exception stands for the given .NET exception in Java code: a Java exception, or
+        /// <see cref="NOT_REMAPPED"/> for the .NET exception itself.
+        /// </summary>
+        /// <remarks>
+        /// The last call wins. The same exception object can get here any number of times, because it can be caught and
+        /// thrown again, and several threads can throw it at the same time.
+        /// </remarks>
+        /// <param name="e"></param>
+        /// <param name="mapped"></param>
+        void SetMappedException(Exception e, Exception mapped)
+        {
+#if FIRST_PASS
+            throw new NotImplementedException();
+#else
+            // ConditionalWeakTable.Add fails if there is an entry already, and .NET Framework has no AddOrUpdate
+            while (exceptions.GetValue(e, _ => mapped) != mapped)
+                exceptions.Remove(e);
 #endif
         }
 
@@ -939,11 +971,7 @@ namespace IKVM.Runtime
                 if (remapped == null)
                 {
                     remapped = Throwable.__mapImpl(e);
-                    if (remapped == e)
-                        exceptions.Add(e, NOT_REMAPPED);
-                    else
-                        exceptions.Add(e, remapped);
-
+                    SetMappedException(e, remapped == e ? NOT_REMAPPED : remapped);
                     e = remapped;
                 }
                 else if (remapped != NOT_REMAPPED)
@@ -983,7 +1011,7 @@ namespace IKVM.Runtime
                 }
 
                 if (nonJavaException && !remap)
-                    exceptions.Add(e, NOT_REMAPPED);
+                    SetMappedException(e, NOT_REMAPPED);
 
                 return (T)e;
             }

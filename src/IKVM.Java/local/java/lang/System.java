@@ -1243,8 +1243,8 @@ public final class System {
 
         // The main thread is not added to its thread group in the same
         // way as other threads; we must do it ourselves here.
-        Thread current = Thread.currentThread();
-        current.getThreadGroup().add(current);
+        // [IKVM] currentThread() already does so, when it attaches the .NET thread
+        Thread.currentThread();
 
         // register shared secrets
         setJavaLangAccess();

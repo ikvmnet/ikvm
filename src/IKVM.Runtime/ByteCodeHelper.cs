@@ -420,12 +420,7 @@ namespace IKVM.Runtime
 
                 var dm = new System.Reflection.Emit.DynamicMethod("Invoke", invoke.ReturnType, parameterTypes);
                 var ilgen = JVM.Context.CodeEmitterFactory.Create(dm);
-                ilgen.Emit(System.Reflection.Emit.OpCodes.Ldstr, tw.Name + ".Invoke" + sig);
-                JVM.Context.ClassLoaderFactory.GetBootstrapClassLoader()
-                    .LoadClassByName(mw == null || mw.IsStatic ? "global::java.lang.AbstractMethodError" : "global::java.lang.IllegalAccessError")
-                    .GetMethod("<init>", "(Lglobal::java.lang.String;)V", false)
-                    .EmitNewobj(ilgen);
-                ilgen.Emit(System.Reflection.Emit.OpCodes.Throw);
+                ilgen.EmitThrow(mw == null || mw.IsStatic ? "java.lang.AbstractMethodError" : "java.lang.IllegalAccessError", tw.Name + ".Invoke" + sig);
                 ilgen.DoEmit();
                 return dm.CreateDelegate(delegateType, obj);
 #endif

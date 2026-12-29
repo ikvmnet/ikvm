@@ -2,3 +2,6 @@
 # until the first DGC dirty call. The .NET Framework JIT ends the local's lifetime, so a GC in that window fails the
 # first call with NoSuchObjectException.
 java/rmi/server/RMISocketFactory/useSocketFactory/unicast/TCPEndpointReadBug.java                                       windows-all
+# The test keeps its stub only in a local that is dead once it is assigned. A GC in the 20 seconds that the test waits
+# then collects the stub, which ends the lease, and the test fails with "remote object unreferenced".
+java/rmi/dgc/retryDirtyCalls/RetryDirtyCalls.java                                                                       windows-all

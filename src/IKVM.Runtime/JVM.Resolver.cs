@@ -6,8 +6,6 @@ using System.Linq;
 using System.Reflection;
 using System.Runtime.CompilerServices;
 
-using IKVM.CoreLib.Symbols;
-using IKVM.CoreLib.Symbols.Reflection;
 
 namespace IKVM.Runtime
 {
@@ -20,7 +18,7 @@ namespace IKVM.Runtime
         /// <summary>
         /// Provides support for resolving managed types from the current JVM environment.
         /// </summary>
-        internal class Resolver : ISymbolResolver
+        internal class Resolver : IManagedTypeResolver
         {
 
             /// <summary>
@@ -41,50 +39,40 @@ namespace IKVM.Runtime
 
             readonly static Assembly[] coreAssemblies = GetCoreAssemblies().Distinct().ToArray();
 
-            readonly ReflectionSymbolContext _context = new();
-            readonly IAssemblySymbol[] _coreAssemblies;
-            readonly ConcurrentDictionary<string, ITypeSymbol> _typeCache = new();
+            readonly ConcurrentDictionary<string, Type> _typeCache = new();
 
-            /// <summary>
-            /// Initializes a new instance.
-            /// </summary>
-            public Resolver()
+            /// <inheritdoc />
+            public Assembly ResolveAssembly(string assemblyName)
             {
-                _coreAssemblies = coreAssemblies.Select(_context.GetOrCreateAssemblySymbol).ToArray();
+                return Assembly.Load(assemblyName);
             }
 
             /// <inheritdoc />
-            public IAssemblySymbol ResolveAssembly(string assemblyName)
+            public Assembly ResolveBaseAssembly()
             {
-                return Assembly.Load(assemblyName) is { } a ? _context.GetOrCreateAssemblySymbol(a) : null;
+                return typeof(java.lang.Object).Assembly;
             }
 
             /// <inheritdoc />
-            public IAssemblySymbol ResolveBaseAssembly()
-            {
-                return _context.GetOrCreateAssemblySymbol(typeof(java.lang.Object).Assembly);
-            }
-
-            /// <inheritdoc />
-            public ITypeSymbol ResolveCoreType(string typeName)
+            public Type ResolveCoreType(string typeName)
             {
                 return _typeCache.GetOrAdd(typeName, ResolveCoreTypeImpl);
             }
 
-            ITypeSymbol ResolveCoreTypeImpl(string typeName)
+            Type ResolveCoreTypeImpl(string typeName)
             {
                 // loop over core assemblies searching for type
-                foreach (var assembly in _coreAssemblies)
-                    if (assembly.GetType(typeName) is ITypeSymbol t)
+                foreach (var assembly in coreAssemblies)
+                    if (assembly.GetType(typeName) is { } t)
                         return t;
 
                 return null;
             }
 
             /// <inheritdoc />
-            public ITypeSymbol ResolveRuntimeType(string typeName)
+            public Type ResolveRuntimeType(string typeName)
             {
-                return typeof(Resolver).Assembly.GetType(typeName) is { } t ? _context.GetOrCreateTypeSymbol(t) : null;
+                return typeof(Resolver).Assembly.GetType(typeName);
             }
 
         }
