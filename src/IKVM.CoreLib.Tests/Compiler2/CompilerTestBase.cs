@@ -85,7 +85,13 @@ public abstract class CompilerTestBase : BytecodeTestBase
             if (!context.IsStatic(member))
                 parameterTypes.Insert(0, context.GetClrType(member.DeclaringType));
 
-            return new(type.DefineMethod(name, MethodAttributes.Public | MethodAttributes.Static, context.TypeAsSignatureType(member.ReturnType), parameterTypes.ToArray()).GetILGenerator());
+            var clrMethod = type.DefineMethod(name, MethodAttributes.Public | MethodAttributes.Static, context.TypeAsSignatureType(member.ReturnType), parameterTypes.ToArray());
+#if NET
+            if (Settings.IsOptimized)
+                clrMethod.SetImplementationFlags(MethodImplAttributes.AggressiveOptimization);
+#endif
+
+            return new(clrMethod.GetILGenerator());
         }
 
         MethodInfo getMethod(string name)

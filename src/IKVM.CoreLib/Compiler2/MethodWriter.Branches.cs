@@ -278,6 +278,15 @@ partial class MethodWriter<TContext, TCilGenerator, TJvmClassMethod, TJvmType, T
         if (condition.SecondOperand == ComparisonOperand.Zero)
             _il.EmitLdc_I4(0);
 
+        // There is no bne without .un, and the JIT of .NET 8 and 9 remembers that two ints were compared without a sign. If x > 0 follows after x != 0, it
+        // can make one comparison of the two, which has no sign either. Then every negative number is greater than 0. After ceq that doesn't happen.
+        if (condition.TrueFor == ComparisonResults.LessOrGreater)
+        {
+            _il.Emit(ILOpCode.Ceq);
+            _il.Emit(ILOpCode.Brfalse, target);
+            return;
+        }
+
         _il.Emit(condition.BranchOpCode, target);
     }
 

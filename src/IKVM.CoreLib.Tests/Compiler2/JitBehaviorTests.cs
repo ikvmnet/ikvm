@@ -1,6 +1,9 @@
-﻿using FluentAssertions;
+﻿using System;
+
+using FluentAssertions;
 
 using IKVM.ByteCode;
+using IKVM.CoreLib.Tests.Compiler2.JavaClasses;
 
 using Microsoft.VisualStudio.TestTools.UnitTesting;
 
@@ -23,6 +26,65 @@ public class JitBehaviorTests : CompilerTestBase
             "call Lib.next",
             "nop",
             "ret");
+    }
+
+    /// <summary>
+    /// <c>if (0 == x) { } else if (x &gt; 0) { } else work();</c> The JIT of .NET 8 and 9 makes one condition of the two. If the first one was a bne.un, a negative
+    /// number would be greater than 0.
+    /// </summary>
+    [TestMethod]
+    [DataRow(-1, true)]
+    [DataRow(0, false)]
+    [DataRow(1, false)]
+    public void IntIsComparedWithZeroTwice(int number, bool isNegative)
+    {
+        Settings = new() { IsOptimized = true };
+        var method = Compile("(I)V", code =>
+        {
+            var other = code.DefineLabel();
+            var negative = code.DefineLabel();
+            var end = code.DefineLabel();
+
+            code.Iconst0().Iload0().IfIcmpne(other);
+            code.Goto(end);
+            code.MarkLabel(other).Iload0().Ifle(negative);
+            code.Goto(end);
+            code.MarkLabel(negative).InvokeStatic(Method("Lib", "work", "()V"));
+            code.MarkLabel(end).Return();
+        });
+
+        method.Cil.Should().StartWith(["ldc.i4 0", "ldarg 0", "ceq", "brfalse L0"]);
+        method.CreateDelegate<Action<int>>()(number);
+        Lib.Said.Should().HaveCount(isNegative ? 1 : 0);
+    }
+
+    /// <summary>
+    /// The same with a long, and with the 0 on the other side.
+    /// </summary>
+    [TestMethod]
+    [DataRow(-1, true)]
+    [DataRow(0, false)]
+    [DataRow(1, false)]
+    public void LongIsComparedWithZeroTwice(long number, bool isNegative)
+    {
+        Settings = new() { IsOptimized = true };
+        var method = Compile("(J)V", code =>
+        {
+            var other = code.DefineLabel();
+            var negative = code.DefineLabel();
+            var end = code.DefineLabel();
+
+            code.Lload0().Lconst0().Lcmp().Ifne(other);
+            code.Goto(end);
+            code.MarkLabel(other).Lload0().Lconst0().Lcmp().Ifle(negative);
+            code.Goto(end);
+            code.MarkLabel(negative).InvokeStatic(Method("Lib", "work", "()V"));
+            code.MarkLabel(end).Return();
+        });
+
+        method.Cil.Should().StartWith(["ldarg 0", "ldc.i8 0", "ceq", "brfalse L0"]);
+        method.CreateDelegate<Action<long>>()(number);
+        Lib.Said.Should().HaveCount(isNegative ? 1 : 0);
     }
 
     /// <summary>

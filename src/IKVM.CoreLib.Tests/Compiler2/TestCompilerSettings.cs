@@ -37,6 +37,11 @@ sealed record class TestCompilerSettings
     public ClassFileParseOptions ParseOptions { get; init; }
 
     /// <summary>
+    /// Gets whether the JIT optimizes the methods at once. Otherwise .NET only does so when they have been called often enough.
+    /// </summary>
+    public bool IsOptimized { get; init; }
+
+    /// <summary>
     /// Gets whether the JIT computes with more precision than the types have, as that of .NET Framework.
     /// </summary>
     public bool UsesExtendedPrecision { get; init; }
