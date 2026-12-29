@@ -1,4 +1,5 @@
-﻿using System.IO;
+﻿using System;
+using System.IO;
 using System.IO.Compression;
 
 using FluentAssertions;
@@ -20,6 +21,27 @@ namespace IKVM.Tests.Runtime.Vfs
         {
             JVM.Vfs.GetEntry(VfsTable.GetAssemblyClassesPath(JVM.Vfs.Context, typeof(global::java.lang.Object).Assembly, JVM.Properties.HomePath)).Should().BeAssignableTo<VfsDirectory>();
             JVM.Vfs.GetEntry(VfsTable.GetAssemblyResourcesPath(JVM.Vfs.Context, typeof(global::java.lang.Object).Assembly, JVM.Properties.HomePath)).Should().BeAssignableTo<VfsDirectory>();
+        }
+
+        [TestMethod]
+        [DataRow(typeof(object))]
+        [DataRow(typeof(global::java.lang.Object))]
+        [DataRow(typeof(VfsTableTests))]
+        public void AssemblyDirectoryIsAtTopLevel(Type type)
+        {
+            // these paths are visible to applications
+            var name = type.Assembly.GetName();
+            var directory = Path.Combine(JVM.Properties.HomePath, "assembly", $"{name.Name}__{name.Version}__{BitConverter.ToString(name.GetPublicKeyToken()).ToLower().Replace("-", "")}");
+            VfsTable.GetAssemblyClassesPath(JVM.Vfs.Context, type.Assembly, JVM.Properties.HomePath).Should().Be(Path.Combine(directory, "classes") + Path.DirectorySeparatorChar);
+            VfsTable.GetAssemblyResourcesPath(JVM.Vfs.Context, type.Assembly, JVM.Properties.HomePath).Should().Be(Path.Combine(directory, "resources") + Path.DirectorySeparatorChar);
+        }
+
+        [TestMethod]
+        public void BootClassPathIsClassesDirectoryOfJavaClassLibrary()
+        {
+            var name = typeof(global::java.lang.Object).Assembly.GetName();
+            var directory = Path.Combine(JVM.Properties.HomePath, "assembly", $"IKVM.Java__{name.Version}__{BitConverter.ToString(name.GetPublicKeyToken()).ToLower().Replace("-", "")}");
+            global::java.lang.System.getProperty("sun.boot.class.path").Should().Be(Path.Combine(directory, "classes") + Path.DirectorySeparatorChar);
         }
 
         [TestMethod]

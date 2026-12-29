@@ -4,6 +4,9 @@ using System.IO;
 using System.Linq;
 using System.Reflection;
 using System.Runtime.InteropServices;
+#if NET
+using System.Runtime.Loader;
+#endif
 using System.Threading.Tasks;
 
 using FluentAssertions;
@@ -128,6 +131,26 @@ namespace IKVM.Tests.Java.ikvm.runtime
             k.Should().NotBeNull();
             s.Should().NotBeNull();
         }
+
+#if NET
+
+        [TestMethod]
+        public void CanGetResourceInOtherLoadContext()
+        {
+            if (helloworldDll is null)
+                return;
+
+            // the same library a second time, next to the one in the load context of IKVM
+            var otherDll = new AssemblyLoadContext("Other").LoadFromAssemblyPath(helloworldDll.Location);
+            var t = otherDll.GetType("sample.HelloworldImpl");
+            var k = ((global::java.lang.Class)t).getResource("/helloworld.composite");
+            k.Should().NotBeNull();
+            k.toString().Should().Contain("/assembly/_context").And.EndWith("/helloworld-2.0.jar!/helloworld.composite");
+            using var s = k.openStream();
+            s.read().Should().BeGreaterThan(-1);
+        }
+
+#endif
 
     }
 
