@@ -1,6 +1,7 @@
 ﻿using System;
 using System.Collections.Generic;
 using System.Linq;
+using System.Threading;
 
 using FluentAssertions;
 
@@ -558,6 +559,34 @@ public class RethrownExceptionTests : CompilerTestBase
             },
             isFaultHandler: false,
             ["lock", "close", "close", "unlock", nameof(ArgumentNullException)]);
+    }
+
+    /// <summary>
+    /// The handler releases two locks and only protects the second release. That always fails, so the handler is executed until the first release fails, too.
+    /// </summary>
+    [TestMethod]
+    public void HandlerOfItsSecondMonitorexit()
+    {
+        CheckMethod(
+            (code, method) =>
+            {
+                var start = code.DefineLabel();
+                var end = code.DefineLabel();
+                var handler = code.DefineLabel();
+                var release = code.DefineLabel();
+                var released = code.DefineLabel();
+
+                code.Aload1().MonitorEnter().Aload1().MonitorEnter().AconstNull().Astore2();
+                code.MarkLabel(start).InvokeStatic(Method("Lib", "fail", "()V"));
+                code.MarkLabel(end).Return();
+                code.MarkLabel(handler).Aload1().MonitorExit();
+                code.MarkLabel(release).Aload2().MonitorExit();
+                code.MarkLabel(released).Athrow();
+                method.Catch(start, end, handler);
+                method.Catch(release, released, handler);
+            },
+            isFaultHandler: false,
+            ["lock", "lock", "unlock", "unlock", nameof(SynchronizationLockException)]);
     }
 
     #endregion

@@ -125,25 +125,16 @@ public class IsolatedFaultHandlersTests
     }
 
     /// <summary>
-    /// The handler releases many locks, and all entries of a long exception table protect that. If the compiler looked at the instructions for each entry
-    /// again, it would take very long.
+    /// The handler releases two locks and protects the second release. If that fails, Java also releases the first lock again. No compiler writes that.
     /// </summary>
     [TestMethod]
-    [Timeout(20000)]
-    public void ManyProtectedReleases()
+    public void SecondReleaseIsProtected()
     {
-        const int ReleaseCount = 30000, EntryCount = 65535;
-        const int Handler = 2, Athrow = Handler + 2 * ReleaseCount;
-
-        var code = new TestCode().Add(OpCode.Nop, OpCode.Return);
-        for (var i = 0; i < ReleaseCount; i++)
-            code.AddLocal(OpCode.Aload, 0).Add(OpCode.MonitorExit);
-
-        code.Add(OpCode.Athrow);
-        for (var i = 0; i < EntryCount; i++)
-            code.Catch(0, Athrow, Handler);
-
-        FindCandidates(code).Should().ContainKey(Handler);
+        FindCandidates(new TestCode()
+            .Add(OpCode.Nop, OpCode.Return)                                                                                          // 0
+            .AddLocal(OpCode.Aload, 0).Add(OpCode.MonitorExit).AddLocal(OpCode.Aload, 0).Add(OpCode.MonitorExit, OpCode.Athrow)    // 2
+            .Catch(0, 1, 2)
+            .Catch(4, 6, 2)).Should().BeEmpty();
     }
 
     /// <summary>

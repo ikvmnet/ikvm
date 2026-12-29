@@ -105,7 +105,14 @@ The rules for .NET are in ECMA-335, I.12.4.2.
 
 A catch handler stays where it is. After the try block there are only a few instructions, which store the exception in a variable and leave to the handler. The instructions of a fault handler are copied to every block that needs them.
 
-A fault handler is executed before the runtime has seen the exception, and a program can notice that. In the handler, the exception has no stack trace yet. If a static initializer has failed and the handler uses the class again, `ExceptionInInitializerError` and `NoClassDefFoundError` change places. And in a stack trace, the method has the line that threw, not the one in the handler. The `finally` blocks of the first compiler behave in the same way.
+A fault handler is executed before the runtime has seen the exception, and while the stack of the code that threw is still there. A program can notice that:
+
+- In the handler, the exception has no stack trace yet. If somebody asks for it there, it never gets one.
+- If a static initializer has failed and the handler uses the class again, `ExceptionInInitializerError` and `NoClassDefFoundError` change places.
+- In a stack trace, the method has the line that threw, not the one in the handler.
+- If a handler calls its own method, and that throws again, and so on, the stack overflows after about a hundred levels. That ends the process.
+
+The `finally` blocks of the first compiler behave in the same way.
 
 All of these are static methods that take data and return data. Nearly all lists that they need meanwhile are in `LayoutBuffers`, which is used again for the next method.
 

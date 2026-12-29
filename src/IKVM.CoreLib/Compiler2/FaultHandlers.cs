@@ -136,21 +136,22 @@ static class FaultHandlers
     /// Gets up to where a handler may protect its own instructions. A fault handler can't do that, so it must not make a difference.
     /// </summary>
     /// <remarks>
-    /// Java compilers let a handler protect its own first instructions. That means nothing as long as those can't throw. monitorexit can, if the thread
-    /// doesn't have the lock, and then Java executes the handler again. If it has only released locks until there, that never ends. Here the exception goes
-    /// on.
+    /// Java compilers let a handler protect its own beginning. That means nothing as long as it can't throw. The release of a lock can, if the thread doesn't
+    /// have the lock, and then Java executes the handler again and again. Here the exception goes on.
     /// </remarks>
     /// <param name="code"></param>
     /// <param name="handler">The index of the first instruction of the handler. It ends with an athrow.</param>
     /// <returns>The index of the first instruction that the handler must not protect.</returns>
     static int GetSelfProtectionEnd(JvmCode code, int handler)
     {
-        // the store of the exception, the release of a lock, and what has become of the jsr of an old compiler
+        // the store of the exception, and after it the jsr of an old compiler, which has become a goto, or the release of a lock
         var i = code[handler].OpCode == OpCode.Astore ? handler + 1 : handler;
-        while (code[i].OpCode is OpCode.Aload or OpCode.MonitorExit or OpCode.Goto)
-            i++;
-
-        return i;
+        return code.GetRange(i, code.Count) switch
+        {
+            [{ OpCode: OpCode.Goto }, ..] => i + 1,
+            [{ OpCode: OpCode.Aload }, { OpCode: OpCode.MonitorExit }, ..] => i + 2,
+            _ => i,
+        };
     }
 
     /// <summary>
