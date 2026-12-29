@@ -55,11 +55,12 @@ partial class MethodWriter<TContext, TCilGenerator, TJvmClassMethod, TJvmType, T
     /// <summary>
     /// Gets whether .NET has to look at an object that the analyzer has accepted for a class without checking it. Unboxing a value type looks at
     /// the object itself. The value type of a ghost interface can hold any object, and calling a method on it throws if it isn't the right one.
-    /// In signatures a class that can't be loaded is System.Object.
+    /// In signatures a class that can't be loaded is System.Object. And for a class that the current one can't access, .NET would throw an exception
+    /// instead of looking.
     /// </summary>
     /// <param name="type"></param>
     /// <returns></returns>
-    bool NeedsOperandCast(TJvmType type) => !_context.IsUnloadable(type) && !_context.IsGhostArray(type) && !NeedsConversionToSignature(type) && !_context.IsSameType(type, _context.TypeOfJavaLangObject);
+    bool NeedsOperandCast(TJvmType type) => !_context.IsUnloadable(type) && IsAccessible(type) && !_context.IsGhostArray(type) && !NeedsConversionToSignature(type) && !_context.IsSameType(type, _context.TypeOfJavaLangObject);
 
     /// <summary>
     /// Writes what makes sure that an object has a type. If it hasn't, the JVM would throw an IncompatibleClassChangeError for an interface, and

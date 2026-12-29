@@ -134,7 +134,8 @@ sealed class TestCode
     public static InstructionState[] GetStates(JvmCode code)
     {
         var isReachable = new bool[code.Count + 1];
-        Reachability.Find(code, start: 0, isReachable);
+        var stepCount = 0L;
+        Reachability.Find(code, start: 0, isReachable, ref stepCount);
         return Array.ConvertAll(isReachable, reachable => new InstructionState { IsReachable = reachable });
     }
 

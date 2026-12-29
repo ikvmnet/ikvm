@@ -7,8 +7,7 @@ using IKVM.CoreLib.CodeAnalysis;
 namespace IKVM.CoreLib.Tests.CodeAnalysis;
 
 /// <summary>
-/// The surroundings of an analyzer that is tested alone: answers its questions from tables. The program has no interfaces, and every class can use
-/// every other one.
+/// The surroundings of an analyzer that is tested alone: answers its questions from tables. The program has no interfaces.
 /// </summary>
 /// <param name="tables"></param>
 /// <param name="version"></param>
@@ -156,10 +155,10 @@ readonly struct FakeAnalyzerContext(FakeTables tables, ClassFormatVersion versio
     public bool IsAssignableTo(FakeType type, FakeType target) => IsSubTypeOf(type, target);
 
     /// <inheritdoc />
-    public bool IsAccessibleFrom(FakeType type, FakeType caller) => true;
+    public bool IsAccessibleFrom(FakeType type, FakeType caller) => !tables[type].IsHidden;
 
     /// <inheritdoc />
-    public FakeType GetPublicBaseType(FakeType type) => type;
+    public FakeType GetPublicBaseType(FakeType type) => tables[type].IsHidden ? GetPublicBaseType(tables[type].Superclass!.Value) : type;
 
     /// <inheritdoc />
     public FakeType GetComponentType(FakeType arrayType) => tables[arrayType].ComponentType!.Value;

@@ -1,4 +1,5 @@
 ﻿using System;
+using System.Diagnostics;
 
 using IKVM.ByteCode;
 using IKVM.CoreLib.Collections;
@@ -203,11 +204,12 @@ sealed partial class MethodAnalyzer<TContext, TJvmClassMethod, TJvmType, TJvmFie
         // The first walk works with the types that a merge point has when the walk comes there. If a branch backwards has changed some of them
         // afterwards, the final types of all merge points are found first. Then another walk makes the notes.
         VerifyAllInstructions();
-        while (_needsAnotherWalk)
+        if (_needsAnotherWalk)
         {
             VerifyUntilStable();
             _mergePoints.ClearVariables();
             VerifyAllInstructions();
+            Debug.Assert(!_needsAnotherWalk);
         }
 
         // whatever isn't executed as the class file says gets other instructions, before anybody sees the result

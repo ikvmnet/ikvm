@@ -454,6 +454,9 @@ readonly partial struct TestMethodCompilerContext(ClassFile classFile, TestJvmTy
     public TestJvmMethod? GetMethod(TestJvmType type, string name, string descriptor, bool inherit) => jvm.GetMethod(type.JavaType, name, descriptor, inherit) is { } method ? new(method) : null;
 
     /// <inheritdoc />
+    public TestJvmType? FindDeclaringType(TestJvmType type, string name, string descriptor) => jvm.GetMethod(type.JavaType, name, descriptor, inherit: true) is { } method ? new(method.DeclaringType) : null;
+
+    /// <inheritdoc />
     public string GetName(TestJvmMethod method) => method.JavaMethod.Name;
 
     /// <inheritdoc />

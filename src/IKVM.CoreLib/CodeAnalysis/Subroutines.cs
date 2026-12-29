@@ -33,6 +33,11 @@ sealed class Subroutines
     /// </summary>
     const int MaxExceptionTableLength = 1 << 20;
 
+    /// <summary>
+    /// The highest number of switch targets of all copies together.
+    /// </summary>
+    const int MaxSwitchTargetCount = 1 << 24;
+
     readonly JvmCode _source;
     readonly JvmCodeBuilder _result;
 
@@ -124,7 +129,8 @@ sealed class Subroutines
     {
         var returning = ReturningSubroutines.Find(_source);
         var mainBody = new bool[_sourceCount];
-        Reachability.Find(_source, start: 0, mainBody, returning);
+        var stepCount = 0L;
+        Reachability.Find(_source, start: 0, mainBody, ref stepCount, returning);
         mainBody[_source.Count] = true;
 
         for (var i = 0; i < returning.Length; i++)
@@ -132,7 +138,7 @@ sealed class Subroutines
             if (!returning[i])
                 continue;
 
-            var body = FindBody(i, returning);
+            var body = FindBody(i, returning, ref stepCount);
             _subroutines.Add(i, new(_source, body));
             for (var j = 0; j < body.Length; j++)
                 mainBody[j] &= !body[j] || j == _source.Count;
@@ -147,17 +153,18 @@ sealed class Subroutines
     /// </summary>
     /// <param name="entry">The index of its first instruction.</param>
     /// <param name="returning">For each instruction whether it begins a subroutine that returns.</param>
+    /// <param name="stepCount">See <see cref="Reachability.Find"/>.</param>
     /// <returns>For each instruction whether it belongs to the subroutine.</returns>
-    bool[] FindBody(int entry, bool[] returning)
+    bool[] FindBody(int entry, bool[] returning, ref long stepCount)
     {
         // the subroutines that it calls have their own instructions
         var body = new bool[_sourceCount];
-        Reachability.Find(_source, entry, body, returning, skippedSubroutines: returning);
+        Reachability.Find(_source, entry, body, ref stepCount, returning, skippedSubroutines: returning);
 
         var thisSubroutine = new bool[_sourceCount];
         thisSubroutine[entry] = true;
         var elsewhere = new bool[_sourceCount];
-        Reachability.Find(_source, start: 0, elsewhere, returning, skippedSubroutines: thisSubroutine);
+        Reachability.Find(_source, start: 0, elsewhere, ref stepCount, returning, skippedSubroutines: thisSubroutine);
 
         for (var i = 0; i < body.Length; i++)
             body[i] &= !elsewhere[i];
@@ -255,6 +262,9 @@ sealed class Subroutines
     JvmInstruction CopySwitch(SubroutineCopy copy, in JvmInstruction instruction)
     {
         var firstTarget = _result.AddSwitchTarget(0, copy.GetResultIndex(_source.GetDefaultTarget(instruction)));
+        if (firstTarget + instruction.SwitchCaseCount >= MaxSwitchTargetCount)
+            throw new BytecodeVerificationException(instruction.Offset, "Too many switch cases in copies of subroutines");
+
         foreach (var (key, target) in _source.GetSwitchCases(instruction))
             _result.AddSwitchTarget(key, copy.GetResultIndex(target));
 

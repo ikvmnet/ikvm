@@ -1,5 +1,7 @@
 ﻿using System.Collections.Generic;
 
+using IKVM.ByteCode;
+
 namespace IKVM.CoreLib.CodeAnalysis;
 
 /// <remarks>
@@ -45,11 +47,17 @@ partial class MethodAnalyzer<TContext, TJvmClassMethod, TJvmType, TJvmField, TJv
     /// <summary>
     /// Reads the LocalVariableTable attribute of the method. "This" has a name without it.
     /// </summary>
+    /// <exception cref="MalformedAttributeException">An entry names something else than a string as the name of its variable.</exception>
     void ReadScopes()
     {
         foreach (var entry in _context.GetLocalVariableTable(_method))
+        {
+            if (_context.GetConstantKind(entry.Name.Slot) != ConstantKind.Utf8)
+                throw new MalformedAttributeException(new(entry.StartPc), $"Name index {entry.Name.Slot} in LocalVariableTable has bad constant type");
+
             if (entry.Slot > 0 || _context.IsStatic(_method))
                 _scopes.Add(new(new(entry.StartPc), new(entry.StartPc + entry.Length), entry.Slot, entry.Name.Slot));
+        }
 
         _scopes.Sort(static (first, second) => (first.StartOffset.Value, -first.EndOffset.Value).CompareTo((second.StartOffset.Value, -second.EndOffset.Value)));
     }

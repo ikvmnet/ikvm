@@ -457,6 +457,19 @@ interface IMethodWriterContext<TCilGenerator, TJvmClassMethod, TJvmType, TJvmFie
     /// <returns><c>null</c> if there is none.</returns>
     TJvmMethod? GetMethod(TJvmType type, string name, string descriptor, bool inherit);
 
+    /// <summary>
+    /// Finds the class from which the objects of a class have a method: the class itself or a superclass.
+    /// </summary>
+    /// <remarks>
+    /// No class is loaded for the answer, not even one that the descriptor names. The class loader of <paramref name="type"/> could execute Java code
+    /// for that, which may need the class that is being compiled.
+    /// </remarks>
+    /// <param name="type"></param>
+    /// <param name="name"></param>
+    /// <param name="descriptor">The descriptor with dots instead of slashes.</param>
+    /// <returns><c>null</c> if there is no such method.</returns>
+    TJvmType? FindDeclaringType(TJvmType type, string name, string descriptor);
+
     #endregion
 
     #region .NET types of Java types

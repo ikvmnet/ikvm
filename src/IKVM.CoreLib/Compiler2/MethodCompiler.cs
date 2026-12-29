@@ -89,6 +89,7 @@ sealed class MethodCompiler<TContext, TCilGenerator, TJvmClassMethod, TJvmType, 
             events.MethodStart(_context.ClassName, _context.GetName(method), _context.GetDescriptor(method), _context.GetCode(method).Length);
 
         LinkingException? error = null;
+        MethodLayout<TJvmType>? layout = null;
         try
         {
             // the class file has been refused if any other method than a static initializer has no code
@@ -104,12 +105,8 @@ sealed class MethodCompiler<TContext, TCilGenerator, TJvmClassMethod, TJvmType, 
             events.AnalyzeStop();
 
             events.LayoutStart();
-            var layout = MethodLayout<TJvmType>.Create(analysis);
+            layout = MethodLayout<TJvmType>.Create(analysis);
             events.LayoutStop();
-
-            events.WriteStart();
-            _writer.Write(layout, method, il);
-            events.WriteStop();
         }
         catch (MalformedAttributeException e)
         {
@@ -120,6 +117,14 @@ sealed class MethodCompiler<TContext, TCilGenerator, TJvmClassMethod, TJvmType, 
         {
             error = new VerifyException(e.Message);
             _writer.WriteError(il, "java.lang.VerifyError", error.Message);
+        }
+
+        // the Java code is correct, so an exception from here on isn't about it
+        if (layout != null)
+        {
+            events.WriteStart();
+            _writer.Write(layout, method, il);
+            events.WriteStop();
         }
 
         if (tracesMethods)

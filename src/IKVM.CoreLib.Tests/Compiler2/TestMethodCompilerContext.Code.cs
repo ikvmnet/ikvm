@@ -258,6 +258,9 @@ readonly partial struct TestMethodCompilerContext
     /// <returns></returns>
     public bool EmitIntrinsic(TestJvmMethod method, TestCodeGenerator il, TestJvmClassMethod caller, IntrinsicArgument<TestJvmType>[] arguments, bool isExecutedOnce)
     {
+        if (settings.IntrinsicMistake != null)
+            throw settings.IntrinsicMistake;
+
         if (arguments[2].Producer is not { Int64Constant: not null })
             return false;
 

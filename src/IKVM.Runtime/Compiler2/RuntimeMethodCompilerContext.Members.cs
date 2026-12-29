@@ -84,6 +84,9 @@ readonly partial struct RuntimeMethodCompilerContext
     public RuntimeJvmMethod? GetMethod(RuntimeJvmType type, string name, string descriptor, bool inherit) => type.JavaType.GetMethod(name, descriptor, inherit) is { } method ? Link(method) : null;
 
     /// <inheritdoc />
+    public RuntimeJvmType? FindDeclaringType(RuntimeJvmType type, string name, string descriptor) => type.JavaType.GetMethod(name, descriptor, inherit: true) is { } method ? new(method.DeclaringType) : null;
+
+    /// <inheritdoc />
     public string GetName(RuntimeJvmMethod method) => method.JavaMethod.Name;
 
     /// <inheritdoc />

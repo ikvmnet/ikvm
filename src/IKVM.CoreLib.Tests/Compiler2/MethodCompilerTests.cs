@@ -6,6 +6,7 @@ using FluentAssertions;
 
 using IKVM.ByteCode;
 using IKVM.ByteCode.Encoding;
+using IKVM.CoreLib.CodeAnalysis;
 using IKVM.CoreLib.Linking;
 using IKVM.CoreLib.Tests.CodeAnalysis;
 using IKVM.CoreLib.Tests.Compiler2.JavaClasses;
@@ -52,6 +53,20 @@ public class MethodCompilerTests : CompilerTestBase
 
         method.Error.Should().BeOfType<ClassFormatException>();
         method.Invoking(m => m.CreateDelegate<Action>()()).Should().Throw<JavaError>().WithMessage("java.lang.ClassFormatError: Illegal exception table start_pc 1*");
+    }
+
+    /// <summary>
+    /// When the CIL is written, the code has already been found correct. So an exception from there comes out of the compiler, whatever it is, and
+    /// doesn't become an error of the method.
+    /// </summary>
+    [TestMethod]
+    public void ExceptionWhileWritingIsNoErrorOfTheCode()
+    {
+        Settings = new() { IntrinsicMistake = new BytecodeVerificationException("This is about something else") };
+
+        FluentActions.Invoking(() => Compile("(LUnsafe;)I", code => code
+            .Aload0().AconstNull().Ldc2W(Long(8)).InvokeVirtual(Method("Unsafe", "getInt", "(Ljava/lang/Object;J)I")).Ireturn())).Should()
+            .Throw<BytecodeVerificationException>().Which.Should().BeSameAs(Settings.IntrinsicMistake);
     }
 
     /// <summary>

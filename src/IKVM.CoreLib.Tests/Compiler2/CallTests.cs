@@ -1,4 +1,5 @@
 ﻿using System;
+using System.Linq;
 
 using FluentAssertions;
 
@@ -137,6 +138,27 @@ public class CallTests : CompilerTestBase
             "leave L0",
             "L0:",
             "ret");
+    }
+
+    /// <summary>
+    /// None of the arguments is certain to have the interface of its parameter. The JVM doesn't allow more than 255 arguments, but nothing has refused a
+    /// class file with more until now.
+    /// </summary>
+    /// <param name="count"></param>
+    [TestMethod]
+    [DataRow(255)]
+    [DataRow(256)]
+    public void ManyUncheckedArguments(int count)
+    {
+        var method = Compile("(Ljava/lang/Object;)V", code =>
+        {
+            for (var i = 0; i < count; i++)
+                code.Aload0();
+
+            code.InvokeStatic(Method("Lost", "use", $"({string.Concat(Enumerable.Repeat("LShape;", count))})V")).Return();
+        }, maxStack: count);
+
+        method.Cil.Count(i => i == "call AssertType<Shape>").Should().Be(count);
     }
 
     /// <summary>

@@ -72,16 +72,23 @@ partial class MethodAnalyzer<TContext, TJvmClassMethod, TJvmType, TJvmField, TJv
     /// Creates the result. The arrays that it gets are its own.
     /// </summary>
     /// <returns></returns>
-    MethodAnalysis<TJvmType> CreateAnalysis() => new(
-        _code,
-        _states,
-        _stackEntries.ToArray(),
-        _conversions.ToArray(),
-        _mergePoints.ToArray(),
-        _mergePoints.CopyValues(),
-        _variables.ToArray(),
-        _variables.GetLoadCounts(),
-        _initializedVariables.ToArray(),
-        _scopes.ToArray());
+    MethodAnalysis<TJvmType> CreateAnalysis()
+    {
+        var analysis = new MethodAnalysis<TJvmType>(
+            _code,
+            _states,
+            _stackEntries.ToArray(),
+            _conversions.ToArray(),
+            _mergePoints.ToArray(),
+            _mergePoints.CopyValues(),
+            _variables.ToArray(),
+            _variables.GetLoadCounts(),
+            _initializedVariables.ToArray(),
+            _scopes.ToArray());
+
+        // it belongs to the result from now on
+        _states = [];
+        return analysis;
+    }
 
 }

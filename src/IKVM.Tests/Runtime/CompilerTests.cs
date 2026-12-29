@@ -652,12 +652,33 @@ namespace IKVM.Tests.Runtime
         /// <summary>
         /// Defines a class with a host, whose private members it may use, and returns its .NET type.
         /// </summary>
-        static Type DefineAnonymousClass(LoadedClass host, TestClassBuilder guest)
+        static Type DefineAnonymousClass(LoadedClass host, TestClassBuilder guest) => global::ikvm.runtime.Util.getRuntimeTypeFromClass(DefineAnonymousClass(host, guest.ToArray()));
+
+        /// <summary>
+        /// Defines a class with a host, but doesn't compile it yet.
+        /// </summary>
+        static java.lang.Class DefineAnonymousClass(LoadedClass host, byte[] guest)
         {
             var theUnsafe = ((java.lang.Class)typeof(global::sun.misc.Unsafe)).getDeclaredField("theUnsafe");
             theUnsafe.setAccessible(true);
-            var clazz = ((global::sun.misc.Unsafe)theUnsafe.get(null)).defineAnonymousClass(host.JavaClass, guest.ToArray(), null);
-            return global::ikvm.runtime.Util.getRuntimeTypeFromClass(clazz);
+            return ((global::sun.misc.Unsafe)theUnsafe.get(null)).defineAnonymousClass(host.JavaClass, guest, null);
+        }
+
+        /// <summary>
+        /// The class is compiled when it is first used. Its caller may have put something else into the array by then.
+        /// </summary>
+        [TestMethod]
+        public void AnonymousClassDoesNotNeedItsArray()
+        {
+            var host = new TestClassBuilder("CompilerReusedArrayHost").Load();
+            var guest = new TestClassBuilder("CompilerReusedArrayGuest");
+            guest.AddMethod("m", "()I", 1, 0, (code, handlers) => code.Iconst5().Ireturn());
+            var bytes = guest.ToArray();
+
+            var clazz = DefineAnonymousClass(host, bytes);
+            Array.Clear(bytes, 0, bytes.Length);
+
+            Invoke(global::ikvm.runtime.Util.getRuntimeTypeFromClass(clazz), "m").Should().Be(5);
         }
 
         [TestMethod]

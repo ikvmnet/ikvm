@@ -121,7 +121,8 @@ partial class MethodWriter<TContext, TCilGenerator, TJvmClassMethod, TJvmType, T
     /// <returns></returns>
     bool CapturesStackTrace(TJvmType type) =>
         _context.IsSubTypeOf(type, _context.TypeOfJavaLangThrowable)
-        && _context.IsSameType(_context.GetDeclaringType(_context.GetMethod(type, "fillInStackTrace", "()Ljava.lang.Throwable;", inherit: true)!.Value), _context.TypeOfJavaLangThrowable);
+        && _context.FindDeclaringType(type, "fillInStackTrace", "()Ljava.lang.Throwable;") is { } declaringType
+        && _context.IsSameType(declaringType, _context.TypeOfJavaLangThrowable);
 
     /// <summary>
     /// Writes the call of another constructor for the object that the method itself is initializing.

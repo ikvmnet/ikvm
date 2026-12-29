@@ -116,6 +116,14 @@ sealed class FakeTables
     public FakeType AddClass(string name, FakeType? superclass = null) => AddType(new(name, JvmTypeKind.Object, superclass ?? Object));
 
     /// <summary>
+    /// Adds a class that the current one can't use, because it is in another package.
+    /// </summary>
+    /// <param name="name"></param>
+    /// <param name="superclass">The superclass, or <c>null</c> for java.lang.Object.</param>
+    /// <returns></returns>
+    public FakeType AddHiddenClass(string name, FakeType? superclass = null) => AddType(new(name, JvmTypeKind.Object, superclass ?? Object, IsHidden: true));
+
+    /// <summary>
     /// Adds a class that can't be loaded.
     /// </summary>
     /// <param name="name"></param>

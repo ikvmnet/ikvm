@@ -5,6 +5,7 @@ using FluentAssertions;
 
 using IKVM.ByteCode;
 using IKVM.ByteCode.Encoding;
+using IKVM.CoreLib.Linking;
 using IKVM.CoreLib.Tests.Compiler2.JavaClasses;
 
 using Microsoft.VisualStudio.TestTools.UnitTesting;
@@ -358,6 +359,24 @@ public class DebuggingInformationTests : CompilerTestBase
             "pop",
             "ret",
             "}");
+    }
+
+    /// <summary>
+    /// A class file with a wrong name for a variable is malformed. Only this method can't be used then, as with every other error in its code.
+    /// </summary>
+    [TestMethod]
+    public void NameThatIsNoString()
+    {
+        Compile("(I)I", (code, method) =>
+        {
+            var start = code.DefineLabel();
+            var end = code.DefineLabel();
+
+            code.Iload0().Istore1();
+            code.MarkLabel(start).Iload1().Ireturn();
+            code.MarkLabel(end);
+            method.Name(Class("java/lang/Object"), 1, start, end);
+        }).Error.Should().BeOfType<ClassFormatException>().Which.Message.Should().Match("Name index * in LocalVariableTable has bad constant type*");
     }
 
     /// <summary>

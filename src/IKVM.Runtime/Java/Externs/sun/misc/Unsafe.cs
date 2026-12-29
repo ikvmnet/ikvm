@@ -1583,7 +1583,9 @@ namespace IKVM.Java.Externs.sun.misc
 
                 var tw = RuntimeJavaType.FromClass(hostClass);
                 var cl = tw.ClassLoader;
-                using var decoder = ReadClass(data);
+
+                // the class may only read its code out of these bytes when it is first used, and the caller can have changed its array until then
+                using var decoder = ReadClass((byte[])data.Clone());
 
                 // HotSpot parses anonymous classes without a name, so the error does not name the class
                 if (IKVM.CoreLib.Linking.UnsupportedClassVersionException.IsSupported(decoder.Version) == false)

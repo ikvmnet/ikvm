@@ -19,7 +19,7 @@ sealed class MethodTables(CodeBuilder code, ConstantBuilder constants)
     readonly List<Func<(ushort StartOffset, ushort EndOffset, ushort HandlerOffset, ConstantHandle CatchType)>> _handlers = [];
     readonly List<(ushort Offset, StackMapType[] Locals, StackMapType[] Stack)> _frames = [];
     readonly List<(LabelHandle Start, ushort Line)> _lines = [];
-    readonly List<(LabelHandle Start, LabelHandle End, string Name, ushort Index)> _variables = [];
+    readonly List<(LabelHandle Start, LabelHandle End, Utf8ConstantHandle Name, ushort Index)> _variables = [];
 
     /// <summary>
     /// Adds an entry to the exception table.
@@ -84,7 +84,16 @@ sealed class MethodTables(CodeBuilder code, ConstantBuilder constants)
     /// <param name="index"></param>
     /// <param name="start">The first instruction at which it has the name.</param>
     /// <param name="end">The first one at which it hasn't any more.</param>
-    public void Name(string name, int index, LabelHandle start, LabelHandle end) => _variables.Add((start, end, name, (ushort)index));
+    public void Name(string name, int index, LabelHandle start, LabelHandle end) => Name(constants.GetOrAddUtf8(name), index, start, end);
+
+    /// <summary>
+    /// Gives a local variable any constant as its name.
+    /// </summary>
+    /// <param name="name"></param>
+    /// <param name="index"></param>
+    /// <param name="start">The first instruction at which it has the name.</param>
+    /// <param name="end">The first one at which it hasn't any more.</param>
+    public void Name(ConstantHandle name, int index, LabelHandle start, LabelHandle end) => _variables.Add((start, end, new Utf8ConstantHandle(name.Slot), (ushort)index));
 
     /// <summary>
     /// Writes the exception table.
@@ -120,7 +129,7 @@ sealed class MethodTables(CodeBuilder code, ConstantBuilder constants)
             attributes.LocalVariableTable(e =>
             {
                 foreach (var (start, end, name, index) in _variables)
-                    e.LocalVariable(code.GetLabelOffset(start), (ushort)(code.GetLabelOffset(end) - code.GetLabelOffset(start)), constants.GetOrAddUtf8(name), constants.GetOrAddUtf8("I"), index);
+                    e.LocalVariable(code.GetLabelOffset(start), (ushort)(code.GetLabelOffset(end) - code.GetLabelOffset(start)), name, constants.GetOrAddUtf8("I"), index);
             });
     }
 

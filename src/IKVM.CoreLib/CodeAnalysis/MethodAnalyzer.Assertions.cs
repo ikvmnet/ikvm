@@ -26,7 +26,8 @@ partial class MethodAnalyzer<TContext, TJvmClassMethod, TJvmType, TJvmField, TJv
 
         Span<bool> isReachable = _code.Count < MaxStackCount ? stackalloc bool[MaxStackCount] : new bool[_code.Count + 1];
         isReachable = isReachable.Slice(0, _code.Count + 1);
-        Reachability.Find(_code, start: 0, isReachable);
+        var stepCount = 0L;
+        Reachability.Find(_code, start: 0, isReachable, ref stepCount);
         for (var i = 0; i < _code.Count; i++)
         {
             if (!_states[i].IsReachable || isReachable[i])

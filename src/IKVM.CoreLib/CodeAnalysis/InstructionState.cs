@@ -28,7 +28,7 @@ struct InstructionState
     /// <summary>
     /// The number of operands that have to be converted. <see cref="MethodAnalysis{TJvmType}.GetConversions"/> gets them.
     /// </summary>
-    public byte ConversionCount;
+    public ushort ConversionCount;
 
     /// <summary>
     /// The index of the first of these conversions among those of the whole method.

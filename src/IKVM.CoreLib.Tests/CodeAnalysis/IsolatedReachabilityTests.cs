@@ -29,7 +29,8 @@ public class IsolatedReachabilityTests
         foreach (var index in returningSubroutines)
             isReturning[index] = true;
 
-        Reachability.Find(code, start: 0, isReachable, isReturning);
+        var stepCount = 0L;
+        Reachability.Find(code, start: 0, isReachable, ref stepCount, isReturning);
         return Enumerable.Range(0, isReachable.Length).Where(i => isReachable[i]).ToArray();
     }
 

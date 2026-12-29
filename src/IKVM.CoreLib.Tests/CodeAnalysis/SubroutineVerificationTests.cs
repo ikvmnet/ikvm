@@ -1,4 +1,6 @@
-﻿using FluentAssertions;
+﻿using System.Linq;
+
+using FluentAssertions;
 
 using IKVM.ByteCode;
 using IKVM.CoreLib.CodeAnalysis;
@@ -166,6 +168,63 @@ public class SubroutineVerificationTests : VerifierTestBase
                 tables.Catch(start, end, handler);
             }
         })).Should().Throw<BytecodeVerificationException>().WithMessage("Too many exception handlers in a method with subroutines*");
+    }
+
+    /// <summary>
+    /// Every subroutine calls the next one twice, and the last one has a large switch. There are few instructions, but every copy has all cases.
+    /// </summary>
+    [TestMethod]
+    [Timeout(20000)]
+    public void TooManySwitchCasesInCopiesFail()
+    {
+        const int SubroutineCount = 13, CaseCount = 4096;
+
+        FluentActions.Invoking(() => Verify("(I)V", code =>
+        {
+            var subroutines = Enumerable.Range(0, SubroutineCount).Select(_ => code.DefineLabel()).ToArray();
+            var end = code.DefineLabel();
+
+            code.Jsr(subroutines[0]).Return();
+            for (var i = 0; i < SubroutineCount - 1; i++)
+                code.MarkLabel(subroutines[i]).Astore((ushort)(i + 1)).Jsr(subroutines[i + 1]).Jsr(subroutines[i + 1]).Ret((ushort)(i + 1));
+
+            code.MarkLabel(subroutines[SubroutineCount - 1]).Astore(SubroutineCount).Iload0();
+            code.TableSwitch(end, 0, Enumerable.Repeat(end, CaseCount).ToArray());
+            code.MarkLabel(end).Ret(SubroutineCount);
+        }, maxLocals: SubroutineCount + 1)).Should().Throw<BytecodeVerificationException>().WithMessage("Too many switch cases in copies of subroutines*");
+    }
+
+    /// <summary>
+    /// Each handler can only be reached through the one before it, and the exception table has them in reverse order. So a search for the instructions
+    /// that can be executed finds one handler each time it goes over the table, and there are two searches for each subroutine.
+    /// </summary>
+    [TestMethod]
+    [Timeout(20000)]
+    public void TooManyExceptionHandlersThatLeadToEachOtherFail()
+    {
+        const int SubroutineCount = 100, HandlerCount = 4000;
+
+        FluentActions.Invoking(() => Verify("()V", (code, tables) =>
+        {
+            var subroutines = Enumerable.Range(0, SubroutineCount).Select(_ => code.DefineLabel()).ToArray();
+            var handlers = Enumerable.Range(0, HandlerCount + 1).Select(_ => code.DefineLabel()).ToArray();
+
+            code.MarkLabel(handlers[0]);
+            foreach (var subroutine in subroutines)
+                code.Jsr(subroutine);
+
+            code.Return();
+            foreach (var subroutine in subroutines)
+                code.MarkLabel(subroutine).Astore0().Ret(0);
+
+            for (var i = 1; i <= HandlerCount; i++)
+                code.MarkLabel(handlers[i]).Athrow();
+
+            var end = code.DefineLabel();
+            code.MarkLabel(end);
+            for (var i = HandlerCount; i > 0; i--)
+                tables.Catch(handlers[i - 1], end, handlers[i]);
+        })).Should().Throw<BytecodeVerificationException>().WithMessage("Too many exception handlers that lead to each other*");
     }
 
 }

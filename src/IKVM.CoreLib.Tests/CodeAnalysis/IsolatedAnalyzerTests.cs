@@ -133,6 +133,39 @@ public class IsolatedAnalyzerTests
     }
 
     /// <summary>
+    /// <c>Object o = start(); do { use(flag ? circle() : square()); o = "text"; } while (flag);</c>. Whether the argument has to be checked has nothing to do
+    /// with what is in the other local variable at first, although one of the types makes another walk over the loop necessary.
+    /// </summary>
+    /// <param name="startsWithNull"></param>
+    [TestMethod]
+    [DataRow(false)]
+    [DataRow(true)]
+    public void UncheckedTypeAtMergePointInLoop(bool startsWithNull)
+    {
+        var shape = _tables.AddHiddenClass("HiddenShape");
+        var getText = _tables.AddMethod(_tables.CurrentClass, "getText", _tables.AddClass("Text"));
+        var code = new TestCode();
+        if (startsWithNull)
+            code.Add(OpCode.AconstNull);
+        else
+            code.AddConstant(OpCode.InvokeStatic, getText);
+
+        code.AddLocal(OpCode.Astore, 1)
+            .AddLocal(OpCode.Iload, 0).AddBranch(OpCode.Ifeq, 6)                                                                                    // 2
+            .AddConstant(OpCode.InvokeStatic, _tables.AddMethod(_tables.CurrentClass, "createCircle", _tables.AddHiddenClass("HiddenCircle", shape)))    // 4
+            .AddBranch(OpCode.Goto, 7)
+            .AddConstant(OpCode.InvokeStatic, _tables.AddMethod(_tables.CurrentClass, "createSquare", _tables.AddHiddenClass("HiddenSquare", shape)))    // 6
+            .AddConstant(OpCode.InvokeStatic, _tables.AddMethod(_tables.CurrentClass, "use", _tables.Void, shape))                                       // 7
+            .AddConstant(OpCode.InvokeStatic, getText).AddLocal(OpCode.Astore, 1)                                                                   // 8
+            .AddLocal(OpCode.Iload, 0).AddBranch(OpCode.Ifne, 2)                                                                                    // 10
+            .Add(OpCode.Return);
+
+        var analysis = Analyze(code.ToCode(), new([], MaxLocals: 2) { ParameterTypes = [_tables.Int] });
+
+        analysis.GetConversions(7).Length.Should().Be(1);
+    }
+
+    /// <summary>
     /// The call of a constructor initializes every copy of the reference, also the one in a local variable.
     /// </summary>
     [TestMethod]

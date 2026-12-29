@@ -325,17 +325,12 @@ partial class MethodWriter<TContext, TCilGenerator, TJvmClassMethod, TJvmType, T
     /// Gets whether the objects of the class have a finalizer that does something. Those of the base classes do nothing.
     /// </summary>
     /// <returns></returns>
-    bool HasFinalizer()
-    {
-        if (_context.GetMethod(_currentClass, StringConstants.FINALIZE, StringConstants.SIG_VOID, inherit: true) is not { } finalizer)
-            return false;
-
-        var declaringType = _context.GetDeclaringType(finalizer);
-        return !_context.IsSameType(declaringType, _context.TypeOfJavaLangObject)
-            && !_context.IsSameType(declaringType, _context.TypeOfCliSystemObject)
-            && !_context.IsSameType(declaringType, _context.TypeOfJavaLangThrowable)
-            && !_context.IsSameType(declaringType, _context.TypeOfCliSystemException);
-    }
+    bool HasFinalizer() =>
+        _context.FindDeclaringType(_currentClass, StringConstants.FINALIZE, StringConstants.SIG_VOID) is { } declaringType
+        && !_context.IsSameType(declaringType, _context.TypeOfJavaLangObject)
+        && !_context.IsSameType(declaringType, _context.TypeOfCliSystemObject)
+        && !_context.IsSameType(declaringType, _context.TypeOfJavaLangThrowable)
+        && !_context.IsSameType(declaringType, _context.TypeOfCliSystemException);
 
     #endregion
 

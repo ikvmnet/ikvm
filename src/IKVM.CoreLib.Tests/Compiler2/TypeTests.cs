@@ -2,6 +2,8 @@
 
 using FluentAssertions;
 
+using IKVM.CoreLib.Tests.Compiler2.JavaClasses;
+
 using Microsoft.VisualStudio.TestTools.UnitTesting;
 
 namespace IKVM.CoreLib.Tests.Compiler2;
@@ -318,6 +320,51 @@ public class TypeTests : CompilerTestBase
             "leave L1",
             "L1:",
             "ret");
+    }
+
+    /// <summary>
+    /// Another package can return objects of classes that only it can use, and take them back. .NET throws an exception for a cast to such a class,
+    /// so nothing looks at the argument.
+    /// </summary>
+    [TestMethod]
+    public void ArgumentOfInaccessibleClass()
+    {
+        var method = Compile("()V", code => code
+            .InvokeStatic(Method("other/Factory", "createCircle", "()Lother/HiddenCircle;"))
+            .InvokeStatic(Method("other/Factory", "use", "(Lother/HiddenShape;)V"))
+            .Return());
+
+        method.Cil.Should().Equal(
+            "call Factory.createCircle",
+            "call Factory.use",
+            "leave L0",
+            "L0:",
+            "ret");
+        method.CreateDelegate<Action>()();
+        Lib.Said.Should().Equal("HiddenCircle");
+    }
+
+    /// <summary>
+    /// The same with one of two objects, whose common superclass can't be used either.
+    /// </summary>
+    [TestMethod]
+    public void MergedObjectsOfInaccessibleClasses()
+    {
+        var method = Compile("(I)V", code =>
+        {
+            var other = code.DefineLabel();
+            var use = code.DefineLabel();
+
+            code.Iload0().Ifeq(other);
+            code.InvokeStatic(Method("other/Factory", "createCircle", "()Lother/HiddenCircle;")).Goto(use);
+            code.MarkLabel(other).InvokeStatic(Method("other/Factory", "createSquare", "()Lother/HiddenSquare;"));
+            code.MarkLabel(use).InvokeStatic(Method("other/Factory", "use", "(Lother/HiddenShape;)V")).Return();
+        });
+
+        method.Cil.Should().NotContain(i => i.StartsWith("castclass"));
+        method.CreateDelegate<Action<int>>()(1);
+        method.CreateDelegate<Action<int>>()(0);
+        Lib.Said.Should().Equal("HiddenCircle", "HiddenSquare");
     }
 
     /// <summary>

@@ -330,12 +330,23 @@ partial class MethodAnalyzer<TContext, TJvmClassMethod, TJvmType, TJvmField, TJv
             if (mergePoint.IsDeclared)
                 throw CreateMismatchException(mergePoint, $"{GetDisplayName(arriving)} is not assignable to {GetDisplayName(known)}");
 
+            // that both have the common type can be as uncertain as with a declared one
             merged = GetCommonType(known, arriving);
+            if (IsUnchecked(known, merged) || IsUnchecked(arriving, merged))
+                assignability = Assignability.Unchecked;
         }
 
         var isUnchecked = known.IsUnchecked || arriving.IsUnchecked || assignability == Assignability.Unchecked;
         return isUnchecked && merged.IsObject ? merged.AsUnchecked() : merged;
     }
+
+    /// <summary>
+    /// Gets whether a value can be used as another type, but without being certain that it has this type.
+    /// </summary>
+    /// <param name="source"></param>
+    /// <param name="target"></param>
+    /// <returns></returns>
+    bool IsUnchecked(in VerificationType<TJvmType> source, in VerificationType<TJvmType> target) => _types.GetAssignability(source, target) == Assignability.Unchecked;
 
     /// <summary>
     /// Gets the type that two values have in common, neither of which can be used as the other one.

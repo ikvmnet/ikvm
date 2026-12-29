@@ -1,4 +1,6 @@
-﻿using IKVM.CoreLib.Linking;
+﻿using System;
+
+using IKVM.CoreLib.Linking;
 using IKVM.CoreLib.Tests.Linking;
 
 namespace IKVM.CoreLib.Tests.Compiler2;
@@ -48,6 +50,11 @@ sealed record class TestCompilerSettings
     /// Gets whether a dynamic call site only creates an object, as the runtime does it for most lambda expressions.
     /// </summary>
     public bool CreatesLambdas { get; init; }
+
+    /// <summary>
+    /// Gets the exception that is thrown when an intrinsic has to be written, or <c>null</c> if there is no mistake in what the compiler is told.
+    /// </summary>
+    public Exception? IntrinsicMistake { get; init; }
 
     /// <summary>
     /// Gets the class that lends the current class its access rights, or <c>null</c> if it has its own.

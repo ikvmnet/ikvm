@@ -5,6 +5,7 @@ using FluentAssertions;
 
 using IKVM.ByteCode;
 using IKVM.ByteCode.Encoding;
+using IKVM.Java.Tests.Util;
 
 using Microsoft.VisualStudio.TestTools.UnitTesting;
 
@@ -289,6 +290,44 @@ public class CompilerLinkageTests
             .Ireturn());
 
         c.Load().GetRuntimeType().GetMethod("m").Invoke(null, []).Should().Be(false);
+    }
+
+    const string ThrowsQuietly = """
+        public class ThrowsQuietly {
+
+            public static int one() { return 1; }
+
+            public static void fail() { throw new Quiet(); }
+
+        }
+
+        class Quiet extends RuntimeException {
+
+            @Override public Throwable fillInStackTrace() { return this; }
+
+        }
+        """;
+
+    /// <summary>
+    /// The compiler finds out whether an exception that is thrown at once looks for its stack trace. No class may be loaded for that, not even
+    /// Throwable: this class loader uses the class that is being compiled then.
+    /// </summary>
+    [TestMethod]
+    public void NoClassIsLoadedToFindMethod()
+    {
+        var javac = new InMemoryCompiler([new InMemoryCodeUnit(nameof(ThrowsQuietly), ThrowsQuietly)]);
+        javac.Compile();
+        var loader = new CallbackClassLoader("java.lang.Throwable");
+        loader.Define("Quiet", javac.GetClassBytes("Quiet"));
+        var clazz = loader.Define(nameof(ThrowsQuietly), javac.GetClassBytes(nameof(ThrowsQuietly)));
+
+        object result = null;
+        loader.Callback = () => result = getMethod("one").Invoke(null, []);
+
+        FluentActions.Invoking(() => getMethod("fail").Invoke(null, [])).Should().Throw<TargetInvocationException>().Which.InnerException.Should().BeAssignableTo<java.lang.RuntimeException>();
+        result.Should().Be(1);
+
+        MethodInfo getMethod(string name) => global::ikvm.runtime.Util.getRuntimeTypeFromClass(clazz).GetMethod(name);
     }
 
     /// <summary>
