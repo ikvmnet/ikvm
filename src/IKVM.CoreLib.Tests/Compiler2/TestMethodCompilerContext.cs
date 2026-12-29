@@ -1,4 +1,5 @@
 ﻿using System;
+using System.Buffers;
 using System.Reflection;
 
 using IKVM.ByteCode;
@@ -116,7 +117,7 @@ sealed partial class TestMethodCompilerContext(ClassFile classFile, TestJvmTypeS
     public ExceptionHandlerTable GetExceptionTable(TestJvmClassMethod method) => method.Method.ExceptionHandlers;
 
     /// <inheritdoc />
-    public ReadOnlyMemory<byte>? GetStackMapTable(TestJvmClassMethod method) => method.Method.StackMapTableBytes;
+    public ReadOnlySequence<byte>? GetStackMapTable(TestJvmClassMethod method) => method.Method.StackMapTableBytes;
 
     /// <inheritdoc />
     public LineNumberTable GetLineNumberTable(TestJvmClassMethod method) => method.Method.LineNumberTable;

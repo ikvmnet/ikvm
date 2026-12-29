@@ -1,4 +1,5 @@
 ﻿using System;
+using System.Buffers;
 
 using IKVM.ByteCode;
 using IKVM.ByteCode.Decoding;
@@ -135,7 +136,7 @@ readonly partial struct RuntimeMethodCompilerContext(RuntimeByteCodeJavaType.Fin
     public ExceptionHandlerTable GetExceptionTable(RuntimeJvmClassMethod method) => method.Method.ExceptionHandlers;
 
     /// <inheritdoc />
-    public ReadOnlyMemory<byte>? GetStackMapTable(RuntimeJvmClassMethod method) => method.Method.StackMapTableBytes;
+    public ReadOnlySequence<byte>? GetStackMapTable(RuntimeJvmClassMethod method) => method.Method.StackMapTableBytes;
 
     /// <inheritdoc />
     public LineNumberTable GetLineNumberTable(RuntimeJvmClassMethod method) => method.Method.LineNumberTable;

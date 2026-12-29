@@ -16,7 +16,16 @@ partial class Method<TJvmLinkerSystem, TJvmType, TJvmMember, TJvmField, TJvmMeth
     /// <summary>
     /// Gets the bytes of the instructions. There are none if the method has no code.
     /// </summary>
-    internal ReadOnlySpan<byte> CodeBytes => code._codeAttribute is { } attribute ? GetMemory(attribute.Code).Span : default;
+    internal ReadOnlySpan<byte> CodeBytes
+    {
+        get
+        {
+            if (code._codeAttribute is not { } attribute)
+                return default;
+
+            return attribute.Code.IsSingleSegment ? attribute.Code.First.Span : attribute.Code.ToArray();
+        }
+    }
 
     /// <summary>
     /// Gets the exception table with its bytecode offsets.
@@ -27,14 +36,14 @@ partial class Method<TJvmLinkerSystem, TJvmType, TJvmMember, TJvmField, TJvmMeth
     /// Gets the content of the StackMapTable attribute, or <c>null</c> if there is none. Older class files have none that means anything.
     /// </summary>
     /// <exception cref="ClassFormatException">There are several.</exception>
-    internal ReadOnlyMemory<byte>? StackMapTableBytes
+    internal ReadOnlySequence<byte>? StackMapTableBytes
     {
         get
         {
             if (ClassFile.Version < ClassFormatVersion.Java6 || code._codeAttribute is not { } attribute)
                 return null;
 
-            ReadOnlyMemory<byte>? found = null;
+            ReadOnlySequence<byte>? found = null;
             foreach (var table in attribute.Attributes)
             {
                 if (ClassFile.GetConstantPoolUtf8String(table.Name) != AttributeName.StackMapTable)
@@ -43,19 +52,12 @@ partial class Method<TJvmLinkerSystem, TJvmType, TJvmMember, TJvmField, TJvmMeth
                 if (found != null)
                     throw new ClassFormatException("{0} (Duplicate StackMapTable attribute)", ClassFile.Name);
 
-                found = GetMemory(table.Data);
+                found = table.Data;
             }
 
             return found;
         }
     }
-
-    /// <summary>
-    /// Gets bytes of the class file in one piece.
-    /// </summary>
-    /// <param name="bytes"></param>
-    /// <returns></returns>
-    static ReadOnlyMemory<byte> GetMemory(in ReadOnlySequence<byte> bytes) => bytes.IsSingleSegment ? bytes.First : bytes.ToArray();
 
     /// <summary>
     /// Marks everything that the code refers to, so that it is linked. From the verification on no class may be loaded, because that could execute
@@ -70,7 +72,7 @@ partial class Method<TJvmLinkerSystem, TJvmType, TJvmMember, TJvmField, TJvmMeth
         {
             MarkInstructionConstants();
             if (stackMapTable is { } table)
-                MarkFrameConstants(table.Span);
+                MarkFrameConstants(table);
         }
         catch (Exception e) when (e is BytecodeVerificationException or MalformedAttributeException)
         {
@@ -93,14 +95,14 @@ partial class Method<TJvmLinkerSystem, TJvmType, TJvmMember, TJvmField, TJvmMeth
     /// Marks the classes that the stack map frames name.
     /// </summary>
     /// <param name="stackMapTable"></param>
-    void MarkFrameConstants(ReadOnlySpan<byte> stackMapTable)
+    void MarkFrameConstants(in ReadOnlySequence<byte> stackMapTable)
     {
-        var reader = new StackMapFrameReader(stackMapTable);
-        for (int count = reader.ReadUInt16(); count > 0; count--)
+        var reader = new ClassFormatReader(stackMapTable);
+        for (int count = StackMapTable.ReadU2(ref reader); count > 0; count--)
         {
-            var frameType = reader.ReadByte();
+            var frameType = StackMapTable.ReadU1(ref reader);
             if (frameType >= StackMapTable.SameLocalsOneStackItemFrameExtended)
-                reader.ReadUInt16();    // offset_delta
+                StackMapTable.ReadU2(ref reader);    // offset_delta
 
             switch (frameType)
             {
@@ -112,8 +114,8 @@ partial class Method<TJvmLinkerSystem, TJvmType, TJvmMember, TJvmField, TJvmMeth
                     break;
                 case StackMapTable.FullFrame:
                     // the local variables, and then the values on the operand stack
-                    MarkTypeConstants(ref reader, reader.ReadUInt16());
-                    MarkTypeConstants(ref reader, reader.ReadUInt16());
+                    MarkTypeConstants(ref reader, StackMapTable.ReadU2(ref reader));
+                    MarkTypeConstants(ref reader, StackMapTable.ReadU2(ref reader));
                     break;
             }
         }
@@ -124,16 +126,16 @@ partial class Method<TJvmLinkerSystem, TJvmType, TJvmMember, TJvmField, TJvmMeth
     /// </summary>
     /// <param name="reader"></param>
     /// <param name="count">The number of types.</param>
-    void MarkTypeConstants(ref StackMapFrameReader reader, int count)
+    void MarkTypeConstants(ref ClassFormatReader reader, int count)
     {
         for (; count > 0; count--)
-            switch ((VerificationTypeInfoKind)reader.ReadByte())
+            switch ((VerificationTypeInfoKind)StackMapTable.ReadU1(ref reader))
             {
                 case VerificationTypeInfoKind.Object:
-                    ClassFile.MarkLinkRequiredConstantPoolItem(reader.ReadUInt16());
+                    ClassFile.MarkLinkRequiredConstantPoolItem(StackMapTable.ReadU2(ref reader));
                     break;
                 case VerificationTypeInfoKind.Uninitialized:
-                    reader.ReadUInt16();    // the offset of the instruction new
+                    StackMapTable.ReadU2(ref reader);    // the offset of the instruction new
                     break;
             }
     }

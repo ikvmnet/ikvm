@@ -1,4 +1,5 @@
 ﻿using System;
+using System.Buffers;
 
 using IKVM.ByteCode;
 using IKVM.ByteCode.Decoding;
@@ -57,7 +58,7 @@ readonly struct FakeAnalyzerContext(FakeTables tables, ClassFormatVersion versio
     public ExceptionHandlerTable GetExceptionTable(FakeClassMethod method) => default;
 
     /// <inheritdoc />
-    public ReadOnlyMemory<byte>? GetStackMapTable(FakeClassMethod method) => method.StackMapTable is { } content ? content : null;
+    public ReadOnlySequence<byte>? GetStackMapTable(FakeClassMethod method) => method.StackMapTable is { } content ? new(content) : null;
 
     /// <inheritdoc />
     public LocalVariableTable GetLocalVariableTable(FakeClassMethod method) => default;

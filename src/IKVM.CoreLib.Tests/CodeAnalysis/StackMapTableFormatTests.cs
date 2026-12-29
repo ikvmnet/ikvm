@@ -160,7 +160,8 @@ public class StackMapTableFormatTests : VerifierTestBase
     /// <param name="stackMapTable"></param>
     /// <param name="message"></param>
     [TestMethod]
-    [DataRow(new byte[] { 0, 2, 4 }, "StackMapTable format error: *", DisplayName = "two frames, but only one is there")]
+    [DataRow(new byte[] { 0 }, "StackMapTable format error: access beyond the end of attribute", DisplayName = "half of the number of frames")]
+    [DataRow(new byte[] { 0, 2, 4 }, "StackMapTable format error: access beyond the end of attribute", DisplayName = "two frames, but only one is there")]
     [DataRow(new byte[] { 0, 1, 4, 0 }, "StackMapTable format error: wrong attribute size*", DisplayName = "a byte after the last frame")]
     [DataRow(new byte[] { 0, 1, 128 }, "StackMapTable format error: *", DisplayName = "a frame type that doesn't exist")]
     [DataRow(new byte[] { 0, 1, StackMapTable.FullFrame, 0, 4, 0, 1, 9, 0, 0 }, "StackMapTable format error: *", DisplayName = "a type that doesn't exist")]

@@ -2,7 +2,7 @@
 
 `IKVM.CoreLib.CodeAnalysis` turns the bytecode of a Java method into something that a compiler can work with. It decodes the `Code` attribute, verifies it by the rules of the JVM specification, and returns what it has found out on the way: the type of every value, which instructions can be executed, and which variables the same method needs in .NET.
 
-It writes no CIL, loads no class, and doesn't know IKVM's type system. What it wants to know about a type, a field or a constant, it asks an interface that the caller implements. Its user is the second compiler in [`Compiler2`](../Compiler2/README.md). Only `InstructionReader` and `StackMapFrameReader` have another one: the code that reads class files, see [What it asks](#what-it-asks).
+It writes no CIL, loads no class, and doesn't know IKVM's type system. What it wants to know about a type, a field or a constant, it asks an interface that the caller implements. Its user is the second compiler in [`Compiler2`](../Compiler2/README.md). Only `InstructionReader` and `StackMapTable` have another one: the code that reads class files, see [What it asks](#what-it-asks).
 
 "JVMS" is The Java Virtual Machine Specification, in the edition for the latest JDK. Where the editions differ, that one counts, and the version of the class file decides which of its rules apply.
 
@@ -206,7 +206,7 @@ The tests are in `src/IKVM.CoreLib.Tests/CodeAnalysis`. Those whose names begin 
 | What the walk collects | `MergePointList`, `StoredValue`, `CilVariables` |
 | What instructions pop and push | `InstructionSignature`, `StackManagementForm`, `OperandKind` |
 | Types | `VerificationType`, `VerificationTypeSystem`, `JvmTypeKind`, `ArrayComponentKind`, `Assignability` |
-| Stack map frames | `StackMapTable`, `StackMapFrameReader` |
+| Stack map frames | `StackMapTable`, which reads their numbers with the `ClassFormatReader` of `IKVM.ByteCode` |
 | The result | `MethodAnalysis`, `InstructionState`, `OperandStack`, `OperandStackEntry`, `OperandConversion`, `MergePoint` |
 | CIL variables in the result | `CilVariable`, `CilVariableInfo`, `VariableOrigin`, `VariableOriginKind`, `InitializedVariable`, `LocalVariableScope` |
 | Which instructions can be executed | `Reachability` |

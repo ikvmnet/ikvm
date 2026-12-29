@@ -1,4 +1,4 @@
-﻿using System;
+﻿using System.Buffers;
 using System.Diagnostics.CodeAnalysis;
 
 using IKVM.ByteCode;
@@ -109,7 +109,7 @@ interface IMethodAnalyzerContext<TJvmClassMethod, TJvmType, TJvmField, TJvmMetho
     /// </summary>
     /// <param name="method"></param>
     /// <returns></returns>
-    ReadOnlyMemory<byte>? GetStackMapTable(TJvmClassMethod method);
+    ReadOnlySequence<byte>? GetStackMapTable(TJvmClassMethod method);
 
     /// <summary>
     /// Gets the local variables of the Java source. The table is empty if the class file doesn't contain them, or if they haven't been read.

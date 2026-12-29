@@ -1,8 +1,10 @@
-﻿namespace IKVM.CoreLib.CodeAnalysis;
+﻿using IKVM.ByteCode.Decoding;
+
+namespace IKVM.CoreLib.CodeAnalysis;
 
 /// <summary>
-/// The types of the frames in a StackMapTable attribute. There the class file declares the types of the local variables and of the values on the
-/// operand stack at all branch targets (JVMS 4.7.4).
+/// The types of the frames in a StackMapTable attribute, and what reads its numbers. In the attribute the class file declares the types of the local
+/// variables and of the values on the operand stack at all branch targets (JVMS 4.7.4).
 /// </summary>
 static class StackMapTable
 {
@@ -46,6 +48,28 @@ static class StackMapTable
     /// The type of a full_frame, which declares everything.
     /// </summary>
     public const byte FullFrame = 255;
+
+    /// <summary>
+    /// Reads a number of one byte from the attribute (u1 in the JVM specification).
+    /// </summary>
+    /// <param name="reader"></param>
+    /// <returns></returns>
+    /// <exception cref="MalformedAttributeException">There is no byte left.</exception>
+    public static byte ReadU1(ref ClassFormatReader reader) => reader.TryReadU1(out var value) ? value : throw CreateEndException();
+
+    /// <summary>
+    /// Reads a number of two bytes from the attribute (u2 in the JVM specification).
+    /// </summary>
+    /// <param name="reader"></param>
+    /// <returns></returns>
+    /// <exception cref="MalformedAttributeException">There are no two bytes left.</exception>
+    public static ushort ReadU2(ref ClassFormatReader reader) => reader.TryReadU2(out var value) ? value : throw CreateEndException();
+
+    /// <summary>
+    /// Creates the exception for an attribute that is too short.
+    /// </summary>
+    /// <returns></returns>
+    static MalformedAttributeException CreateEndException() => CreateFormatException("access beyond the end of attribute");
 
     /// <summary>
     /// Creates the exception for an attribute whose length is wrong.
