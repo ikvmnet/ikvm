@@ -2,6 +2,7 @@
 using System.Collections.Generic;
 
 using IKVM.CoreLib.CodeAnalysis;
+using IKVM.CoreLib.Collections;
 
 namespace IKVM.CoreLib.Compiler2;
 
@@ -13,7 +14,7 @@ ref struct LayoutItems
 
     /// <summary>
     /// How many instructions may be written for each one of the Java code, if there are fault handlers in fault handlers. Their copies
-    /// multiply.
+    /// multiply. The same limit is there for the borders of the try blocks.
     /// </summary>
     const int MaxCopies = 8;
 
@@ -23,7 +24,7 @@ ref struct LayoutItems
     const int SpareInstructions = 4000;
 
     /// <summary>
-    /// How many fault handlers may be nested. <see cref="TryAdd"/> calls itself for each of them.
+    /// How many fault handlers may be nested. <see cref="AddInstructions"/> calls itself for each of them.
     /// </summary>
     const int MaxNestedHandlers = 100;
 
@@ -31,10 +32,15 @@ ref struct LayoutItems
     readonly ReadOnlySpan<InstructionState> _states;
     readonly TryBlockTree _blocks;
     readonly Dictionary<int, FaultHandler> _faultHandlers;
-    readonly HashSet<int> _synchronizedBlocks;
-    readonly List<LayoutItem> _items;
+    readonly ReadOnlySpan<bool> _synchronizedBlocks;
+    readonly ArrayBuilder<LayoutItem> _items;
     int _instructionCount;
     int _nestedHandlerCount;
+
+    /// <summary>
+    /// Whether the copies of the fault handlers have become too many. Then nothing is added any more.
+    /// </summary>
+    bool _hasTooManyCopies;
 
     /// <summary>
     /// Initializes a new instance.
@@ -43,17 +49,20 @@ ref struct LayoutItems
     /// <param name="states"></param>
     /// <param name="blocks"></param>
     /// <param name="faultHandlers">The fault handlers by their first instruction.</param>
-    /// <param name="synchronizedBlocks">The numbers of the blocks that get a finally handler.</param>
-    LayoutItems(JvmCode code, ReadOnlySpan<InstructionState> states, TryBlockTree blocks, Dictionary<int, FaultHandler> faultHandlers, HashSet<int> synchronizedBlocks)
+    /// <param name="synchronizedBlocks">For each block whether it gets a finally handler. It is empty if none does.</param>
+    /// <param name="items">Collects the items. Its previous content is discarded.</param>
+    LayoutItems(JvmCode code, ReadOnlySpan<InstructionState> states, TryBlockTree blocks, Dictionary<int, FaultHandler> faultHandlers, ReadOnlySpan<bool> synchronizedBlocks, ArrayBuilder<LayoutItem> items)
     {
         _code = code;
         _states = states;
         _blocks = blocks;
         _faultHandlers = faultHandlers;
         _synchronizedBlocks = synchronizedBlocks;
-        _items = [];
+        _items = items;
+        _items.Clear();
         _instructionCount = 0;
         _nestedHandlerCount = 0;
+        _hasTooManyCopies = false;
     }
 
     /// <summary>
@@ -63,13 +72,14 @@ ref struct LayoutItems
     /// <param name="states"></param>
     /// <param name="blocks"></param>
     /// <param name="faultHandlers">The fault handlers by their first instruction.</param>
-    /// <param name="removedReleases">Receives the loads of the locks that finally handlers release.</param>
+    /// <param name="synchronizedBlocks">For each block whether it gets a finally handler. It is empty if none does.</param>
+    /// <param name="buffer">Is used for the items. Its previous content is discarded.</param>
     /// <returns><c>null</c> if the copies of the fault handlers have become too many.</returns>
-    public static LayoutItem[]? TryCreate(JvmCode code, ReadOnlySpan<InstructionState> states, TryBlockTree blocks, Dictionary<int, FaultHandler> faultHandlers, HashSet<int> removedReleases)
+    public static LayoutItem[]? TryCreate(JvmCode code, ReadOnlySpan<InstructionState> states, TryBlockTree blocks, Dictionary<int, FaultHandler> faultHandlers, ReadOnlySpan<bool> synchronizedBlocks, ArrayBuilder<LayoutItem> buffer)
     {
-        var synchronizedBlocks = SynchronizedBlocks.Find(code, states, blocks, faultHandlers, removedReleases);
-        var items = new LayoutItems(code, states, blocks, faultHandlers, synchronizedBlocks);
-        return items.TryAdd(0, code.Count, TryBlockTree.Method) ? items._items.ToArray() : null;
+        var items = new LayoutItems(code, states, blocks, faultHandlers, synchronizedBlocks, buffer);
+        items.AddInstructions(0, code.Count, TryBlockTree.Method);
+        return items._hasTooManyCopies ? null : buffer.ToArray();
     }
 
     /// <summary>
@@ -79,11 +89,10 @@ ref struct LayoutItems
     /// <param name="end"></param>
     /// <param name="outerBlock">The try block that both ends are in.</param>
     /// <param name="currentHandler">The fault handler that the instructions belong to, if they are the copy of one.</param>
-    /// <returns>Whether there weren't too many instructions.</returns>
-    bool TryAdd(int start, int end, int outerBlock, FaultHandler? currentHandler = null)
+    void AddInstructions(int start, int end, int outerBlock, FaultHandler? currentHandler = null)
     {
         var block = outerBlock;
-        for (var i = start; i < end;)
+        for (var i = start; i < end && !_hasTooManyCopies;)
         {
             if (!_states[i].IsReachable)
             {
@@ -93,8 +102,7 @@ ref struct LayoutItems
 
             // the blocks that don't contain the instruction end before it
             var target = _blocks.GetBlock(i);
-            if (!TryEndTryBlocks(ref block, _blocks.GetCommonBlock(block, target)))
-                return false;
+            EndTryBlocks(ref block, _blocks.GetCommonBlock(block, target));
 
             // a fault handler is left out at its own place, because only the copies are executed
             if (_faultHandlers.TryGetValue(i, out var handler) && handler != currentHandler)
@@ -107,10 +115,10 @@ ref struct LayoutItems
                 _items.Add(new(LayoutItemKind.TryBegin, i));
 
             block = target;
-            if (currentHandler != null && currentHandler.RethrowsAt(_code, i))
+            if (currentHandler is { } current && current.RethrowsAt(_code, i))
             {
                 _items.Add(new(LayoutItemKind.FaultExit, i));
-                i += currentHandler.RethrowLength;
+                i += current.RethrowLength;
                 continue;
             }
 
@@ -120,7 +128,8 @@ ref struct LayoutItems
             i = rangeEnd;
         }
 
-        return TryEndTryBlocks(ref block, outerBlock) && !IsTooMuch;
+        EndTryBlocks(ref block, outerBlock);
+        CheckLimits();
     }
 
     /// <summary>
@@ -134,7 +143,7 @@ ref struct LayoutItems
     readonly int FindRangeEnd(int start, int end, int block, FaultHandler? currentHandler)
     {
         for (var i = start + 1; i < end; i++)
-            if (_blocks.GetBlock(i) != block || _faultHandlers.ContainsKey(i) || currentHandler != null && currentHandler.RethrowsAt(_code, i))
+            if (_blocks.GetBlock(i) != block || _faultHandlers.ContainsKey(i) || currentHandler is { } current && current.RethrowsAt(_code, i))
                 return i;
 
         return end;
@@ -145,10 +154,9 @@ ref struct LayoutItems
     /// </summary>
     /// <param name="block">The innermost block. Receives the one that is still open afterwards.</param>
     /// <param name="outerBlock">The block that doesn't end.</param>
-    /// <returns>Whether there weren't too many instructions.</returns>
-    bool TryEndTryBlocks(ref int block, int outerBlock)
+    void EndTryBlocks(ref int block, int outerBlock)
     {
-        for (; block != outerBlock; block = _blocks[block].Parent)
+        for (; block != outerBlock && !_hasTooManyCopies; block = _blocks[block].Parent)
         {
             if (!_faultHandlers.TryGetValue(_blocks[block].Handler, out var handler))
             {
@@ -157,22 +165,27 @@ ref struct LayoutItems
                 continue;
             }
 
-            _items.Add(new(_synchronizedBlocks.Contains(block) ? LayoutItemKind.FinallyBegin : LayoutItemKind.FaultBegin, handler.Start, handler.End));
+            var isSynchronized = !_synchronizedBlocks.IsEmpty && _synchronizedBlocks[block];
+            _items.Add(new(isSynchronized ? LayoutItemKind.FinallyBegin : LayoutItemKind.FaultBegin, handler.Start, handler.End));
 
             _nestedHandlerCount++;
-            if (IsTooMuch || !TryAdd(handler.Start, handler.End, _blocks.GetBlock(handler.Handler), handler))
-                return false;
-
+            CheckLimits();
+            AddInstructions(handler.Start, handler.End, _blocks.GetBlock(handler.Handler), handler);
             _nestedHandlerCount--;
+
             _items.Add(new(LayoutItemKind.TryEnd));
         }
-
-        return true;
     }
 
     /// <summary>
-    /// Gets whether the copies of fault handlers have become too many.
+    /// Finds out whether the copies of the fault handlers have become too many.
     /// </summary>
-    readonly bool IsTooMuch => _instructionCount > MaxCopies * _code.Count + SpareInstructions || _nestedHandlerCount > MaxNestedHandlers;
+    void CheckLimits()
+    {
+        // without copies there are at most a beginning, a handler and an end for each try block
+        _hasTooManyCopies |= _nestedHandlerCount > MaxNestedHandlers
+            || _instructionCount > MaxCopies * _code.Count + SpareInstructions
+            || _items.Count > MaxCopies * (_code.Count + 3 * _blocks.Count) + SpareInstructions;
+    }
 
 }

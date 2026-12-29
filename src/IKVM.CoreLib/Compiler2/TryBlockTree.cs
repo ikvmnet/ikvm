@@ -89,8 +89,12 @@ sealed class TryBlockTree
     /// <returns></returns>
     public int GetCommonBlock(int first, int second)
     {
-        while (!Contains(first, second))
-            first = _blocks[first].Parent;
+        // the one that lies deeper can't contain the other
+        while (first != second)
+            if (_blocks[first].Depth > _blocks[second].Depth)
+                first = _blocks[first].Parent;
+            else
+                second = _blocks[second].Parent;
 
         return first;
     }

@@ -17,6 +17,11 @@ static class EvaluationStack
 {
 
     /// <summary>
+    /// The number of merge points below which working memory is allocated with stackalloc.
+    /// </summary>
+    const int StackallocThreshold = 256;
+
+    /// <summary>
     /// Finds the merge points of a method at which the evaluation stack has to be empty.
     /// </summary>
     /// <param name="code"></param>
@@ -30,30 +35,30 @@ static class EvaluationStack
         if (!HasStackAtMergePoint(mergePoints))
             return [];
 
-        // whether the stack has to be empty, and whether something further up in the same try block leads there
-        var mustBeEmpty = new bool[mergePoints.Length + 1];
-        var isReachedFromAbove = new bool[mergePoints.Length + 1];
+        // whether something further up in the same try block leads to each merge point
+        Span<bool> isReachedFromAbove = mergePoints.Length < StackallocThreshold ? stackalloc bool[StackallocThreshold] : new bool[mergePoints.Length + 1];
+        var requiresEmptyStack = new bool[mergePoints.Length + 1];
         for (var i = 0; i < code.Count; i++)
         {
             if (!states[i].IsReachable || states[i].OutgoingStack == 0)
                 continue;
 
             foreach (var target in code.GetBranchTargets(i))
-                FollowPath(i, target, states, blocks, mustBeEmpty, isReachedFromAbove);
+                FollowPath(i, target, states, blocks, requiresEmptyStack, isReachedFromAbove);
 
-            if (code[i].CanFallThrough)
-                FollowPath(i, i + 1, states, blocks, mustBeEmpty, isReachedFromAbove);
+            if (states[i + 1].MergePoint != MergePoint.None && code[i].CanFallThrough)
+                FollowPath(i, i + 1, states, blocks, requiresEmptyStack, isReachedFromAbove);
         }
 
         foreach (ref readonly var mergePoint in mergePoints)
             if (mergePoint.HasUnusableStackValue || !isReachedFromAbove[mergePoint.Number] || blocks.IsBorder(mergePoint.InstructionIndex))
-                mustBeEmpty[mergePoint.Number] = true;
+                requiresEmptyStack[mergePoint.Number] = true;
 
         foreach (ref readonly var entry in code.ExceptionTable)
             if (states[entry.Handler].MergePoint != MergePoint.None)
-                mustBeEmpty[states[entry.Handler].MergePoint] = true;
+                requiresEmptyStack[states[entry.Handler].MergePoint] = true;
 
-        return mustBeEmpty;
+        return requiresEmptyStack;
     }
 
     /// <summary>
@@ -77,9 +82,9 @@ static class EvaluationStack
     /// <param name="target"></param>
     /// <param name="states"></param>
     /// <param name="blocks"></param>
-    /// <param name="mustBeEmpty"></param>
+    /// <param name="requiresEmptyStack"></param>
     /// <param name="isReachedFromAbove"></param>
-    static void FollowPath(int source, int target, ReadOnlySpan<InstructionState> states, TryBlockTree blocks, bool[] mustBeEmpty, bool[] isReachedFromAbove)
+    static void FollowPath(int source, int target, ReadOnlySpan<InstructionState> states, TryBlockTree blocks, bool[] requiresEmptyStack, Span<bool> isReachedFromAbove)
     {
         var mergePoint = states[target].MergePoint;
         if (mergePoint == MergePoint.None)
@@ -88,7 +93,7 @@ static class EvaluationStack
         if (target > source && blocks.GetBlock(source) == blocks.GetBlock(target))
             isReachedFromAbove[mergePoint] = true;
         else
-            mustBeEmpty[mergePoint] = true;
+            requiresEmptyStack[mergePoint] = true;
     }
 
 }

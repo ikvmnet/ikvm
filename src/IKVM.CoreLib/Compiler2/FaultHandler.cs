@@ -13,7 +13,7 @@ namespace IKVM.CoreLib.Compiler2;
 /// <param name="ExceptionLocal">
 /// The local variable that the exception is in meanwhile, or <see cref="OnOperandStack"/>.
 /// </param>
-sealed record class FaultHandler(int Handler, int Start, int End, int ExceptionLocal)
+readonly record struct FaultHandler(int Handler, int Start, int End, int ExceptionLocal)
 {
 
     /// <summary>

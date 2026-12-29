@@ -9,5 +9,5 @@
 /// <param name="CatchType">The constant for the class of the exceptions that the handler gets, or 0 for all of them.</param>
 /// <param name="Start">The index of its first instruction.</param>
 /// <param name="End">The index after its last instruction.</param>
-/// <param name="Depth">How many blocks an instruction in it is in, not counting the method itself.</param>
+/// <param name="Depth">How deep the block is nested: 1 if only the method is around it.</param>
 readonly record struct TryBlock(int Parent, int Entry, int Handler, int CatchType, int Start, int End, int Depth);

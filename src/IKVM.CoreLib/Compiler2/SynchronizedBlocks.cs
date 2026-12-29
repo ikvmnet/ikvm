@@ -24,11 +24,12 @@ static class SynchronizedBlocks
     /// <param name="states"></param>
     /// <param name="blocks"></param>
     /// <param name="faultHandlers">The fault handlers by their first instruction.</param>
-    /// <param name="removedReleases">Receives the instructions that are left out: the load of the lock. The monitorexit follows it.</param>
-    /// <returns>The numbers of the blocks that can have a finally handler.</returns>
-    public static HashSet<int> Find(JvmCode code, ReadOnlySpan<InstructionState> states, TryBlockTree blocks, Dictionary<int, FaultHandler> faultHandlers, HashSet<int> removedReleases)
+    /// <param name="removedReleases">Receives for each instruction whether it loads a lock whose release is left out. The monitorexit follows it.</param>
+    /// <returns>For each block whether it can have a finally handler, by its number. Both arrays are empty if none can.</returns>
+    public static bool[] Find(JvmCode code, ReadOnlySpan<InstructionState> states, TryBlockTree blocks, Dictionary<int, FaultHandler> faultHandlers, out bool[] removedReleases)
     {
-        var found = new HashSet<int>();
+        bool[] found = [];
+        removedReleases = [];
         for (var i = 1; i < blocks.Count; i++)
         {
             if (!faultHandlers.TryGetValue(blocks[i].Handler, out var handler) || !OnlyReleasesLock(code, handler))
@@ -37,8 +38,12 @@ static class SynchronizedBlocks
             if (FindReleases(code, states, blocks, faultHandlers, i, code[handler.Start].LocalIndex) is not { } releases)
                 continue;
 
-            found.Add(i);
-            removedReleases.UnionWith(releases);
+            if (found.Length == 0)
+                (found, removedReleases) = (new bool[blocks.Count], new bool[code.Count]);
+
+            found[i] = true;
+            foreach (var release in releases)
+                removedReleases[release] = true;
         }
 
         return found;
@@ -135,7 +140,7 @@ static class SynchronizedBlocks
         if (load < start || blocks.GetBlock(load) != block || blocks.GetBlock(monitorExit) != block || states[monitorExit].MergePoint != MergePoint.None)
             return null;
 
-        return code[load].OpCode == OpCode.Aload && code[load].LocalIndex == lockLocal && code[monitorExit].OpCode == OpCode.MonitorExit ? load : null;
+        return code.GetRange(load, exit) is [{ OpCode: OpCode.Aload } loadLock, { OpCode: OpCode.MonitorExit }, ..] && loadLock.LocalIndex == lockLocal ? load : null;
     }
 
 }

@@ -17,6 +17,11 @@ namespace IKVM.CoreLib.Compiler2;
 static class FaultHandlers
 {
 
+    /// <summary>
+    /// The number of handlers up to which working memory is allocated with stackalloc.
+    /// </summary>
+    const int StackallocThreshold = 16;
+
     #region Instructions
 
     /// <summary>
@@ -25,15 +30,13 @@ static class FaultHandlers
     /// <param name="code"></param>
     /// <param name="states"></param>
     /// <param name="branches">All branches of the method.</param>
-    /// <returns>The handlers by their first instruction.</returns>
-    public static Dictionary<int, FaultHandler> FindCandidates(JvmCode code, ReadOnlySpan<InstructionState> states, ReadOnlySpan<Branch> branches)
+    /// <param name="candidates">Receives the handlers by their first instruction. Its previous content is discarded.</param>
+    public static void FindCandidates(JvmCode code, ReadOnlySpan<InstructionState> states, ReadOnlySpan<Branch> branches, Dictionary<int, FaultHandler> candidates)
     {
-        var candidates = new Dictionary<int, FaultHandler>();
-        foreach (var entry in code.ExceptionTable)
+        candidates.Clear();
+        foreach (ref readonly var entry in code.ExceptionTable)
             if (entry.CatchType == 0 && !candidates.ContainsKey(entry.Handler) && Recognize(code, states, branches, entry.Handler) is { } handler)
                 candidates.Add(entry.Handler, handler);
-
-        return candidates;
     }
 
     /// <summary>
@@ -187,10 +190,19 @@ static class FaultHandlers
             if (handlers.TryGetValue(blocks[i].Handler, out var handler) && !HasSameHandlers(blocks, blocks[i].Parent, blocks.GetBlock(handler.Handler)))
                 handlers.Remove(handler.Handler);
 
-        if (handlers.Count == count)
-            foreach (var handler in new List<FaultHandler>(handlers.Values))
-                if (IsUnsuitable(handler, handlers.Values, code, states, loadCounts, branches, blocks))
-                    handlers.Remove(handler.Handler);
+        if (handlers.Count != count)
+            return true;
+
+        // a dictionary can't be changed while one goes through it
+        Span<FaultHandler> candidates = count <= StackallocThreshold ? stackalloc FaultHandler[StackallocThreshold] : new FaultHandler[count];
+        candidates = candidates.Slice(0, count);
+        var index = 0;
+        foreach (var handler in handlers.Values)
+            candidates[index++] = handler;
+
+        foreach (var handler in candidates)
+            if (IsUnsuitable(handler, handlers.Values, code, states, loadCounts, branches, blocks))
+                handlers.Remove(handler.Handler);
 
         return handlers.Count != count;
     }

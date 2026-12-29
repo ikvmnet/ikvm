@@ -1,5 +1,4 @@
 ﻿using System;
-using System.Collections.Generic;
 
 using IKVM.CoreLib.CodeAnalysis;
 
@@ -26,14 +25,15 @@ sealed class MethodLayout<TJvmType>
     readonly LayoutItem[] _items;
 
     /// <summary>
-    /// The instructions that load a lock which a finally handler releases.
+    /// For each instruction whether it loads a lock which a finally handler releases. The array is empty if none does.
     /// </summary>
-    readonly HashSet<int>? _removedReleases;
+    readonly bool[] _removedReleases;
 
     /// <summary>
-    /// For each merge point whether it gets the operand stack in CIL variables, by its number. The array is empty if none of them does.
+    /// For each merge point whether the evaluation stack has to be empty there, by its number. The array is empty if there is never a value on the
+    /// operand stack.
     /// </summary>
-    readonly bool[] _passesStackInVariables;
+    readonly bool[] _requiresEmptyStack;
 
     /// <summary>
     /// Initializes a new instance.
@@ -42,52 +42,62 @@ sealed class MethodLayout<TJvmType>
     /// <param name="items"></param>
     /// <param name="blocks"></param>
     /// <param name="removedReleases"></param>
-    MethodLayout(MethodAnalysis<TJvmType> analysis, LayoutItem[] items, TryBlockTree blocks, HashSet<int>? removedReleases)
+    /// <param name="requiresEmptyStack"></param>
+    MethodLayout(MethodAnalysis<TJvmType> analysis, LayoutItem[] items, TryBlockTree blocks, bool[] removedReleases, bool[] requiresEmptyStack)
     {
         Analysis = analysis;
         Blocks = blocks;
         _items = items;
         _removedReleases = removedReleases;
-        _passesStackInVariables = EvaluationStack.FindEmptyMergePoints(analysis.Code, analysis.States, analysis.MergePoints, blocks);
+        _requiresEmptyStack = requiresEmptyStack;
     }
 
     /// <summary>
     /// Creates the layout of a method. Handlers that only clean up become fault handlers, unless their copies get too large.
     /// </summary>
     /// <param name="analysis">What the analyzer has found out about the method.</param>
+    /// <param name="buffers"></param>
     /// <returns></returns>
     /// <exception cref="BytecodeVerificationException">The method would need too many try blocks.</exception>
-    public static MethodLayout<TJvmType> Create(MethodAnalysis<TJvmType> analysis)
+    public static MethodLayout<TJvmType> Create(MethodAnalysis<TJvmType> analysis, LayoutBuffers buffers)
     {
         var code = analysis.Code;
-        if (code.ExceptionTable.Length == 0)
-            return new(analysis, [new(LayoutItemKind.Instructions, 0, code.Count)], TryBlockTree.Empty, removedReleases: null);
-
         var states = analysis.States;
-        var branches = TryBlocks.FindBranches(code, states);
-        var faultHandlers = FaultHandlers.FindCandidates(code, states, branches);
+        var blocks = TryBlockTree.Empty;
+        LayoutItem[]? items = [new(LayoutItemKind.Instructions, 0, code.Count)];
+        bool[] removedReleases = [];
 
-        // which handlers are suitable depends on the try blocks, and where those end depends on the handlers
-        var blocks = TryBlocks.Create(code, states, branches, faultHandlers);
-        for (var i = 0; FaultHandlers.RemoveUnsuitable(faultHandlers, code, states, analysis.LoadCounts, branches, blocks); i++)
+        if (code.ExceptionTable.Length > 0)
         {
-            if (i == MaxRounds)
+            var branches = TryBlocks.FindBranches(code, states, buffers.Branches);
+            var faultHandlers = buffers.FaultHandlers;
+            FaultHandlers.FindCandidates(code, states, branches, faultHandlers);
+
+            // which handlers are suitable depends on the try blocks, and where those end depends on the handlers
+            var rounds = 0;
+            do
+            {
+                if (rounds++ > MaxRounds)
+                    faultHandlers.Clear();
+
+                blocks = TryBlocks.Create(code, states, branches, faultHandlers, buffers);
+            }
+            while (FaultHandlers.RemoveUnsuitable(faultHandlers, code, states, analysis.LoadCounts, branches, blocks));
+
+            var synchronizedBlocks = SynchronizedBlocks.Find(code, states, blocks, faultHandlers, out removedReleases);
+            items = LayoutItems.TryCreate(code, states, blocks, faultHandlers, synchronizedBlocks, buffers.Items);
+            if (items == null)
+            {
+                // without fault handlers every instruction is only written once
                 faultHandlers.Clear();
-
-            blocks = TryBlocks.Create(code, states, branches, faultHandlers);
+                removedReleases = [];
+                blocks = TryBlocks.Create(code, states, branches, faultHandlers, buffers);
+                items = LayoutItems.TryCreate(code, states, blocks, faultHandlers, synchronizedBlocks: [], buffers.Items)!;
+            }
         }
 
-        var removedReleases = new HashSet<int>();
-        if (LayoutItems.TryCreate(code, states, blocks, faultHandlers, removedReleases) is not { } items)
-        {
-            // without fault handlers every instruction is only written once
-            faultHandlers.Clear();
-            removedReleases.Clear();
-            blocks = TryBlocks.Create(code, states, branches, faultHandlers);
-            items = LayoutItems.TryCreate(code, states, blocks, faultHandlers, removedReleases)!;
-        }
-
-        return new(analysis, items, blocks, removedReleases);
+        var requiresEmptyStack = EvaluationStack.FindEmptyMergePoints(code, states, analysis.MergePoints, blocks);
+        return new(analysis, items, blocks, removedReleases, requiresEmptyStack);
     }
 
     /// <summary>
@@ -110,13 +120,13 @@ sealed class MethodLayout<TJvmType>
     /// </summary>
     /// <param name="index"></param>
     /// <returns></returns>
-    public bool IsRemovedRelease(int index) => _removedReleases != null && _removedReleases.Contains(index);
+    public bool IsRemovedRelease(int index) => _removedReleases.Length != 0 && _removedReleases[index];
 
     /// <summary>
     /// Gets whether the evaluation stack has to be empty at a merge point, so that the values of the operand stack get there in CIL variables.
     /// </summary>
     /// <param name="mergePoint">The number of the merge point.</param>
     /// <returns></returns>
-    public bool PassesStackInVariables(int mergePoint) => _passesStackInVariables.Length != 0 && _passesStackInVariables[mergePoint];
+    public bool RequiresEmptyStack(int mergePoint) => _requiresEmptyStack.Length != 0 && _requiresEmptyStack[mergePoint];
 
 }

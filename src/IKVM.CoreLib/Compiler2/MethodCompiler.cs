@@ -57,6 +57,7 @@ sealed class MethodCompiler<TContext, TCilGenerator, TJvmClassMethod, TJvmType, 
     readonly TContext _context;
     readonly BytecodeDecoder<TContext, TJvmClassMethod> _decoder;
     readonly MethodAnalyzer<TContext, TJvmClassMethod, TJvmType, TJvmField, TJvmMethod> _analyzer;
+    readonly LayoutBuffers _layoutBuffers = new();
     readonly MethodWriter<TContext, TCilGenerator, TJvmClassMethod, TJvmType, TJvmField, TJvmMethod, TClrType, TClrField, TClrMethod, TLabel, TLocal> _writer;
 
     /// <summary>
@@ -105,7 +106,7 @@ sealed class MethodCompiler<TContext, TCilGenerator, TJvmClassMethod, TJvmType, 
             events.AnalyzeStop();
 
             events.LayoutStart();
-            layout = MethodLayout<TJvmType>.Create(analysis);
+            layout = MethodLayout<TJvmType>.Create(analysis, _layoutBuffers);
             events.LayoutStop();
         }
         catch (MalformedAttributeException e)
@@ -140,6 +141,7 @@ sealed class MethodCompiler<TContext, TCilGenerator, TJvmClassMethod, TJvmType, 
     {
         _decoder.Dispose();
         _analyzer.Dispose();
+        _layoutBuffers.Dispose();
         _writer.Dispose();
     }
 

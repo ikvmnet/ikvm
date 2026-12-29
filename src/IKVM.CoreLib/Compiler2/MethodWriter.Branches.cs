@@ -147,7 +147,7 @@ partial class MethodWriter<TContext, TCilGenerator, TJvmClassMethod, TJvmType, T
         if (_layout.Blocks.LeavesTryBlock(source, target))
             return false;
 
-        return !_layout.PassesStackInVariables(_analysis[target].MergePoint) || CountOnEvaluationStack(_analysis.GetOutgoingStack(source)) == 0;
+        return !_layout.RequiresEmptyStack(_analysis[target].MergePoint) || CountOnEvaluationStack(_analysis.GetOutgoingStack(source)) == 0;
     }
 
     /// <summary>

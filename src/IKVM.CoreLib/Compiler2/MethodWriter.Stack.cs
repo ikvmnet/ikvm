@@ -155,7 +155,7 @@ partial class MethodWriter<TContext, TCilGenerator, TJvmClassMethod, TJvmType, T
     /// <param name="stack"></param>
     void StoreStackFor(in MergePoint mergePoint, OperandStack<TJvmType> stack)
     {
-        if (!_layout.PassesStackInVariables(mergePoint.Number))
+        if (!_layout.RequiresEmptyStack(mergePoint.Number))
             return;
 
         var index = mergePoint.StackCount;
@@ -176,7 +176,7 @@ partial class MethodWriter<TContext, TCilGenerator, TJvmClassMethod, TJvmType, T
     /// <param name="mergePoint"></param>
     void LoadStackAt(in MergePoint mergePoint)
     {
-        if (!_layout.PassesStackInVariables(mergePoint.Number) || IsStackValueDropped(mergePoint.InstructionIndex))
+        if (!_layout.RequiresEmptyStack(mergePoint.Number) || IsStackValueDropped(mergePoint.InstructionIndex))
             return;
 
         var values = _analysis.GetStack(mergePoint);
@@ -193,7 +193,7 @@ partial class MethodWriter<TContext, TCilGenerator, TJvmClassMethod, TJvmType, T
     bool IsStackValueDropped(int index)
     {
         ref readonly var mergePoint = ref _analysis.GetMergePoint(index);
-        if (mergePoint.StackCount != 1 || !_layout.PassesStackInVariables(mergePoint.Number))
+        if (mergePoint.StackCount != 1 || !_layout.RequiresEmptyStack(mergePoint.Number))
             return false;
 
         return _code[index].OpCode switch
