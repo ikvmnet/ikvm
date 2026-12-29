@@ -193,14 +193,8 @@ internal interface IJvmCompilerSystem<TCompilingClass, TJvmVerifierSystem, TJvmL
     bool IsInterfaceOrInterfaceArray(TJvmType type);
 
     /// <summary>
-    /// Gets whether the type is a ghost interface: an interface that a .NET type has for Java, although it doesn't implement it in .NET.
-    /// 'java.lang.CharSequence' is one, because Java's String is System.String.
+    /// Gets whether the type is a ghost interface, which is compiled to a value type.
     /// </summary>
-    /// <remarks>
-    /// .NET can't pass a System.String where such an interface is expected. So the interface is compiled to a value type with one field for the
-    /// object (<see cref="GetGhostRefField"/>). Fields, parameters and results have this value type, the operand stack and arrays hold the plain
-    /// object.
-    /// </remarks>
     bool IsGhost(TJvmType type);
 
     /// <summary>
@@ -219,8 +213,8 @@ internal interface IJvmCompilerSystem<TCompilingClass, TJvmVerifierSystem, TJvmL
     int GetArrayRank(TJvmType type);
 
     /// <summary>
-    /// Gets the element type of an array type, which the JVM specification calls its component type. The type of null is its own element type:
-    /// the compiler asks for it where code indexes an array that is null.
+    /// Gets the element type of an array type. The type of null is its own element type: the compiler asks for it where code
+    /// indexes an array that is null.
     /// </summary>
     TJvmType GetElementType(TJvmType type);
 

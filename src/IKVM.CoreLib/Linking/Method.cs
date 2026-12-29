@@ -338,7 +338,7 @@ namespace IKVM.CoreLib.Linking
         {
             get
             {
-                code.ReadUnreadInstructions(ClassFile);
+                code.EnsureInstructions(ClassFile);
                 return ref code;
             }
         }
@@ -354,13 +354,13 @@ namespace IKVM.CoreLib.Linking
 
         internal Instruction[] Instructions
         {
-            get => CodeWithInstructions._instructions;
+            get => code._instructions ?? CodeWithInstructions._instructions;
             set => CodeWithInstructions._instructions = value;
         }
 
         internal ExceptionTableEntry[] ExceptionTable
         {
-            get => CodeWithInstructions._exceptionTable;
+            get => code._exceptionTable ?? CodeWithInstructions._exceptionTable;
             set => CodeWithInstructions._exceptionTable = value;
         }
 

@@ -620,7 +620,7 @@ namespace IKVM.CoreLib.Verification
                                                 // are now initialized
                                                 if (type.IsUninitializedThis)
                                                 {
-                                                    if (s.GetLocalTypeEx(0) == type)
+                                                    if (s.GetLocalTypeEx(0).IsUninitializedThis)
                                                         s.SetLocalType(0, _thisType);
 
                                                     s.MarkInitialized(type, VerificationType<TJvmType>.Reference(_type));

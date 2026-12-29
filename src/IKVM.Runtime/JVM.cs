@@ -29,7 +29,8 @@ namespace IKVM.Runtime
 
         /// <summary>
         /// Whether the second compiler, <c>IKVM.CoreLib.Compiler2.MethodCompiler</c>, compiles the classes that are defined from now on.
-        /// It is still being tried out, so it is off by default. <c>IKVM_COMPILER2=true</c> in the environment turns it on.
+        /// It is still being tried out, so it is off by default. <c>IKVM_COMPILER2=true</c> in the environment turns it on for the runtime. ikvmc has the
+        /// option -compiler2 for that.
         /// </summary>
         internal static bool UseCompiler2 = string.Equals(SafeGetEnvironmentVariable("IKVM_COMPILER2"), "true", StringComparison.OrdinalIgnoreCase);
 #endif

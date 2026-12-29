@@ -16,12 +16,12 @@ partial class Method<TJvmLinkerSystem, TJvmType, TJvmMember, TJvmField, TJvmMeth
     /// <summary>
     /// Gets the bytes of the instructions. There are none if the method has no code.
     /// </summary>
-    internal ReadOnlySpan<byte> CodeBytes => code._attribute is { } attribute ? GetMemory(attribute.Code).Span : default;
+    internal ReadOnlySpan<byte> CodeBytes => code._codeAttribute is { } attribute ? GetMemory(attribute.Code).Span : default;
 
     /// <summary>
     /// Gets the exception table with its bytecode offsets.
     /// </summary>
-    internal ExceptionHandlerTable ExceptionHandlers => code._attribute is { } attribute ? attribute.ExceptionTable : ExceptionHandlerTable.Empty;
+    internal ExceptionHandlerTable ExceptionHandlers => code._codeAttribute is { } attribute ? attribute.ExceptionTable : ExceptionHandlerTable.Empty;
 
     /// <summary>
     /// Gets the content of the StackMapTable attribute, or <c>null</c> if there is none. Older class files have none that means anything.
@@ -31,7 +31,7 @@ partial class Method<TJvmLinkerSystem, TJvmType, TJvmMember, TJvmField, TJvmMeth
     {
         get
         {
-            if (ClassFile.Version < ClassFormatVersion.Java6 || code._attribute is not { } attribute)
+            if (ClassFile.Version < ClassFormatVersion.Java6 || code._codeAttribute is not { } attribute)
                 return null;
 
             ReadOnlyMemory<byte>? found = null;

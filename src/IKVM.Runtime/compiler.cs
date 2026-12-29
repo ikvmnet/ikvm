@@ -1264,7 +1264,7 @@ namespace IKVM.Runtime
                                     var stackfix = new bool[ma.GetStackHeight(i) - (argcount + 1)];
                                     for (int j = 0; j < stackfix.Length; j++)
                                     {
-                                        if (ma.GetRawStackType(i, argcount + 1 + j) == type)
+                                        if (ma.IsSame(ma.GetRawStackType(i, argcount + 1 + j), type))
                                         {
                                             stackfix[j] = true;
                                             if (trivcount == j)
@@ -1282,7 +1282,7 @@ namespace IKVM.Runtime
                                     }
 
                                     for (int j = 0; !nontrivial && j < m.MaxLocals; j++)
-                                        if (ma.GetLocalType(i, j) == type)
+                                        if (ma.IsSame(ma.GetLocalType(i, j), type))
                                             nontrivial = true;
 
                                     if (!system.IsUnloadable(thisType) && system.IsSubTypeOf(thisType, system.TypeOfJavaLangThrowable))

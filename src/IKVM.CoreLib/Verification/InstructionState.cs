@@ -317,7 +317,7 @@ namespace IKVM.CoreLib.Verification
         /// <param name="type1"></param>
         /// <param name="type2"></param>
         /// <returns></returns>
-        static bool IsSame(TJvmVerifierSystem typeSystem, in VerificationType<TJvmType> type1, in VerificationType<TJvmType> type2)
+        internal static bool IsSame(TJvmVerifierSystem typeSystem, in VerificationType<TJvmType> type1, in VerificationType<TJvmType> type2)
         {
             return type1.Kind == type2.Kind && type1.Flags == type2.Flags && type1.Index == type2.Index && typeSystem.IsSameType(type1.Type, type2.Type);
         }
@@ -422,7 +422,7 @@ namespace IKVM.CoreLib.Verification
 
         internal void GetLocalFloat(int index)
         {
-            if (GetLocalType(index) != VerificationType<TJvmType>.Float)
+            if (GetLocalType(index).IsFloat == false)
                 throw new VerifyException("incorrect local type, not float");
         }
 
@@ -433,7 +433,7 @@ namespace IKVM.CoreLib.Verification
 
         internal void GetLocalDouble(int index)
         {
-            if (GetLocalType(index) != VerificationType<TJvmType>.Double)
+            if (GetLocalType(index).IsDouble == false)
                 throw new VerifyException("incorrect local type, not double");
         }
 
@@ -748,7 +748,7 @@ namespace IKVM.CoreLib.Verification
             if (typeSystem.IsPrimitive(baseType))
             {
                 // a float or double of extended precision is accepted where a plain one is expected
-                if (type.WithoutFlags() == GetVerificationType(typeSystem, baseType))
+                if (IsSame(typeSystem, type.WithoutFlags(), GetVerificationType(typeSystem, baseType)))
                     return type;
             }
             else if (type.IsPrimitive == false)

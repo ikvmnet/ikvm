@@ -39,7 +39,8 @@ namespace IKVM.CoreLib.Linking
         StaticImport = 32,
 
         /// <summary>
-        /// Whether the methods are compiled by the second compiler, <c>IKVM.CoreLib.Compiler2.MethodCompiler</c>.
+        /// Whether the second compiler, <c>IKVM.CoreLib.Compiler2.MethodCompiler</c>, compiles the methods. It reads their code itself. So the Code
+        /// attributes are kept as they are in the class file, and the instructions of <c>Method</c> are only read when something else asks for them.
         /// </summary>
         Compiler2 = 64,
 

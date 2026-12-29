@@ -192,7 +192,7 @@ internal interface IJvmVerifierSystem<TJvmType>
     int GetArrayRank(TJvmType type);
 
     /// <summary>
-    /// Gets the element type of an array type, which the JVM specification calls its component type.
+    /// Gets the element type of an array type.
     /// </summary>
     /// <param name="type"></param>
     /// <returns></returns>

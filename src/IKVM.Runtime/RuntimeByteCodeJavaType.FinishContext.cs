@@ -32,7 +32,6 @@ using IKVM.CoreLib.Runtime;
 using IKVM.ByteCode.Decoding;
 using IKVM.CoreLib.Compiler;
 using IKVM.CoreLib.Compiler2;
-using IKVM.CoreLib.Diagnostics;
 using IKVM.CoreLib.Linking;
 using IKVM.Runtime.Compiler2;
 
@@ -102,9 +101,6 @@ namespace IKVM.Runtime
                 this.wrapper = wrapper;
                 this.typeBuilder = typeBuilder;
             }
-
-            /// <inheritdoc />
-            public IDiagnosticHandler Diagnostics => wrapper.ClassLoader.Diagnostics;
 
             /// <summary>
             /// Gets the <see cref="RuntimeContext"/> under which this instance is allocated.
@@ -2331,7 +2327,7 @@ namespace IKVM.Runtime
                 var fb = tb.DefineField("value", typeofIndyCallSite, FieldAttributes.Static | FieldAttributes.Assembly);
                 var initializer = ReflectUtil.DefineTypeInitializer(tb);
                 var mb = tb.DefineMethod("BootstrapStub", MethodAttributes.Static | MethodAttributes.PrivateScope, returnType.TypeAsSignatureType, args);
-                return new(fb, methodGetTarget, methodCreateBootStrap, mb, args.Length, CreateMethodEmitter(mb), context.CodeEmitterFactory.Create(initializer));
+                return new(fb, methodGetTarget, methodCreateBootStrap, mb, args.Length, CreateMethodEmitter(mb), CreateMethodEmitter(initializer));
             }
 
             /// <inheritdoc />

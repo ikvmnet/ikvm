@@ -432,7 +432,10 @@ namespace IKVM.CoreLib.Linking
         /// Initializes a new instance.
         /// </summary>
         /// <param name="typeSystem"></param>
-        /// <param name="decoder">The class file to read. It is not kept, so it can be disposed of afterwards.</param>
+        /// <param name="decoder">
+        /// The class file to read. It can be disposed of afterwards. With <see cref="ClassFileParseOptions.Compiler2"/> the methods still refer to
+        /// its bytes, so these must not change until the class has been compiled.
+        /// </param>
         /// <param name="inputClassName"></param>
         /// <param name="options"></param>
         /// <param name="constantPoolPatches"></param>

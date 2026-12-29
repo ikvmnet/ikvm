@@ -883,7 +883,7 @@ namespace IKVM.Runtime
                                             if (exceptions[k].StartIndex <= j && j < exceptions[k].EndIndex)
                                                 goto not_fault_block;
 
-                                        if (codeInfo.GetRawStackType(j, 0).IsFaultBlockException && codeInfo.GetRawStackType(j, 0) != codeInfo.GetRawStackType(exceptions[i].HandlerIndex, 0))
+                                        if (codeInfo.GetRawStackType(j, 0).IsFaultBlockException && !codeInfo.IsSame(codeInfo.GetRawStackType(j, 0), codeInfo.GetRawStackType(exceptions[i].HandlerIndex, 0)))
                                             goto not_fault_block;
 
                                         break;

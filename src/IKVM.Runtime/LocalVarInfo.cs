@@ -152,7 +152,7 @@ namespace IKVM.Runtime
 
                         // if the two locals are the same, we merge them, this is a small
                         // optimization, it should *not* be required for correctness.
-                        if (v1.local == v2.local && v1.type == v2.type)
+                        if (v1.local == v2.local && ma.IsSame(v1.type, v2.type))
                         {
                             v1.isArg |= v2.isArg;
                             (forwarders ??= new Dictionary<LocalVar<TJvmType>, LocalVar<TJvmType>>()).Add(v2, v1);
@@ -637,7 +637,7 @@ namespace IKVM.Runtime
                                 // after we've invoked the constructor, the uninitialized references are now initialized
                                 if (type.IsUninitialized)
                                     for (int j = 0; j < maxLocals; j++)
-                                        if (codeInfo.GetLocalType(i, j) == type)
+                                        if (codeInfo.IsSame(codeInfo.GetLocalType(i, j), type))
                                             curr.Store(i, j);
                             }
                         }

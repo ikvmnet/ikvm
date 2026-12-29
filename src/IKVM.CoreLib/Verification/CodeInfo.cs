@@ -102,6 +102,14 @@ namespace IKVM.CoreLib.Verification
         }
 
         /// <summary>
+        /// Gets whether two verification types are the same, with the same annotations.
+        /// </summary>
+        /// <param name="type1"></param>
+        /// <param name="type2"></param>
+        /// <returns></returns>
+        internal bool IsSame(in VerificationType<TJvmType> type1, in VerificationType<TJvmType> type2) => InstructionState<TJvmVerifierSystem, TJvmType>.IsSame(_typeSystem, type1, type2);
+
+        /// <summary>
         /// Returns the type that values of both of the given types can be merged to, or top if there is none.
         /// </summary>
         /// <param name="type1"></param>

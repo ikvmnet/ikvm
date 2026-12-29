@@ -1,6 +1,7 @@
 ﻿using System;
 using System.Buffers;
 using System.IO;
+using System.Linq;
 using System.Runtime.CompilerServices;
 
 using FluentAssertions;
@@ -116,6 +117,59 @@ namespace IKVM.CoreLib.Tests.Linking
                 instruction.Arg1.Should().Be(0);
                 instruction.Arg2.Should().Be(0);
             }
+        }
+
+        /// <summary>
+        /// Reads the only method of a class.
+        /// </summary>
+        /// <param name="code">The bytes of its instructions.</param>
+        /// <param name="options"></param>
+        /// <returns></returns>
+        static Method<TestJvmTypeSystem, TestJavaType, TestJavaMember, TestJavaField, TestJavaMethod> ReadMethod(byte[] code, ClassFileParseOptions options)
+        {
+            var builder = new ClassFileBuilder(49, AccessFlag.Public, "InstructionTest", "java/lang/Object");
+            var codeBytes = new BlobBuilder();
+            codeBytes.WriteBytes(code);
+            var attributes = new AttributeTableBuilder(builder.Constants);
+            attributes.Code(1, 1, codeBytes, e => { }, null);
+            builder.AddMethod(AccessFlag.Public | AccessFlag.Static, "m", "(I)I", attributes);
+            var buffer = new BlobBuilder();
+            builder.Serialize(buffer);
+
+            using var decoder = IKVM.ByteCode.Decoding.ClassFile.Read(buffer.ToArray());
+            return new ClassFile(new TestJvmTypeSystem(false), decoder, "InstructionTest", options, []).Methods[0];
+        }
+
+        /// <summary>
+        /// With the second compiler the instructions are only read when something asks for them, but they are the same.
+        /// </summary>
+        [TestMethod]
+        public void InstructionsAreTheSameIfTheyAreReadLater()
+        {
+            byte[] code = [(byte)OpCode.Iload0, (byte)OpCode.Ifeq, 0, 5, (byte)OpCode.Iconst1, (byte)OpCode.Ireturn, (byte)OpCode.Iconst2, (byte)OpCode.Ireturn];
+            var readAtOnce = ReadMethod(code, ClassFileParseOptions.None);
+            var readLater = ReadMethod(code, ClassFileParseOptions.Compiler2);
+
+            readLater.Instructions.Select(i => (i.PC, i.NormalizedOpCode, i.Arg1)).Should().Equal(readAtOnce.Instructions.Select(i => (i.PC, i.NormalizedOpCode, i.Arg1)));
+            readLater.ExceptionTable.Should().BeEmpty();
+            readLater.VerifyError.Should().BeNull();
+            readLater.CodeBytes.ToArray().Should().Equal(code);
+        }
+
+        /// <summary>
+        /// A branch out of the code makes the whole class file malformed. With the second compiler only the method is wrong, because nobody has read its
+        /// instructions until something asks for them.
+        /// </summary>
+        [TestMethod]
+        public void BranchOutOfTheCode()
+        {
+            byte[] code = [(byte)OpCode.Goto, 0x10, 0];
+            FluentActions.Invoking(() => ReadMethod(code, ClassFileParseOptions.None)).Should().Throw<ClassFormatException>();
+
+            var method = ReadMethod(code, ClassFileParseOptions.Compiler2);
+            method.VerifyError.Should().NotBeNull();
+            method.Instructions.Should().BeEmpty();
+            method.ExceptionTable.Should().BeEmpty();
         }
 
         /// <summary>

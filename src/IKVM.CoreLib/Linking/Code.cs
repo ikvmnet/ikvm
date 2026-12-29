@@ -51,9 +51,9 @@ namespace IKVM.CoreLib.Linking
 
         /// <summary>
         /// The attribute as it is in the class file. It is only kept with <see cref="ClassFileParseOptions.Compiler2"/>. Then the instructions and
-        /// the exception table are only read when something asks for them.
+        /// the exception table are only read when something asks for them, so the bytes of the class file must not change before that.
         /// </summary>
-        internal CodeAttribute? _attribute;
+        internal CodeAttribute? _codeAttribute;
 
         /// <summary>
         /// Populates the <see cref="Code"/> structure from the given <see cref="CodeAttribute"/>.
@@ -90,7 +90,7 @@ namespace IKVM.CoreLib.Linking
 
                 // the second compiler reads the instructions itself, so only a few methods need them here
                 if ((classFile.Options & ClassFileParseOptions.Compiler2) != 0)
-                    _attribute = attribute;
+                    _codeAttribute = attribute;
                 else
                     ReadInstructions(classFile, attribute);
 
@@ -170,9 +170,9 @@ namespace IKVM.CoreLib.Linking
         /// Reads the instructions and the exception table, if that hasn't happened yet.
         /// </summary>
         /// <param name="classFile"></param>
-        internal void ReadUnreadInstructions(ClassFile<TJvmLinkerSystem, TJvmType, TJvmMember, TJvmField, TJvmMethod> classFile)
+        internal void EnsureInstructions(ClassFile<TJvmLinkerSystem, TJvmType, TJvmMember, TJvmField, TJvmMethod> classFile)
         {
-            if (_instructions != null || _attribute is not { } attribute)
+            if (_instructions != null || _codeAttribute is not { } attribute)
                 return;
 
             try

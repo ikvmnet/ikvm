@@ -24,6 +24,7 @@
 using System;
 using System.Collections.Generic;
 using System.Diagnostics;
+using System.Threading;
 
 using IKVM.Attributes;
 using IKVM.CoreLib.CodeAnalysis;
@@ -1072,8 +1073,11 @@ namespace IKVM.Runtime
         {
             Debug.Assert(rank != 0);
 
-            var type = arrayType ?? System.Threading.Interlocked.CompareExchange(ref arrayType, FindArrayType(), null) ?? arrayType;
-            return rank == 1 ? type : type.MakeArrayType(rank - 1);
+            // if several threads get here, the type of the first one stays
+            if (arrayType == null)
+                Interlocked.CompareExchange(ref arrayType, FindArrayType(), null);
+
+            return rank == 1 ? arrayType : arrayType.MakeArrayType(rank - 1);
         }
 
         /// <summary>
