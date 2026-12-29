@@ -99,7 +99,7 @@ class CodeEmitter : CodeEmitter<Type, FieldInfo, MethodBase>
     /// This is the operator of the library, not <see cref="object.Equals(object)"/>, for which a type builder of
     /// System.Reflection is also equal to the type it created.
     /// </remarks>
-    public override bool IsSameType(Type first, Type second) => first == second;
+    internal override bool IsSameType(Type a, Type b) => a == b;
 
     /// <inheritdoc />
     public override CodeEmitterLabel DefineLabel() => new(_il.DefineLabel());

@@ -69,10 +69,10 @@ partial class MethodWriter<TContext, TCilGenerator, TJvmClassMethod, TJvmType, T
         for (var i = index + 1; i < _rangeEnd && _analysis[i].MergePointNumber == MergePoint.None; i++)
         {
             ref readonly var next = ref _code[i];
-            if (next.OpCode == OpCode.InvokeSpecial && NamesConstructor(next.ConstantIndex))
+            if (InvokesConstructor(next))
             {
                 // without a constructor that can be called, only an error is written there
-                return _types.IsSame(GetReceiver(i).Type, _types.GetUninitialized(index)) && FindMethodError(next, _context.GetMethod(next.ConstantIndex)) == null;
+                return _types.IsSame(GetReceiver(i).Type, _types.GetUninitialized(index)) && FindMethodError(next, _context.GetMethod(next.ConstantIndex), out _) == null;
             }
 
             var isVisibleStore = isInTryBlock && (next.StoresLocal || next.OpCode == OpCode.Iinc);
@@ -142,7 +142,7 @@ partial class MethodWriter<TContext, TCilGenerator, TJvmClassMethod, TJvmType, T
     /// <param name="index"></param>
     void StoreInitializedThis(int index)
     {
-        if (NamesConstructor(_code[index].ConstantIndex))
+        if (InvokesConstructor(_code[index]))
             StoreInitializedObject(index, isThis: true);
     }
 

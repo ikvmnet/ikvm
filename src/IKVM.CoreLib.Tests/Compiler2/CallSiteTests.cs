@@ -241,6 +241,19 @@ public class CallSiteTests : CompilerTestBase
     }
 
     /// <summary>
+    /// The bootstrap method handle is one for a field, which has no parameters. The call site throws an exception.
+    /// </summary>
+    [TestMethod]
+    public void BootstrapMethodHandleForField()
+    {
+        Version = ClassFormatVersion.Java8;
+        var method = Compile("()V", code => code.InvokeDynamic(CallSite("run", "()V", Constants.GetOrAddMethodHandle(MethodHandleKind.GetStatic, Field("Box", "volatileA", "I"))), 0, 0).Return());
+
+        method.Error.Should().BeNull();
+        method.Stubs["bootstrap2"].Should().Contain("ldstr \"java.lang.invoke.WrongMethodTypeException\"");
+    }
+
+    /// <summary>
     /// The JVM allows 255 arguments in a call. Three come from the JVM, and the method handle counts as well, so 251 constants are left.
     /// </summary>
     [TestMethod]

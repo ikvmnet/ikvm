@@ -7,7 +7,9 @@ namespace IKVM.CoreLib.Compiler2;
 
 /// <remarks>
 /// <para>
-/// Returns.
+/// Returns. If a call is the last thing that a method executes, the JIT can remove the method from stack traces: by a tail call, or by inlining it into
+/// its callers. Java's stack traces have to contain it. So most of this file finds out whether a call stands directly before a return, and
+/// <see cref="EmitReturn"/> prevents both.
 /// </para>
 /// </remarks>
 partial class MethodWriter<TContext, TCilGenerator, TJvmClassMethod, TJvmType, TJvmField, TJvmMethod, TClrType, TClrField, TClrMethod, TLabel, TLocal>

@@ -22,6 +22,21 @@ partial class MethodWriter<TContext, TCilGenerator, TJvmClassMethod, TJvmType, T
     const int FixedBootstrapArgumentCount = 3;
 
     /// <summary>
+    /// The number of the argument that gets the lookup object.
+    /// </summary>
+    const int LookupArgument = 0;
+
+    /// <summary>
+    /// The number of the argument that gets the name in the constant for the call site.
+    /// </summary>
+    const int NameArgument = 1;
+
+    /// <summary>
+    /// The number of the argument that gets the type of the call site.
+    /// </summary>
+    const int TypeArgument = 2;
+
+    /// <summary>
     /// The call sites of the method that is being written, by the index of their instruction. All copies of a fault handler share those of its
     /// instructions, so that the bootstrap method is only called once (JVMS 6.5).
     /// </summary>
@@ -176,34 +191,34 @@ partial class MethodWriter<TContext, TCilGenerator, TJvmClassMethod, TJvmType, T
         var method = canBeCalled ? _context.GetMethod(reference) : null;
 
         // if there is something wrong with the method handle, loading it throws the right error
-        if (method is not { } target || HasUnloadableType(target))
+        if (method == null || HasUnloadableType(method.Value))
         {
             EmitMethodHandle(il, methodHandle);
             il.Emit(ILOpCode.Pop);
         }
 
         // a method that can't be found now is called through a stub, for which its descriptor is enough
-        if (!canBeCalled || !TryEmitBootstrapArguments(il, constantIndex, argumentCount, method, [.. method is { } found ? GetParameterTypes(found) : GetParameterTypes(reference)]))
+        if (!canBeCalled || !TryEmitBootstrapArguments(il, constantIndex, argumentCount, method, [.. method == null ? GetParameterTypes(reference) : GetParameterTypes(method.Value)]))
         {
             EmitThrow(il, "java.lang.invoke.WrongMethodTypeException");
             return false;
         }
 
-        if (method is not { } bootstrapMethod)
+        if (method == null)
             il.Emit(ILOpCode.Call, GetMethodStub(reference, kind, usesHostRights: false));
         else if (kind == MethodHandleKind.NewInvokeSpecial)
-            _context.EmitNewobj(bootstrapMethod, il);
+            _context.EmitNewobj(method.Value, il);
         else
-            _context.EmitCall(bootstrapMethod, il);
+            _context.EmitCall(method.Value, il);
 
         if (kind != MethodHandleKind.NewInvokeSpecial)
-            EmitBootstrapResult(il, method is { } called ? _context.GetReturnType(called) : _context.GetReturnType(reference));
+            EmitBootstrapResult(il, method == null ? _context.GetReturnType(reference) : _context.GetReturnType(method.Value));
 
         return true;
     }
 
     /// <summary>
-    /// Writes what makes an object of the result of a bootstrap method. If the result is none, it becomes null, because it can't be a call site.
+    /// Writes the conversion of the result of a bootstrap method to an object. A number becomes null, because it can't be a call site.
     /// </summary>
     /// <param name="il"></param>
     /// <param name="returnType"></param>
@@ -334,17 +349,17 @@ partial class MethodWriter<TContext, TCilGenerator, TJvmClassMethod, TJvmType, T
         switch (index)
         {
             // the lookup object has the access rights of the current class
-            case 0:
+            case LookupArgument:
                 var lookup = GetLibraryMethod("java.lang.invoke.MethodHandles", "lookup", "()Ljava.lang.invoke.MethodHandles$Lookup;");
                 _context.EmitCallerID(il, _isLambdaForm);
                 _context.EmitCall(lookup, il);
                 return _context.GetReturnType(lookup);
 
-            case 1:
+            case NameArgument:
                 il.EmitLdstr(_context.GetConstantName(constantIndex));
                 return _context.TypeOfJavaLangString;
 
-            case 2:
+            case TypeArgument:
                 EmitCallSiteType(il, constantIndex);
                 return _context.TypeOfJavaLangInvokeMethodType;
 
@@ -450,6 +465,7 @@ partial class MethodWriter<TContext, TCilGenerator, TJvmClassMethod, TJvmType, T
         ConstantKind.String => _context.IsLiveObject(constantIndex) ? _context.TypeOfJavaLangObject : _context.TypeOfJavaLangString,
         ConstantKind.MethodHandle => _context.TypeOfJavaLangInvokeMethodHandle,
         ConstantKind.MethodType => _context.TypeOfJavaLangInvokeMethodType,
+        ConstantKind.Dynamic => _context.GetFieldType(constantIndex),
         _ => throw new InvalidOperationException(),
     };
 

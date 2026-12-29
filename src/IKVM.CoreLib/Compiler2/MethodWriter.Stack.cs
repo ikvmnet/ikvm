@@ -192,18 +192,16 @@ partial class MethodWriter<TContext, TCilGenerator, TJvmClassMethod, TJvmType, T
     /// <returns></returns>
     bool IsStackValueDropped(int index)
     {
+        var opCode = _code[index].OpCode;
+        if (opCode is not (OpCode.Pop or OpCode.Astore))
+            return false;
+
         ref readonly var mergePoint = ref _analysis.GetMergePoint(index);
         if (mergePoint.StackCount != 1 || !_layout.RequiresEmptyStack(mergePoint.Number))
             return false;
 
-        return _code[index].OpCode switch
-        {
-            OpCode.Pop => true,
-
-            // null can replace an object in the variable
-            OpCode.Astore => _analysis.GetStackValues(mergePoint)[0].Type.Kind != JvmTypeKind.Null && _analysis.GetLoadCount(_analysis[index].Variable) == 0,
-            _ => false,
-        };
+        // null can replace an object in the variable
+        return opCode == OpCode.Pop || _analysis.GetStackValues(mergePoint)[0].Type.Kind != JvmTypeKind.Null && _analysis.GetLoadCount(_analysis[index].Variable) == 0;
     }
 
     /// <summary>

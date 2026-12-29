@@ -178,7 +178,7 @@ partial class MethodWriter<TContext, TCilGenerator, TJvmClassMethod, TJvmType, T
         // the opposite condition skips what has to be done before the branch
         var next = _il.DefineLabel();
         EmitBranch(condition.Negated, next);
-        Branch(source, target);
+        BranchTo(source, target);
         _il.MarkLabel(next);
     }
 
@@ -188,7 +188,7 @@ partial class MethodWriter<TContext, TCilGenerator, TJvmClassMethod, TJvmType, T
     /// <param name="source">The instruction that branches.</param>
     /// <param name="target"></param>
     /// <param name="canFallThrough">Whether the code may fall through to the target if that comes next. It can't if more is written for the instruction.</param>
-    void Branch(int source, int target, bool canFallThrough = true)
+    void BranchTo(int source, int target, bool canFallThrough = true)
     {
         if (target <= source)
             KeepThisAlive(source);
@@ -244,7 +244,7 @@ partial class MethodWriter<TContext, TCilGenerator, TJvmClassMethod, TJvmType, T
     #region Conditions
 
     /// <summary>
-    /// Writes what only pops the operands of a condition.
+    /// Writes the instructions that drop the operands of a condition.
     /// </summary>
     /// <param name="condition"></param>
     void EmitPopOperands(BranchCondition condition)

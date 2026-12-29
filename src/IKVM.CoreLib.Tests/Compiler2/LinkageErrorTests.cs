@@ -33,7 +33,7 @@ public class LinkageErrorTests : CompilerTestBase
         });
 
         method.Error.Should().BeNull();
-        method.Warnings.Should().Equal($"Emitted{error}: {message}");
+        method.Warnings.Should().Equal($"{error}: {message}");
         method.Invoking(m => m.CreateDelegate<Action>()()).Should().Throw<JavaError>().WithMessage($"java.lang.{error}: {message}");
     }
 
@@ -144,12 +144,12 @@ public class LinkageErrorTests : CompilerTestBase
     }
 
     /// <summary>
-    /// invokeinterface can't call a private method of an interface.
+    /// Only the interface itself can call its private method.
     /// </summary>
     [TestMethod]
     public void PrivateMethodOfInterface()
     {
-        CheckLinkageError("IncompatibleClassChangeError", "private interface method requires invokespecial, not invokeinterface: method Named.secret()V", code => code.AconstNull().InvokeInterface(InterfaceMethod("Named", "secret", "()V"), 1, 0));
+        CheckLinkageError("IllegalAccessError", "tried to access method Named.secret()V from class Subject", code => code.AconstNull().InvokeInterface(InterfaceMethod("Named", "secret", "()V"), 1, 0));
     }
 
     /// <summary>
@@ -255,7 +255,7 @@ public class LinkageErrorTests : CompilerTestBase
         Version = ClassFormatVersion.Java8;
         var method = Compile("()V", code => code.Ldc(Constants.GetOrAddMethodHandle(MethodHandleKind.InvokeVirtual, Method("other/Base", "hide", "()V"))).Pop().Return());
 
-        method.Warnings.Should().Equal("EmittedIllegalAccessError: member is private: other.Base.hide/()void/InvokeVirtual, from Subject");
+        method.Warnings.Should().Equal("IllegalAccessException: member is private: other.Base.hide/()void/InvokeVirtual, from Subject");
         method.Invoking(m => m.CreateDelegate<Action>()()).Should().Throw<IncompatibleClassChangeError>()
             .Which.Cause.Should().BeOfType<IllegalAccessException>().Which.Message.Should().Be("member is private: other.Base.hide/()void/InvokeVirtual, from Subject");
     }

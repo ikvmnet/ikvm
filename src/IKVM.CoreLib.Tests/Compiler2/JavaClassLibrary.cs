@@ -74,6 +74,10 @@ sealed class JavaClassLibrary : ITestJavaMembers
             AddMembers(type, (clrType.GetConstructor([])!, "<init>"));
 
         Classes = typeof(Subject).Assembly.GetTypes().Where(i => i.Namespace == typeof(Subject).Namespace && !typeof(Attribute).IsAssignableFrom(i)).Select(GetJavaType).ToArray();
+
+        AddMembers(GetJavaType(typeof(Named)),
+            (typeof(Named).GetMethod(nameof(Named.name))!, "name"),
+            (typeof(RuntimeMethods).GetMethod(nameof(RuntimeMethods.secret))!, "secret"));
     }
 
     /// <summary>

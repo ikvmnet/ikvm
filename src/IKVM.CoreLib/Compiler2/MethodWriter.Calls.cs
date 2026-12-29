@@ -35,18 +35,18 @@ partial class MethodWriter<TContext, TCilGenerator, TJvmClassMethod, TJvmType, T
     OperandStackEntry<TJvmType> GetReceiver(int index) => _analysis.GetIncomingStack(index)[_context.GetParameterCount(_code[index].ConstantIndex)];
 
     /// <summary>
-    /// Gets whether a constant names a constructor.
+    /// Gets whether an instruction calls a constructor. The decoder has made sure that only invokespecial does.
     /// </summary>
-    /// <param name="constantIndex">A constant for a method.</param>
+    /// <param name="instruction"></param>
     /// <returns></returns>
-    bool NamesConstructor(int constantIndex) => _context.GetConstantName(constantIndex) == StringConstants.INIT;
+    bool InvokesConstructor(in JvmInstruction instruction) => instruction.OpCode == OpCode.InvokeSpecial && _context.GetConstantName(instruction.ConstantIndex) == StringConstants.INIT;
 
     /// <summary>
     /// Gets whether an instruction calls the constructor of an object that new has created. In .NET this call creates it.
     /// </summary>
     /// <param name="index"></param>
     /// <returns></returns>
-    bool CreatesObject(int index) => NamesConstructor(_code[index].ConstantIndex) && GetReceiver(index).Type.Kind == JvmTypeKind.Uninitialized;
+    bool CreatesObject(int index) => InvokesConstructor(_code[index]) && GetReceiver(index).Type.Kind == JvmTypeKind.Uninitialized;
 
     /// <summary>
     /// Writes one of the instructions that invoke a method.
@@ -70,32 +70,36 @@ partial class MethodWriter<TContext, TCilGenerator, TJvmClassMethod, TJvmType, T
             return;
         }
 
-        // a class that can't be loaded now may be there when the code is executed. But without its superclass, this class wouldn't have been
-        // loaded either
         var type = _context.GetClass(constantIndex);
-        var isUnloadable = _context.IsUnloadable(type);
         var isSpecial = instruction.OpCode == OpCode.InvokeSpecial && !createsObject;
-        if (isUnloadable && (!_context.BindsDynamically || isSpecial))
+        if (_context.IsUnloadable(type))
         {
-            EmitError(new(HardError.NoClassDefFoundError, _context.GetName(type)));
+            // the class may be there when the code is executed. But without its superclass, this class wouldn't have been loaded either
+            if (_context.BindsDynamically && !isSpecial)
+                CompileDynamicCall(index, createsObject, usesHostRights: false);
+            else
+                EmitError(new(HardError.NoClassDefFoundError, _context.GetName(type)));
+
             return;
         }
 
-        var method = isSpecial ? _context.GetSpecialMethod(constantIndex) : _context.GetMethod(constantIndex);
-        if (!isUnloadable && FindMethodError(instruction, method) is { } error)
+        var found = isSpecial ? _context.GetSpecialMethod(constantIndex) : _context.GetMethod(constantIndex);
+        if (FindMethodError(instruction, found, out var usesHostRights) is { } error)
         {
             EmitError(error);
             return;
         }
 
-        if (method is not { } target || IsBoundDynamically(type, target))
-            CompileDynamicCall(index, createsObject, usesHostRights: !isUnloadable && !IsAccessibleWithoutHostRights(method!.Value, type));
+        // that there is none would have been an error
+        var method = found!.Value;
+        if (usesHostRights || _context.IsDynamicOnly(method))
+            CompileDynamicCall(index, createsObject, usesHostRights);
         else if (createsObject)
-            CompileObjectCreation(index, target, isThrown);
-        else if (NamesConstructor(constantIndex))
-            CompileConstructorCall(index, target);
+            CompileObjectCreation(index, method, isThrown);
+        else if (InvokesConstructor(instruction))
+            CompileConstructorCall(index, method);
         else
-            CompileCall(index, target);
+            CompileCall(index, method);
     }
 
     /// <summary>
@@ -123,7 +127,8 @@ partial class MethodWriter<TContext, TCilGenerator, TJvmClassMethod, TJvmType, T
             return;
         }
 
-        var isSpecial = _code[index].OpCode == OpCode.InvokeSpecial;
+        // since Java 11 invokeinterface also calls a private method, which no class can override (JVMS 5.4.6)
+        var isSpecial = _code[index].OpCode == OpCode.InvokeSpecial || _code[index].OpCode == OpCode.InvokeInterface && _context.IsPrivate(method);
         if (_context.IsFinalizeOrClone(method))
         {
             var type = _context.GetClass(_code[index].ConstantIndex);
@@ -268,7 +273,7 @@ partial class MethodWriter<TContext, TCilGenerator, TJvmClassMethod, TJvmType, T
     #region Intrinsics
 
     /// <summary>
-    /// Writes what does the same as the call of a method, if there is something better for it. The arguments are on the stack.
+    /// Writes the code that replaces the call of an intrinsic, if there is any for its arguments. These are on the stack.
     /// </summary>
     /// <param name="index"></param>
     /// <param name="method"></param>
@@ -278,7 +283,7 @@ partial class MethodWriter<TContext, TCilGenerator, TJvmClassMethod, TJvmType, T
         if (!_context.IsIntrinsic(method) || !_context.EmitIntrinsic(method, _il, _method, GetArguments(index), _analysis.IsExecutedOnce(index)))
             return false;
 
-        Round(_types.GetVerificationType(_context.GetReturnType(method)));
+        EmitRound(_context.GetKind(_context.GetReturnType(method)));
         return true;
     }
 

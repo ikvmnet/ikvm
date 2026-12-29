@@ -12,8 +12,9 @@ namespace IKVM.CoreLib.Compiler2;
 /// <remarks>
 /// <para>
 /// Each of its files is about one topic. Methods whose names begin with Compile write an instruction of the Java code, or a part of the
-/// method. Those that begin with Emit write a few CIL instructions and don't look at the Java code. Those that get an emitter as an argument are
-/// also used for stubs, which are methods of their own.
+/// method. Those that begin with Emit write a few CIL instructions and don't look at the Java code. The others are named after what they do with the
+/// values on the stack or with the control flow, such as Spill and FallThroughTo. Those that get a generator as an argument are also used for stubs,
+/// which are methods of their own.
 /// </para>
 /// <para>
 /// The writer asks its context about Java types and about .NET, and writes the code itself. Only what is special about a type, a field or a method
@@ -124,25 +125,27 @@ sealed partial class MethodWriter<TContext, TCilGenerator, TJvmClassMethod, TJvm
         _analysis = layout.Analysis;
         _code = _analysis.Code;
 
-        ResetMethodState();
+        PrepareMethod();
         CompileBody();
     }
 
     /// <summary>
-    /// Resets what all files of this class keep about a method.
+    /// Prepares what all files of this class keep about a method.
     /// </summary>
-    void ResetMethodState()
+    void PrepareMethod()
     {
         _sharedLocals.Clear();
         _localNumbers.Clear();
         _localNumbers.AddDefault(_analysis.LoadCounts.Length);
         ResetLabels();
-        ResetLines();
+        PrepareLines();
         FindConvertedArguments();
-        ResetScopes();
+
+        // an argument that isn't converted needs no scope, so this comes after it
+        PrepareScopes();
         _omittedExceptionCount = 0;
         _dropsUnmappedException = false;
-        _removedMergePoint = null;
+        _removedMergePointIndex = null;
         _hasReturnLabel = false;
         _callSites.Clear();
     }

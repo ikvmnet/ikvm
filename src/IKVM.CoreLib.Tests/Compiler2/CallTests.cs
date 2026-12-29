@@ -181,6 +181,25 @@ public class CallTests : CompilerTestBase
     }
 
     /// <summary>
+    /// Since Java 11, javac compiles the call of a private method inside of its interface to invokeinterface. No class can override the method, so it is
+    /// called directly, and something else has to find out whether the object is null.
+    /// </summary>
+    [TestMethod]
+    public void PrivateMethodOfInterface()
+    {
+        ClassName = "Named";
+        Compile("(LNamed;)V", code => code.Aload0().InvokeInterface(InterfaceMethod("Named", "secret", "()V"), 1, 0).Return()).Cil.Should().Equal(
+            "ldarg 0",
+            "dup",
+            "ldvirtftn Object.ToString",
+            "pop",
+            "call secret",
+            "leave L0",
+            "L0:",
+            "ret");
+    }
+
+    /// <summary>
     /// If the code stores in local variable 0, it isn't certain to be "this".
     /// </summary>
     [TestMethod]

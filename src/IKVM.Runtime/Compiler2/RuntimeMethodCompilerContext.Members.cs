@@ -4,6 +4,7 @@ using IKVM.Attributes;
 using IKVM.CoreLib.Compiler;
 using IKVM.CoreLib.Compiler2;
 using IKVM.CoreLib.Linking;
+using IKVM.CoreLib.Runtime;
 
 #if IMPORTER
 using IKVM.Reflection;
@@ -258,6 +259,9 @@ readonly partial struct RuntimeMethodCompilerContext
     #region .NET
 
     /// <inheritdoc />
+    public bool IsSameClrType(Type first, Type second) => first == second;
+
+    /// <inheritdoc />
     public Type GetCoreType(CoreType type) => Context.TypeSystem.GetCoreType(type);
 
     /// <inheritdoc />
@@ -283,7 +287,40 @@ readonly partial struct RuntimeMethodCompilerContext
     #region The class that is being written
 
     /// <inheritdoc />
-    public void ReportError(in LinkageError error, RuntimeJvmClassMethod method) => error.ReportTo(JavaType.ClassLoader.Diagnostics, _classFile.Name + "." + method.Method.Name + method.Method.Signature);
+    public void ReportError(in LinkageError error, RuntimeJvmClassMethod method)
+    {
+        var diagnostics = JavaType.ClassLoader.Diagnostics;
+        var methodName = _classFile.Name + "." + method.Method.Name + method.Method.Signature;
+        switch (error.Error)
+        {
+            case HardError.NoClassDefFoundError:
+                diagnostics.EmittedNoClassDefFoundError(methodName, error.Message);
+                break;
+            case HardError.IllegalAccessError or HardError.IllegalAccessException:
+                diagnostics.EmittedIllegalAccessError(methodName, error.Message);
+                break;
+            case HardError.InstantiationError:
+                diagnostics.EmittedInstantiationError(methodName, error.Message);
+                break;
+            case HardError.IncompatibleClassChangeError:
+                diagnostics.EmittedIncompatibleClassChangeError(methodName, error.Message);
+                break;
+            case HardError.NoSuchFieldError:
+                diagnostics.EmittedNoSuchFieldError(methodName, error.Message);
+                break;
+            case HardError.AbstractMethodError:
+                diagnostics.EmittedAbstractMethodError(methodName, error.Message);
+                break;
+            case HardError.NoSuchMethodError:
+                diagnostics.EmittedNoSuchMethodError(methodName, error.Message);
+                break;
+            case HardError.LinkageError:
+                diagnostics.EmittedLinkageError(methodName, error.Message);
+                break;
+            default:
+                throw new InvalidOperationException();
+        }
+    }
 
     /// <inheritdoc />
     public void EmitCallerID(CodeEmitter il, bool isLambdaForm) => finishContext.EmitCallerID(il, isLambdaForm);

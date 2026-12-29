@@ -216,7 +216,7 @@ public class TypeTests : CompilerTestBase
             "leave L0",
             "L0:",
             "ret");
-        method.Warnings.Should().Equal("EmittedInstantiationError: Shapeless");
+        method.Warnings.Should().Equal("InstantiationError: Shapeless");
     }
 
     /// <summary>

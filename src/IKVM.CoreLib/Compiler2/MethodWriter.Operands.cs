@@ -101,7 +101,7 @@ partial class MethodWriter<TContext, TCilGenerator, TJvmClassMethod, TJvmType, T
             if (!NeedsConversionToSignature(parameterTypes[i]))
                 continue;
 
-            // SetConversions has set no cast for these, see NeedsOperandCast
+            // this replaces no cast, because none is needed for these types (NeedsOperandCast)
             _conversions[parameterTypes.Length - 1 - i] = new(ConversionKind.ToSignature, parameterTypes[i]);
             needsConversion = true;
         }
@@ -187,7 +187,7 @@ partial class MethodWriter<TContext, TCilGenerator, TJvmClassMethod, TJvmType, T
     }
 
     /// <summary>
-    /// Writes what puts an object into the value type of a ghost interface, and pushes the address of that.
+    /// Writes the conversion of an object to a value of a ghost interface, and the load of the address of this value.
     /// </summary>
     /// <remarks>
     /// The address stays on the stack while the arguments are converted, but those are converted in other local variables.
@@ -205,7 +205,7 @@ partial class MethodWriter<TContext, TCilGenerator, TJvmClassMethod, TJvmType, T
     }
 
     /// <summary>
-    /// Writes what pops an object, and throws an exception if it is null. To find a virtual method .NET has to look at the object.
+    /// Writes instructions that pop an object and throw an exception if it is null. To find a virtual method .NET has to look at the object.
     /// </summary>
     void EmitThrowIfNull()
     {

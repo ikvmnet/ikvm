@@ -9,7 +9,7 @@ namespace IKVM.CoreLib.Compiler2;
 
 /// <remarks>
 /// <para>
-/// Single instructions.
+/// The switch over all instructions. It writes the simple ones itself. The others are in the file for their topic.
 /// </para>
 /// </remarks>
 partial class MethodWriter<TContext, TCilGenerator, TJvmClassMethod, TJvmType, TJvmField, TJvmMethod, TClrType, TClrField, TClrMethod, TLabel, TLocal>
@@ -94,7 +94,7 @@ partial class MethodWriter<TContext, TCilGenerator, TJvmClassMethod, TJvmType, T
                 LoopForever(index);
                 break;
             case OpCode.Goto:
-                Branch(index, instruction.BranchTarget);
+                BranchTo(index, instruction.BranchTarget);
                 break;
             case OpCode.LookupSwitch:
                 CompileSwitch(index);

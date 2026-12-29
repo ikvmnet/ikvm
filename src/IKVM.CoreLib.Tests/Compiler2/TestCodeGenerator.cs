@@ -118,9 +118,6 @@ sealed class TestCodeGenerator(ILGenerator il) : CilGenerator<Type, FieldInfo, M
         return il.DeclareLocal(type);
     }
 
-    /// <inheritdoc />
-    public override bool IsSameType(Type first, Type second) => first == second;
-
     #endregion
 
     #region Instructions

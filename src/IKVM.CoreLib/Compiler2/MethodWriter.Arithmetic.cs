@@ -111,7 +111,7 @@ partial class MethodWriter<TContext, TCilGenerator, TJvmClassMethod, TJvmType, T
         }
 
         if (opCode is >= OpCode.Iadd and <= OpCode.Drem)
-            Round(operand.Type);
+            EmitRound(operand.Type.Kind);
     }
 
     /// <summary>
@@ -141,17 +141,17 @@ partial class MethodWriter<TContext, TCilGenerator, TJvmClassMethod, TJvmType, T
     }
 
     /// <summary>
-    /// Rounds a result if the JIT computes with more precision than the type has.
+    /// Writes the rounding of a result if the JIT computes with more precision than the type has.
     /// </summary>
-    /// <param name="type"></param>
-    void Round(VerificationType<TJvmType> type)
+    /// <param name="kind">The kind of the type.</param>
+    void EmitRound(JvmTypeKind kind)
     {
         if (!_context.UsesExtendedPrecision)
             return;
 
-        if (type.Kind == JvmTypeKind.Float)
+        if (kind == JvmTypeKind.Float)
             _il.Emit(ILOpCode.Conv_r4);
-        else if (type.Kind == JvmTypeKind.Double)
+        else if (kind == JvmTypeKind.Double)
             _il.Emit(ILOpCode.Conv_r8);
     }
 

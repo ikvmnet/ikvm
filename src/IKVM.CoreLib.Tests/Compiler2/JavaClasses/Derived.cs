@@ -9,7 +9,4 @@ public class Derived : Base, Named
     /// <inheritdoc />
     public void name() => Lib.say("Derived");
 
-    /// <inheritdoc />
-    public void secret() => Lib.say("secret");
-
 }

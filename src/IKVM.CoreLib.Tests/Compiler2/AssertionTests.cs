@@ -209,7 +209,7 @@ public class AssertionTests : CompilerTestBase
             "brtrue L1",
             "ldarg 0",
             "ret");
-        method.Warnings.Should().Equal("EmittedNoSuchFieldError: Subject.$assertionsDisabled");
+        method.Warnings.Should().Equal("NoSuchFieldError: Subject.$assertionsDisabled");
     }
 
 }

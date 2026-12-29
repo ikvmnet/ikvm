@@ -83,6 +83,8 @@ partial class MethodWriter<TContext, TCilGenerator, TJvmClassMethod, TJvmType, T
             case ConstantKind.MethodType:
                 EmitMethodType(il, constantIndex);
                 break;
+            case ConstantKind.Dynamic:
+                throw new NotSupportedException("There is no CIL yet for a dynamic constant (JVMS 4.4.10)");
             default:
                 throw new InvalidOperationException();
         }

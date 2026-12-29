@@ -255,7 +255,7 @@ interface IMethodWriterContext<TCilGenerator, TJvmClassMethod, TJvmType, TJvmFie
     TJvmField? GetField(int constantIndex);
 
     /// <summary>
-    /// Gets the type of the field that a constant names, as the current class sees it.
+    /// Gets the type of the field that a constant names, as the current class sees it, or the type of a dynamic constant.
     /// </summary>
     /// <param name="constantIndex"></param>
     /// <returns></returns>
@@ -579,14 +579,14 @@ interface IMethodWriterContext<TCilGenerator, TJvmClassMethod, TJvmType, TJvmFie
     void EmitInstanceOf(TJvmType type, TCilGenerator il);
 
     /// <summary>
-    /// Writes what puts a value of a value type into an object.
+    /// Writes the boxing of a value of a value type.
     /// </summary>
     /// <param name="type"></param>
     /// <param name="il"></param>
     void EmitBox(TJvmType type, TCilGenerator il);
 
     /// <summary>
-    /// Writes what gets the value of a value type out of its object.
+    /// Writes the unboxing of a value of a value type.
     /// </summary>
     /// <param name="type"></param>
     /// <param name="il"></param>
@@ -608,7 +608,7 @@ interface IMethodWriterContext<TCilGenerator, TJvmClassMethod, TJvmType, TJvmFie
     void EmitDynamicClassLiteral(TJvmType type, TCilGenerator il, bool isLambdaForm);
 
     /// <summary>
-    /// Writes what runs the static initializer of a class, if there is one that .NET doesn't run itself.
+    /// Writes the call that runs the static initializer of a class, if there is one that .NET doesn't run itself.
     /// </summary>
     /// <param name="type"></param>
     /// <param name="il"></param>
@@ -893,14 +893,14 @@ interface IMethodWriterContext<TCilGenerator, TJvmClassMethod, TJvmType, TJvmFie
     TJvmMethod? GetReplacement(TJvmClassMethod caller, int constantIndex);
 
     /// <summary>
-    /// Gets whether there can be something better than the call of a method, which <see cref="EmitIntrinsic"/> writes.
+    /// Gets whether a method is an intrinsic: for some of its calls, <see cref="EmitIntrinsic"/> writes other code.
     /// </summary>
     /// <param name="method"></param>
     /// <returns></returns>
     bool IsIntrinsic(TJvmMethod method);
 
     /// <summary>
-    /// Writes what does the same as the call of a method, if there is something better for it.
+    /// Writes the code that replaces the call of an intrinsic, if there is any for these arguments.
     /// </summary>
     /// <remarks>
     /// The arguments are on the stack, already in the form that they have in signatures. The code leaves the result there, as Java code works with it.
@@ -935,6 +935,14 @@ interface IMethodWriterContext<TCilGenerator, TJvmClassMethod, TJvmType, TJvmFie
     #endregion
 
     #region .NET
+
+    /// <summary>
+    /// Gets whether two .NET types are the same, so that one local variable can hold the values of both.
+    /// </summary>
+    /// <param name="first"></param>
+    /// <param name="second"></param>
+    /// <returns></returns>
+    bool IsSameClrType(TClrType first, TClrType second);
 
     /// <summary>
     /// Gets a type of the base class library.
@@ -1007,7 +1015,7 @@ interface IMethodWriterContext<TCilGenerator, TJvmClassMethod, TJvmType, TJvmFie
     void EmitCallerID(TCilGenerator il, bool isLambdaForm);
 
     /// <summary>
-    /// Writes what <see cref="EmitCallerID"/> does for the host class.
+    /// Writes the same as <see cref="EmitCallerID"/>, but with the host class as the one that the code belongs to.
     /// </summary>
     /// <param name="il"></param>
     void EmitHostCallerID(TCilGenerator il);

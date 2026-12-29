@@ -81,7 +81,7 @@ partial class MethodWriter<TContext, TCilGenerator, TJvmClassMethod, TJvmType, T
     }
 
     /// <summary>
-    /// Writes what maps an exception, and throws it again if the result isn't of the class that the handler catches.
+    /// Writes the mapping of an exception, which is thrown again if the result isn't of the class that the handler catches.
     /// </summary>
     /// <param name="flags"></param>
     /// <param name="type"></param>
@@ -124,7 +124,7 @@ partial class MethodWriter<TContext, TCilGenerator, TJvmClassMethod, TJvmType, T
     void CompileThrow(int index)
     {
         // an exception that is thrown again may stand for one of .NET, which goes on as what it was. A new one can't
-        if (_analysis.GetProducer(_analysis.GetIncomingStack(index).Top) is not { OpCode: OpCode.InvokeSpecial } producer || !NamesConstructor(producer.ConstantIndex))
+        if (_analysis.GetProducer(_analysis.GetIncomingStack(index).Top) is not { } producer || !InvokesConstructor(producer))
             EmitCall(HelperMethod.UnmapException);
 
         KeepThisAlive(index);

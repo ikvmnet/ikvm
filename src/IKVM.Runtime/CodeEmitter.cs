@@ -252,6 +252,11 @@ namespace IKVM.Runtime
         /// </summary>
         internal abstract TClrMethod MemoryBarrierMethod { get; }
 
+        /// <summary>
+        /// Returns whether two types are the same.
+        /// </summary>
+        internal abstract bool IsSameType(TClrType a, TClrType b);
+
         private void EmitPseudoOpCode(CodeType type, object data)
         {
             code.Add(new OpCodeWrapper(type, data));

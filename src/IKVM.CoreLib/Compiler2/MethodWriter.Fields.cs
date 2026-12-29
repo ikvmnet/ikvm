@@ -20,13 +20,13 @@ partial class MethodWriter<TContext, TCilGenerator, TJvmClassMethod, TJvmType, T
     void CompileFieldAccess(int index)
     {
         ref readonly var instruction = ref _code[index];
-        if (FindFieldError(instruction) is { } error)
+        if (FindFieldError(instruction, out var directField) is { } error)
         {
             EmitError(error);
             return;
         }
 
-        if (GetDirectField(instruction.ConstantIndex) is not { } field)
+        if (directField is not { } field)
         {
             CompileDynamicFieldAccess(instruction);
             return;
@@ -57,13 +57,10 @@ partial class MethodWriter<TContext, TCilGenerator, TJvmClassMethod, TJvmType, T
     /// <returns></returns>
     bool IsSimpleFieldAccess(in JvmInstruction instruction)
     {
-        if (GetDirectField(instruction.ConstantIndex) is not { } field || _context.GetFieldAccessKind(field) == FieldAccessKind.Method)
+        if (FindFieldError(instruction, out var directField) != null || directField is not { } field || _context.GetFieldAccessKind(field) == FieldAccessKind.Method)
             return false;
 
-        if (_context.IsStatic(field) && !_context.IsSameType(_context.GetDeclaringType(field), _currentClass))
-            return false;
-
-        return FindFieldError(instruction) == null;
+        return !_context.IsStatic(field) || _context.IsSameType(_context.GetDeclaringType(field), _currentClass);
     }
 
     /// <summary>

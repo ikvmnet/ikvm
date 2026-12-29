@@ -3,7 +3,7 @@
 namespace IKVM.CoreLib.Compiler2;
 
 /// <summary>
-/// What is known about an argument of a call that may be replaced by something better.
+/// An argument in the call of an intrinsic.
 /// </summary>
 /// <param name="Type"></param>
 /// <param name="Producer">

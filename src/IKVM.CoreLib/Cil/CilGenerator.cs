@@ -4,13 +4,12 @@ using System.Reflection.Metadata;
 namespace IKVM.CoreLib.Cil;
 
 /// <summary>
-/// Writes the CIL of a method, one instruction after the other. The abstract members are those of
-/// <see cref="ILGenerator"/>, the others write several instructions that belong together.
+/// Writes the CIL of a method, one instruction after the other. A derived class passes the abstract members on to a real generator such as
+/// <see cref="ILGenerator"/>. The others write several instructions that belong together.
 /// </summary>
 /// <remarks>
 /// <para>
-/// A derived class passes the instructions on to a real generator, which creates the labels and the local variables. So the types of these are
-/// type parameters, like those of the .NET types and members.
+/// The real generator creates the labels and the local variables. So the types of these are type parameters, like those of the .NET types and members.
 /// </para>
 /// <para>
 /// This class has no state and changes nothing that has been written. What isn't wanted must not be written at all.
@@ -44,14 +43,6 @@ abstract class CilGenerator<TClrType, TClrField, TClrMethod, TLabel, TLocal>
     /// <param name="type"></param>
     /// <returns></returns>
     public abstract TLocal DeclareLocal(TClrType type);
-
-    /// <summary>
-    /// Gets whether two types are the same, so that one local variable can hold the values of both.
-    /// </summary>
-    /// <param name="first"></param>
-    /// <param name="second"></param>
-    /// <returns></returns>
-    public abstract bool IsSameType(TClrType first, TClrType second);
 
     #endregion
 

@@ -37,7 +37,7 @@ sealed class FakeCodeEmitter : CodeEmitter<FakeClrType, FakeClrField, FakeClrMet
     internal override FakeClrMethod MemoryBarrierMethod { get; } = FakeClrMethod.Static(s_void, Class("System.Threading.Thread"), "MemoryBarrier");
 
     /// <inheritdoc />
-    public override bool IsSameType(FakeClrType first, FakeClrType second) => first == second;
+    internal override bool IsSameType(FakeClrType a, FakeClrType b) => a == b;
 
     /// <inheritdoc />
     /// <remarks>

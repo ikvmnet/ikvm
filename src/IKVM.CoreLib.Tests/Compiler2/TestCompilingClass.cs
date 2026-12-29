@@ -5,7 +5,6 @@ using System.Reflection;
 using System.Reflection.Emit;
 
 using IKVM.CoreLib.Compiler2;
-using IKVM.CoreLib.Diagnostics;
 
 namespace IKVM.CoreLib.Tests.Compiler2;
 
@@ -13,7 +12,7 @@ namespace IKVM.CoreLib.Tests.Compiler2;
 /// The .NET class that the methods of a test become a part of.
 /// </summary>
 /// <param name="type"></param>
-sealed class TestCompilingClass(TypeBuilder type) : DiagnosticEventHandler
+sealed class TestCompilingClass(TypeBuilder type)
 {
 
     readonly Dictionary<string, TestCodeGenerator> _stubs = [];
@@ -33,11 +32,11 @@ sealed class TestCompilingClass(TypeBuilder type) : DiagnosticEventHandler
     /// </summary>
     public IReadOnlyList<string> Warnings => _warnings;
 
-    /// <inheritdoc />
-    public override bool IsEnabled(Diagnostic diagnostic) => true;
-
-    /// <inheritdoc />
-    public override void Report(in DiagnosticEvent @event) => _warnings.Add(@event.Diagnostic.Name + ": " + @event.Args[1]);
+    /// <summary>
+    /// Notes an error that a method will throw.
+    /// </summary>
+    /// <param name="error"></param>
+    public void ReportError(in LinkageError error) => _warnings.Add($"{error.Error}: {error.Message}");
 
     /// <summary>
     /// Creates the .NET class.

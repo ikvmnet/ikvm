@@ -58,7 +58,7 @@ partial class MethodWriter<TContext, TCilGenerator, TJvmClassMethod, TJvmType, T
         foreach (var (target, label) in _indirectTargets)
         {
             _il.MarkLabel(label);
-            Branch(index, target, canFallThrough: false);
+            BranchTo(index, target, canFallThrough: false);
         }
     }
 

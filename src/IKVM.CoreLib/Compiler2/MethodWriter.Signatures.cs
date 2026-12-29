@@ -91,7 +91,7 @@ partial class MethodWriter<TContext, TCilGenerator, TJvmClassMethod, TJvmType, T
     /// </remarks>
     /// <param name="type"></param>
     /// <returns></returns>
-    bool NeedsConversionToSignature(TJvmType type) => !_context.IsUnloadable(type) && !_context.IsPrimitive(type) && (_context.IsGhost(type) || _context.IsNonPrimitiveValueType(type));
+    bool NeedsConversionToSignature(TJvmType type) => !_context.IsUnloadable(type) && (_context.IsGhost(type) || _context.IsNonPrimitiveValueType(type));
 
     /// <summary>
     /// Gets whether a value has to be converted when it comes from a field, an argument or a call. In addition to those that are converted in
@@ -99,7 +99,7 @@ partial class MethodWriter<TContext, TCilGenerator, TJvmClassMethod, TJvmType, T
     /// </summary>
     /// <param name="type"></param>
     /// <returns></returns>
-    bool NeedsConversionFromSignature(TJvmType type) => _types.GetVerificationType(type).Kind switch
+    bool NeedsConversionFromSignature(TJvmType type) => _context.GetKind(type) switch
     {
         JvmTypeKind.Byte => true,
         JvmTypeKind.Object => NeedsConversionToSignature(type),
@@ -129,13 +129,13 @@ partial class MethodWriter<TContext, TCilGenerator, TJvmClassMethod, TJvmType, T
     }
 
     /// <summary>
-    /// Writes what brings the result of a call into the form that Java code works with.
+    /// Writes the conversion of the result of a call to the form that Java code works with.
     /// </summary>
     /// <param name="returnType"></param>
     void ConvertResult(TJvmType returnType)
     {
         EmitConversionFromSignature(_il, returnType);
-        Round(_types.GetVerificationType(returnType));
+        EmitRound(_context.GetKind(returnType));
     }
 
     /// <summary>
@@ -143,7 +143,7 @@ partial class MethodWriter<TContext, TCilGenerator, TJvmClassMethod, TJvmType, T
     /// </summary>
     /// <param name="returnType"></param>
     /// <returns></returns>
-    bool IsResultConverted(TJvmType returnType) => NeedsConversionFromSignature(returnType) || _context.UsesExtendedPrecision && _types.GetVerificationType(returnType).Kind is JvmTypeKind.Float or JvmTypeKind.Double;
+    bool IsResultConverted(TJvmType returnType) => NeedsConversionFromSignature(returnType) || _context.UsesExtendedPrecision && _context.GetKind(returnType) is JvmTypeKind.Float or JvmTypeKind.Double;
 
     #endregion
 

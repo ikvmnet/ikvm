@@ -34,6 +34,13 @@ public static class RuntimeMethods
     public static object clone(object value) => value;
 
     /// <summary>
+    /// Stands for the private method of <see cref="Named"/>. In .NET a private method of an interface is static.
+    /// </summary>
+    /// <param name="self"></param>
+    [JavaFlags(ClassFileAccessFlags.Private)]
+    public static void secret(Named self) => Lib.say("secret");
+
+    /// <summary>
     /// Stands for java.lang.Throwable.fillInStackTrace.
     /// </summary>
     /// <param name="exception"></param>

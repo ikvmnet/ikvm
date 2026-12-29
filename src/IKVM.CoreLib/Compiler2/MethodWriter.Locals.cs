@@ -134,7 +134,7 @@ partial class MethodWriter<TContext, TCilGenerator, TJvmClassMethod, TJvmType, T
     int FindOrDeclareLocal(VariableOrigin origin, TClrType type)
     {
         for (var i = 0; i < _sharedLocals.Count; i++)
-            if (_sharedLocals[i].Origin == origin && _il.IsSameType(_sharedLocals[i].Type, type))
+            if (_sharedLocals[i].Origin == origin && _context.IsSameClrType(_sharedLocals[i].Type, type))
                 return i;
 
         _sharedLocals.Add(new(origin, type, _il.DeclareLocal(type)));

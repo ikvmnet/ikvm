@@ -65,7 +65,7 @@ partial class MethodWriter<TContext, TCilGenerator, TJvmClassMethod, TJvmType, T
         // the stub gets the address of a ghost interface, like the methods of the interface
         var constantIndex = _code[index].ConstantIndex;
         var type = _context.GetClass(constantIndex);
-        var hasReceiver = _code[index].OpCode != OpCode.InvokeStatic && !NamesConstructor(constantIndex);
+        var hasReceiver = _code[index].OpCode != OpCode.InvokeStatic && !InvokesConstructor(_code[index]);
         var receiver = !hasReceiver || !NeedsConversionToSignature(type) ? default : new Conversion(_context.IsGhost(type) ? ConversionKind.ToGhostAddress : ConversionKind.ToSignature, type);
         ConvertArguments(index, GetParameterTypes(constantIndex), receiver);
 

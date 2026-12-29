@@ -48,7 +48,7 @@ public class MethodHandleTests : CompilerTestBase
     public void TooManyArguments()
     {
         compile(254).Warnings.Should().BeEmpty();
-        compile(255).Warnings.Should().Equal("EmittedLinkageError: bad parameter count");
+        compile(255).Warnings.Should().Equal("LinkageError: bad parameter count");
 
         CompiledMethod compile(int argumentCount) => Compile("()V", code =>
         {

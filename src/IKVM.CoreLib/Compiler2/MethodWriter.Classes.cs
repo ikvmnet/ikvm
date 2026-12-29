@@ -63,7 +63,7 @@ partial class MethodWriter<TContext, TCilGenerator, TJvmClassMethod, TJvmType, T
     bool NeedsOperandCast(TJvmType type) => !_context.IsUnloadable(type) && IsAccessible(type) && !_context.IsGhostArray(type) && !NeedsConversionToSignature(type) && !_context.IsSameType(type, _context.TypeOfJavaLangObject);
 
     /// <summary>
-    /// Writes what makes sure that an object has a type. If it hasn't, the JVM would throw an IncompatibleClassChangeError for an interface, and
+    /// Writes the check that an object is of a type. If it isn't, the JVM would throw an IncompatibleClassChangeError for an interface, and
     /// other classes can only be wrong if one was missing when the code was verified.
     /// </summary>
     /// <param name="type"></param>

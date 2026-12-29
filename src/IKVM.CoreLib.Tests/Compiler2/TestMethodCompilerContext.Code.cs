@@ -303,6 +303,9 @@ readonly partial struct TestMethodCompilerContext
     #region .NET
 
     /// <inheritdoc />
+    public bool IsSameClrType(Type first, Type second) => first == second;
+
+    /// <inheritdoc />
     public Type GetCoreType(CoreType type) => type switch
     {
         CoreType.Object => typeof(object),
@@ -345,7 +348,7 @@ readonly partial struct TestMethodCompilerContext
     #region The class that is being written
 
     /// <inheritdoc />
-    public void ReportError(in LinkageError error, TestJvmClassMethod method) => error.ReportTo(compilingClass!, method.Method.Name);
+    public void ReportError(in LinkageError error, TestJvmClassMethod method) => compilingClass!.ReportError(error);
 
     /// <inheritdoc />
     public void EmitCallerID(TestCodeGenerator il, bool isLambdaForm) => EmitCall(il, nameof(RuntimeMethods.GetCallerID));

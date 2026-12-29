@@ -363,7 +363,7 @@ public class VolatileFieldTests : CompilerTestBase
             "stsfld Box.volatileA",
             "call Thread.MemoryBarrier",
             "ret");
-        method.Warnings.Should().Equal("EmittedIncompatibleClassChangeError: static call to non-static method (or v.v.)");
+        method.Warnings.Should().Equal("IncompatibleClassChangeError: static call to non-static method (or v.v.)");
     }
 
     /// <summary>
@@ -477,7 +477,7 @@ public class VolatileFieldTests : CompilerTestBase
             "throw",
             "nop",
             "ret");
-        method.Warnings.Should().Equal("EmittedNoSuchFieldError: Box.missing");
+        method.Warnings.Should().Equal("NoSuchFieldError: Box.missing");
     }
 
 }

@@ -170,7 +170,7 @@ partial class MethodWriter<TContext, TCilGenerator, TJvmClassMethod, TJvmType, T
     }
 
     /// <summary>
-    /// Writes what brings an argument of the method into the form that Java code works with.
+    /// Writes the conversion of an argument of the method to the form that Java code works with.
     /// </summary>
     /// <param name="index">The index of the argument. "This" is the first one.</param>
     void ConvertParameter(int index)
@@ -258,24 +258,19 @@ partial class MethodWriter<TContext, TCilGenerator, TJvmClassMethod, TJvmType, T
     void CompileInstructions(int start, int end)
     {
         (_rangeStart, _rangeEnd) = (start, end);
-        var combineEnd = start;
         for (var i = start; i < end;)
         {
             // something else than the instruction before leads here
             if (i == start || IsMergePoint(i))
                 EnterInstruction(i);
 
-            // the instructions that may be combined have all been written
-            if (i >= combineEnd)
-                combineEnd = FindCombineEnd(i, end);
-
             var offset = _code[i].Offset;
             EmitLine(offset);
             EmitScopes(offset);
-            i += CompileNext(i, combineEnd);
+            i += CompileNext(i);
 
             // what comes next is entered like the target of a branch, so the values on the stack have to be where it expects them
-            if (_code[i - 1].CanFallThrough && (i == end || IsMergePoint(i)))
+            if ((i == end || IsMergePoint(i)) && _code[i - 1].CanFallThrough)
                 FallThroughTo(i);
 
             // skip what is never executed
@@ -289,31 +284,14 @@ partial class MethodWriter<TContext, TCilGenerator, TJvmClassMethod, TJvmType, T
     /// </summary>
     /// <param name="index"></param>
     /// <returns></returns>
-    bool IsMergePoint(int index) => _analysis[index].MergePointNumber != MergePoint.None && index != _removedMergePoint;
-
-    /// <summary>
-    /// Finds the end of the instructions that may be combined with one: nothing leads between them, and none of them has operands which have
-    /// to be converted first.
-    /// </summary>
-    /// <param name="index"></param>
-    /// <param name="end"></param>
-    /// <returns></returns>
-    int FindCombineEnd(int index, int end)
-    {
-        var next = index + 1;
-        while (next < end && _analysis[next].MergePointNumber == MergePoint.None && _analysis[next].ConversionCount == 0)
-            next++;
-
-        return next;
-    }
+    bool IsMergePoint(int index) => _analysis[index].MergePointNumber != MergePoint.None && index != _removedMergePointIndex;
 
     /// <summary>
     /// Writes an instruction, or several that .NET can execute as one.
     /// </summary>
     /// <param name="index"></param>
-    /// <param name="combineEnd">The index after the last instruction that may be combined with this one.</param>
     /// <returns>How many instructions have been written.</returns>
-    int CompileNext(int index, int combineEnd)
+    int CompileNext(int index)
     {
         // a finally handler releases the lock instead of this instruction and the monitorexit after it
         if (_layout.IsRemovedRelease(index))
@@ -323,12 +301,7 @@ partial class MethodWriter<TContext, TCilGenerator, TJvmClassMethod, TJvmType, T
         if (IsStackValueDropped(index))
             return 1;
 
-        // if one of the instructions throws, the stack trace must have its line
-        var end = Math.Min(index + MaxPatternLength, combineEnd);
-        while (end > index + 1 && _code[end - 1].Offset >= _lines.EndOffset)
-            end--;
-
-        if (TryCombine(index, end) is > 0 and var count)
+        if (BeginsPattern(_code[index].OpCode) && TryCombine(index, FindCombineEnd(index)) is > 0 and var count)
             return count;
 
         CompileInstruction(index);
@@ -396,7 +369,7 @@ partial class MethodWriter<TContext, TCilGenerator, TJvmClassMethod, TJvmType, T
     /// <summary>
     /// Finds out whether the lines of the method are needed, and prepares <see cref="_lines"/>.
     /// </summary>
-    void ResetLines()
+    void PrepareLines()
     {
         // if nothing can throw, no stack trace ever contains one of the lines
         var needsLines = _context.EmitsSymbols || _context.EmitsStackTraceInfo && CanThrow();
@@ -480,11 +453,17 @@ partial class MethodWriter<TContext, TCilGenerator, TJvmClassMethod, TJvmType, T
     readonly List<LocalVariableScope> _openScopes = [];
 
     /// <summary>
+    /// The bytecode offsets from which on and up to which <see cref="_currentScopes"/> stays the same, because no scope begins or ends between them.
+    /// </summary>
+    (BytecodeOffset Start, BytecodeOffset End) _unchangedScopes;
+
+    /// <summary>
     /// Finds the scopes that have to be written. A variable that nothing is stored in needs none, and neither does a parameter that stays an argument,
     /// because its name is in the signature.
     /// </summary>
-    void ResetScopes()
+    void PrepareScopes()
     {
+        _unchangedScopes = default;
         _openScopes.Clear();
         _scopes.Clear();
         foreach (var scope in _analysis.Scopes)
@@ -493,15 +472,30 @@ partial class MethodWriter<TContext, TCilGenerator, TJvmClassMethod, TJvmType, T
     }
 
     /// <summary>
-    /// Sets <see cref="_currentScopes"/> to those that an instruction is in.
+    /// Sets <see cref="_currentScopes"/> to those that an instruction is in, and finds out up to where they are the same.
     /// </summary>
     /// <param name="offset">The bytecode offset of the instruction.</param>
     void FindCurrentScopes(BytecodeOffset offset)
     {
         _currentScopes.Clear();
-        for (var i = 0; i < _scopes.Count && _scopes[i].StartOffset <= offset; i++)
-            if (_scopes[i].Contains(offset))
-                _currentScopes.Add(_scopes[i]);
+        var end = int.MaxValue;
+        foreach (var scope in _scopes)
+        {
+            // they are in the order in which they begin
+            if (scope.StartOffset > offset)
+            {
+                end = Math.Min(end, scope.StartOffset.Value);
+                break;
+            }
+
+            if (scope.EndOffset > offset)
+            {
+                end = Math.Min(end, scope.EndOffset.Value);
+                _currentScopes.Add(scope);
+            }
+        }
+
+        _unchangedScopes = (offset, new(end));
     }
 
     /// <summary>
@@ -510,7 +504,7 @@ partial class MethodWriter<TContext, TCilGenerator, TJvmClassMethod, TJvmType, T
     /// <param name="offset">The bytecode offset of the instruction.</param>
     void EmitScopes(BytecodeOffset offset)
     {
-        if (_scopes.Count == 0)
+        if (_scopes.Count == 0 || offset >= _unchangedScopes.Start && offset < _unchangedScopes.End)
             return;
 
         // Scope blocks have to be nested. The ranges in the class file needn't be, so sometimes a block ends and begins again at the same place.

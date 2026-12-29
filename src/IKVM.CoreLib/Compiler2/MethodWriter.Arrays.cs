@@ -225,7 +225,7 @@ partial class MethodWriter<TContext, TCilGenerator, TJvmClassMethod, TJvmType, T
     }
 
     /// <summary>
-    /// Writes what puts the lengths on the stack into an array.
+    /// Writes the creation of an array with the lengths that are on the stack.
     /// </summary>
     /// <param name="count"></param>
     /// <returns>The local variable with the array.</returns>

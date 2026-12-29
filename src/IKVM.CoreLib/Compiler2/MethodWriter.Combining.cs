@@ -22,9 +22,32 @@ partial class MethodWriter<TContext, TCilGenerator, TJvmClassMethod, TJvmType, T
     const int MaxPatternLength = 4;
 
     /// <summary>
-    /// The merge point that a pattern has made unnecessary, because no branch leads there any more.
+    /// The index of the instruction whose merge point a pattern has made unnecessary, because no branch leads there any more.
     /// </summary>
-    int? _removedMergePoint;
+    int? _removedMergePointIndex;
+
+    /// <summary>
+    /// Gets whether one of the patterns in <see cref="TryCombine"/> begins with an instruction. Most instructions begin none, so nothing has to be
+    /// looked for there.
+    /// </summary>
+    /// <param name="opCode"></param>
+    /// <returns></returns>
+    static bool BeginsPattern(OpCode opCode) => opCode is OpCode.Baload or >= OpCode.Lcmp and <= OpCode.IfAcmpne or OpCode.IfNull or OpCode.IfNonNull or OpCode.InstanceOf or OpCode.InvokeVirtual or OpCode.InvokeSpecial;
+
+    /// <summary>
+    /// Finds the end of the instructions that may be combined with one: nothing leads between them, none of them has operands which have to be
+    /// converted first, and all belong to the same line. If one of them throws, the stack trace must have its line.
+    /// </summary>
+    /// <param name="index"></param>
+    /// <returns></returns>
+    int FindCombineEnd(int index)
+    {
+        var next = index + 1;
+        while (next < _rangeEnd && next < index + MaxPatternLength && _analysis[next].MergePointNumber == MergePoint.None && _analysis[next].ConversionCount == 0 && _code[next].Offset < _lines.EndOffset)
+            next++;
+
+        return next;
+    }
 
     /// <summary>
     /// Writes the instructions from an index on, if they match a pattern.
@@ -116,7 +139,7 @@ partial class MethodWriter<TContext, TCilGenerator, TJvmClassMethod, TJvmType, T
 
         var end = branch + 4;
         if (end < _rangeEnd && _code.GetIncomingBranchCount(end) == 1)
-            _removedMergePoint = end;
+            _removedMergePointIndex = end;
 
         return 4;
     }
@@ -160,7 +183,7 @@ partial class MethodWriter<TContext, TCilGenerator, TJvmClassMethod, TJvmType, T
         if (_context.GetConstantName(constantIndex) != "getClass" || _context.GetConstantDescriptor(constantIndex) != "()Ljava.lang.Class;")
             return false;
 
-        if (_context.GetMethod(constantIndex) is not { } method || !IsDeclaredByObject(method) || FindMethodError(call, method) != null)
+        if (_context.GetMethod(constantIndex) is not { } method || !IsDeclaredByObject(method) || FindMethodError(call, method, out _) != null)
             return false;
 
         return !_hasReplacedMethods || _context.GetReplacement(_method, constantIndex) == null;

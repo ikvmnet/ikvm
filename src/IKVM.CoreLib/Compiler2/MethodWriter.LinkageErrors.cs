@@ -40,8 +40,8 @@ partial class MethodWriter<TContext, TCilGenerator, TJvmClassMethod, TJvmType, T
     void EmitThrow(TCilGenerator il, string className, string? message = null) => _context.EmitThrow(_context.LoadClass(className), il, message);
 
     /// <summary>
-    /// Writes what the JDK throws if a method handle constant can't be used: an IncompatibleClassChangeError with an IllegalAccessException as
-    /// its cause.
+    /// Writes the throw of the error that the JDK throws if a method handle constant can't be used: an IncompatibleClassChangeError with an
+    /// IllegalAccessException as its cause.
     /// </summary>
     /// <param name="message"></param>
     void EmitThrowIllegalAccess(string message)
@@ -128,9 +128,11 @@ partial class MethodWriter<TContext, TCilGenerator, TJvmClassMethod, TJvmType, T
     /// Finds the error that the JVM throws when an instruction accesses a field that it can't access (JVMS 5.4.3.2 and 6.5).
     /// </summary>
     /// <param name="instruction"></param>
+    /// <param name="directField">Receives the field if .NET can access it directly (see <see cref="GetDirectField"/>).</param>
     /// <returns><c>null</c> if the field can be accessed.</returns>
-    LinkageError? FindFieldError(in JvmInstruction instruction)
+    LinkageError? FindFieldError(in JvmInstruction instruction, out TJvmField? directField)
     {
+        directField = null;
         var constantIndex = instruction.ConstantIndex;
         var type = _context.GetClass(constantIndex);
         if (_context.IsUnloadable(type))
@@ -142,7 +144,9 @@ partial class MethodWriter<TContext, TCilGenerator, TJvmClassMethod, TJvmType, T
         if (_context.IsStatic(field) != (instruction.OpCode is OpCode.GetStatic or OpCode.PutStatic))
             return new(HardError.IncompatibleClassChangeError, "Static field access to non-static field (or v.v.)");
 
-        if (!IsAccessibleWithoutHostRights(field, type) && !_context.IsAccessibleFrom(field, type, _context.HostClass))
+        if (IsAccessibleWithoutHostRights(field, type))
+            directField = field;
+        else if (!_context.IsAccessibleFrom(field, type, _context.HostClass))
             return new(HardError.IllegalAccessError, $"Try to access field {GetDisplayName(field)} from class {_context.GetName(_currentClass)}");
 
         var isForbidden = instruction.StoresField && _context.IsFinal(field) && !CanStoreFinal(field);
@@ -191,9 +195,11 @@ partial class MethodWriter<TContext, TCilGenerator, TJvmClassMethod, TJvmType, T
     /// </summary>
     /// <param name="instruction">The instruction. The class that it names has to be there.</param>
     /// <param name="method">The method, or <c>null</c> if there is none.</param>
+    /// <param name="usesHostRights">Receives whether only the host class can call the method.</param>
     /// <returns><c>null</c> if the method can be called.</returns>
-    LinkageError? FindMethodError(in JvmInstruction instruction, TJvmMethod? method)
+    LinkageError? FindMethodError(in JvmInstruction instruction, TJvmMethod? method, out bool usesHostRights)
     {
+        usesHostRights = false;
         var constantIndex = instruction.ConstantIndex;
         var type = _context.GetClass(constantIndex);
         var isStatic = instruction.OpCode == OpCode.InvokeStatic;
@@ -222,10 +228,8 @@ partial class MethodWriter<TContext, TCilGenerator, TJvmClassMethod, TJvmType, T
         if (isSpecial && _context.IsAbstract(target))
             return new(HardError.AbstractMethodError, GetDisplayName(constantIndex));
 
-        if (isInterface && _context.IsPrivate(target))
-            return new(HardError.IncompatibleClassChangeError, $"private interface method requires invokespecial, not invokeinterface: method {GetDisplayName(constantIndex)}");
-
-        if (!IsAccessibleWithoutHostRights(target, type) && !_context.IsAccessibleFrom(target, type, _context.HostClass))
+        usesHostRights = !IsAccessibleWithoutHostRights(target, type);
+        if (usesHostRights && !_context.IsAccessibleFrom(target, type, _context.HostClass))
             return new(HardError.IllegalAccessError, $"tried to access method {ToInternalName(_context.GetName(_context.GetDeclaringType(target)))}.{_context.GetConstantName(constantIndex)}{ToInternalName(_context.GetConstantDescriptor(constantIndex))} from class {ToInternalName(_context.GetName(_currentClass))}");
 
         return null;
