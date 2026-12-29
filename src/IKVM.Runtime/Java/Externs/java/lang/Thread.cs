@@ -31,7 +31,6 @@ using System.Threading;
 
 using IKVM.Runtime;
 using IKVM.Runtime.Accessors.Java.Lang;
-using IKVM.Runtime.Util.Java.Security;
 
 namespace IKVM.Java.Externs.java.lang
 {
@@ -44,12 +43,12 @@ namespace IKVM.Java.Externs.java.lang
 
 #if FIRST_PASS == false
 
-        static AccessControllerAccessor accessControllerAccessor;
         static ThreadAccessor threadAccessor;
-
-        static AccessControllerAccessor AccessControllerAccessor => JVM.Internal.BaseAccessors.Get(ref accessControllerAccessor);
+        static ThreadGroupAccessor threadGroupAccessor;
 
         static ThreadAccessor ThreadAccessor => JVM.Internal.BaseAccessors.Get(ref threadAccessor);
+
+        static ThreadGroupAccessor ThreadGroupAccessor => JVM.Internal.BaseAccessors.Get(ref threadGroupAccessor);
 
 #endif
 
@@ -114,27 +113,26 @@ namespace IKVM.Java.Externs.java.lang
 #if FIRST_PASS
             throw new NotImplementedException();
 #else
-            return AccessControllerAccessor.InvokeDoPrivileged(new FuncPrivilegedAction<object[]>(() =>
-            {
-                var root = (global::java.lang.ThreadGroup)JVM.MainThreadGroup;
+            // every other group descends from this one
+            var root = (global::java.lang.ThreadGroup)JVM.SystemThreadGroup;
 
-                // activeCount also counts threads that aren't alive, which enumerate leaves out, and threads can start
-                // or end between the two calls. So allow for a few more, and only try again, with twice the room, if
-                // enumerate used all of it, because then it may have left out live threads.
-                var threads = new global::java.lang.Thread[root.activeCount() + 8];
-                int count;
-                while ((count = root.enumerate(threads)) == threads.Length)
-                    threads = new global::java.lang.Thread[threads.Length * 2];
+            // activeCount also counts threads that aren't alive, which enumerate leaves out, and threads can start
+            // or end between the two calls. So allow for a few more, and only try again, with twice the room, if
+            // enumerate used all of it, because then it may have left out live threads. The callers have checked access,
+            // so a security manager that guards a group must not get in the way.
+            var threads = new global::java.lang.Thread[root.activeCount() + 8];
+            int count;
+            while ((count = ThreadGroupAccessor.InvokeEnumerate(root, threads, 0, true)) == threads.Length)
+                threads = new global::java.lang.Thread[threads.Length * 2];
 
-                // return a thread that its groups hold more than once only once
-                var length = 0;
-                for (var i = 0; i < count; i++)
-                    if (Array.FindIndex(threads, 0, length, t => t == threads[i]) == -1)
-                        threads[length++] = threads[i];
+            // return a thread that its groups hold more than once only once
+            var length = 0;
+            for (var i = 0; i < count; i++)
+                if (Array.FindIndex(threads, 0, length, t => t == threads[i]) == -1)
+                    threads[length++] = threads[i];
 
-                Array.Resize(ref threads, length);
-                return threads;
-            }));
+            Array.Resize(ref threads, length);
+            return threads;
 #endif
         }
 

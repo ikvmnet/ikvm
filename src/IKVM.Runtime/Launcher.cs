@@ -144,9 +144,10 @@ namespace IKVM.Runtime
         }
 
         /// <summary>
-        /// Invoked at the enter of the main thread.
+        /// Names the main thread. The JVM takes over the name when it attaches the thread, which it does as part of its
+        /// initialization.
         /// </summary>
-        static void EnterMainThread()
+        static void SetMainThreadName()
         {
 #if FIRST_PASS || IMPORTER
             throw new NotImplementedException();
@@ -162,7 +163,17 @@ namespace IKVM.Runtime
 
                 }
             }
+#endif
+        }
 
+        /// <summary>
+        /// Invoked at the enter of the main thread.
+        /// </summary>
+        static void EnterMainThread()
+        {
+#if FIRST_PASS || IMPORTER
+            throw new NotImplementedException();
+#else
             // first invocation of a type in the base assembly
             ThreadAccessor.InvokeCurrentThread();
 
@@ -480,6 +491,9 @@ namespace IKVM.Runtime
 
                 // apply the loaded VM properties
                 SetUserProperties(initialize);
+
+                // VM initialization creates the Java thread, so the name has to be there before
+                SetMainThreadName();
 
                 // VM initialization, configures system properties, done before any static initializers
                 JVM.Init();

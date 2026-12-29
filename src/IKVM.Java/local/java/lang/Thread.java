@@ -985,7 +985,19 @@ class Thread implements Runnable {
     // is finalized during AppDomain shutdown while the thread is also exiting on its own),
     // but that doesn't matter because Thread.exit() is safe to call multiple times.
     void die() {
-        exit();
+        // exit() has to run as the thread that ends, because it cleans up after the thread locals of the current
+        // thread. This also keeps currentThread() from attaching the finalizer thread.
+        Thread caller = current;
+        current = this;
+        try {
+            exit();
+        }
+        catch (Throwable ignore) {
+            // a thread local that fails to clean up must not keep the thread alive (HotSpot ignores this too)
+        }
+        finally {
+            current = caller;
+        }
         synchronized (lock) {
             nativeThread = null;
             threadStatus = 0x0002; // JVMTI_THREAD_STATE_TERMINATED
