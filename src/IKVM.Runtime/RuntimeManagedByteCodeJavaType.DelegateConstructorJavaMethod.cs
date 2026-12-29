@@ -22,6 +22,7 @@
   
 */
 
+using IKVM.Attributes;
 using IKVM.CoreLib.Runtime;
 
 #if IMPORTER || EXPORTER
@@ -44,7 +45,6 @@ namespace IKVM.Runtime
         {
 
             readonly ConstructorInfo constructor;
-            MethodInfo invoke;
 
             /// <summary>
             /// Initializes a new instance.
@@ -69,11 +69,15 @@ namespace IKVM.Runtime
                 constructor = (ConstructorInfo)method;
             }
 
-            protected override void DoLinkMethod()
+            /// <summary>
+            /// Gets the method of the nested interface, which the delegate calls on the object it is created from.
+            /// </summary>
+            /// <returns></returns>
+            MethodInfo GetInvokeMethod()
             {
                 var mw = GetParameters()[0].GetMethods()[0];
                 mw.Link();
-                invoke = (MethodInfo)mw.GetMethod();
+                return (MethodInfo)mw.GetMethod();
             }
 
 #if EMITTERS
@@ -81,11 +85,21 @@ namespace IKVM.Runtime
             internal override void EmitNewobj(CodeEmitter ilgen)
             {
                 ilgen.Emit(OpCodes.Dup);
-                ilgen.Emit(OpCodes.Ldvirtftn, invoke);
+                ilgen.Emit(OpCodes.Ldvirtftn, GetInvokeMethod());
                 ilgen.Emit(OpCodes.Newobj, constructor);
             }
 
 #endif // EMITTERS
+
+#if !IMPORTER && !FIRST_PASS && !EXPORTER
+
+            [HideFromJava]
+            internal override object CreateInstance(object[] args)
+            {
+                return CreateDelegate(args[0], GetInvokeMethod());
+            }
+
+#endif // !IMPORTER && !FIRST_PASS && !EXPORTER
 
         }
 

@@ -472,26 +472,37 @@ namespace IKVM.Runtime
         /// <summary>
         /// Resolves the potentially dynamic member into it's final runtime method.
         /// </summary>
-        internal void ResolveMethod()
+        internal virtual void ResolveMethod()
         {
 #if FIRST_PASS
             throw new NotImplementedException();
 #else
             // if we've still got the builder object, we need to replace it with the real thing before we can call it
-            var mb = method as MethodBuilder;
-            if (mb != null)
-            {
-#if NETFRAMEWORK
-                var token = mb.GetToken().Token;
-#else
-                // the declaring type has been baked by the time we get here, so the builder holds the final MethodDef
-                // token of the emitted method, and ModuleBuilder forwards ResolveMethod to the underlying runtime module
-                var token = mb.MetadataToken;
-#endif
-                method = mb.Module.ResolveMethod(token) ?? throw new InternalException("Could not resolve method against runtime type.");
-            }
+            if (method is MethodBuilder mb)
+                method = ResolveMethodBuilder(mb);
 #endif
         }
+
+#if !FIRST_PASS
+
+        /// <summary>
+        /// Gets the final runtime method that the builder has defined. The declaring type must have been finished.
+        /// </summary>
+        /// <param name="mb"></param>
+        /// <returns></returns>
+        protected static MethodBase ResolveMethodBuilder(MethodBuilder mb)
+        {
+#if NETFRAMEWORK
+            var token = mb.GetToken().Token;
+#else
+            // the declaring type has been baked by the time we get here, so the builder holds the final MethodDef
+            // token of the emitted method, and ModuleBuilder forwards ResolveMethod to the underlying runtime module
+            var token = mb.MetadataToken;
+#endif
+            return mb.Module.ResolveMethod(token) ?? throw new InternalException("Could not resolve method against runtime type.");
+        }
+
+#endif
 
         [HideFromJava]
         internal virtual object InvokeNonvirtualRemapped(object obj, object[] args)
@@ -549,6 +560,26 @@ namespace IKVM.Runtime
             {
                 throw ikvm.runtime.Util.mapException(x.InnerException);
             }
+#endif
+        }
+
+        /// <summary>
+        /// Creates an instance of a delegate type that is written in Java.
+        /// </summary>
+        /// <param name="target">The object that implements the nested interface of the delegate type.</param>
+        /// <param name="invoke">The method of that interface.</param>
+        /// <returns></returns>
+        [HideFromJava]
+        protected object CreateDelegate(object target, MethodInfo invoke)
+        {
+#if FIRST_PASS
+            throw new NotImplementedException();
+#else
+            // .NET would create a delegate without a target, and calling that one ends the process
+            if (target == null)
+                throw new java.lang.NullPointerException();
+
+            return Delegate.CreateDelegate(DeclaringType.TypeAsBaseType, target, invoke);
 #endif
         }
 

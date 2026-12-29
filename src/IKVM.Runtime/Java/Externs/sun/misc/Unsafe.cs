@@ -1644,6 +1644,13 @@ namespace IKVM.Java.Externs.sun.misc
         public static object allocateInstance(object self, global::java.lang.Class cls)
         {
             var wrapper = RuntimeJavaType.FromClass(cls);
+
+#if FIRST_PASS == false
+            // a string or delegate can't be allocated without its constructor
+            if (MethodHandleUtil.RequiresNewobj(wrapper))
+                throw new global::java.lang.InstantiationException(wrapper.Name);
+#endif
+
             try
             {
                 wrapper.Finish();

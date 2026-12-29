@@ -47,8 +47,8 @@ namespace IKVM.Runtime
             sealed class DelegateConstructorMethodWrapper : RuntimeJavaMethod
             {
 
-                MethodBuilder constructor;
-                MethodInfo invoke;
+                MethodBase constructor;
+                RuntimeJavaMethod invoke;
 
                 /// <summary>
                 /// Initializes a new instance.
@@ -64,19 +64,42 @@ namespace IKVM.Runtime
                 internal void DoLink(TypeBuilder typeBuilder)
                 {
                     var attribs = MethodAttributes.HideBySig | MethodAttributes.Public;
-                    constructor = ReflectUtil.DefineConstructor(typeBuilder, attribs, new Type[] { DeclaringType.Context.Types.Object, DeclaringType.Context.Types.IntPtr });
-                    constructor.SetImplementationFlags(MethodImplAttributes.Runtime);
-                    var mw = GetParameters()[0].GetMethods()[0];
-                    mw.Link();
-                    invoke = (MethodInfo)mw.GetMethod();
+                    var mb = ReflectUtil.DefineConstructor(typeBuilder, attribs, new Type[] { DeclaringType.Context.Types.Object, DeclaringType.Context.Types.IntPtr });
+                    mb.SetImplementationFlags(MethodImplAttributes.Runtime);
+                    constructor = mb;
+
+                    // the method of the nested interface, which the delegate calls on the object it is created from
+                    invoke = GetParameters()[0].GetMethods()[0];
+                    invoke.Link();
                 }
 
                 internal override void EmitNewobj(CodeEmitter ilgen)
                 {
                     ilgen.Emit(OpCodes.Dup);
-                    ilgen.Emit(OpCodes.Ldvirtftn, invoke);
+                    ilgen.Emit(OpCodes.Ldvirtftn, invoke.GetMethod());
                     ilgen.Emit(OpCodes.Newobj, constructor);
                 }
+
+#if !IMPORTER && !FIRST_PASS
+
+                internal override void ResolveMethod()
+                {
+                    // the code that creates a delegate also refers to the method of the interface, which is a type
+                    // of its own that may not have been finished yet
+                    invoke.DeclaringType.Finish();
+                    invoke.ResolveMethod();
+
+                    if (constructor is MethodBuilder mb)
+                        constructor = ResolveMethodBuilder(mb);
+                }
+
+                [HideFromJava]
+                internal override object CreateInstance(object[] args)
+                {
+                    return CreateDelegate(args[0], (MethodInfo)invoke.GetMethod());
+                }
+
+#endif
 
             }
 
