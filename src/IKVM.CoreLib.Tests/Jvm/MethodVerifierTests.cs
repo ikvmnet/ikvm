@@ -751,6 +751,90 @@ namespace IKVM.CoreLib.Tests.Jvm
         }
 
         [TestMethod]
+        [DataRow(false, false)]
+        [DataRow(false, true)]
+        [DataRow(true, false)]
+        [DataRow(true, true)]
+        public void CatchAnyHandlerThatGetsBackToItsStartIsNotAFaultBlock(bool isNull, bool runsIntoIt)
+        {
+            // the handler starts by passing local 0 to a call, which gets the exception once the handler has stored it there
+            // and gets back to its start, by a jump or by running into it
+            var builder = new SubjectBuilder();
+            builder.AddMethod(AccessFlag.Public | AccessFlag.Static, "m", "()V", 2, 1, (code, handlers) =>
+            {
+                var again = code.DefineLabel();
+                var rethrow = code.DefineLabel();
+                if (isNull)
+                    code.AconstNull();
+                else
+                    code.Ldc(builder.Constants.GetOrAddString("s"));
+                code.Astore0();
+                var start = code.Offset;
+                code.InvokeStatic(builder.Constants.GetOrAddMethodref("Subject", "f", "()V"));
+                var end = code.Offset;
+                code.Return();
+                if (runsIntoIt)
+                {
+                    code.MarkLabel(again);
+                    code.Aload0();
+                }
+                var handler = code.Offset;
+                if (runsIntoIt == false)
+                    code.MarkLabel(again);
+                code.Aload0();
+                code.InvokeStatic(builder.Constants.GetOrAddMethodref("Subject", "print", "(Ljava/lang/Object;)V"));
+                code.Astore0();
+                code.Iconst0();
+                code.Ifeq(rethrow);
+                if (runsIntoIt == false)
+                    code.Aload0();
+                code.Goto(again);
+                code.MarkLabel(rethrow);
+                code.Aload0();
+                code.Athrow();
+                handlers.Add((start, end, handler, default));
+            });
+
+            // the handler is instruction 4, or 5 with the aload_0 before it
+            var info = Verify(builder, "m", "()V");
+            info.GetRawStackType(runsIntoIt ? 5 : 4, 0).Should().Be(VerificationType<TestJavaType>.Reference(TestTypes.Throwable));
+        }
+
+        [TestMethod]
+        public void CatchAnyHandlerOfSynchronizedBlockStartsWithFaultBlockException()
+        {
+            // javac makes the handler cover its own start; when that is entered again, local 1 holds the exception where the
+            // block left a String, but the handler overwrites it first
+            var builder = new SubjectBuilder();
+            builder.AddMethod(AccessFlag.Public | AccessFlag.Static, "m", "(Ljava/lang/Object;)V", 1, 2, (code, handlers) =>
+            {
+                code.Ldc(builder.Constants.GetOrAddString("s"));
+                code.Astore1();
+                code.Aload0();
+                code.MonitorEnter();
+                var start = code.Offset;
+                code.InvokeStatic(builder.Constants.GetOrAddMethodref("Subject", "f", "()V"));
+                code.Aload0();
+                code.MonitorExit();
+                var end = code.Offset;
+                code.Return();
+                var handler = code.Offset;
+                code.Astore1();
+                code.Aload0();
+                code.MonitorExit();
+                var handlerEnd = code.Offset;
+                code.Aload1();
+                code.Athrow();
+                handlers.Add((start, end, handler, default));
+                handlers.Add((handler, handlerEnd, handler, default));
+            });
+
+            // the handler is instruction 8, after ldc, astore_1, aload_0, monitorenter, invokestatic, aload_0, monitorexit and return
+            var info = Verify(builder, "m", "(Ljava/lang/Object;)V");
+            info.GetRawStackType(8, 0).IsFaultBlockException.Should().BeTrue();
+        }
+
+        [TestMethod]
         public void PrivilegedInvokeStaticHasNoReceiverWhenFlowRunsAgain()
         {
             VerifyPatchedStaticInvokeAgain(NormalizedOpCode.PrivilegedInvokeStatic);

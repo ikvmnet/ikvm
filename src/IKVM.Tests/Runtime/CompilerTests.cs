@@ -728,6 +728,60 @@ namespace IKVM.Tests.Runtime
         }
 
         [TestMethod]
+        [DataRow(false, false)]
+        [DataRow(false, true)]
+        [DataRow(true, false)]
+        [DataRow(true, true)]
+        public void CatchAnyHandlerGetsBackToItsStart(bool isNull, bool runsIntoIt)
+        {
+            // the handler gets back to its start once, by a jump or by running into it, and then throws what local 1 holds:
+            // null or a String when the exception was caught, and that exception the second time
+            var c = new TestClassBuilder($"CompilerHandlerAgain{(isNull ? "Null" : "String")}{(runsIntoIt ? "RunsInto" : "Jumps")}");
+            c.AddMethod("m", "(Ljava/lang/Throwable;)V", 2, 4, (code, handlers) =>
+            {
+                var again = code.DefineLabel();
+                var rethrow = code.DefineLabel();
+                if (isNull)
+                    code.AconstNull();
+                else
+                    code.Ldc(c.Constants.GetOrAddString("s"));
+                code.Astore1();
+                code.Iconst0();
+                code.Istore2();
+                var start = code.Offset;
+                code.Aload0();
+                code.Athrow();
+                var end = code.Offset;
+                if (runsIntoIt)
+                {
+                    code.MarkLabel(again);
+                    code.Aload1();
+                }
+                var handler = code.Offset;
+                if (runsIntoIt == false)
+                    code.MarkLabel(again);
+                code.Iload2();
+                code.Ifne(rethrow);
+                code.Iconst1();
+                code.Istore2();
+                code.Astore1();
+                if (runsIntoIt == false)
+                    code.Aload1();
+                code.Goto(again);
+                code.MarkLabel(rethrow);
+                code.Astore3();
+                code.Aload1();
+                code.Checkcast(c.Class("java/lang/Throwable"));
+                code.Athrow();
+                handlers.Add((start, end, handler, default(ClassConstantHandle)));
+            });
+
+            var type = c.Load().GetRuntimeType();
+            var e = new java.lang.IllegalStateException();
+            FluentActions.Invoking(() => Invoke(type, "m", e)).Should().Throw<java.lang.IllegalStateException>().Which.Should().BeSameAs(e);
+        }
+
+        [TestMethod]
         [DataRow(false)]
         [DataRow(true)]
         public void ClassFormatErrorIsThrownWhenMethodIsCalled(bool jsr)
