@@ -115,7 +115,7 @@ ref struct LayoutItems
                 _items.Add(new(LayoutItemKind.TryBegin, i));
 
             block = target;
-            if (currentHandler is { } current && current.RethrowsAt(_code, i))
+            if (currentHandler is { } current && current.RethrowsAt(_code, _states, i))
             {
                 _items.Add(new(LayoutItemKind.FaultExit, i));
                 i += current.RethrowLength;
@@ -143,7 +143,7 @@ ref struct LayoutItems
     readonly int FindRangeEnd(int start, int end, int block, FaultHandler? currentHandler)
     {
         for (var i = start + 1; i < end; i++)
-            if (_blocks.GetBlock(i) != block || _faultHandlers.ContainsKey(i) || currentHandler is { } current && current.RethrowsAt(_code, i))
+            if (_blocks.GetBlock(i) != block || _faultHandlers.ContainsKey(i) || currentHandler is { } current && current.RethrowsAt(_code, _states, i))
                 return i;
 
         return end;

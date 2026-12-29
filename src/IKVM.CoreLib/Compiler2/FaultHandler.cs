@@ -1,4 +1,6 @@
-﻿using IKVM.ByteCode;
+﻿using System;
+
+using IKVM.ByteCode;
 using IKVM.CoreLib.CodeAnalysis;
 
 namespace IKVM.CoreLib.Compiler2;
@@ -17,8 +19,8 @@ readonly record struct FaultHandler(int Handler, int Start, int End, int Excepti
 {
 
     /// <summary>
-    /// The <see cref="ExceptionLocal"/> of a handler that leaves the exception on the operand stack. The one of Eclipse for synchronized does
-    /// that.
+    /// The <see cref="ExceptionLocal"/> of a handler that leaves the exception on the operand stack, as that of Eclipse's compiler for
+    /// synchronized does.
     /// </summary>
     public const int OnOperandStack = -1;
 
@@ -36,12 +38,22 @@ readonly record struct FaultHandler(int Handler, int Start, int End, int Excepti
     /// Gets whether the handler throws the exception again, beginning with an instruction.
     /// </summary>
     /// <param name="code"></param>
+    /// <param name="states"></param>
     /// <param name="index"></param>
     /// <returns></returns>
-    public bool RethrowsAt(JvmCode code, int index)
+    public bool RethrowsAt(JvmCode code, ReadOnlySpan<InstructionState> states, int index)
     {
+        // about code that is never executed, nothing is known
+        if (!states[index].IsReachable)
+            return false;
+
         ref readonly var instruction = ref code[index];
-        return KeepsExceptionOnStack ? instruction.OpCode == OpCode.Athrow : instruction.OpCode == OpCode.Aload && instruction.LocalIndex == ExceptionLocal;
+        if (!KeepsExceptionOnStack)
+            return instruction.OpCode == OpCode.Aload && instruction.LocalIndex == ExceptionLocal;
+
+        // A value that an instruction has popped never comes back: whatever is pushed is a new one, and so is everything on the stack at a merge point.
+        // So if the stack is the same as at the beginning of the handler, no instruction has used the exception.
+        return instruction.OpCode == OpCode.Athrow && states[index].IncomingStackTop == states[Handler].IncomingStackTop;
     }
 
     /// <summary>

@@ -96,7 +96,7 @@ The rules for .NET are in ECMA-335, I.12.4.2.
 
 `MethodLayout.Create` gets from one to the other. If the method has no exception table, as nine out of ten, most of this is skipped.
 
-1. `FaultHandlers.FindCandidates` finds the handlers that clean up and throw the same exception again.
+1. `FaultHandlers.FindCandidates` finds the handlers that throw the same exception again and do nothing else with it. Until then it can be in a local variable or stay on the operand stack.
 2. `TryBlocks.Create` makes nested blocks from the exception table (`TryBlockTree`). An entry becomes several blocks side by side if it overlaps with another one, or if something branches into its middle.
 3. `FaultHandlers.RemoveUnsuitable` takes out the handlers that can't stand after their block after all. If there are any, step 2 is done again without them.
 4. `SynchronizedBlocks.Find` finds the blocks of `synchronized` statements. They get a finally handler, which releases the lock on every way out. Java's own releases on the normal ways out are left out then. With a fault handler, a thread of .NET Framework that is aborted right after Java's own release would release the lock twice.
@@ -104,6 +104,8 @@ The rules for .NET are in ECMA-335, I.12.4.2.
 6. `EvaluationStack.FindEmptyMergePoints` says at which merge points the evaluation stack has to be empty.
 
 A catch handler stays where it is. After the try block there are only a few instructions, which store the exception in a variable and leave to the handler. The instructions of a fault handler are copied to every block that needs them.
+
+A fault handler is executed before the runtime has seen the exception, and a program can notice that. In the handler, the exception has no stack trace yet. If a static initializer has failed and the handler uses the class again, `ExceptionInInitializerError` and `NoClassDefFoundError` change places. And in a stack trace, the method has the line that threw, not the one in the handler. The `finally` blocks of the first compiler behave in the same way.
 
 All of these are static methods that take data and return data. Nearly all lists that they need meanwhile are in `LayoutBuffers`, which is used again for the next method.
 

@@ -291,6 +291,52 @@ public class FaultHandlerTests : CompilerTestBase
     }
 
     /// <summary>
+    /// Compilers for Java 1.4 and older write a finally block only once, as a subroutine. The handler also protects its call of the subroutine, which can't
+    /// throw.
+    /// </summary>
+    [TestMethod]
+    public void HandlerThatProtectsItsSubroutineCall()
+    {
+        Compile("()V", (code, method) =>
+        {
+            var a = code.DefineLabel();
+            var b = code.DefineLabel();
+            var h = code.DefineLabel();
+            var c = code.DefineLabel();
+            var f = code.DefineLabel();
+
+            code.MarkLabel(a);
+            code.InvokeStatic(Method("Lib", "work", "()V"));
+            code.MarkLabel(b);
+            code.Jsr(f);
+            code.Return();
+            code.MarkLabel(h);
+            code.Astore0();
+            code.Jsr(f);
+            code.MarkLabel(c);
+            code.Aload0().Athrow();
+            code.MarkLabel(f);
+            code.Astore1();
+            code.InvokeStatic(Method("Lib", "close", "()V"));
+            code.Ret(1);
+            method.Catch(a, b, h);
+            method.Catch(h, c, h);
+        }).Cil.Should().Equal(
+            "try",
+            "call Lib.work",
+            "leave L0",
+            "fault",
+            "call Lib.close",
+            "endfinally",
+            "end",
+            "L0:",
+            "call Lib.close",
+            "leave L1",
+            "L1:",
+            "ret");
+    }
+
+    /// <summary>
     /// If the call in the handler throws, an outer handler looks at the first exception.
     /// </summary>
     [TestMethod]
@@ -1866,6 +1912,7 @@ public class FaultHandlerTests : CompilerTestBase
     [TestMethod]
     public void StackMapFrameBeforeAthrow()
     {
+        Version = ClassFormatVersion.Java8;
         Compile("(Ljava/lang/Object;)V", (code, method) =>
         {
             var a = code.DefineLabel();
@@ -1877,9 +1924,12 @@ public class FaultHandlerTests : CompilerTestBase
             code.MarkLabel(b);
             code.Return();
             code.MarkLabel(h);
+            method.Frame(["java/lang/Object"], "java/lang/Throwable");
             code.Astore1();
             code.InvokeStatic(Method("Lib", "one", "()V"));
-            code.Aload1().Athrow();
+            code.Aload1();
+            method.Frame(["java/lang/Object", "java/lang/Throwable"], "java/lang/Throwable");
+            code.Athrow();
             method.Catch(a, b, h);
         }).Cil.Should().Equal(
             "try",
@@ -2213,6 +2263,46 @@ public class FaultHandlerTests : CompilerTestBase
             "ret",
             "L0:",
             "ret");
+    }
+
+    /// <summary>
+    /// The exception stays on the stack while the handler computes something and calls methods. In .NET it isn't there, and is thrown again all the same.
+    /// </summary>
+    [TestMethod]
+    public void ExceptionOnStackDuringCalls()
+    {
+        var compiled = Compile("(I)I", (code, method) =>
+        {
+            var start = code.DefineLabel();
+            var end = code.DefineLabel();
+            var handler = code.DefineLabel();
+
+            code.MarkLabel(start).InvokeStatic(Method("Lib", "fail", "()V"));
+            code.MarkLabel(end).Iconst0().Ireturn();
+            code.MarkLabel(handler);
+            code.Iload0().Iconst1().Iadd().InvokeStatic(Method("Lib", "say", "(I)V"));
+            code.InvokeStatic(Method("Lib", "close", "()V"));
+            code.Athrow();
+            method.Catch(start, end, handler);
+        });
+
+        compiled.Cil.Should().Equal(
+            "try",
+            "call Lib.fail",
+            "leave L0",
+            "fault",
+            "ldarg 0",
+            "ldc.i4 1",
+            "add",
+            "call Lib.say",
+            "call Lib.close",
+            "endfinally",
+            "end",
+            "L0:",
+            "ldc.i4 0",
+            "ret");
+        FluentActions.Invoking(() => compiled.CreateDelegate<Func<int, int>>()(6)).Should().Throw<Failure>();
+        Lib.Said.Should().Equal("7", "close");
     }
 
 }
