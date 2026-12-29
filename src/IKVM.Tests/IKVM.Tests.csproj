@@ -49,6 +49,14 @@
     </ItemGroup>
 
     <ItemGroup>
+        <PublishProjectReference Include="..\IKVM.Tests.FirstThread\IKVM.Tests.FirstThread.csproj" Condition=" '$(TargetFramework)' != '' ">
+            <SetTargetFramework>TargetFramework=$(TargetFramework)</SetTargetFramework>
+            <PublishTargetPath>IKVM.Tests.FirstThread</PublishTargetPath>
+            <CopyToOutputDirectory>PreserveNewest</CopyToOutputDirectory>
+        </PublishProjectReference>
+    </ItemGroup>
+
+    <ItemGroup>
         <DotNetClangProjectReference Include="..\libikvm-tests\libikvm-tests.clangproj" />
         <DotNetClangProjectReference Include="..\libikvm-tests-dep\libikvm-tests-dep.clangproj" />
         <DotNetClangProjectReference Include="..\libikvm-tests-dependent\libikvm-tests-dependent.clangproj" />
