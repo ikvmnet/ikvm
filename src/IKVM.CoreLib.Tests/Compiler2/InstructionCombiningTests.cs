@@ -1,8 +1,4 @@
-﻿using System;
-
-using FluentAssertions;
-
-using IKVM.CoreLib.Tests.Compiler2.JavaClasses;
+﻿using FluentAssertions;
 
 using Microsoft.VisualStudio.TestTools.UnitTesting;
 

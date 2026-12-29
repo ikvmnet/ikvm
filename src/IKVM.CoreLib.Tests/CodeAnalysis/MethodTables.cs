@@ -1,9 +1,7 @@
 ﻿using System;
 using System.Collections.Generic;
-using System.Linq;
 
 using IKVM.ByteCode;
-using IKVM.ByteCode.Buffers;
 using IKVM.ByteCode.Encoding;
 
 namespace IKVM.CoreLib.Tests.CodeAnalysis;

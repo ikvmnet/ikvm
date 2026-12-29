@@ -3,8 +3,6 @@ using System.Linq;
 
 using FluentAssertions;
 
-using IKVM.CoreLib.Tests.Compiler2.JavaClasses;
-
 using Microsoft.VisualStudio.TestTools.UnitTesting;
 
 namespace IKVM.CoreLib.Tests.Compiler2;

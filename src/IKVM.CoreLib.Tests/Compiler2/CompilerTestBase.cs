@@ -10,7 +10,6 @@ using IKVM.ByteCode;
 using IKVM.ByteCode.Encoding;
 using IKVM.CoreLib.Compiler2;
 using IKVM.CoreLib.Linking;
-using IKVM.CoreLib.Runtime;
 using IKVM.CoreLib.Tests.CodeAnalysis;
 using IKVM.CoreLib.Tests.Compiler2.JavaClasses;
 using IKVM.CoreLib.Tests.Linking;

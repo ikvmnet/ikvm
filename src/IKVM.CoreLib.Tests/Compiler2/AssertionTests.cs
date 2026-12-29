@@ -2,7 +2,6 @@
 
 using IKVM.ByteCode;
 using IKVM.CoreLib.Linking;
-using IKVM.CoreLib.Tests.Compiler2.JavaClasses;
 
 using Microsoft.VisualStudio.TestTools.UnitTesting;
 

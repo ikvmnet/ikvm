@@ -5,8 +5,6 @@ using FluentAssertions;
 
 using IKVM.ByteCode;
 using IKVM.CoreLib.CodeAnalysis;
-using IKVM.CoreLib.Tests.Compiler2.JavaClasses;
-using IKVM.CoreLib.Tests.Compiler2;
 using IKVM.CoreLib.Tests.Linking;
 
 using Microsoft.VisualStudio.TestTools.UnitTesting;
