@@ -219,12 +219,12 @@ partial class MethodWriter<TContext, TCilGenerator, TJvmClassMethod, TJvmType, T
                 return false;
         }
 
-        // the target can be the first instruction of the next range, with nothing but the beginning of try blocks in between
+        // the target can be the first instruction of the next range, with nothing but the beginning of try blocks in between, or the end of a fault handler
         item++;
         while (item < _layout.Items.Length && _layout.Items[item].Kind == LayoutItemKind.TryBegin)
             item++;
 
-        return item < _layout.Items.Length && _layout.Items[item] is { Kind: LayoutItemKind.Instructions } nextRange && nextRange.Start == target;
+        return item < _layout.Items.Length && _layout.Items[item] is { Kind: LayoutItemKind.Instructions or LayoutItemKind.FaultExit } next && next.Start == target;
     }
 
     /// <summary>
