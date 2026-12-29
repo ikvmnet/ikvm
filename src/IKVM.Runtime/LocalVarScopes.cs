@@ -29,13 +29,24 @@ sealed class LocalVarScopes<TJvmType, TClrType, TClrField, TClrMethod>
 
     readonly CodeEmitter<TClrType, TClrField, TClrMethod> ilGenerator;
 
-    // the range that ends last comes first, because scopes that are opened together are nested in this order
+    /// <summary>
+    /// The ranges of the variables, beginning with the one that ends last, because scopes that are opened together are
+    /// nested in this order.
+    /// </summary>
     readonly LocalVarRange<TJvmType>[] ranges;
+
     readonly bool[] isOpen;
     readonly Stack<int> open = new();
 
-    // the instructions, around the one entered last, that have the same variables in scope
+    /// <summary>
+    /// The first of the instructions, around the one entered last, that have the same variables in scope.
+    /// </summary>
     int startIndex;
+
+    /// <summary>
+    /// The instruction after the last one of them. Both fields are zero before the first instruction is entered and after
+    /// <see cref="Leave"/> has closed scopes, so that <see cref="Enter"/> looks up the variables in scope again.
+    /// </summary>
     int endIndex;
 
     /// <summary>

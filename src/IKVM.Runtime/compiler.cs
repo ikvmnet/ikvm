@@ -358,7 +358,12 @@ namespace IKVM.Runtime
                 Null,
                 New,
                 This,
+
+                /// <summary>
+                /// The object under construction, before its constructor has called another constructor on it.
+                /// </summary>
                 UninitializedThis,
+
                 FaultBlockException,
                 Other
             }

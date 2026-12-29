@@ -205,6 +205,13 @@ namespace IKVM.CoreLib.Verification
             return s;
         }
 
+        /// <summary>
+        /// Sets whether the object under construction is still uninitialized, because the constructor has not called
+        /// another constructor on it yet.
+        /// </summary>
+        /// <remarks>
+        /// A constructor can't return in this state, which <see cref="CheckUninitializedThis"/> checks.
+        /// </remarks>
         internal void SetUninitializedThis(bool state)
         {
             _uninitializedThis = state;

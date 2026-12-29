@@ -109,7 +109,12 @@ namespace IKVM.Runtime
             BeginScope,
             EndScope,
             DeclareLocal,
+
+            /// <summary>
+            /// Names a local in the debugging symbols.
+            /// </summary>
             LocalSymInfo,
+
             ReleaseTempLocal,
             SequencePoint,
             LineNumber,

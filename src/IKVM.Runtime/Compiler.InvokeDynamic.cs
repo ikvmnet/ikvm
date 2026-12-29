@@ -41,6 +41,11 @@ namespace IKVM.Runtime;
 sealed partial class Compiler<TCompilerSystem, TCompilingClass, TJvmVerifierSystem, TJvmLinkerSystem, TJvmType, TJvmMember, TJvmField, TJvmMethod, TCodeEmitter, TClrType, TClrField, TClrMethod>
 {
 
+    /// <summary>
+    /// Emits an 'invokedynamic': a call to the target of its call site, which the bootstrap method provides when the
+    /// instruction is first executed.
+    /// </summary>
+    /// <param name="cpi">The constant of the call site.</param>
     void EmitInvokeDynamic(ConstantPoolItemInvokeDynamic<TJvmLinkerSystem, TJvmType, TJvmMember, TJvmField, TJvmMethod> cpi)
     {
         var args = cpi.GetArgTypes();
@@ -127,6 +132,13 @@ sealed partial class Compiler<TCompilerSystem, TCompilingClass, TJvmVerifierSyst
         ilgen.Emit(OpCodes.Ret);
     }
 
+    /// <summary>
+    /// Emits the call of the bootstrap method of a call site, with the lookup object of the class, the name and the
+    /// type of the call site, and the static arguments.
+    /// </summary>
+    /// <param name="cpi">The constant of the call site.</param>
+    /// <param name="ok">A 'bool' local that the code sets to true when an exception from then on has to be wrapped in a 'BootstrapMethodError', which the call site throws each time. Before that, an exception is thrown as it is.</param>
+    /// <returns><c>true</c> if the code leaves the result of the bootstrap method on the stack, or <c>false</c> if it throws an exception instead, because the method can't be called.</returns>
     bool EmitCallBootstrapMethod(ConstantPoolItemInvokeDynamic<TJvmLinkerSystem, TJvmType, TJvmMember, TJvmField, TJvmMethod> cpi, TCodeEmitter ilgen, CodeEmitterLocal ok)
     {
         var methodLookup = system.GetMethod(system.LoadClassCritical("java.lang.invoke.MethodHandles"), "lookup", "()Ljava.lang.invoke.MethodHandles$Lookup;", false);
@@ -248,6 +260,13 @@ sealed partial class Compiler<TCompilerSystem, TCompilingClass, TJvmVerifierSyst
         return true;
     }
 
+    /// <summary>
+    /// Loads a static argument of the bootstrap method, converted to the type of the parameter that it is passed to.
+    /// </summary>
+    /// <param name="bootstrapMethod">The bootstrap method with its static arguments.</param>
+    /// <param name="index">The index of the static argument.</param>
+    /// <param name="targetType">The type of the parameter, or the element type of the array in which the arguments are passed.</param>
+    /// <param name="wrapException">The local that <see cref="EmitCallBootstrapMethod"/> calls 'ok'. The code sets it while it converts the argument, because an exception from the conversion has to be wrapped, but not one from loading the constant.</param>
     void EmitExtraArg(TCodeEmitter ilgen, BootstrapMethod bootstrapMethod, int index, TJvmType targetType, CodeEmitterLocal wrapException)
     {
         var constant = bootstrapMethod.Arguments[index];
@@ -298,6 +317,11 @@ sealed partial class Compiler<TCompilerSystem, TCompilingClass, TJvmVerifierSyst
         }
     }
 
+    /// <summary>
+    /// Gets the class that wraps the primitive type <paramref name="tw"/>, which has to be 'int', 'long', 'float' or
+    /// 'double'.
+    /// </summary>
+    /// <param name="unbox">The name of the method that gets the primitive value from an object of the class, such as 'intValue'.</param>
     TJvmType GetWrapperType(TJvmType tw, out string unbox)
     {
         if (tw == system.TypeOfInt)
@@ -326,6 +350,10 @@ sealed partial class Compiler<TCompilerSystem, TCompilingClass, TJvmVerifierSyst
         }
     }
 
+    /// <summary>
+    /// Loads a method handle constant, a 'java.lang.invoke.MethodHandle'. The code resolves the constant when it is
+    /// first used.
+    /// </summary>
     void EmitLoadMethodHandle(TCodeEmitter ilgen, MethodHandleConstantHandle handle)
     {
         var mh = classFile.GetConstantPoolConstantMethodHandle(handle);
@@ -338,6 +366,10 @@ sealed partial class Compiler<TCompilerSystem, TCompilingClass, TJvmVerifierSyst
         ilgen.Emit(OpCodes.Call, system.GetHelperMethod(HelperMethod.DynamicLoadMethodHandle));
     }
 
+    /// <summary>
+    /// Loads a method type constant, a 'java.lang.invoke.MethodType'. If it names a type that could not be loaded, the
+    /// code resolves the constant when it is first used.
+    /// </summary>
     void EmitLoadMethodType(TCodeEmitter ilgen, MethodTypeConstantHandle handle)
     {
         var cpi = classFile.GetConstantPoolConstantMethodType(handle);

@@ -35,9 +35,21 @@ namespace IKVM.Runtime
 		internal int local;
 		internal VerificationType<TJvmType> type;
 		internal CodeEmitterLocal builder;
-		// the entry of the local variable table, set only when debugging symbols are emitted
+
+		/// <summary>
+		/// The name in the variable's entry of the local variable table. Like the rest of the entry, it is set only
+		/// when debugging symbols are emitted.
+		/// </summary>
 		internal string name;
+
+		/// <summary>
+		/// The offset of the first instruction that the entry covers.
+		/// </summary>
 		internal int start_pc;
+
+		/// <summary>
+		/// The offset after the last instruction that the entry covers.
+		/// </summary>
 		internal int end_pc;
 
 	}

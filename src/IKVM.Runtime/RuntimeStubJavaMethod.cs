@@ -42,22 +42,41 @@ sealed class RuntimeStubJavaMethod : RuntimeJavaMethod
 
     readonly MethodBase _method;
 
+    /// <summary>
+    /// Initializes a new instance.
+    /// </summary>
+    /// <param name="declaringType">The type that declares the method.</param>
+    /// <param name="name">The name of the method.</param>
+    /// <param name="signature">The descriptor of the method.</param>
+    /// <param name="returnType">The return type of the method.</param>
+    /// <param name="args">The parameter types of the method.</param>
+    /// <param name="isStatic">Whether the method is static.</param>
+    /// <param name="method">The stub to call.</param>
     internal RuntimeStubJavaMethod(RuntimeJavaType declaringType, string name, string signature, RuntimeJavaType returnType, RuntimeJavaType[] args, bool isStatic, MethodBase method) :
         base(declaringType, name, signature, null, returnType, args, isStatic ? Modifiers.Public | Modifiers.Static : Modifiers.Public, MemberFlags.None)
     {
         _method = method;
     }
 
+    /// <summary>
+    /// Emits a call to the stub.
+    /// </summary>
     internal override void EmitCall(CodeEmitter ilgen)
     {
         ilgen.Emit(OpCodes.Call, _method);
     }
 
+    /// <summary>
+    /// Emits a call to the stub, which makes the virtual call.
+    /// </summary>
     internal override void EmitCallvirt(CodeEmitter ilgen)
     {
         ilgen.Emit(OpCodes.Call, _method);
     }
 
+    /// <summary>
+    /// Emits a call to the stub, which returns the new object.
+    /// </summary>
     internal override void EmitNewobj(CodeEmitter ilgen)
     {
         ilgen.Emit(OpCodes.Call, _method);

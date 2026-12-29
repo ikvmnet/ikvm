@@ -46,10 +46,19 @@ sealed partial class Compiler<TCompilerSystem, TCompilingClass, TJvmVerifierSyst
     sealed class DynamicFieldStub
     {
 
+        /// <summary>
+        /// The stub, or <c>null</c> as long as no code needs it.
+        /// </summary>
         internal TClrMethod Method;
 
     }
 
+    /// <summary>
+    /// Emits a read or write of a field that is bound at run time, as a call to a stub. All methods of the class that read the
+    /// field share one stub, and those that write it another.
+    /// </summary>
+    /// <param name="instr">The instruction that reads or writes the field.</param>
+    /// <param name="i">The index of the instruction.</param>
     void DynamicGetPutField(Instruction instr, int i)
     {
         MethodHandleKind kind;
@@ -99,6 +108,12 @@ sealed partial class Compiler<TCompilerSystem, TCompilingClass, TJvmVerifierSyst
             system.EmitConvSignatureTypeToStackType(fieldType, ilGenerator);
     }
 
+    /// <summary>
+    /// Defines the stub that reads or writes a field, which is looked up when the stub is first called.
+    /// </summary>
+    /// <param name="kind">Whether the stub reads or writes the field, and whether the field is static.</param>
+    /// <param name="cpi">The constant that refers to the field.</param>
+    /// <returns>A static method. It takes the object, unless the field is static, and then the value, if it writes the field.</returns>
     TClrMethod DefineDynamicFieldStub(MethodHandleKind kind, ConstantPoolItemFieldref<TJvmLinkerSystem, TJvmType, TJvmMember, TJvmField, TJvmMethod> cpi)
     {
         TJvmType ret;
@@ -134,10 +149,19 @@ sealed partial class Compiler<TCompilerSystem, TCompilingClass, TJvmVerifierSyst
     sealed class DynamicMethodStub
     {
 
+        /// <summary>
+        /// The method, or <c>null</c> as long as no code needs it.
+        /// </summary>
         internal TJvmMethod Method;
 
     }
 
+    /// <summary>
+    /// Gets the method to call in place of one that is bound at run time. All methods of the class share it.
+    /// </summary>
+    /// <param name="index">The index of the constant that refers to the method.</param>
+    /// <param name="invoke">The opcode of the instruction that calls the method.</param>
+    /// <param name="cpi">The constant.</param>
     TJvmMethod GetDynamicMethodWrapper(int index, NormalizedOpCode invoke, ConstantPoolItemMI<TJvmLinkerSystem, TJvmType, TJvmMember, TJvmField, TJvmMethod> cpi)
     {
         MethodHandleKind kind;
@@ -188,6 +212,13 @@ sealed partial class Compiler<TCompilerSystem, TCompilingClass, TJvmVerifierSyst
         return stub.Method ??= CreateDynamicMethod(kind, cpi, privileged);
     }
 
+    /// <summary>
+    /// Creates the method to call in place of one that is bound at run time. Every call to it calls a stub, which looks
+    /// the method up when it is first called.
+    /// </summary>
+    /// <param name="kind">How the method is called. The stub for <see cref="MethodHandleKind.NewInvokeSpecial"/> returns the new object.</param>
+    /// <param name="cpi">The constant that refers to the method.</param>
+    /// <param name="privileged">Whether the method is looked up with the rights of the class's host.</param>
     TJvmMethod CreateDynamicMethod(MethodHandleKind kind, ConstantPoolItemMI<TJvmLinkerSystem, TJvmType, TJvmMember, TJvmField, TJvmMethod> cpi, bool privileged)
     {
         TJvmType ret;
