@@ -6,6 +6,8 @@ using System.Reflection;
 using System.Reflection.Emit;
 using System.Reflection.Metadata;
 
+using FluentAssertions;
+
 using IKVM.CoreLib.Cil;
 
 using Label = System.Reflection.Emit.Label;
@@ -23,6 +25,11 @@ sealed class TestCodeGenerator(ILGenerator il) : CilGenerator<Type, FieldInfo, M
 
     readonly CilListing<Label> _listing = new();
     readonly List<string> _locals = [];
+
+    /// <summary>
+    /// Whether something leads to what is written next: the instruction before it, a label, or the beginning of a block.
+    /// </summary>
+    bool _isReachable = true;
 
     /// <summary>
     /// Gets the types of the local variables.
@@ -44,6 +51,17 @@ sealed class TestCodeGenerator(ILGenerator il) : CilGenerator<Type, FieldInfo, M
     OpCode Add(ILOpCode opCode, string? operand = null)
     {
         _listing.Add(opCode, operand);
+        return GetOpCode(opCode);
+    }
+
+    /// <summary>
+    /// Gets the instruction for the <see cref="ILGenerator"/>, and notes whether the one after it can be executed.
+    /// </summary>
+    /// <param name="opCode"></param>
+    /// <returns></returns>
+    OpCode GetOpCode(ILOpCode opCode)
+    {
+        _isReachable = opCode is not (ILOpCode.Br or ILOpCode.Leave or ILOpCode.Ret or ILOpCode.Throw or ILOpCode.Rethrow or ILOpCode.Endfinally);
         return s_opCodes[(ushort)opCode];
     }
 
@@ -74,6 +92,7 @@ sealed class TestCodeGenerator(ILGenerator il) : CilGenerator<Type, FieldInfo, M
     public override void MarkLabel(Label label)
     {
         _listing.AddLabel(label);
+        _isReachable = true;
         il.MarkLabel(label);
     }
 
@@ -110,7 +129,7 @@ sealed class TestCodeGenerator(ILGenerator il) : CilGenerator<Type, FieldInfo, M
     public override void Emit(ILOpCode opCode, Label target)
     {
         _listing.Add(opCode, [target]);
-        il.Emit(s_opCodes[(ushort)opCode], target);
+        il.Emit(GetOpCode(opCode), target);
     }
 
     /// <inheritdoc />
@@ -120,7 +139,7 @@ sealed class TestCodeGenerator(ILGenerator il) : CilGenerator<Type, FieldInfo, M
     public override void EmitSwitch(Label[] targets)
     {
         _listing.Add(ILOpCode.Switch, targets);
-        il.Emit(OpCodes.Switch, targets);
+        il.Emit(GetOpCode(ILOpCode.Switch), targets);
     }
 
     /// <inheritdoc />
@@ -167,6 +186,7 @@ sealed class TestCodeGenerator(ILGenerator il) : CilGenerator<Type, FieldInfo, M
     public override void BeginCatchBlock(Type exceptionType)
     {
         _listing.Add("catch " + GetName(exceptionType));
+        _isReachable = true;
         il.BeginCatchBlock(exceptionType);
     }
 
@@ -174,6 +194,7 @@ sealed class TestCodeGenerator(ILGenerator il) : CilGenerator<Type, FieldInfo, M
     public override void BeginFaultBlock()
     {
         _listing.Add("fault");
+        _isReachable = true;
         il.BeginFaultBlock();
     }
 
@@ -181,6 +202,7 @@ sealed class TestCodeGenerator(ILGenerator il) : CilGenerator<Type, FieldInfo, M
     public override void BeginFinallyBlock()
     {
         _listing.Add("finally");
+        _isReachable = true;
         il.BeginFinallyBlock();
     }
 
@@ -188,6 +210,7 @@ sealed class TestCodeGenerator(ILGenerator il) : CilGenerator<Type, FieldInfo, M
     public override void EndExceptionBlock()
     {
         _listing.Add("end");
+        _isReachable = false;
         il.EndExceptionBlock();
     }
 
@@ -196,7 +219,14 @@ sealed class TestCodeGenerator(ILGenerator il) : CilGenerator<Type, FieldInfo, M
     #region Debugging information
 
     /// <inheritdoc />
-    public override void SetLineNumber(int line) => _listing.Add("// line " + line);
+    /// <remarks>
+    /// With symbols, a line is an instruction of its own, at which a debugger can stop. So a line that nothing leads to is a mistake.
+    /// </remarks>
+    public override void SetLineNumber(int line)
+    {
+        _isReachable.Should().BeTrue($"an instruction or a label has to lead to line {line}");
+        _listing.Add("// line " + line);
+    }
 
     /// <inheritdoc />
     public override void BeginScope() => _listing.Add("{");

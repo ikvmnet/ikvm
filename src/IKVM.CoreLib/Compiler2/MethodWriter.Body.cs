@@ -255,15 +255,13 @@ partial class MethodWriter<TContext, TCilGenerator, TJvmClassMethod, TJvmType, T
         _rangeEnd = end;
         for (var i = start; i < end;)
         {
-            // the line comes first, because what is loaded at the beginning belongs to it, and not to the handler that may stand before it
-            var offset = _code[i].Offset;
-            EmitLine(offset);
-
             // something else than the instruction before leads here
             if (i == start || IsMergePoint(i))
                 EnterInstruction(i);
+            else
+                EmitLine(_code[i].Offset);
 
-            EmitScopes(offset);
+            EmitScopes(_code[i].Offset);
             i += CompileNext(i);
 
             // what comes next is entered like the target of a branch, so the values on the stack have to be where it expects them
@@ -352,7 +350,6 @@ partial class MethodWriter<TContext, TCilGenerator, TJvmClassMethod, TJvmType, T
     void EndFaultHandler(int index)
     {
         EnterInstruction(index);
-        EmitLine(_code[index].Offset);
         EmitScopes(_code[index].Offset);
         KeepThisAlive(index);
         _il.Emit(ILOpCode.Endfinally);
