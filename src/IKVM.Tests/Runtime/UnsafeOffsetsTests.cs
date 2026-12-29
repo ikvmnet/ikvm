@@ -58,4 +58,10 @@ public class UnsafeOffsetsTests
     [TestMethod]
     public void Cast() => FindFieldName((code, builder) => code.AconstNull().Checkcast(builder.Class("Node"))).Should().BeNull();
 
+    /// <summary>
+    /// <c>type = Node.class; type = Thread.class;</c>
+    /// </summary>
+    [TestMethod]
+    public void OtherClassAfterwards() => FindFieldName((code, builder) => code.Ldc(builder.Class("Node")).Astore0().Ldc(builder.Class("java/lang/Thread"))).Should().BeNull();
+
 }

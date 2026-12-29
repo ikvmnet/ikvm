@@ -122,9 +122,10 @@ static class UnsafeOffsets
         if (code[index].OpCode == OpCode.Ldc)
             return IsCurrentClass(context, code[index]);
 
+        // what the local variable has got last
         for (var i = index - 1; i > 0; i--)
-            if (code[i].OpCode == OpCode.Astore && code[i].LocalIndex == code[index].LocalIndex && IsCurrentClass(context, code[i - 1]))
-                return true;
+            if (code[i].OpCode == OpCode.Astore && code[i].LocalIndex == code[index].LocalIndex)
+                return IsCurrentClass(context, code[i - 1]);
 
         return false;
     }
