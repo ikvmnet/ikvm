@@ -997,7 +997,7 @@ namespace IKVM.CoreLib.Linking
             return SafeGetFieldref(new ConstantHandle(ConstantKind.Unknown, index));
         }
 
-        internal ConstantPoolItemMI<TJvmLinkerSystem, TJvmType, TJvmMember, TJvmField, TJvmMethod> GetMethodref(MethodrefConstantHandle handle)
+        internal ConstantPoolItemMI<TJvmLinkerSystem, TJvmType, TJvmMember, TJvmField, TJvmMethod> GetMethodref(RefConstantHandle handle)
         {
             return (ConstantPoolItemMI<TJvmLinkerSystem, TJvmType, TJvmMember, TJvmField, TJvmMethod>)_constants[handle];
         }

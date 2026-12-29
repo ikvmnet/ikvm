@@ -130,80 +130,95 @@ sealed partial class TestMethodCompilerContext(ClassFile classFile, TestJvmTypeS
     #region Constants
 
     /// <inheritdoc />
-    public ConstantKind GetConstantKind(int constantIndex) => classFile.Constants.GetKind(constantIndex);
+    public ConstantHandle GetConstant(int index) => classFile.Constants.Get(index);
 
     /// <inheritdoc />
-    public bool IsLiveObject(int constantIndex) => classFile.GetConstantPoolConstantType(constantIndex) == ConstantType.LiveObject;
+    public bool IsLiveObject(StringConstantHandle constant) => classFile.GetConstantPoolConstantType(constant) == ConstantType.LiveObject;
 
     /// <inheritdoc />
-    public int GetInt32Bits(int constantIndex) => classFile.Constants.GetInt32Bits(constantIndex);
+    public int GetInt32Bits(ConstantHandle constant) => classFile.Constants.GetInt32Bits(constant);
 
     /// <inheritdoc />
-    public long GetInt64Bits(int constantIndex) => classFile.Constants.GetInt64Bits(constantIndex);
+    public long GetInt64Bits(ConstantHandle constant) => classFile.Constants.GetInt64Bits(constant);
 
     /// <inheritdoc />
-    public string GetString(int constantIndex) => classFile.GetConstantPoolConstantString(constantIndex);
+    public string GetString(StringConstantHandle constant) => classFile.GetConstantPoolConstantString(constant);
 
     /// <inheritdoc />
-    public string GetUtf8(int constantIndex) => classFile.GetConstantPoolUtf8String(new((ushort)constantIndex));
+    public string GetUtf8(Utf8ConstantHandle constant) => classFile.GetConstantPoolUtf8String(constant);
 
     /// <inheritdoc />
-    public string GetConstantName(int constantIndex) => classFile.Constants.GetName(constantIndex);
+    public string GetConstantName(ConstantHandle constant) => classFile.Constants.GetName(constant);
 
     /// <inheritdoc />
-    public string GetConstantDescriptor(int constantIndex) => classFile.Constants.GetDescriptor(constantIndex);
+    public string GetConstantDescriptor(ConstantHandle constant) => classFile.Constants.GetDescriptor(constant);
 
     /// <inheritdoc />
-    public string GetConstantClassName(int constantIndex) => classFile.Constants.GetClassName(constantIndex);
+    /// <remarks>
+    /// No class file with a dynamic constant gets here, because <see cref="ClassFile"/> refuses it.
+    /// </remarks>
+    public string GetConstantDescriptor(DynamicConstantHandle constant) => throw new NotSupportedException();
 
     /// <inheritdoc />
-    public TestJavaType GetClass(int constantIndex) => classFile.Constants.GetClassType(constantIndex);
+    public string GetConstantClassName(RefConstantHandle constant) => classFile.Constants.GetClassName(constant);
 
     /// <inheritdoc />
-    public TestJavaField? GetField(int constantIndex) => classFile.GetFieldref((ushort)constantIndex).GetField();
+    public TestJavaType GetClass(ClassConstantHandle constant) => classFile.GetConstantPoolClassType(constant);
 
     /// <inheritdoc />
-    public TestJavaType GetFieldType(int constantIndex) => classFile.GetFieldref((ushort)constantIndex).GetFieldType()!;
+    public TestJavaType GetClass(RefConstantHandle constant) => classFile.Constants.GetClassType(constant);
 
     /// <inheritdoc />
-    public bool IsDisabledAssertionStatus(int constantIndex) => classFile.IsDisabledAssertionStatus(classFile.GetFieldref((ushort)constantIndex));
+    public TestJavaField? GetField(FieldrefConstantHandle constant) => classFile.GetFieldref(constant).GetField();
 
     /// <inheritdoc />
-    public TestJavaMethod? GetMethod(int constantIndex) => classFile.GetMethodref(constantIndex).GetMethod();
+    public TestJavaType GetFieldType(FieldrefConstantHandle constant) => classFile.GetFieldref(constant).GetFieldType()!;
 
     /// <inheritdoc />
-    public TestJavaMethod? GetSpecialMethod(int constantIndex) => classFile.GetMethodref(constantIndex).GetMethodForInvokespecial();
+    /// <remarks>
+    /// No class file with a dynamic constant gets here, because <see cref="ClassFile"/> refuses it.
+    /// </remarks>
+    public TestJavaType GetDynamicConstantType(DynamicConstantHandle constant) => throw new NotSupportedException();
 
     /// <inheritdoc />
-    public int GetParameterCount(int constantIndex) => classFile.Constants.GetParameterTypes(constantIndex).Length;
+    public bool IsDisabledAssertionStatus(FieldrefConstantHandle constant) => classFile.IsDisabledAssertionStatus(classFile.GetFieldref(constant));
 
     /// <inheritdoc />
-    public TestJavaType GetParameterType(int constantIndex, int index) => classFile.Constants.GetParameterTypes(constantIndex)[index];
+    public TestJavaMethod? GetMethod(RefConstantHandle constant) => classFile.GetMethodref(constant).GetMethod();
 
     /// <inheritdoc />
-    public TestJavaType GetReturnType(int constantIndex) => classFile.Constants.GetReturnType(constantIndex);
+    public TestJavaMethod? GetSpecialMethod(RefConstantHandle constant) => classFile.GetMethodref(constant).GetMethodForInvokespecial();
 
     /// <inheritdoc />
-    public MethodHandleKind GetMethodHandleKind(int constantIndex) => classFile.GetConstantPoolConstantMethodHandle((ushort)constantIndex).Kind;
+    public int GetParameterCount(ConstantHandle constant) => classFile.Constants.GetParameterTypes(constant).Length;
 
     /// <inheritdoc />
-    public int GetMethodHandleReference(int constantIndex) => classFile.GetConstantPoolConstantMethodHandle((ushort)constantIndex).Reference.Slot;
+    public TestJavaType GetParameterType(ConstantHandle constant, int index) => classFile.Constants.GetParameterTypes(constant)[index];
 
     /// <inheritdoc />
-    public int GetBootstrapMethodHandle(int constantIndex) => GetBootstrapMethod(constantIndex).Method.Slot;
+    public TestJavaType GetReturnType(ConstantHandle constant) => classFile.Constants.GetReturnType(constant);
 
     /// <inheritdoc />
-    public int GetBootstrapArgumentCount(int constantIndex) => GetBootstrapMethod(constantIndex).Arguments.Count;
+    public MethodHandleKind GetMethodHandleKind(MethodHandleConstantHandle constant) => classFile.GetConstantPoolConstantMethodHandle(constant).Kind;
 
     /// <inheritdoc />
-    public int GetBootstrapArgument(int constantIndex, int index) => GetBootstrapMethod(constantIndex).Arguments[index].Slot;
+    public RefConstantHandle GetMethodHandleReference(MethodHandleConstantHandle constant) => classFile.GetConstantPoolConstantMethodHandle(constant).Reference;
+
+    /// <inheritdoc />
+    public MethodHandleConstantHandle GetBootstrapMethodHandle(InvokeDynamicConstantHandle constant) => GetBootstrapMethod(constant).Method;
+
+    /// <inheritdoc />
+    public int GetBootstrapArgumentCount(InvokeDynamicConstantHandle constant) => GetBootstrapMethod(constant).Arguments.Count;
+
+    /// <inheritdoc />
+    public ConstantHandle GetBootstrapArgument(InvokeDynamicConstantHandle constant, int index) => GetConstant(GetBootstrapMethod(constant).Arguments[index].Slot);
 
     /// <summary>
     /// Gets the bootstrap method of a call site.
     /// </summary>
-    /// <param name="constantIndex">The constant for the call site.</param>
+    /// <param name="constant">The constant for the call site.</param>
     /// <returns></returns>
-    BootstrapMethod GetBootstrapMethod(int constantIndex) => classFile.GetBootstrapMethod(classFile.GetInvokeDynamic(new((ushort)constantIndex)).BootstrapMethod);
+    BootstrapMethod GetBootstrapMethod(InvokeDynamicConstantHandle constant) => classFile.GetBootstrapMethod(classFile.GetInvokeDynamic(constant).BootstrapMethod);
 
     #endregion
 
@@ -505,16 +520,16 @@ sealed partial class TestMethodCompilerContext(ClassFile classFile, TestJvmTypeS
     public bool IsProtectedInOtherPackage(TestJavaMethod method, TestJavaType referencedType) => NeedsOwnObject(method, referencedType);
 
     /// <inheritdoc />
-    public string? FindLoaderConstraintViolation(TestJavaMethod method, int constantIndex) => settings.LoaderConstraintViolation;
+    public string? FindLoaderConstraintViolation(TestJavaMethod method, RefConstantHandle constant) => settings.LoaderConstraintViolation;
 
     /// <inheritdoc />
     public bool HasReplacedMethods(TestJvmClassMethod caller) => settings.ReplacedMethods != null;
 
     /// <inheritdoc />
-    public TestJavaMethod? GetReplacement(TestJvmClassMethod caller, int constantIndex)
+    public TestJavaMethod? GetReplacement(TestJvmClassMethod caller, RefConstantHandle constant)
     {
-        var constant = classFile.GetMethodref(constantIndex);
-        return Array.Find(settings.ReplacedMethods!, method => method.Name == constant.Name && method.Signature == constant.Signature && method.DeclaringType == constant.GetClassType());
+        var replaced = classFile.GetMethodref(constant);
+        return Array.Find(settings.ReplacedMethods!, method => method.Name == replaced.Name && method.Signature == replaced.Signature && method.DeclaringType == replaced.GetClassType());
     }
 
     #endregion

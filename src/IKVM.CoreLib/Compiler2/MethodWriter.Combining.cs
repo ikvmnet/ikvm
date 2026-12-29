@@ -114,7 +114,7 @@ partial class MethodWriter<TContext, TCilGenerator, TJvmClassMethod, TJvmType, T
     /// <returns></returns>
     bool IsIntrinsicResult(int index, in JvmInstruction call, TJvmType type)
     {
-        var method = _context.GetMethod(call.ConstantIndex);
+        var method = _context.GetMethod(call.Method);
         if (_context.IsNil(method) || !_context.IsIntrinsic(method))
             return false;
 
@@ -185,15 +185,15 @@ partial class MethodWriter<TContext, TCilGenerator, TJvmClassMethod, TJvmType, T
     /// <returns></returns>
     bool IsGetClass(in JvmInstruction call)
     {
-        var constantIndex = call.ConstantIndex;
-        if (_context.GetConstantName(constantIndex) != "getClass" || _context.GetConstantDescriptor(constantIndex) != "()Ljava.lang.Class;")
+        var constant = call.Method;
+        if (_context.GetConstantName(constant) != "getClass" || _context.GetConstantDescriptor(constant) != "()Ljava.lang.Class;")
             return false;
 
-        var method = _context.GetMethod(constantIndex);
+        var method = _context.GetMethod(constant);
         if (_context.IsNil(method) || !IsDeclaredByObject(method) || FindMethodError(call, method, out _) != null)
             return false;
 
-        return !_hasReplacedMethods || _context.IsNil(_context.GetReplacement(_method, constantIndex));
+        return !_hasReplacedMethods || _context.IsNil(_context.GetReplacement(_method, constant));
     }
 
     /// <summary>
@@ -216,7 +216,7 @@ partial class MethodWriter<TContext, TCilGenerator, TJvmClassMethod, TJvmType, T
                 return 2;
 
             // x.getClass() == C.class
-            case [_, { ConstantKind: ConstantKind.Class } constant, { OpCode: OpCode.IfAcmpeq or OpCode.IfAcmpne }, ..] when HasOwnClrType(GetClass(constant)):
+            case [_, { IsClassConstant: true } constant, { OpCode: OpCode.IfAcmpeq or OpCode.IfAcmpne }, ..] when HasOwnClrType(GetClass(constant)):
                 CompileGetType(index);
                 EmitClrType(GetClass(constant));
                 CompileInstruction(index + 2);

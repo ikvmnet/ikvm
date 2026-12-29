@@ -6,12 +6,14 @@ using System.Reflection.Emit;
 using System.Reflection.Metadata;
 using System.Threading;
 
+using IKVM.ByteCode;
 using IKVM.CoreLib.Compiler;
 using IKVM.CoreLib.Compiler2;
 using IKVM.CoreLib.Linking;
-using IKVM.CoreLib.Runtime;
 using IKVM.CoreLib.Tests.Compiler2.JavaClasses;
 using IKVM.CoreLib.Tests.Linking;
+
+using ConstantHandle = IKVM.ByteCode.ConstantHandle;
 
 namespace IKVM.CoreLib.Tests.Compiler2;
 
@@ -66,14 +68,14 @@ sealed partial class TestMethodCompilerContext
     }
 
     /// <inheritdoc />
-    public Type GetMethodTypeDelegate(int constantIndex) => GetDelegateType(GetParameterTypes(constantIndex), GetReturnType(constantIndex));
+    public Type GetMethodTypeDelegate(InvokeDynamicConstantHandle constant) => GetDelegateType(GetParameterTypes(constant), GetReturnType(constant));
 
     /// <summary>
     /// Gets the types of the parameters that a constant names.
     /// </summary>
-    /// <param name="constantIndex"></param>
+    /// <param name="constant"></param>
     /// <returns></returns>
-    TestJavaType[] GetParameterTypes(int constantIndex) => classFile.Constants.GetParameterTypes(constantIndex);
+    TestJavaType[] GetParameterTypes(ConstantHandle constant) => classFile.Constants.GetParameterTypes(constant);
 
     /// <summary>
     /// Gets what <see cref="TypeAsSignatureType"/> gets, for several types.
@@ -296,12 +298,12 @@ sealed partial class TestMethodCompilerContext
     }
 
     /// <inheritdoc />
-    public TestJavaMethod CreateMethodHandleMethod(int constantIndex, bool isLambdaForm)
+    public TestJavaMethod CreateMethodHandleMethod(RefConstantHandle constant, bool isLambdaForm)
     {
-        var constant = classFile.GetMethodref(constantIndex);
-        var parameterTypes = TypesAsSignatureTypes(GetParameterTypes(constantIndex));
-        var clrMethod = compilingClass!.DefineMethod(constant.Name, TypeAsSignatureType(GetReturnType(constantIndex)), constant.Name.StartsWith("linkTo") ? parameterTypes : [typeof(Delegate), .. parameterTypes]);
-        return s_library.CreateMethod(TestTypes.MethodHandle, constant.Name, constant.Signature, constant.GetArgTypes()!, constant.GetRetType()!, clrMethod);
+        var method = classFile.GetMethodref(constant);
+        var parameterTypes = TypesAsSignatureTypes(GetParameterTypes(constant));
+        var clrMethod = compilingClass!.DefineMethod(method.Name, TypeAsSignatureType(GetReturnType(constant)), method.Name.StartsWith("linkTo") ? parameterTypes : [typeof(Delegate), .. parameterTypes]);
+        return s_library.CreateMethod(TestTypes.MethodHandle, method.Name, method.Signature, method.GetArgTypes()!, method.GetRetType()!, clrMethod);
     }
 
     /// <summary>
@@ -377,16 +379,16 @@ sealed partial class TestMethodCompilerContext
     /// <remarks>
     /// The runtime loads the object from a field. Here it is a string, too, so that the listing shows which one it is.
     /// </remarks>
-    public void EmitLiveObject(int constantIndex, TestCodeGenerator il) => il.EmitLdstr((string)classFile.GetConstantPoolConstantLiveObject((ushort)constantIndex));
+    public void EmitLiveObject(StringConstantHandle constant, TestCodeGenerator il) => il.EmitLdstr((string)classFile.GetConstantPoolConstantLiveObject(constant.Slot));
 
     /// <inheritdoc />
-    public FieldInfo GetMethodTypeField(int constantIndex) => compilingClass!.GetField("methodType", constantIndex);
+    public FieldInfo GetMethodTypeField(MethodTypeConstantHandle constant) => compilingClass!.GetField("methodType", constant);
 
     /// <inheritdoc />
-    public FieldInfo GetMethodTypeCacheField(int constantIndex) => compilingClass!.GetField("methodTypeCache", constantIndex);
+    public FieldInfo GetMethodTypeCacheField(MethodTypeConstantHandle constant) => compilingClass!.GetField("methodTypeCache", constant);
 
     /// <inheritdoc />
-    public FieldInfo GetMethodHandleCacheField(int constantIndex) => compilingClass!.GetField("methodHandleCache", constantIndex);
+    public FieldInfo GetMethodHandleCacheField(MethodHandleConstantHandle constant) => compilingClass!.GetField("methodHandleCache", constant);
 
     /// <inheritdoc />
     public FieldInfo DefineDelegateField(Type delegateType) => compilingClass!.DefineField("target", delegateType);
@@ -408,7 +410,7 @@ sealed partial class TestMethodCompilerContext
     public void FinishMethod(TestCodeGenerator il) => compilingClass!.FinishMethod(il);
 
     /// <inheritdoc />
-    public bool EmitLambdaMetafactory(int constantIndex, TestCodeGenerator il)
+    public bool EmitLambdaMetafactory(InvokeDynamicConstantHandle constant, TestCodeGenerator il)
     {
         if (!settings.CreatesLambdas)
             return false;

@@ -43,8 +43,8 @@ public class IsolatedTryBlocksTests
             .ToCode());
 
         blocks.Count.Should().Be(3);
-        blocks[1].Should().Be(new TryBlock(TryBlockTree.Method, Entry: 1, Handler: 5, CatchType: 0, Start: 0, End: 3, Depth: 1));
-        blocks[2].Should().Be(new TryBlock(Parent: 1, Entry: 0, Handler: 4, CatchType: 0, Start: 1, End: 2, Depth: 2));
+        blocks[1].Should().Be(new TryBlock(TryBlockTree.Method, Entry: 1, Handler: 5, CatchType: default, Start: 0, End: 3, Depth: 1));
+        blocks[2].Should().Be(new TryBlock(Parent: 1, Entry: 0, Handler: 4, CatchType: default, Start: 1, End: 2, Depth: 2));
         blocks.GetBlock(0).Should().Be(1);
         blocks.GetBlock(1).Should().Be(2);
         blocks.GetBlock(3).Should().Be(TryBlockTree.Method);
@@ -65,9 +65,9 @@ public class IsolatedTryBlocksTests
             .ToCode());
 
         blocks.Count.Should().Be(4);
-        blocks[1].Should().Be(new TryBlock(TryBlockTree.Method, Entry: 1, Handler: 5, CatchType: 0, Start: 0, End: 2, Depth: 1));
-        blocks[2].Should().Be(new TryBlock(Parent: 1, Entry: 0, Handler: 4, CatchType: 0, Start: 1, End: 2, Depth: 2));
-        blocks[3].Should().Be(new TryBlock(TryBlockTree.Method, Entry: 0, Handler: 4, CatchType: 0, Start: 2, End: 3, Depth: 1));
+        blocks[1].Should().Be(new TryBlock(TryBlockTree.Method, Entry: 1, Handler: 5, CatchType: default, Start: 0, End: 2, Depth: 1));
+        blocks[2].Should().Be(new TryBlock(Parent: 1, Entry: 0, Handler: 4, CatchType: default, Start: 1, End: 2, Depth: 2));
+        blocks[3].Should().Be(new TryBlock(TryBlockTree.Method, Entry: 0, Handler: 4, CatchType: default, Start: 2, End: 3, Depth: 1));
     }
 
     /// <summary>

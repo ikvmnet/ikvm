@@ -145,6 +145,6 @@ partial class MethodWriter<TContext, TCilGenerator, TJvmClassMethod, TJvmType, T
     /// </summary>
     /// <param name="instruction"></param>
     /// <returns></returns>
-    TJvmType GetClass(in JvmInstruction instruction) => _context.GetClass(instruction.ConstantIndex);
+    TJvmType GetClass(in JvmInstruction instruction) => _context.GetClass(instruction.Class);
 
 }

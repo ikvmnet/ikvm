@@ -6,6 +6,8 @@ using IKVM.CoreLib.Compiler;
 using IKVM.CoreLib.Compiler2;
 using IKVM.CoreLib.Tests.CodeAnalysis;
 
+using ConstantHandle = IKVM.ByteCode.ConstantHandle;
+
 namespace IKVM.CoreLib.Tests.Compiler2;
 
 /// <summary>
@@ -134,16 +136,19 @@ readonly partial struct FakeWriterContext(FakeTables tables, bool ignoresNopBefo
     #region Constants
 
     /// <inheritdoc />
-    public string GetConstantName(int constantIndex) => tables.GetMember(constantIndex).Name;
+    public string GetConstantName(ConstantHandle constant) => tables.GetMember(constant).Name;
 
     /// <inheritdoc />
-    public FakeType GetClass(int constantIndex) => tables.GetConstant(constantIndex).Type;
+    public FakeType GetClass(ClassConstantHandle constant) => tables[constant].Type;
 
     /// <inheritdoc />
-    public FakeMethod GetMethod(int constantIndex) => new(tables.GetConstant(constantIndex).Member);
+    public FakeType GetClass(RefConstantHandle constant) => tables[constant].Type;
 
     /// <inheritdoc />
-    public FakeType GetReturnType(int constantIndex) => tables.GetMember(constantIndex).Type;
+    public FakeMethod GetMethod(RefConstantHandle constant) => new(tables[constant].Member);
+
+    /// <inheritdoc />
+    public FakeType GetReturnType(ConstantHandle constant) => tables.GetMember(constant).Type;
 
     #endregion
 
@@ -184,7 +189,7 @@ readonly partial struct FakeWriterContext(FakeTables tables, bool ignoresNopBefo
     public bool IsAccessibleFrom(FakeMethod method, FakeType referencedType, FakeType caller) => true;
 
     /// <inheritdoc />
-    public string? FindLoaderConstraintViolation(FakeMethod method, int constantIndex) => null;
+    public string? FindLoaderConstraintViolation(FakeMethod method, RefConstantHandle constant) => null;
 
     /// <inheritdoc />
     public void EmitCall(FakeMethod method, ListingGenerator il) => il.Emit(ILOpCode.Call, new FakeClrMethod(tables[method].Name));

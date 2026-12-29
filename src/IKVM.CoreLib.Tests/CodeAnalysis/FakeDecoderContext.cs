@@ -26,18 +26,18 @@ readonly struct FakeDecoderContext(FakeClass jvmClass) : IBytecodeDecoderContext
     public ExceptionHandlerTable GetExceptionTable(FakeClassMethod method) => default;
 
     /// <inheritdoc />
-    public ConstantKind GetConstantKind(int constantIndex) => constantIndex > 0 && constantIndex <= jvmClass.Constants.Length ? jvmClass.Constants[constantIndex - 1].Kind : ConstantKind.Unknown;
+    public ConstantHandle GetConstant(int index) => index > 0 && index <= jvmClass.Constants.Length ? new(jvmClass.Constants[index - 1].Kind, (ushort)index) : default;
 
     /// <inheritdoc />
-    public int GetInt32Bits(int constantIndex) => (int)jvmClass.Constants[constantIndex - 1].Bits;
+    public int GetInt32Bits(ConstantHandle constant) => (int)jvmClass.Constants[constant.Slot - 1].Bits;
 
     /// <inheritdoc />
-    public long GetInt64Bits(int constantIndex) => jvmClass.Constants[constantIndex - 1].Bits;
+    public long GetInt64Bits(ConstantHandle constant) => jvmClass.Constants[constant.Slot - 1].Bits;
 
     /// <inheritdoc />
-    public string GetConstantName(int constantIndex) => jvmClass.Constants[constantIndex - 1].Name;
+    public string GetConstantName(ConstantHandle constant) => jvmClass.Constants[constant.Slot - 1].Name;
 
     /// <inheritdoc />
-    public string GetConstantDescriptor(int constantIndex) => jvmClass.Constants[constantIndex - 1].Descriptor;
+    public string GetConstantDescriptor(DynamicConstantHandle constant) => jvmClass.Constants[constant.Slot - 1].Descriptor;
 
 }

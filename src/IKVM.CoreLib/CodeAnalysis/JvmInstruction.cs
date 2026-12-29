@@ -1,5 +1,4 @@
-﻿using System;
-using System.Diagnostics;
+﻿using System.Diagnostics;
 
 using IKVM.ByteCode;
 
@@ -113,10 +112,9 @@ readonly record struct JvmInstruction
     /// Creates an instruction that pushes a constant which still has to be resolved, such as a class, a string or a dynamic constant.
     /// </summary>
     /// <param name="offset"></param>
-    /// <param name="kind"></param>
-    /// <param name="constantIndex"></param>
+    /// <param name="constant"></param>
     /// <returns></returns>
-    public static JvmInstruction CreateUnresolvedConstant(BytecodeOffset offset, ConstantKind kind, int constantIndex) => new(OpCode.Ldc, offset, operand: constantIndex, constantKind: kind);
+    public static JvmInstruction CreateUnresolvedConstant(BytecodeOffset offset, ConstantHandle constant) => CreateSymbolicReference(OpCode.Ldc, offset, constant);
 
     /// <summary>
     /// Creates an instruction that loads or stores a local variable, or ret.
@@ -168,10 +166,10 @@ readonly record struct JvmInstruction
     /// </summary>
     /// <param name="opCode"></param>
     /// <param name="offset"></param>
-    /// <param name="constantIndex"></param>
+    /// <param name="constant"></param>
     /// <param name="secondOperand">The number of dimensions of multianewarray, or the count operand of invokeinterface.</param>
     /// <returns></returns>
-    public static JvmInstruction CreateSymbolicReference(OpCode opCode, BytecodeOffset offset, int constantIndex, int secondOperand = 0) => new(opCode, offset, operand: constantIndex, secondOperand: secondOperand);
+    public static JvmInstruction CreateSymbolicReference(OpCode opCode, BytecodeOffset offset, ConstantHandle constant, int secondOperand = 0) => new(opCode, offset, constant.Slot, secondOperand, constant.Kind);
 
     /// <summary>
     /// Creates newarray.
@@ -234,7 +232,8 @@ readonly record struct JvmInstruction
     #region Constants
 
     /// <summary>
-    /// What kind of constant <see cref="OpCode.Ldc"/> pushes.
+    /// The kind of the constant that <see cref="OpCode.Ldc"/> pushes or another instruction refers to, or <see cref="ConstantKind.Unknown"/> if there is
+    /// none.
     /// </summary>
     public readonly ConstantKind ConstantKind;
 
@@ -242,6 +241,12 @@ readonly record struct JvmInstruction
     /// Gets whether the instruction pushes a constant number.
     /// </summary>
     public bool IsNumericConstant => ConstantKind is ConstantKind.Integer or ConstantKind.Float or ConstantKind.Long or ConstantKind.Double;
+
+    /// <summary>
+    /// Gets whether the instruction pushes the java.lang.Class of a class, as <c>C.class</c> does. The kind of its constant alone doesn't say that, because
+    /// checkcast, new and others also refer to a class.
+    /// </summary>
+    public bool IsClassConstant => OpCode == OpCode.Ldc && ConstantKind == ConstantKind.Class;
 
     /// <summary>
     /// Gets the int that the instruction pushes, or null if it does something else.
@@ -264,16 +269,57 @@ readonly record struct JvmInstruction
     public long DoubleConstantBits => GetSecondOperandIf(ConstantKind == ConstantKind.Double);
 
     /// <summary>
-    /// Gets the index of the constant pool entry that the instruction refers to.
+    /// Gets the constant that the instruction refers to. A number has none, because its value is in the instruction.
     /// </summary>
-    public int ConstantIndex
+    public ConstantHandle Constant
     {
         get
         {
-            AssertOperand(OpCode == OpCode.Ldc ? !IsNumericConstant : AccessesField || InvokesMethod || OpCode is OpCode.New or OpCode.Anewarray or OpCode.Multianewarray or OpCode.Checkcast or OpCode.InstanceOf);
-            return _operand;
+            AssertOperand(ConstantKind != ConstantKind.Unknown && !IsNumericConstant);
+            return new(ConstantKind, (ushort)_operand);
         }
     }
+
+    /// <summary>
+    /// Gets the class that the instruction refers to.
+    /// </summary>
+    public ClassConstantHandle Class
+    {
+        get
+        {
+            AssertOperand(ConstantKind == ConstantKind.Class);
+            return new((ushort)_operand);
+        }
+    }
+
+    /// <summary>
+    /// Gets the field that the instruction refers to.
+    /// </summary>
+    public FieldrefConstantHandle Field
+    {
+        get
+        {
+            AssertOperand(ConstantKind == ConstantKind.Fieldref);
+            return new((ushort)_operand);
+        }
+    }
+
+    /// <summary>
+    /// Gets the method that the instruction refers to. It can belong to a class or to an interface.
+    /// </summary>
+    public RefConstantHandle Method
+    {
+        get
+        {
+            AssertOperand(ConstantKind is ConstantKind.Methodref or ConstantKind.InterfaceMethodref);
+            return new(ConstantKind, (ushort)_operand);
+        }
+    }
+
+    /// <summary>
+    /// Gets the call site that the instruction refers to.
+    /// </summary>
+    public InvokeDynamicConstantHandle CallSite => new((ushort)GetOperandIf(ConstantKind == ConstantKind.InvokeDynamic));
 
     #endregion
 

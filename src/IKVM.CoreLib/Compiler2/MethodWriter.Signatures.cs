@@ -1,5 +1,6 @@
 ﻿using System;
 
+using IKVM.ByteCode;
 using IKVM.CoreLib.CodeAnalysis;
 using IKVM.CoreLib.Collections;
 
@@ -17,21 +18,21 @@ partial class MethodWriter<TContext, TCilGenerator, TJvmClassMethod, TJvmType, T
     #region Types in a signature
 
     /// <summary>
-    /// What <see cref="GetParameterTypes(int)"/> or <see cref="GetParameterTypes(TJvmMethod)"/> has returned last.
+    /// What <see cref="GetParameterTypes(ConstantHandle)"/> or <see cref="GetParameterTypes(TJvmMethod)"/> has returned last.
     /// </summary>
     readonly ArrayBuilder<TJvmType> _parameterTypes = new();
 
     /// <summary>
     /// Gets the types of the parameters that a constant names, without the object of an instance method.
     /// </summary>
-    /// <param name="constantIndex">The constant for a method, a method type or a call site.</param>
+    /// <param name="constant">The constant for a method, a method type or a call site.</param>
     /// <returns>The types. They are only valid until the next call.</returns>
-    ReadOnlySpan<TJvmType> GetParameterTypes(int constantIndex)
+    ReadOnlySpan<TJvmType> GetParameterTypes(ConstantHandle constant)
     {
         _parameterTypes.Clear();
-        var count = _context.GetParameterCount(constantIndex);
+        var count = _context.GetParameterCount(constant);
         for (var i = 0; i < count; i++)
-            _parameterTypes.Add(_context.GetParameterType(constantIndex, i));
+            _parameterTypes.Add(_context.GetParameterType(constant, i));
 
         return _parameterTypes.AsSpan();
     }
@@ -54,9 +55,9 @@ partial class MethodWriter<TContext, TCilGenerator, TJvmClassMethod, TJvmType, T
     /// <summary>
     /// Gets whether one of the types that a constant names can't be loaded now.
     /// </summary>
-    /// <param name="constantIndex">The constant for a method, a method type or a call site.</param>
+    /// <param name="constant">The constant for a method, a method type or a call site.</param>
     /// <returns></returns>
-    bool HasUnloadableType(int constantIndex) => HasUnloadableType(GetParameterTypes(constantIndex)) || _context.IsUnloadable(_context.GetReturnType(constantIndex));
+    bool HasUnloadableType(ConstantHandle constant) => HasUnloadableType(GetParameterTypes(constant)) || _context.IsUnloadable(_context.GetReturnType(constant));
 
     /// <summary>
     /// Gets whether one of the types in the signature of a method can't be loaded now.

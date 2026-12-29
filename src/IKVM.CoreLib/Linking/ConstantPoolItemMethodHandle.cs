@@ -111,7 +111,10 @@ namespace IKVM.CoreLib.Linking
         /// <summary>
         /// Gets the constant for the field or the method that the method handle works with.
         /// </summary>
-        public ConstantHandle Reference => _data.Reference;
+        /// <remarks>
+        /// The class file only has its index. What kind it is of comes from the constant pool.
+        /// </remarks>
+        public RefConstantHandle Reference => (RefConstantHandle)ClassFile.Constants.Get(_data.Reference.Index);
 
         public MethodHandleKind Kind => _data.Kind;
 

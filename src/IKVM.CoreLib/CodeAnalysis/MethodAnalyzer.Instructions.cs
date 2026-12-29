@@ -148,7 +148,7 @@ partial class MethodAnalyzer<TContext, TJvmClassMethod, TJvmType, TJvmField, TJv
     /// </summary>
     /// <param name="instruction"></param>
     /// <returns></returns>
-    TJvmType GetClass(in JvmInstruction instruction) => _context.GetClass(instruction.ConstantIndex);
+    TJvmType GetClass(in JvmInstruction instruction) => _context.GetClass(instruction.Class);
 
     /// <summary>
     /// Pushes an object of a class.
@@ -262,7 +262,7 @@ partial class MethodAnalyzer<TContext, TJvmClassMethod, TJvmType, TJvmField, TJv
         ConstantKind.Float => _types.Float,
         ConstantKind.Long => _types.Long,
         ConstantKind.Double => _types.Double,
-        ConstantKind.Dynamic => _types.ToStackType(_types.GetVerificationType(_context.GetFieldType(instruction.ConstantIndex))),
+        ConstantKind.Dynamic => _types.ToStackType(_types.GetVerificationType(_context.GetDynamicConstantType((DynamicConstantHandle)instruction.Constant))),
         _ => _types.GetVerificationType(GetUnresolvedConstantType(instruction)),
     };
 
@@ -274,7 +274,7 @@ partial class MethodAnalyzer<TContext, TJvmClassMethod, TJvmType, TJvmField, TJv
     TJvmType GetUnresolvedConstantType(in JvmInstruction instruction) => instruction.ConstantKind switch
     {
         // Unsafe.defineAnonymousClass can have put any object in the place of a string
-        ConstantKind.String => _context.IsLiveObject(instruction.ConstantIndex) ? _context.TypeOfJavaLangObject : _context.TypeOfJavaLangString,
+        ConstantKind.String => _context.IsLiveObject((StringConstantHandle)instruction.Constant) ? _context.TypeOfJavaLangObject : _context.TypeOfJavaLangString,
 
         ConstantKind.Class => _context.TypeOfJavaLangClass,
         ConstantKind.MethodHandle => _context.TypeOfJavaLangInvokeMethodHandle,

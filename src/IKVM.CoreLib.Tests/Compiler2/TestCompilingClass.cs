@@ -4,6 +4,7 @@ using System.Linq;
 using System.Reflection;
 using System.Reflection.Emit;
 
+using IKVM.ByteCode;
 using IKVM.CoreLib.Compiler2;
 
 namespace IKVM.CoreLib.Tests.Compiler2;
@@ -18,7 +19,7 @@ sealed class TestCompilingClass(TypeBuilder type)
     readonly Dictionary<string, TestCodeGenerator> _stubs = [];
     readonly List<TestCodeGenerator> _unfinishedMethods = [];
     readonly List<string> _callSiteInitializers = [];
-    readonly Dictionary<(string, int), FieldInfo> _constantFields = [];
+    readonly Dictionary<(string, ConstantHandle), FieldInfo> _constantFields = [];
     readonly List<string> _warnings = [];
     int _memberCount;
 
@@ -140,12 +141,12 @@ sealed class TestCompilingClass(TypeBuilder type)
     /// Gets the static field for a constant.
     /// </summary>
     /// <param name="name"></param>
-    /// <param name="constantIndex"></param>
+    /// <param name="constant"></param>
     /// <returns></returns>
-    public FieldInfo GetField(string name, int constantIndex)
+    public FieldInfo GetField(string name, ConstantHandle constant)
     {
-        if (!_constantFields.TryGetValue((name, constantIndex), out var field))
-            _constantFields.Add((name, constantIndex), field = DefineField(name, typeof(object)));
+        if (!_constantFields.TryGetValue((name, constant), out var field))
+            _constantFields.Add((name, constant), field = DefineField(name, typeof(object)));
 
         return field;
     }

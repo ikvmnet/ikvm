@@ -1,5 +1,4 @@
 ﻿using System;
-using System.Buffers;
 using System.Linq;
 
 using FluentAssertions;
@@ -150,40 +149,62 @@ public class MethodCompilerContextTests : BytecodeTestBase
     [TestMethod]
     public void KindsAndValuesOfConstants()
     {
-        int number = 0, bigNumber = 0, fraction = 0, bigFraction = 0, text = 0, array = 0, field = 0, call = 0;
+        ConstantHandle number = default, bigNumber = default, fraction = default, bigFraction = default, text = default, array = default, field = default, call = default;
         var context = new TestMethodCompilerContext(Link(ClassFileParseOptions.Compiler2, new TestMethodDefinition(AccessFlag.Static, "m", "()V", (code, _) =>
         {
-            number = Int(-7).Slot;
-            bigNumber = Long(1L << 40).Slot;
-            fraction = Float(1.5f).Slot;
-            bigFraction = Double(-2.5).Slot;
-            text = String("text").Slot;
-            array = Class("[[I").Slot;
-            field = Field("Lib", "count", "I").Slot;
-            call = Method("Lib", "work", "()V").Slot;
+            number = Int(-7);
+            bigNumber = Long(1L << 40);
+            fraction = Float(1.5f);
+            bigFraction = Double(-2.5);
+            text = String("text");
+            array = Class("[[I");
+            field = Field("Lib", "count", "I");
+            call = Method("Lib", "work", "()V");
             code.Return();
         })), TypeSystem, new());
 
-        context.GetConstantKind(number).Should().Be(ConstantKind.Integer);
+        context.GetConstant(number.Slot).Should().Be(number);
         context.GetInt32Bits(number).Should().Be(-7);
-        context.GetConstantKind(bigNumber).Should().Be(ConstantKind.Long);
+        context.GetConstant(bigNumber.Slot).Should().Be(bigNumber);
         context.GetInt64Bits(bigNumber).Should().Be(1L << 40);
-        context.GetConstantKind(fraction).Should().Be(ConstantKind.Float);
+        context.GetConstant(fraction.Slot).Should().Be(fraction);
         context.GetInt32Bits(fraction).Should().Be(0x3fc00000);
-        context.GetConstantKind(bigFraction).Should().Be(ConstantKind.Double);
+        context.GetConstant(bigFraction.Slot).Should().Be(bigFraction);
         context.GetInt64Bits(bigFraction).Should().Be(BitConverter.DoubleToInt64Bits(-2.5));
-        context.GetConstantKind(text).Should().Be(ConstantKind.String);
-        context.GetConstantKind(array).Should().Be(ConstantKind.Class);
+        context.GetConstant(text.Slot).Should().Be(text);
+        context.GetConstant(array.Slot).Should().Be(array);
         context.GetConstantName(array).Should().Be("[[I");
-        context.GetConstantKind(field).Should().Be(ConstantKind.Fieldref);
+        context.GetConstant(field.Slot).Should().Be(field);
         context.GetConstantName(field).Should().Be("count");
-        context.GetConstantKind(call).Should().Be(ConstantKind.Methodref);
+        context.GetConstant(call.Slot).Should().Be(call);
         context.GetConstantName(call).Should().Be("work");
 
         // a long takes two indexes, and the code of a method can contain any number
-        context.GetConstantKind(bigNumber + 1).Should().Be(ConstantKind.Unknown);
-        context.GetConstantKind(0).Should().Be(ConstantKind.Unknown);
-        context.GetConstantKind(ushort.MaxValue).Should().Be(ConstantKind.Unknown);
+        context.GetConstant(bigNumber.Slot + 1).IsNil.Should().BeTrue();
+        context.GetConstant(0).IsNil.Should().BeTrue();
+        context.GetConstant(ushort.MaxValue).IsNil.Should().BeTrue();
+    }
+
+    /// <summary>
+    /// The class file only has the indexes of the constants that others name. The compiler gets them with their kinds.
+    /// </summary>
+    [TestMethod]
+    public void ConstantsThatOthersName()
+    {
+        Version = ClassFormatVersion.Java8;
+        MethodrefConstantHandle method = default;
+        ConstantHandle text = default;
+        InvokeDynamicConstantHandle callSite = default;
+        var context = new TestMethodCompilerContext(Link(ClassFileParseOptions.Compiler2, new TestMethodDefinition(AccessFlag.Static, "m", "()V", (code, _) =>
+        {
+            method = Method("Bootstrap", "plain", "()V");
+            text = String("text");
+            callSite = CallSite("run", "()V", StaticMethodHandle("Bootstrap", "plain", "()V"), text);
+            code.InvokeDynamic(callSite, 0, 0).Return();
+        })), TypeSystem, new());
+
+        context.GetMethodHandleReference(context.GetBootstrapMethodHandle(callSite)).Should().Be((RefConstantHandle)method);
+        context.GetBootstrapArgument(callSite, 0).Should().Be(text);
     }
 
     /// <summary>
@@ -194,11 +215,11 @@ public class MethodCompilerContextTests : BytecodeTestBase
     public void ClassesInFramesAreLoaded()
     {
         Version = ClassFormatVersion.Java8;
-        int classInFrame = 0, unusedClass = 0;
+        ClassConstantHandle classInFrame = default, unusedClass = default;
         var classFile = Link(ClassFileParseOptions.Compiler2, new TestMethodDefinition(AccessFlag.Static, "m", "()V", (code, tables) =>
         {
-            classInFrame = Class("Circle").Slot;
-            unusedClass = Class("Box").Slot;
+            classInFrame = Class("Circle");
+            unusedClass = Class("Box");
 
             var target = code.DefineLabel();
             code.AconstNull().Goto(target);

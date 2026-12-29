@@ -3,7 +3,6 @@
 using IKVM.ByteCode;
 using IKVM.ByteCode.Encoding;
 using IKVM.CoreLib.Tests.CodeAnalysis;
-using IKVM.CoreLib.Tests.Compiler2.JavaClasses;
 
 using Microsoft.VisualStudio.TestTools.UnitTesting;
 
@@ -123,6 +122,33 @@ public class IntrinsicTests : CompilerTestBase
             "callvirt Object.GetType",
             "ldtoken Box",
             "call Type.GetTypeFromHandle",
+            "bne.un L0",
+            "ldc.i4 1",
+            "ret",
+            "L0:",
+            "ldc.i4 2",
+            "ret");
+    }
+
+    /// <summary>
+    /// A cast names a class as well as a class literal does, but that isn't the one that x.getClass() is compared with.
+    /// </summary>
+    [TestMethod]
+    public void GetClassIsCast()
+    {
+        Compile("(Ljava/lang/Object;Ljava/lang/Object;)I", code =>
+        {
+            var no = code.DefineLabel();
+
+            code.Aload1().Aload0().InvokeVirtual(Method("java/lang/Object", "getClass", "()Ljava/lang/Class;")).Checkcast(Class("Box")).IfAcmpne(no);
+            code.Iconst1().Ireturn();
+            code.MarkLabel(no);
+            code.Iconst2().Ireturn();
+        }).Cil.Should().Equal(
+            "ldarg 1",
+            "ldarg 0",
+            "call getClass",
+            "castclass Box",
             "bne.un L0",
             "ldc.i4 1",
             "ret",

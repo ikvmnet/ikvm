@@ -72,7 +72,7 @@ partial class MethodWriter<TContext, TCilGenerator, TJvmClassMethod, TJvmType, T
             if (InvokesConstructor(next))
             {
                 // without a constructor that can be called, only an error is written there
-                return _types.IsSame(GetReceiver(i).Type, _types.GetUninitialized(index)) && FindMethodError(next, _context.GetMethod(next.ConstantIndex), out _) == null;
+                return _types.IsSame(GetReceiver(i).Type, _types.GetUninitialized(index)) && FindMethodError(next, _context.GetMethod(next.Method), out _) == null;
             }
 
             var isVisibleStore = isInTryBlock && (next.StoresLocal || next.OpCode == OpCode.Iinc);
@@ -180,9 +180,9 @@ partial class MethodWriter<TContext, TCilGenerator, TJvmClassMethod, TJvmType, T
         StoreInitializedObject(index, isThis: false);
 
         // the Java code can still have several copies of the reference on the stack, with other values between them
-        var constantIndex = _code[index].ConstantIndex;
+        var constant = _code[index].Method;
         var uninitialized = GetReceiver(index).Type;
-        var stack = _analysis.GetIncomingStack(index).Pop(_context.GetParameterCount(constantIndex) + 1);
+        var stack = _analysis.GetIncomingStack(index).Pop(_context.GetParameterCount(constant) + 1);
         int position = 0, copyCount = 0, deepest = 0;
         foreach (var entry in stack)
         {
@@ -198,7 +198,7 @@ partial class MethodWriter<TContext, TCilGenerator, TJvmClassMethod, TJvmType, T
         if (areAdjacent)
             DuplicateObject(copyCount);
         else
-            InsertObject(stack, deepest, uninitialized, _types.GetVerificationType(_context.GetClass(constantIndex)));
+            InsertObject(stack, deepest, uninitialized, _types.GetVerificationType(_context.GetClass(constant)));
     }
 
     /// <summary>

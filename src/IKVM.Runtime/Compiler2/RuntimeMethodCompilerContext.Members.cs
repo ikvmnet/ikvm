@@ -1,9 +1,9 @@
 ﻿using System;
 
 using IKVM.Attributes;
+using IKVM.ByteCode;
 using IKVM.CoreLib.Compiler;
 using IKVM.CoreLib.Compiler2;
-using IKVM.CoreLib.Linking;
 using IKVM.CoreLib.Runtime;
 
 #if IMPORTER
@@ -169,17 +169,17 @@ readonly partial struct RuntimeMethodCompilerContext
     #region Loader constraints
 
     /// <inheritdoc />
-    public string FindLoaderConstraintViolation(RuntimeJvmMethod method, int constantIndex)
+    public string FindLoaderConstraintViolation(RuntimeJvmMethod method, RefConstantHandle constant)
     {
         var javaMethod = method.JavaMethod;
-        var returnType = _classFile.Constants.GetReturnType(constantIndex);
+        var returnType = _classFile.Constants.GetReturnType(constant);
         if (!HasSameClrType(returnType, javaMethod.ReturnType))
-            return CreateViolationMessage(javaMethod, constantIndex, "return type", "a return type", javaMethod.ReturnType, returnType);
+            return CreateViolationMessage(javaMethod, constant, "return type", "a return type", javaMethod.ReturnType, returnType);
 
-        var parameterTypes = _classFile.Constants.GetParameterTypes(constantIndex);
+        var parameterTypes = _classFile.Constants.GetParameterTypes(constant);
         for (var i = 0; i < parameterTypes.Length; i++)
             if (!HasSameClrType(parameterTypes[i], javaMethod.GetParameters()[i]))
-                return CreateViolationMessage(javaMethod, constantIndex, "arg " + i, "an argument type", javaMethod.GetParameters()[i], parameterTypes[i]);
+                return CreateViolationMessage(javaMethod, constant, "arg " + i, "an argument type", javaMethod.GetParameters()[i], parameterTypes[i]);
 
         return null;
     }
@@ -189,16 +189,16 @@ readonly partial struct RuntimeMethodCompilerContext
     /// stops.
     /// </summary>
     /// <param name="method"></param>
-    /// <param name="constantIndex"></param>
+    /// <param name="constant"></param>
     /// <param name="position"></param>
     /// <param name="kind"></param>
     /// <param name="actual">The type that the class of the method means.</param>
     /// <param name="expected">The type that the current class means.</param>
     /// <returns></returns>
-    string CreateViolationMessage(RuntimeJavaMethod method, int constantIndex, string position, string kind, RuntimeJavaType actual, RuntimeJavaType expected)
+    string CreateViolationMessage(RuntimeJavaMethod method, RefConstantHandle constant, string position, string kind, RuntimeJavaType actual, RuntimeJavaType expected)
     {
 #if IMPORTER
-        StaticCompiler.LinkageError("Method \"{2}.{3}{4}\" has " + kind + " \"{0}\" instead of type \"{1}\" as expected by \"{5}\"", actual, expected, _classFile.Constants.GetClassType(constantIndex).Name, method.Name, method.Signature, JavaType.Name);
+        StaticCompiler.LinkageError("Method \"{2}.{3}{4}\" has " + kind + " \"{0}\" instead of type \"{1}\" as expected by \"{5}\"", actual, expected, _classFile.Constants.GetClassType(constant).Name, method.Name, method.Signature, JavaType.Name);
 #endif
         return $"Loader constraints violated ({position}): {method.DeclaringType.Name}.{method.Name}{method.Signature}";
     }
@@ -230,12 +230,12 @@ readonly partial struct RuntimeMethodCompilerContext
     public bool HasReplacedMethods(RuntimeJvmClassMethod caller) => finishContext.GetReplacedMethods(caller.JavaMethod) != null;
 
     /// <inheritdoc />
-    public RuntimeJvmMethod GetReplacement(RuntimeJvmClassMethod caller, int constantIndex)
+    public RuntimeJvmMethod GetReplacement(RuntimeJvmClassMethod caller, RefConstantHandle constant)
     {
         // map.xml has the class that the constant names, even if a superclass declares the method
-        var constant = _classFile.GetMethodref(constantIndex);
+        var replaced = _classFile.GetMethodref(constant);
         foreach (var method in finishContext.GetReplacedMethods(caller.JavaMethod))
-            if (method.Name == constant.Name && method.Signature == constant.Signature && method.DeclaringType == constant.GetClassType())
+            if (method.Name == replaced.Name && method.Signature == replaced.Signature && method.DeclaringType == replaced.GetClassType())
                 return Link(method);
 
         return default;
@@ -245,7 +245,7 @@ readonly partial struct RuntimeMethodCompilerContext
     public bool HasReplacedMethods(RuntimeJvmClassMethod caller) => false;
 
     /// <inheritdoc />
-    public RuntimeJvmMethod GetReplacement(RuntimeJvmClassMethod caller, int constantIndex) => default;
+    public RuntimeJvmMethod GetReplacement(RuntimeJvmClassMethod caller, RefConstantHandle constant) => default;
 #endif
 
     /// <inheritdoc />
@@ -258,7 +258,7 @@ readonly partial struct RuntimeMethodCompilerContext
     public RuntimeJvmType GetIntrinsicResultType(RuntimeJvmMethod method, IntrinsicArgument<RuntimeJvmType>[] arguments) => new(UnsafeIntrinsics.GetResultType(method.JavaMethod, arguments));
 
     /// <inheritdoc />
-    public RuntimeJvmMethod CreateMethodHandleMethod(int constantIndex, bool isLambdaForm) => new(new RuntimeMethodHandleJavaMethod(finishContext, GetConstantName(constantIndex), GetConstantDescriptor(constantIndex), _classFile.Constants.GetReturnType(constantIndex), _classFile.Constants.GetParameterTypes(constantIndex), isLambdaForm));
+    public RuntimeJvmMethod CreateMethodHandleMethod(RefConstantHandle constant, bool isLambdaForm) => new(new RuntimeMethodHandleJavaMethod(finishContext, GetConstantName(constant), GetConstantDescriptor(constant), _classFile.Constants.GetReturnType(constant), _classFile.Constants.GetParameterTypes(constant), isLambdaForm));
 
     #endregion
 
@@ -335,16 +335,16 @@ readonly partial struct RuntimeMethodCompilerContext
     public void EmitHostCallerID(CodeEmitter il) => finishContext.EmitHostCallerID(il);
 
     /// <inheritdoc />
-    public void EmitLiveObject(int constantIndex, CodeEmitter il) => finishContext.EmitLiveObjectLoad(il, _classFile.GetConstantPoolConstantLiveObject((ushort)constantIndex));
+    public void EmitLiveObject(StringConstantHandle constant, CodeEmitter il) => finishContext.EmitLiveObjectLoad(il, _classFile.GetConstantPoolConstantLiveObject(constant.Slot));
 
     /// <inheritdoc />
-    public FieldInfo GetMethodTypeField(int constantIndex) => finishContext.GetMethodTypeField(new((ushort)constantIndex));
+    public FieldInfo GetMethodTypeField(MethodTypeConstantHandle constant) => finishContext.GetMethodTypeField(constant);
 
     /// <inheritdoc />
-    public FieldInfo GetMethodTypeCacheField(int constantIndex) => finishContext.GetMethodTypeCacheField(new((ushort)constantIndex));
+    public FieldInfo GetMethodTypeCacheField(MethodTypeConstantHandle constant) => finishContext.GetMethodTypeCacheField(constant);
 
     /// <inheritdoc />
-    public FieldInfo GetMethodHandleCacheField(int constantIndex) => finishContext.GetMethodHandleCacheField(new((ushort)constantIndex));
+    public FieldInfo GetMethodHandleCacheField(MethodHandleConstantHandle constant) => finishContext.GetMethodHandleCacheField(constant);
 
     /// <inheritdoc />
     public FieldInfo DefineDelegateField(Type delegateType) => finishContext.DefineMethodHandleInvokeCacheField(delegateType);
@@ -359,7 +359,7 @@ readonly partial struct RuntimeMethodCompilerContext
     public void FinishMethod(CodeEmitter il) => il.DoEmit();
 
     /// <inheritdoc />
-    public bool EmitLambdaMetafactory(int constantIndex, CodeEmitter il) => finishContext.EmitLambdaMetafactory(il, new((ushort)constantIndex));
+    public bool EmitLambdaMetafactory(InvokeDynamicConstantHandle constant, CodeEmitter il) => finishContext.EmitLambdaMetafactory(il, constant);
 
     #endregion
 

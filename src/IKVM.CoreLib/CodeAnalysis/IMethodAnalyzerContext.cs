@@ -147,83 +147,97 @@ interface IMethodAnalyzerContext<TJvmClassMethod, TJvmType, TJvmField, TJvmMetho
     #region Constants
 
     /// <summary>
-    /// Gets the kind of a constant (JVMS 4.4), or <see cref="ConstantKind.Unknown"/> if there is none with this index.
+    /// Gets a constant by its index in the constant pool.
     /// </summary>
-    /// <param name="constantIndex"></param>
-    /// <returns></returns>
-    ConstantKind GetConstantKind(int constantIndex);
+    /// <param name="index"></param>
+    /// <returns>The constant with its kind (JVMS 4.4), or nil if there is none with this index.</returns>
+    ConstantHandle GetConstant(int index);
 
     /// <summary>
     /// Gets whether Unsafe.defineAnonymousClass has put another object in the place of a string constant.
     /// </summary>
-    /// <param name="constantIndex"></param>
+    /// <param name="constant"></param>
     /// <returns></returns>
-    bool IsLiveObject(int constantIndex);
+    bool IsLiveObject(StringConstantHandle constant);
 
     /// <summary>
     /// Gets the name of the field, method or call site that a constant names.
     /// </summary>
-    /// <param name="constantIndex"></param>
+    /// <param name="constant"></param>
     /// <returns></returns>
-    string GetConstantName(int constantIndex);
+    string GetConstantName(ConstantHandle constant);
 
     /// <summary>
-    /// Gets the class, interface or array type that a constant names. For a field or a method it is the one that its constant names, which can be a
-    /// subclass of the one that declares it.
+    /// Gets the class, interface or array type that a constant names.
     /// </summary>
-    /// <param name="constantIndex"></param>
+    /// <param name="constant"></param>
     /// <returns></returns>
-    TJvmType GetClass(int constantIndex);
+    TJvmType GetClass(ClassConstantHandle constant);
+
+    /// <summary>
+    /// Gets the class, interface or array type that the constant for a field or a method names. That can be a subclass of the one that declares the field
+    /// or the method.
+    /// </summary>
+    /// <param name="constant"></param>
+    /// <returns></returns>
+    TJvmType GetClass(RefConstantHandle constant);
 
     /// <summary>
     /// Gets the field that a constant names (JVMS 5.4.3.2).
     /// </summary>
-    /// <param name="constantIndex"></param>
+    /// <param name="constant"></param>
     /// <returns>Nil if there is none, or if its class can't be loaded.</returns>
-    TJvmField? GetField(int constantIndex);
+    TJvmField? GetField(FieldrefConstantHandle constant);
 
     /// <summary>
-    /// Gets the type of the field that a constant names, as the current class sees it, or the type of a dynamic constant.
+    /// Gets the type of the field that a constant names, as the current class sees it.
     /// </summary>
-    /// <param name="constantIndex"></param>
+    /// <param name="constant"></param>
     /// <returns></returns>
-    TJvmType GetFieldType(int constantIndex);
+    TJvmType GetFieldType(FieldrefConstantHandle constant);
+
+    /// <summary>
+    /// Gets the type of the value of a dynamic constant (JVMS 4.4.10).
+    /// </summary>
+    /// <param name="constant"></param>
+    /// <returns></returns>
+    TJvmType GetDynamicConstantType(DynamicConstantHandle constant);
 
     /// <summary>
     /// Gets whether a constant names the field $assertionsDisabled of the current class, and the class is compiled without assertions.
     /// </summary>
-    /// <param name="constantIndex"></param>
+    /// <param name="constant"></param>
     /// <returns></returns>
-    bool IsDisabledAssertionStatus(int constantIndex);
+    bool IsDisabledAssertionStatus(FieldrefConstantHandle constant);
 
     /// <summary>
     /// Gets the method that a constant names (JVMS 5.4.3.3 and 5.4.3.4).
     /// </summary>
-    /// <param name="constantIndex"></param>
+    /// <param name="constant"></param>
     /// <returns>Nil if there is none, or if its class can't be loaded.</returns>
-    TJvmMethod? GetMethod(int constantIndex);
+    TJvmMethod? GetMethod(RefConstantHandle constant);
 
     /// <summary>
     /// Gets the number of parameters of the method or the call site that a constant names, without the object of an instance method.
     /// </summary>
-    /// <param name="constantIndex"></param>
+    /// <param name="constant"></param>
     /// <returns></returns>
-    int GetParameterCount(int constantIndex);
+    int GetParameterCount(ConstantHandle constant);
 
     /// <summary>
     /// Gets the type of a parameter of the method or the call site that a constant names, as the current class sees it.
     /// </summary>
-    /// <param name="constantIndex"></param>
+    /// <param name="constant"></param>
     /// <param name="index"></param>
     /// <returns></returns>
-    TJvmType GetParameterType(int constantIndex, int index);
+    TJvmType GetParameterType(ConstantHandle constant, int index);
 
     /// <summary>
     /// Gets the type of the result of the method or the call site that a constant names, as the current class sees it. It can be void.
     /// </summary>
-    /// <param name="constantIndex"></param>
+    /// <param name="constant"></param>
     /// <returns></returns>
-    TJvmType GetReturnType(int constantIndex);
+    TJvmType GetReturnType(ConstantHandle constant);
 
     #endregion
 

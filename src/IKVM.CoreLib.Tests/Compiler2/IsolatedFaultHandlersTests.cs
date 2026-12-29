@@ -23,7 +23,7 @@ public class IsolatedFaultHandlersTests
     /// <summary>
     /// The constant that names a method without parameters.
     /// </summary>
-    readonly int _cleanUp;
+    readonly MethodrefConstantHandle _cleanUp;
 
     /// <summary>
     /// Initializes a new instance.

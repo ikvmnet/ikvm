@@ -178,162 +178,169 @@ interface IMethodWriterContext<TCilGenerator, TJvmClassMethod, TJvmType, TJvmFie
     #region Constants
 
     /// <summary>
-    /// Gets the kind of a constant (JVMS 4.4).
-    /// </summary>
-    /// <param name="constantIndex"></param>
-    /// <returns></returns>
-    ConstantKind GetConstantKind(int constantIndex);
-
-    /// <summary>
     /// Gets whether Unsafe.defineAnonymousClass has put another object in the place of a string constant.
     /// </summary>
-    /// <param name="constantIndex"></param>
+    /// <param name="constant"></param>
     /// <returns></returns>
-    bool IsLiveObject(int constantIndex);
+    bool IsLiveObject(StringConstantHandle constant);
 
     /// <summary>
     /// Gets the value of an int constant, or the bits of a float constant.
     /// </summary>
-    /// <param name="constantIndex"></param>
+    /// <param name="constant"></param>
     /// <returns></returns>
-    int GetInt32Bits(int constantIndex);
+    int GetInt32Bits(ConstantHandle constant);
 
     /// <summary>
     /// Gets the value of a long constant, or the bits of a double constant.
     /// </summary>
-    /// <param name="constantIndex"></param>
+    /// <param name="constant"></param>
     /// <returns></returns>
-    long GetInt64Bits(int constantIndex);
+    long GetInt64Bits(ConstantHandle constant);
 
     /// <summary>
     /// Gets the text of a string constant.
     /// </summary>
-    /// <param name="constantIndex"></param>
+    /// <param name="constant"></param>
     /// <returns></returns>
-    string GetString(int constantIndex);
+    string GetString(StringConstantHandle constant);
 
     /// <summary>
     /// Gets the text of a CONSTANT_Utf8_info, such as the name of a variable of the source.
     /// </summary>
-    /// <param name="constantIndex"></param>
+    /// <param name="constant"></param>
     /// <returns></returns>
-    string GetUtf8(int constantIndex);
+    string GetUtf8(Utf8ConstantHandle constant);
 
     /// <summary>
     /// Gets the name of the field, method or call site that a constant names.
     /// </summary>
-    /// <param name="constantIndex"></param>
+    /// <param name="constant"></param>
     /// <returns></returns>
-    string GetConstantName(int constantIndex);
+    string GetConstantName(ConstantHandle constant);
 
     /// <summary>
     /// Gets the descriptor of the field, method, method type or call site that a constant names, with dots instead of slashes.
     /// </summary>
-    /// <param name="constantIndex"></param>
+    /// <param name="constant"></param>
     /// <returns></returns>
-    string GetConstantDescriptor(int constantIndex);
+    string GetConstantDescriptor(ConstantHandle constant);
 
     /// <summary>
     /// Gets the name of the class that the constant for a field or a method names, with dots instead of slashes.
     /// </summary>
-    /// <param name="constantIndex"></param>
+    /// <param name="constant"></param>
     /// <returns></returns>
-    string GetConstantClassName(int constantIndex);
+    string GetConstantClassName(RefConstantHandle constant);
 
     /// <summary>
-    /// Gets the class, interface or array type that a constant names. For a field or a method it is the one that its constant names, which can be a
-    /// subclass of the one that declares it.
+    /// Gets the class, interface or array type that a constant names.
     /// </summary>
-    /// <param name="constantIndex"></param>
+    /// <param name="constant"></param>
     /// <returns></returns>
-    TJvmType GetClass(int constantIndex);
+    TJvmType GetClass(ClassConstantHandle constant);
+
+    /// <summary>
+    /// Gets the class, interface or array type that the constant for a field or a method names. That can be a subclass of the one that declares the field
+    /// or the method.
+    /// </summary>
+    /// <param name="constant"></param>
+    /// <returns></returns>
+    TJvmType GetClass(RefConstantHandle constant);
 
     /// <summary>
     /// Gets the field that a constant names (JVMS 5.4.3.2).
     /// </summary>
-    /// <param name="constantIndex"></param>
+    /// <param name="constant"></param>
     /// <returns>Nil if there is none, or if its class can't be loaded.</returns>
-    TJvmField? GetField(int constantIndex);
+    TJvmField? GetField(FieldrefConstantHandle constant);
 
     /// <summary>
-    /// Gets the type of the field that a constant names, as the current class sees it, or the type of a dynamic constant.
+    /// Gets the type of the field that a constant names, as the current class sees it.
     /// </summary>
-    /// <param name="constantIndex"></param>
+    /// <param name="constant"></param>
     /// <returns></returns>
-    TJvmType GetFieldType(int constantIndex);
+    TJvmType GetFieldType(FieldrefConstantHandle constant);
+
+    /// <summary>
+    /// Gets the type of the value of a dynamic constant (JVMS 4.4.10).
+    /// </summary>
+    /// <param name="constant"></param>
+    /// <returns></returns>
+    TJvmType GetDynamicConstantType(DynamicConstantHandle constant);
 
     /// <summary>
     /// Gets the method that a constant names (JVMS 5.4.3.3 and 5.4.3.4).
     /// </summary>
-    /// <param name="constantIndex"></param>
+    /// <param name="constant"></param>
     /// <returns>Nil if there is none, or if its class can't be loaded.</returns>
-    TJvmMethod? GetMethod(int constantIndex);
+    TJvmMethod? GetMethod(RefConstantHandle constant);
 
     /// <summary>
     /// Gets the method that invokespecial calls if it doesn't call a constructor. If the constant names a superclass, that is the method which the
     /// direct superclass has (ACC_SUPER in JVMS 4.1).
     /// </summary>
-    /// <param name="constantIndex"></param>
+    /// <param name="constant"></param>
     /// <returns>Nil if there is none, or if its class can't be loaded.</returns>
-    TJvmMethod? GetSpecialMethod(int constantIndex);
+    TJvmMethod? GetSpecialMethod(RefConstantHandle constant);
 
     /// <summary>
     /// Gets the number of parameters of the method, method type or call site that a constant names, without the object of an instance method.
     /// </summary>
-    /// <param name="constantIndex"></param>
+    /// <param name="constant"></param>
     /// <returns></returns>
-    int GetParameterCount(int constantIndex);
+    int GetParameterCount(ConstantHandle constant);
 
     /// <summary>
     /// Gets the type of a parameter of the method, method type or call site that a constant names, as the current class sees it.
     /// </summary>
-    /// <param name="constantIndex"></param>
+    /// <param name="constant"></param>
     /// <param name="index"></param>
     /// <returns></returns>
-    TJvmType GetParameterType(int constantIndex, int index);
+    TJvmType GetParameterType(ConstantHandle constant, int index);
 
     /// <summary>
     /// Gets the type of the result of the method, method type or call site that a constant names, as the current class sees it. It can be void.
     /// </summary>
-    /// <param name="constantIndex"></param>
+    /// <param name="constant"></param>
     /// <returns></returns>
-    TJvmType GetReturnType(int constantIndex);
+    TJvmType GetReturnType(ConstantHandle constant);
 
     /// <summary>
     /// Gets what the method handle that a constant names does (reference_kind in JVMS 4.4.8).
     /// </summary>
-    /// <param name="constantIndex"></param>
+    /// <param name="constant"></param>
     /// <returns></returns>
-    MethodHandleKind GetMethodHandleKind(int constantIndex);
+    MethodHandleKind GetMethodHandleKind(MethodHandleConstantHandle constant);
 
     /// <summary>
     /// Gets the constant for the field or the method that a method handle works with (reference_index in JVMS 4.4.8).
     /// </summary>
-    /// <param name="constantIndex"></param>
+    /// <param name="constant"></param>
     /// <returns></returns>
-    int GetMethodHandleReference(int constantIndex);
+    RefConstantHandle GetMethodHandleReference(MethodHandleConstantHandle constant);
 
     /// <summary>
     /// Gets the constant for the method handle of the bootstrap method of a call site (JVMS 4.7.23).
     /// </summary>
-    /// <param name="constantIndex">The constant for the call site.</param>
+    /// <param name="constant">The constant for the call site.</param>
     /// <returns></returns>
-    int GetBootstrapMethodHandle(int constantIndex);
+    MethodHandleConstantHandle GetBootstrapMethodHandle(InvokeDynamicConstantHandle constant);
 
     /// <summary>
     /// Gets how many constants the bootstrap method of a call site gets as arguments.
     /// </summary>
-    /// <param name="constantIndex">The constant for the call site.</param>
+    /// <param name="constant">The constant for the call site.</param>
     /// <returns></returns>
-    int GetBootstrapArgumentCount(int constantIndex);
+    int GetBootstrapArgumentCount(InvokeDynamicConstantHandle constant);
 
     /// <summary>
     /// Gets one of the constants that the bootstrap method of a call site gets as arguments.
     /// </summary>
-    /// <param name="constantIndex">The constant for the call site.</param>
+    /// <param name="constant">The constant for the call site.</param>
     /// <param name="index"></param>
     /// <returns></returns>
-    int GetBootstrapArgument(int constantIndex, int index);
+    ConstantHandle GetBootstrapArgument(InvokeDynamicConstantHandle constant, int index);
 
     #endregion
 
@@ -548,9 +555,9 @@ interface IMethodWriterContext<TCilGenerator, TJvmClassMethod, TJvmType, TJvmFie
     /// <summary>
     /// Gets the delegate type that stands for the method type of a call site, where the runtime creates a java.lang.invoke.MethodType from it.
     /// </summary>
-    /// <param name="constantIndex">The constant for the call site.</param>
+    /// <param name="constant">The constant for the call site.</param>
     /// <returns></returns>
-    TClrType GetMethodTypeDelegate(int constantIndex);
+    TClrType GetMethodTypeDelegate(InvokeDynamicConstantHandle constant);
 
     #endregion
 
@@ -875,9 +882,9 @@ interface IMethodWriterContext<TCilGenerator, TJvmClassMethod, TJvmType, TJvmFie
     /// 5.3.4). If it doesn't, the JVM throws a LinkageError.
     /// </summary>
     /// <param name="method"></param>
-    /// <param name="constantIndex">The constant that names the method.</param>
+    /// <param name="constant">The constant that names the method.</param>
     /// <returns>The message of the error, or <c>null</c> if they mean the same.</returns>
-    string? FindLoaderConstraintViolation(TJvmMethod method, int constantIndex);
+    string? FindLoaderConstraintViolation(TJvmMethod method, RefConstantHandle constant);
 
     /// <summary>
     /// Writes a call that throws no exception by itself if the object is null.
@@ -915,9 +922,9 @@ interface IMethodWriterContext<TCilGenerator, TJvmClassMethod, TJvmType, TJvmFie
     /// Gets the method that map.xml wants to be called instead of the one that a constant names.
     /// </summary>
     /// <param name="caller">The method with the call.</param>
-    /// <param name="constantIndex"></param>
+    /// <param name="constant"></param>
     /// <returns>Nil if there is none.</returns>
-    TJvmMethod? GetReplacement(TJvmClassMethod caller, int constantIndex);
+    TJvmMethod? GetReplacement(TJvmClassMethod caller, RefConstantHandle constant);
 
     /// <summary>
     /// Gets whether a method is an intrinsic: for some of its calls, <see cref="EmitIntrinsic"/> writes other code.
@@ -954,10 +961,10 @@ interface IMethodWriterContext<TCilGenerator, TJvmClassMethod, TJvmType, TJvmFie
     /// <summary>
     /// Creates the method through which one of java.lang.invoke.MethodHandle is called that accepts any arguments (JVMS 2.9).
     /// </summary>
-    /// <param name="constantIndex">The constant that names the method. Its descriptor says which arguments the call has.</param>
+    /// <param name="constant">The constant that names the method. Its descriptor says which arguments the call has.</param>
     /// <param name="isLambdaForm">Whether the code belongs to a compiled lambda form.</param>
     /// <returns></returns>
-    TJvmMethod CreateMethodHandleMethod(int constantIndex, bool isLambdaForm);
+    TJvmMethod CreateMethodHandleMethod(RefConstantHandle constant, bool isLambdaForm);
 
     #endregion
 
@@ -1050,30 +1057,30 @@ interface IMethodWriterContext<TCilGenerator, TJvmClassMethod, TJvmType, TJvmFie
     /// <summary>
     /// Writes the load of the object that Unsafe.defineAnonymousClass has put in the place of a string constant.
     /// </summary>
-    /// <param name="constantIndex"></param>
+    /// <param name="constant"></param>
     /// <param name="il"></param>
-    void EmitLiveObject(int constantIndex, TCilGenerator il);
+    void EmitLiveObject(StringConstantHandle constant, TCilGenerator il);
 
     /// <summary>
     /// Gets the static field with the java.lang.invoke.MethodType that a constant names. The field gets its value before the code can load it.
     /// </summary>
-    /// <param name="constantIndex"></param>
+    /// <param name="constant"></param>
     /// <returns></returns>
-    TClrField GetMethodTypeField(int constantIndex);
+    TClrField GetMethodTypeField(MethodTypeConstantHandle constant);
 
     /// <summary>
     /// Gets the static field that keeps the java.lang.invoke.MethodType which a constant names, when it has been found for the first time.
     /// </summary>
-    /// <param name="constantIndex"></param>
+    /// <param name="constant"></param>
     /// <returns></returns>
-    TClrField GetMethodTypeCacheField(int constantIndex);
+    TClrField GetMethodTypeCacheField(MethodTypeConstantHandle constant);
 
     /// <summary>
     /// Gets the static field that keeps the method handle which a constant names, when it has been found for the first time.
     /// </summary>
-    /// <param name="constantIndex"></param>
+    /// <param name="constant"></param>
     /// <returns></returns>
-    TClrField GetMethodHandleCacheField(int constantIndex);
+    TClrField GetMethodHandleCacheField(MethodHandleConstantHandle constant);
 
     /// <summary>
     /// Defines a static field that keeps a delegate for a field or a method, when that has been found for the first time.
@@ -1110,10 +1117,10 @@ interface IMethodWriterContext<TCilGenerator, TJvmClassMethod, TJvmType, TJvmFie
     /// Writes invokedynamic, if java.lang.invoke.LambdaMetafactory is its bootstrap method and a class for the lambda expression can be created at
     /// once.
     /// </summary>
-    /// <param name="constantIndex"></param>
+    /// <param name="constant"></param>
     /// <param name="il"></param>
     /// <returns>Whether something has been written.</returns>
-    bool EmitLambdaMetafactory(int constantIndex, TCilGenerator il);
+    bool EmitLambdaMetafactory(InvokeDynamicConstantHandle constant, TCilGenerator il);
 
     #endregion
 

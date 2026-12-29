@@ -199,31 +199,31 @@ sealed class BytecodeDecoder<TContext, TJvmClassMethod>
     /// <param name="isCategory2">Whether the instruction is ldc2_w, which pushes values of type long and double. The others push all other values.</param>
     void AddConstant(BytecodeOffset offset, int constantIndex, bool isCategory2)
     {
-        var kind = _context.GetConstantKind(constantIndex);
-        switch (kind)
+        var constant = _context.GetConstant(constantIndex);
+        switch (constant.Kind)
         {
             case ConstantKind.Integer when !isCategory2:
-                _builder.Add(JvmInstruction.CreateInt32Constant(offset, _context.GetInt32Bits(constantIndex)));
+                _builder.Add(JvmInstruction.CreateInt32Constant(offset, _context.GetInt32Bits(constant)));
                 break;
             case ConstantKind.Float when !isCategory2:
-                _builder.Add(JvmInstruction.CreateSingleConstant(offset, _context.GetInt32Bits(constantIndex)));
+                _builder.Add(JvmInstruction.CreateSingleConstant(offset, _context.GetInt32Bits(constant)));
                 break;
             case ConstantKind.Long when isCategory2:
-                _builder.Add(JvmInstruction.CreateInt64Constant(offset, _context.GetInt64Bits(constantIndex)));
+                _builder.Add(JvmInstruction.CreateInt64Constant(offset, _context.GetInt64Bits(constant)));
                 break;
             case ConstantKind.Double when isCategory2:
-                _builder.Add(JvmInstruction.CreateDoubleConstant(offset, _context.GetInt64Bits(constantIndex)));
+                _builder.Add(JvmInstruction.CreateDoubleConstant(offset, _context.GetInt64Bits(constant)));
                 break;
 
             case ConstantKind.String when !isCategory2:
             case ConstantKind.Class when !isCategory2 && _version >= ClassFormatVersion.Java5:
             case ConstantKind.MethodType or ConstantKind.MethodHandle when !isCategory2 && _version >= ClassFormatVersion.Java7:
-                _builder.Add(JvmInstruction.CreateUnresolvedConstant(offset, kind, constantIndex));
+                _builder.Add(JvmInstruction.CreateUnresolvedConstant(offset, constant));
                 break;
 
             // since Java 11 a bootstrap method can compute a constant, which can also be a long or a double
-            case ConstantKind.Dynamic when _version >= ClassFormatVersion.Java11 && (_context.GetConstantDescriptor(constantIndex) is "J" or "D") == isCategory2:
-                _builder.Add(JvmInstruction.CreateUnresolvedConstant(offset, kind, constantIndex));
+            case ConstantKind.Dynamic when _version >= ClassFormatVersion.Java11 && (_context.GetConstantDescriptor((DynamicConstantHandle)constant) is "J" or "D") == isCategory2:
+                _builder.Add(JvmInstruction.CreateUnresolvedConstant(offset, constant));
                 break;
 
             default:
@@ -240,13 +240,14 @@ sealed class BytecodeDecoder<TContext, TJvmClassMethod>
     /// <param name="secondOperand"></param>
     void AddSymbolicReference(OpCode opCode, BytecodeOffset offset, int constantIndex, int secondOperand = 0)
     {
-        if (!CanReferTo(opCode, _context.GetConstantKind(constantIndex)))
+        var constant = _context.GetConstant(constantIndex);
+        if (!CanReferTo(opCode, constant.Kind))
             throw CreateIllegalConstantException(offset, constantIndex);
 
-        if (FindNameError(opCode, constantIndex, secondOperand) is { } error)
+        if (FindNameError(opCode, constant, secondOperand) is { } error)
             throw new BytecodeVerificationException(offset, error);
 
-        _builder.Add(JvmInstruction.CreateSymbolicReference(opCode, offset, constantIndex, secondOperand));
+        _builder.Add(JvmInstruction.CreateSymbolicReference(opCode, offset, constant, secondOperand));
     }
 
     /// <summary>
@@ -272,28 +273,28 @@ sealed class BytecodeDecoder<TContext, TJvmClassMethod>
     /// Finds out whether an instruction can refer to a class or a method with that name. Gets what is wrong, or null.
     /// </summary>
     /// <param name="opCode"></param>
-    /// <param name="constantIndex"></param>
+    /// <param name="constant"></param>
     /// <param name="dimensionCount">The number of dimensions for multianewarray.</param>
     /// <returns></returns>
-    string? FindNameError(OpCode opCode, int constantIndex, int dimensionCount) => opCode switch
+    string? FindNameError(OpCode opCode, ConstantHandle constant, int dimensionCount) => opCode switch
     {
-        OpCode.New when GetDimensionCount(constantIndex) > 0 => "Illegal new instruction, the class is an array class",
-        OpCode.Anewarray when GetDimensionCount(constantIndex) >= MaxDimensions => $"Illegal anewarray instruction, array has more than {MaxDimensions} dimensions",
-        OpCode.Multianewarray when dimensionCount == 0 || GetDimensionCount(constantIndex) < dimensionCount => $"Illegal dimension in multianewarray instruction: {dimensionCount}",
+        OpCode.New when GetDimensionCount(constant) > 0 => "Illegal new instruction, the class is an array class",
+        OpCode.Anewarray when GetDimensionCount(constant) >= MaxDimensions => $"Illegal anewarray instruction, array has more than {MaxDimensions} dimensions",
+        OpCode.Multianewarray when dimensionCount == 0 || GetDimensionCount(constant) < dimensionCount => $"Illegal dimension in multianewarray instruction: {dimensionCount}",
 
         // only invokespecial can invoke a constructor, and no instruction can invoke a class initializer
-        >= OpCode.InvokeVirtual and <= OpCode.InvokeDynamic when _context.GetConstantName(constantIndex) is ['<', ..] name && !(opCode == OpCode.InvokeSpecial && name == StringConstants.INIT) => $"Illegal call to internal method {name}",
+        >= OpCode.InvokeVirtual and <= OpCode.InvokeDynamic when _context.GetConstantName(constant) is ['<', ..] name && !(opCode == OpCode.InvokeSpecial && name == StringConstants.INIT) => $"Illegal call to internal method {name}",
         _ => null,
     };
 
     /// <summary>
     /// Gets the number of dimensions of an array class, or 0 for any other class.
     /// </summary>
-    /// <param name="constantIndex"></param>
+    /// <param name="constant"></param>
     /// <returns></returns>
-    int GetDimensionCount(int constantIndex)
+    int GetDimensionCount(ConstantHandle constant)
     {
-        var name = _context.GetConstantName(constantIndex);
+        var name = _context.GetConstantName(constant);
         return name.Length - name.AsSpan().TrimStart('[').Length;
     }
 
@@ -491,7 +492,7 @@ sealed class BytecodeDecoder<TContext, TJvmClassMethod>
         if (handler < 0)
             throw new MalformedAttributeException(new(entry.HandlerOffset), $"Illegal exception table handler_pc {entry.HandlerOffset}");
 
-        return new(start, end, handler, entry.CatchType.Slot);
+        return new(start, end, handler, entry.CatchType);
     }
 
     #endregion

@@ -24,7 +24,7 @@ public class IsolatedLayoutTests
     /// <summary>
     /// The constant that names a method without parameters.
     /// </summary>
-    readonly int _work;
+    readonly MethodrefConstantHandle _work;
 
     /// <summary>
     /// Initializes a new instance.

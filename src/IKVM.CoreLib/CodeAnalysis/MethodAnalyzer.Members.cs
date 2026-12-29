@@ -17,9 +17,9 @@ partial class MethodAnalyzer<TContext, TJvmClassMethod, TJvmType, TJvmField, TJv
     /// <param name="instruction"></param>
     void AccessField(in JvmInstruction instruction)
     {
-        var constantIndex = instruction.ConstantIndex;
-        var type = _types.GetVerificationType(GetTypeOfFieldValue(constantIndex));
-        if (_context.IsDisabledAssertionStatus(constantIndex))
+        var constant = instruction.Field;
+        var type = _types.GetVerificationType(GetTypeOfFieldValue(constant));
+        if (_context.IsDisabledAssertionStatus(constant))
             _assertionStatusAccesses.Add(_index);
 
         var isStore = instruction.StoresField;
@@ -28,7 +28,7 @@ partial class MethodAnalyzer<TContext, TJvmClassMethod, TJvmType, TJvmField, TJv
 
         var hasObject = instruction.OpCode is OpCode.GetField or OpCode.PutField;
         if (hasObject)
-            CheckFieldObject(constantIndex, isStore);
+            CheckFieldObject(constant, isStore);
 
         if (isStore)
             Pop();
@@ -43,16 +43,16 @@ partial class MethodAnalyzer<TContext, TJvmClassMethod, TJvmType, TJvmField, TJv
     /// <summary>
     /// Checks the object whose field is accessed.
     /// </summary>
-    /// <param name="constantIndex">The constant that names the field.</param>
+    /// <param name="constant">The constant that names the field.</param>
     /// <param name="isStore">Whether there is a value above the object on the stack, which will be stored in the field.</param>
-    void CheckFieldObject(int constantIndex, bool isStore)
+    void CheckFieldObject(FieldrefConstantHandle constant, bool isStore)
     {
-        var type = _context.GetClass(constantIndex);
+        var type = _context.GetClass(constant);
         if (_types.IsArray(type))
             throw CreateException($"Bad type in constant pool: {_context.GetName(type)} has no fields");
 
         // a constructor may store into the fields of its own class before it calls another constructor (JVMS 4.9.2)
-        var field = _context.GetField(constantIndex);
+        var field = _context.GetField(constant);
         var stackIndex = isStore ? 1 : 0;
         if (isStore && Peek(stackIndex).Type.Kind == JvmTypeKind.UninitializedThis && _context.IsSameType(type, _currentClass) && IsDeclaredByCurrentClass(field))
             return;
@@ -78,29 +78,29 @@ partial class MethodAnalyzer<TContext, TJvmClassMethod, TJvmType, TJvmField, TJv
     /// <param name="instruction"></param>
     void Invoke(in JvmInstruction instruction)
     {
-        var constantIndex = instruction.ConstantIndex;
-        if (instruction.OpCode == OpCode.InvokeInterface && instruction.InterfaceArgumentSize != 1 + GetArgumentSize(constantIndex))
+        var constant = instruction.Method;
+        if (instruction.OpCode == OpCode.InvokeInterface && instruction.InterfaceArgumentSize != 1 + GetArgumentSize(constant))
             throw CreateException("Inconsistent args count operand in invokeinterface");
 
-        CheckArguments(constantIndex);
+        CheckArguments(constant);
 
         // the decoder has made sure that no other instruction calls a constructor
-        var isConstructor = instruction.OpCode == OpCode.InvokeSpecial && _context.GetConstantName(constantIndex) == StringConstants.INIT;
+        var isConstructor = instruction.OpCode == OpCode.InvokeSpecial && _context.GetConstantName(constant) == StringConstants.INIT;
         var hasObject = instruction.OpCode != OpCode.InvokeStatic;
         if (hasObject && !isConstructor)
-            CheckMethodObject(constantIndex, instruction.OpCode);
+            CheckMethodObject(constant, instruction.OpCode);
 
-        PopArguments(constantIndex);
+        PopArguments(constant);
         if (isConstructor)
         {
-            InitializeObject(constantIndex);
+            InitializeObject(constant);
             return;
         }
 
         if (hasObject)
             Pop();
 
-        PushResult(GetTypeOfReturnValue(constantIndex));
+        PushResult(GetTypeOfReturnValue(constant));
     }
 
     /// <summary>
@@ -109,21 +109,22 @@ partial class MethodAnalyzer<TContext, TJvmClassMethod, TJvmType, TJvmField, TJv
     /// <param name="instruction"></param>
     void InvokeDynamically(in JvmInstruction instruction)
     {
-        CheckArguments(instruction.ConstantIndex);
-        PopArguments(instruction.ConstantIndex);
-        PushResult(_context.GetReturnType(instruction.ConstantIndex));
+        var callSite = instruction.CallSite;
+        CheckArguments(callSite);
+        PopArguments(callSite);
+        PushResult(_context.GetReturnType(callSite));
     }
 
     /// <summary>
     /// Gets how much the arguments of a call add to the depth of the operand stack, without the object of an instance method.
     /// </summary>
-    /// <param name="constantIndex">The constant that names the method.</param>
+    /// <param name="constant">The constant that names the method.</param>
     /// <returns></returns>
-    int GetArgumentSize(int constantIndex)
+    int GetArgumentSize(RefConstantHandle constant)
     {
         var size = 0;
-        for (var i = 0; i < _context.GetParameterCount(constantIndex); i++)
-            size += _types.GetVerificationType(_context.GetParameterType(constantIndex, i)).Size;
+        for (var i = 0; i < _context.GetParameterCount(constant); i++)
+            size += _types.GetVerificationType(_context.GetParameterType(constant, i)).Size;
 
         return size;
     }
@@ -131,21 +132,21 @@ partial class MethodAnalyzer<TContext, TJvmClassMethod, TJvmType, TJvmField, TJv
     /// <summary>
     /// Checks the arguments of a call. The last one is on top of the stack.
     /// </summary>
-    /// <param name="constantIndex">The constant that names the method or the call site.</param>
-    void CheckArguments(int constantIndex)
+    /// <param name="constant">The constant that names the method or the call site.</param>
+    void CheckArguments(ConstantHandle constant)
     {
-        var count = _context.GetParameterCount(constantIndex);
+        var count = _context.GetParameterCount(constant);
         for (var i = 0; i < count; i++)
-            CheckOperand(count - 1 - i, _types.GetVerificationType(_context.GetParameterType(constantIndex, i)));
+            CheckOperand(count - 1 - i, _types.GetVerificationType(_context.GetParameterType(constant, i)));
     }
 
     /// <summary>
     /// Pops the arguments of a call.
     /// </summary>
-    /// <param name="constantIndex">The constant that names the method or the call site.</param>
-    void PopArguments(int constantIndex)
+    /// <param name="constant">The constant that names the method or the call site.</param>
+    void PopArguments(ConstantHandle constant)
     {
-        for (var count = _context.GetParameterCount(constantIndex); count > 0; count--)
+        for (var count = _context.GetParameterCount(constant); count > 0; count--)
             Pop();
     }
 
@@ -163,12 +164,12 @@ partial class MethodAnalyzer<TContext, TJvmClassMethod, TJvmType, TJvmField, TJv
     /// <summary>
     /// Checks the object that a method is called on. The arguments are above it on the stack.
     /// </summary>
-    /// <param name="constantIndex">The constant that names the method.</param>
+    /// <param name="constant">The constant that names the method.</param>
     /// <param name="opCode"></param>
-    void CheckMethodObject(int constantIndex, OpCode opCode)
+    void CheckMethodObject(RefConstantHandle constant, OpCode opCode)
     {
-        var type = _context.GetClass(constantIndex);
-        var stackIndex = _context.GetParameterCount(constantIndex);
+        var type = _context.GetClass(constant);
+        var stackIndex = _context.GetParameterCount(constant);
         if (opCode == OpCode.InvokeSpecial)
         {
             CheckOperand(stackIndex, _types.GetVerificationType(GetInvokeSpecialClass(type)));
@@ -176,8 +177,8 @@ partial class MethodAnalyzer<TContext, TJvmClassMethod, TJvmType, TJvmField, TJv
         }
 
         // clone is protected in java.lang.Object, but arrays have a public one (JVMS 4.10.1.8)
-        var isCloneOfArray = _context.GetConstantName(constantIndex) == StringConstants.CLONE && _types.IsArray(Peek(stackIndex).Type);
-        var method = _context.GetMethod(constantIndex);
+        var isCloneOfArray = _context.GetConstantName(constant) == StringConstants.CLONE && _types.IsArray(Peek(stackIndex).Type);
+        var method = _context.GetMethod(constant);
         var needsOwnObject = !isCloneOfArray && !_context.IsNil(method) && _context.IsProtectedInOtherPackage(method, type);
         CheckOperand(stackIndex, needsOwnObject ? _types.CurrentClass : _types.GetVerificationType(type));
     }
@@ -224,30 +225,30 @@ partial class MethodAnalyzer<TContext, TJvmClassMethod, TJvmType, TJvmField, TJv
     /// Gets the type of the values in the field that a constant names. If the class that declares the field can't load their class, it is one that
     /// can't be loaded, even if the current class finds it.
     /// </summary>
-    /// <param name="constantIndex"></param>
+    /// <param name="constant"></param>
     /// <returns></returns>
-    TJvmType GetTypeOfFieldValue(int constantIndex)
+    TJvmType GetTypeOfFieldValue(FieldrefConstantHandle constant)
     {
-        var field = _context.GetField(constantIndex);
+        var field = _context.GetField(constant);
         if (!_context.IsNil(field) && _context.IsUnloadable(_context.GetFieldType(field)))
             return _context.GetFieldType(field);
 
-        return _context.GetFieldType(constantIndex);
+        return _context.GetFieldType(constant);
     }
 
     /// <summary>
     /// Gets the type of the values that the method returns which a constant names. If the class that declares the method can't load their class, it is
     /// one that can't be loaded, even if the current class finds it.
     /// </summary>
-    /// <param name="constantIndex"></param>
+    /// <param name="constant"></param>
     /// <returns></returns>
-    TJvmType GetTypeOfReturnValue(int constantIndex)
+    TJvmType GetTypeOfReturnValue(RefConstantHandle constant)
     {
-        var method = _context.GetMethod(constantIndex);
+        var method = _context.GetMethod(constant);
         if (!_context.IsNil(method) && _context.IsUnloadable(_context.GetReturnType(method)))
             return _context.GetReturnType(method);
 
-        return _context.GetReturnType(constantIndex);
+        return _context.GetReturnType(constant);
     }
 
     #endregion

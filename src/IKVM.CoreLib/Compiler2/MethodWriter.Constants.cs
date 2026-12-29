@@ -5,6 +5,8 @@ using IKVM.ByteCode;
 using IKVM.CoreLib.CodeAnalysis;
 using IKVM.CoreLib.Compiler;
 
+using ConstantHandle = IKVM.ByteCode.ConstantHandle;
+
 namespace IKVM.CoreLib.Compiler2;
 
 /// <remarks>
@@ -20,7 +22,7 @@ partial class MethodWriter<TContext, TCilGenerator, TJvmClassMethod, TJvmType, T
     /// </summary>
     /// <param name="instruction"></param>
     /// <returns></returns>
-    bool IsString(in JvmInstruction instruction) => instruction.ConstantKind == ConstantKind.String && !_context.IsLiveObject(instruction.ConstantIndex);
+    bool IsString(in JvmInstruction instruction) => instruction.ConstantKind == ConstantKind.String && !_context.IsLiveObject((StringConstantHandle)instruction.Constant);
 
     /// <summary>
     /// Writes ldc for a constant that has to be resolved.
@@ -31,7 +33,7 @@ partial class MethodWriter<TContext, TCilGenerator, TJvmClassMethod, TJvmType, T
         if (FindConstantError(instruction) is { } error)
             EmitError(error);
         else
-            EmitConstant(_il, instruction.ConstantIndex);
+            EmitConstant(_il, instruction.Constant);
     }
 
     /// <summary>
@@ -42,8 +44,8 @@ partial class MethodWriter<TContext, TCilGenerator, TJvmClassMethod, TJvmType, T
     LinkageError? FindConstantError(in JvmInstruction instruction) => instruction.ConstantKind switch
     {
         ConstantKind.Class => FindMissingClass(GetClass(instruction)),
-        ConstantKind.MethodType => FindMissingClassInDescriptor(instruction.ConstantIndex),
-        ConstantKind.MethodHandle => FindMethodHandleError(instruction.ConstantIndex),
+        ConstantKind.MethodType => FindMissingClassInDescriptor((MethodTypeConstantHandle)instruction.Constant),
+        ConstantKind.MethodHandle => FindMethodHandleError((MethodHandleConstantHandle)instruction.Constant),
         _ => null,
     };
 
@@ -51,37 +53,37 @@ partial class MethodWriter<TContext, TCilGenerator, TJvmClassMethod, TJvmType, T
     /// Writes the load of a constant, for ldc or as an argument of a bootstrap method.
     /// </summary>
     /// <param name="il"></param>
-    /// <param name="constantIndex"></param>
-    void EmitConstant(TCilGenerator il, int constantIndex)
+    /// <param name="constant"></param>
+    void EmitConstant(TCilGenerator il, ConstantHandle constant)
     {
-        switch (_context.GetConstantKind(constantIndex))
+        switch (constant.Kind)
         {
             case ConstantKind.Integer:
-                il.EmitLdc_I4(_context.GetInt32Bits(constantIndex));
+                il.EmitLdc_I4(_context.GetInt32Bits(constant));
                 break;
             case ConstantKind.Long:
-                il.EmitLdc_I8(_context.GetInt64Bits(constantIndex));
+                il.EmitLdc_I8(_context.GetInt64Bits(constant));
                 break;
             case ConstantKind.Float:
-                il.EmitLdc_R4(BitConverter.ToSingle(BitConverter.GetBytes(_context.GetInt32Bits(constantIndex)), 0));
+                il.EmitLdc_R4(BitConverter.ToSingle(BitConverter.GetBytes(_context.GetInt32Bits(constant)), 0));
                 break;
             case ConstantKind.Double:
-                il.EmitLdc_R8(BitConverter.Int64BitsToDouble(_context.GetInt64Bits(constantIndex)));
+                il.EmitLdc_R8(BitConverter.Int64BitsToDouble(_context.GetInt64Bits(constant)));
                 break;
-            case ConstantKind.String when _context.IsLiveObject(constantIndex):
-                _context.EmitLiveObject(constantIndex, il);
+            case ConstantKind.String when _context.IsLiveObject((StringConstantHandle)constant):
+                _context.EmitLiveObject((StringConstantHandle)constant, il);
                 break;
             case ConstantKind.String:
-                il.EmitLdstr(_context.GetString(constantIndex));
+                il.EmitLdstr(_context.GetString((StringConstantHandle)constant));
                 break;
             case ConstantKind.Class:
-                EmitClass(il, _context.GetClass(constantIndex));
+                EmitClass(il, _context.GetClass((ClassConstantHandle)constant));
                 break;
             case ConstantKind.MethodHandle:
-                EmitMethodHandle(il, constantIndex);
+                EmitMethodHandle(il, (MethodHandleConstantHandle)constant);
                 break;
             case ConstantKind.MethodType:
-                EmitMethodType(il, constantIndex);
+                EmitMethodType(il, (MethodTypeConstantHandle)constant);
                 break;
             case ConstantKind.Dynamic:
                 throw new NotSupportedException("There is no CIL yet for a dynamic constant (JVMS 4.4.10)");
@@ -107,11 +109,11 @@ partial class MethodWriter<TContext, TCilGenerator, TJvmClassMethod, TJvmType, T
     /// Writes the load of a method handle constant. A field keeps the method handle when it has been found for the first time.
     /// </summary>
     /// <param name="il"></param>
-    /// <param name="constantIndex"></param>
-    void EmitMethodHandle(TCilGenerator il, int constantIndex)
+    /// <param name="constant"></param>
+    void EmitMethodHandle(TCilGenerator il, MethodHandleConstantHandle constant)
     {
-        il.Emit(ILOpCode.Ldsflda, _context.GetMethodHandleCacheField(constantIndex));
-        EmitMemberNames(il, _context.GetMethodHandleKind(constantIndex), _context.GetMethodHandleReference(constantIndex));
+        il.Emit(ILOpCode.Ldsflda, _context.GetMethodHandleCacheField(constant));
+        EmitMemberNames(il, _context.GetMethodHandleKind(constant), _context.GetMethodHandleReference(constant));
         _context.EmitCallerID(il, _isLambdaForm);
         il.Emit(ILOpCode.Call, _context.GetHelperMethod(HelperMethod.DynamicLoadMethodHandle));
     }
@@ -121,40 +123,40 @@ partial class MethodWriter<TContext, TCilGenerator, TJvmClassMethod, TJvmType, T
     /// </summary>
     /// <param name="il"></param>
     /// <param name="kind"></param>
-    /// <param name="constantIndex">The constant that names the field or the method.</param>
-    void EmitMemberNames(TCilGenerator il, MethodHandleKind kind, int constantIndex)
+    /// <param name="constant">The constant that names the field or the method.</param>
+    void EmitMemberNames(TCilGenerator il, MethodHandleKind kind, RefConstantHandle constant)
     {
         il.EmitLdc_I4((int)kind);
-        il.EmitLdstr(_context.GetConstantClassName(constantIndex));
-        il.EmitLdstr(_context.GetConstantName(constantIndex));
-        il.EmitLdstr(_context.GetConstantDescriptor(constantIndex));
+        il.EmitLdstr(_context.GetConstantClassName(constant));
+        il.EmitLdstr(_context.GetConstantName(constant));
+        il.EmitLdstr(_context.GetConstantDescriptor(constant));
     }
 
     /// <summary>
     /// Writes the load of a method type constant.
     /// </summary>
     /// <param name="il"></param>
-    /// <param name="constantIndex"></param>
-    void EmitMethodType(TCilGenerator il, int constantIndex)
+    /// <param name="constant"></param>
+    void EmitMethodType(TCilGenerator il, MethodTypeConstantHandle constant)
     {
-        if (!HasUnloadableType(constantIndex))
+        if (!HasUnloadableType(constant))
         {
-            il.Emit(ILOpCode.Ldsfld, _context.GetMethodTypeField(constantIndex));
+            il.Emit(ILOpCode.Ldsfld, _context.GetMethodTypeField(constant));
             return;
         }
 
-        il.Emit(ILOpCode.Ldsflda, _context.GetMethodTypeCacheField(constantIndex));
-        EmitDynamicMethodType(il, constantIndex);
+        il.Emit(ILOpCode.Ldsflda, _context.GetMethodTypeCacheField(constant));
+        EmitDynamicMethodType(il, constant);
     }
 
     /// <summary>
     /// Writes the load of a method type with a class that can't be loaded now. The address of a field or a local variable for it is on the stack.
     /// </summary>
     /// <param name="il"></param>
-    /// <param name="constantIndex">The constant for the method type or the call site.</param>
-    void EmitDynamicMethodType(TCilGenerator il, int constantIndex)
+    /// <param name="constant">The constant for the method type or the call site.</param>
+    void EmitDynamicMethodType(TCilGenerator il, ConstantHandle constant)
     {
-        il.EmitLdstr(_context.GetConstantDescriptor(constantIndex));
+        il.EmitLdstr(_context.GetConstantDescriptor(constant));
         _context.EmitCallerID(il, _isLambdaForm);
         il.Emit(ILOpCode.Call, _context.GetHelperMethod(HelperMethod.DynamicLoadMethodType));
     }

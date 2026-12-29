@@ -1,4 +1,6 @@
-﻿namespace IKVM.CoreLib.CodeAnalysis;
+﻿using IKVM.ByteCode;
+
+namespace IKVM.CoreLib.CodeAnalysis;
 
 /// <summary>
 /// An entry of the exception table (JVMS 4.7.3), which describes one exception handler.
@@ -6,8 +8,8 @@
 /// <param name="Start">The index of the first instruction that the handler is active for.</param>
 /// <param name="End">The index of the first instruction after those that the handler is active for.</param>
 /// <param name="Handler">The index of the first instruction of the handler.</param>
-/// <param name="CatchType">The index of the constant for the class of exceptions that the handler catches, or 0 if it catches all of them.</param>
-readonly record struct JvmExceptionTableEntry(int Start, int End, int Handler, int CatchType)
+/// <param name="CatchType">The constant for the class of exceptions that the handler catches, or nil if it catches all of them.</param>
+readonly record struct JvmExceptionTableEntry(int Start, int End, int Handler, ClassConstantHandle CatchType)
 {
 
     /// <summary>

@@ -37,7 +37,7 @@ static class FaultHandlers
         candidates.Clear();
         examined.Clear();
         foreach (ref readonly var entry in code.ExceptionTable)
-            if (entry.CatchType == 0 && examined.Add(entry.Handler) && Recognize(code, states, branches, entry.Handler) is { } handler)
+            if (entry.CatchType.IsNil && examined.Add(entry.Handler) && Recognize(code, states, branches, entry.Handler) is { } handler)
                 candidates.Add(entry.Handler, handler);
     }
 
@@ -165,7 +165,7 @@ static class FaultHandlers
     static bool AllowsFaultHandler(in JvmExceptionTableEntry entry, int selfProtectionEnd, int end)
     {
         var protectsHandler = entry.Start < end && entry.End > selfProtectionEnd;
-        return entry.CatchType == 0 && !protectsHandler;
+        return entry.CatchType.IsNil && !protectsHandler;
     }
 
     /// <summary>

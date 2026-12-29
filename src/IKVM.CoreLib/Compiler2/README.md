@@ -191,7 +191,7 @@ Everything outside is behind one interface, `IMethodCompilerContext`. It consist
 | `IMethodAnalyzerContext` | the analyzer |
 | `IMethodWriterContext` | the writer: what a type, field or method is in .NET, whether the current class can use it, and what has to be added to the class |
 
-There is one context for the class that is being compiled, so nobody has to say which class a question is about. A constant is asked for by its index in the constant pool.
+There is one context for the class that is being compiled, so nobody has to say which class a question is about. A constant is one of the handles of `IKVM.ByteCode`, such as `FieldrefConstantHandle`.
 
 The writer writes the code itself. Only what is special about a type, a field or a method is written by the context, into the same generator, such as the cast to a ghost interface (`EmitCheckcast`) or the call of a method that is static in .NET (`EmitCall`).
 

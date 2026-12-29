@@ -354,14 +354,14 @@ sealed partial class MethodAnalyzer<TContext, TJvmClassMethod, TJvmType, TJvmFie
             if (_maxStack == 0)
                 throw new BytecodeVerificationException(new(entry.HandlerOffset), "Operand stack overflow");
 
-            if (entry.CatchType.IsNotNil && _types.GetClassAssignability(GetCaughtClass(entry.CatchType.Slot, new(entry.HandlerOffset)), _context.TypeOfJavaLangThrowable) == Assignability.NotAssignable)
+            if (entry.CatchType.IsNotNil && _types.GetClassAssignability(GetCaughtClass(entry.CatchType, new(entry.HandlerOffset)), _context.TypeOfJavaLangThrowable) == Assignability.NotAssignable)
                 throw new BytecodeVerificationException(new(entry.HandlerOffset), "Catch type is not a subclass of Throwable in exception handler");
         }
 
         _caughtTypes.Clear();
         foreach (ref readonly var entry in _code.ExceptionTable)
         {
-            _caughtTypes.Add(entry.CatchType == 0 ? _types.Throwable : _types.GetVerificationType(_context.GetClass(entry.CatchType)));
+            _caughtTypes.Add(entry.CatchType.IsNil ? _types.Throwable : _types.GetVerificationType(_context.GetClass(entry.CatchType)));
             _states[entry.Start].BeginsExceptionRange = true;
         }
     }
@@ -369,15 +369,15 @@ sealed partial class MethodAnalyzer<TContext, TJvmClassMethod, TJvmType, TJvmFie
     /// <summary>
     /// Gets the class that an entry of the exception table names.
     /// </summary>
-    /// <param name="constantIndex"></param>
+    /// <param name="catchType">The constant that the class file names as the class. It needn't be one: its type only says what should be there.</param>
     /// <param name="handlerOffset"></param>
     /// <returns></returns>
-    TJvmType GetCaughtClass(int constantIndex, BytecodeOffset handlerOffset)
+    TJvmType GetCaughtClass(ClassConstantHandle catchType, BytecodeOffset handlerOffset)
     {
-        if (_context.GetConstantKind(constantIndex) != ConstantKind.Class)
-            throw new MalformedAttributeException(handlerOffset, $"Illegal exception table catch_type {constantIndex}");
+        if (_context.GetConstant(catchType.Slot).Kind != ConstantKind.Class)
+            throw new MalformedAttributeException(handlerOffset, $"Illegal exception table catch_type {catchType.Slot}");
 
-        return _context.GetClass(constantIndex);
+        return _context.GetClass(catchType);
     }
 
     #endregion

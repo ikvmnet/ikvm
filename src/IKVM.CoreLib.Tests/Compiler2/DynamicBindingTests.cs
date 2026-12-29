@@ -293,6 +293,23 @@ public class DynamicBindingTests : CompilerTestBase
     }
 
     /// <summary>
+    /// The bootstrap method of a call site shares its method with an instruction that calls it.
+    /// </summary>
+    [TestMethod]
+    public void BootstrapMethodIsBoundOnce()
+    {
+        const string Descriptor = "(Ljava/lang/invoke/MethodHandles$Lookup;Ljava/lang/String;Ljava/lang/invoke/MethodType;)Ljava/lang/invoke/CallSite;";
+
+        Version = ClassFormatVersion.Java8;
+        var method = Compile("()V", code => code
+            .AconstNull().AconstNull().AconstNull().InvokeStatic(Method("Lost", "link", Descriptor)).Pop()
+            .InvokeDynamic(CallSite("run", "()V", StaticMethodHandle("Lost", "link", Descriptor)), 0, 0).Return());
+
+        method.Cil.Should().Contain("call stub2");
+        method.Stubs.Keys.Where(i => i.StartsWith("stub")).Should().Equal("stub2");
+    }
+
+    /// <summary>
     /// A class from <c>Unsafe.defineAnonymousClass</c> can use the private methods of its host class, but only the runtime can call them.
     /// </summary>
     [TestMethod]

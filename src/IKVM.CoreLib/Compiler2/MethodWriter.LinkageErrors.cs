@@ -86,15 +86,15 @@ partial class MethodWriter<TContext, TCilGenerator, TJvmClassMethod, TJvmType, T
     /// <summary>
     /// Finds the error for a method type with a class that can't be loaded.
     /// </summary>
-    /// <param name="constantIndex">The constant for the method type.</param>
+    /// <param name="constant">The constant for the method type.</param>
     /// <returns></returns>
-    LinkageError? FindMissingClassInDescriptor(int constantIndex)
+    LinkageError? FindMissingClassInDescriptor(MethodTypeConstantHandle constant)
     {
-        foreach (var type in GetParameterTypes(constantIndex))
+        foreach (var type in GetParameterTypes(constant))
             if (FindMissingClass(type) is { } error)
                 return error;
 
-        return FindMissingClass(_context.GetReturnType(constantIndex));
+        return FindMissingClass(_context.GetReturnType(constant));
     }
 
     /// <summary>
@@ -133,14 +133,14 @@ partial class MethodWriter<TContext, TCilGenerator, TJvmClassMethod, TJvmType, T
     LinkageError? FindFieldError(in JvmInstruction instruction, out TJvmField? directField)
     {
         directField = default;
-        var constantIndex = instruction.ConstantIndex;
-        var type = _context.GetClass(constantIndex);
+        var constant = instruction.Field;
+        var type = _context.GetClass(constant);
         if (_context.IsUnloadable(type))
             return FindMissingClass(type);
 
-        var field = _context.GetField(constantIndex);
+        var field = _context.GetField(constant);
         if (_context.IsNil(field))
-            return new(HardError.NoSuchFieldError, $"{_context.GetConstantClassName(constantIndex)}.{_context.GetConstantName(constantIndex)}");
+            return new(HardError.NoSuchFieldError, $"{_context.GetConstantClassName(constant)}.{_context.GetConstantName(constant)}");
 
         if (_context.IsStatic(field) != (instruction.OpCode is OpCode.GetStatic or OpCode.PutStatic))
             return new(HardError.IncompatibleClassChangeError, "Static field access to non-static field (or v.v.)");
@@ -201,8 +201,8 @@ partial class MethodWriter<TContext, TCilGenerator, TJvmClassMethod, TJvmType, T
     LinkageError? FindMethodError(in JvmInstruction instruction, TJvmMethod? method, out bool usesHostRights)
     {
         usesHostRights = false;
-        var constantIndex = instruction.ConstantIndex;
-        var type = _context.GetClass(constantIndex);
+        var constant = instruction.Method;
+        var type = _context.GetClass(constant);
         var isStatic = instruction.OpCode == OpCode.InvokeStatic;
         var isSpecial = instruction.OpCode == OpCode.InvokeSpecial;
         var isInterface = instruction.OpCode == OpCode.InvokeInterface;
@@ -218,20 +218,20 @@ partial class MethodWriter<TContext, TCilGenerator, TJvmClassMethod, TJvmType, T
                 : "interface method must be invoked using invokeinterface");
 
         if (_context.IsNil(method))
-            return new(HardError.NoSuchMethodError, GetDisplayName(constantIndex));
+            return new(HardError.NoSuchMethodError, GetDisplayName(constant));
 
-        if (_context.FindLoaderConstraintViolation(method, constantIndex) is { } violation)
+        if (_context.FindLoaderConstraintViolation(method, constant) is { } violation)
             return new(HardError.LinkageError, violation);
 
         if (_context.IsStatic(method) != isStatic)
             return new(HardError.IncompatibleClassChangeError, "static call to non-static method (or v.v.)");
 
         if (isSpecial && _context.IsAbstract(method))
-            return new(HardError.AbstractMethodError, GetDisplayName(constantIndex));
+            return new(HardError.AbstractMethodError, GetDisplayName(constant));
 
         usesHostRights = !IsAccessibleWithoutHostRights(method, type);
         if (usesHostRights && !_context.IsAccessibleFrom(method, type, _context.HostClass))
-            return new(HardError.IllegalAccessError, $"tried to access method {ToInternalName(_context.GetName(_context.GetDeclaringType(method)))}.{_context.GetConstantName(constantIndex)}{ToInternalName(_context.GetConstantDescriptor(constantIndex))} from class {ToInternalName(_context.GetName(_currentClass))}");
+            return new(HardError.IllegalAccessError, $"tried to access method {ToInternalName(_context.GetName(_context.GetDeclaringType(method)))}.{_context.GetConstantName(constant)}{ToInternalName(_context.GetConstantDescriptor(constant))} from class {ToInternalName(_context.GetName(_currentClass))}");
 
         return null;
     }
@@ -250,9 +250,9 @@ partial class MethodWriter<TContext, TCilGenerator, TJvmClassMethod, TJvmType, T
     /// <summary>
     /// Gets the name of a method as a constant has it, for a message.
     /// </summary>
-    /// <param name="constantIndex"></param>
+    /// <param name="constant"></param>
     /// <returns></returns>
-    string GetDisplayName(int constantIndex) => $"{_context.GetConstantClassName(constantIndex)}.{_context.GetConstantName(constantIndex)}{_context.GetConstantDescriptor(constantIndex)}";
+    string GetDisplayName(RefConstantHandle constant) => $"{_context.GetConstantClassName(constant)}.{_context.GetConstantName(constant)}{_context.GetConstantDescriptor(constant)}";
 
     /// <summary>
     /// Gets a name as class files contain it (JVMS 4.2.1).
@@ -268,12 +268,12 @@ partial class MethodWriter<TContext, TCilGenerator, TJvmClassMethod, TJvmType, T
     /// <summary>
     /// Finds the error that the JVM throws when a method handle constant can't be resolved (JVMS 5.4.3.5).
     /// </summary>
-    /// <param name="constantIndex"></param>
+    /// <param name="constant"></param>
     /// <returns><c>null</c> if it can be resolved.</returns>
-    LinkageError? FindMethodHandleError(int constantIndex)
+    LinkageError? FindMethodHandleError(MethodHandleConstantHandle constant)
     {
-        var kind = _context.GetMethodHandleKind(constantIndex);
-        var reference = _context.GetMethodHandleReference(constantIndex);
+        var kind = _context.GetMethodHandleKind(constant);
+        var reference = _context.GetMethodHandleReference(constant);
         var type = _context.GetClass(reference);
         if (_context.IsUnloadable(type))
             return FindMissingClass(type);
@@ -288,7 +288,7 @@ partial class MethodWriter<TContext, TCilGenerator, TJvmClassMethod, TJvmType, T
         bool isAccessible;
         if (kind is >= MethodHandleKind.GetField and <= MethodHandleKind.PutStatic)
         {
-            var field = _context.GetField(reference);
+            var field = _context.GetField((FieldrefConstantHandle)reference);
             if (_context.IsNil(field) || _context.IsStatic(field) != isStatic)
                 return new(HardError.NoSuchFieldError, _context.GetConstantName(reference));
 

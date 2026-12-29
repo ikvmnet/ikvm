@@ -217,7 +217,7 @@ partial class MethodWriter<TContext, TCilGenerator, TJvmClassMethod, TJvmType, T
         ref readonly var instruction = ref _code[index];
         var endsWithCall = instruction.OpCode switch
         {
-            >= OpCode.InvokeVirtual and <= OpCode.InvokeDynamic => !IsResultConverted(_context.GetReturnType(instruction.ConstantIndex)),
+            >= OpCode.InvokeVirtual and <= OpCode.InvokeDynamic => !IsResultConverted(_context.GetReturnType(instruction.Constant)),
             >= OpCode.GetStatic and <= OpCode.PutField => FieldAccessEndsWithCall(instruction),
             OpCode.Ldc => !instruction.IsNumericConstant && !IsString(instruction),
             OpCode.Checkcast => CastEndsWithCall(GetClass(instruction)),
@@ -247,8 +247,8 @@ partial class MethodWriter<TContext, TCilGenerator, TJvmClassMethod, TJvmType, T
             return false;
 
         // .NET creates a String by calling a method
-        var type = _context.GetClass(_code[index].ConstantIndex);
-        var constructor = _context.GetMethod(_code[index].ConstantIndex);
+        var type = _context.GetClass(_code[index].Method);
+        var constructor = _context.GetMethod(_code[index].Method);
         return !_context.IsNil(constructor) && !IsBoundDynamically(type, constructor) && !_context.IsRemapped(type);
     }
 
@@ -260,10 +260,10 @@ partial class MethodWriter<TContext, TCilGenerator, TJvmClassMethod, TJvmType, T
     /// <returns></returns>
     bool FieldAccessEndsWithCall(in JvmInstruction instruction)
     {
-        if (!instruction.StoresField && NeedsConversionFromSignature(_context.GetFieldType(instruction.ConstantIndex)))
+        if (!instruction.StoresField && NeedsConversionFromSignature(_context.GetFieldType(instruction.Field)))
             return false;
 
-        var field = GetDirectField(instruction.ConstantIndex);
+        var field = GetDirectField(instruction.Field);
         return _context.IsNil(field) || _context.GetFieldAccessKind(field) == FieldAccessKind.Method;
     }
 

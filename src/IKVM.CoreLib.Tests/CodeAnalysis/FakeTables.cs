@@ -185,30 +185,37 @@ sealed class FakeTables
     #region Constants
 
     /// <summary>
-    /// Gets or sets the index of the constant that names $assertionsDisabled, or 0 if the class is compiled with its assertions.
+    /// Gets or sets the constant that names $assertionsDisabled, or nil if the class is compiled with its assertions.
     /// </summary>
-    public int AssertionStatusConstant { get; set; }
+    public FieldrefConstantHandle AssertionStatusConstant { get; set; }
+
+    /// <summary>
+    /// Gets a constant by its index.
+    /// </summary>
+    /// <param name="index"></param>
+    /// <returns>Nil if there is none.</returns>
+    public ConstantHandle GetConstant(int index) => index > 0 && index < _constants.Count ? new(_constants[index].Kind, (ushort)index) : default;
 
     /// <summary>
     /// Gets what is known about a constant.
     /// </summary>
-    /// <param name="constantIndex"></param>
+    /// <param name="constant"></param>
     /// <returns></returns>
-    public FakeConstantRow GetConstant(int constantIndex) => constantIndex < _constants.Count ? _constants[constantIndex] : default;
+    public FakeConstantRow this[ConstantHandle constant] => _constants[constant.Slot];
 
     /// <summary>
     /// Gets the row of the field or the method that a constant names.
     /// </summary>
-    /// <param name="constantIndex"></param>
+    /// <param name="constant"></param>
     /// <returns></returns>
-    public FakeMemberRow GetMember(int constantIndex) => _members[GetConstant(constantIndex).Member];
+    public FakeMemberRow GetMember(ConstantHandle constant) => _members[this[constant].Member];
 
     /// <summary>
     /// Adds a constant that names a class.
     /// </summary>
     /// <param name="type"></param>
-    /// <returns>Its index.</returns>
-    public int AddClassConstant(FakeType type) => AddConstant(new(ConstantKind.Class, type));
+    /// <returns></returns>
+    public ClassConstantHandle AddClassConstant(FakeType type) => (ClassConstantHandle)AddConstant(new(ConstantKind.Class, type));
 
     /// <summary>
     /// Adds a field and a constant that names it.
@@ -216,15 +223,15 @@ sealed class FakeTables
     /// <param name="declaringType"></param>
     /// <param name="name"></param>
     /// <param name="type"></param>
-    /// <returns>The index of the constant.</returns>
-    public int AddField(FakeType declaringType, string name, FakeType type) => AddMember(ConstantKind.Fieldref, new(declaringType, name, type));
+    /// <returns>The constant.</returns>
+    public FieldrefConstantHandle AddField(FakeType declaringType, string name, FakeType type) => (FieldrefConstantHandle)AddMember(ConstantKind.Fieldref, new(declaringType, name, type));
 
     /// <summary>
     /// Adds a dynamic constant.
     /// </summary>
     /// <param name="type">The type of its value.</param>
-    /// <returns>The index of the constant.</returns>
-    public int AddDynamicConstant(FakeType type) => AddMember(ConstantKind.Dynamic, new(default, "_", type));
+    /// <returns>The constant.</returns>
+    public DynamicConstantHandle AddDynamicConstant(FakeType type) => (DynamicConstantHandle)AddMember(ConstantKind.Dynamic, new(default, "_", type));
 
     /// <summary>
     /// Adds a method and a constant that names it.
@@ -233,16 +240,16 @@ sealed class FakeTables
     /// <param name="name"></param>
     /// <param name="returnType"></param>
     /// <param name="parameterTypes"></param>
-    /// <returns>The index of the constant.</returns>
-    public int AddMethod(FakeType declaringType, string name, FakeType returnType, params FakeType[] parameterTypes) => AddMember(ConstantKind.Methodref, new(declaringType, name, returnType, parameterTypes));
+    /// <returns>The constant.</returns>
+    public MethodrefConstantHandle AddMethod(FakeType declaringType, string name, FakeType returnType, params FakeType[] parameterTypes) => (MethodrefConstantHandle)AddMember(ConstantKind.Methodref, new(declaringType, name, returnType, parameterTypes));
 
     /// <summary>
     /// Adds a field or a method and a constant that names it.
     /// </summary>
     /// <param name="kind"></param>
     /// <param name="row"></param>
-    /// <returns>The index of the constant.</returns>
-    int AddMember(ConstantKind kind, FakeMemberRow row)
+    /// <returns>The constant.</returns>
+    ConstantHandle AddMember(ConstantKind kind, FakeMemberRow row)
     {
         _members.Add(row);
         return AddConstant(new(kind, row.DeclaringType, _members.Count - 1));
@@ -252,11 +259,11 @@ sealed class FakeTables
     /// Adds a row to the table of constants.
     /// </summary>
     /// <param name="row"></param>
-    /// <returns>Its index.</returns>
-    int AddConstant(FakeConstantRow row)
+    /// <returns>The constant.</returns>
+    ConstantHandle AddConstant(FakeConstantRow row)
     {
         _constants.Add(row);
-        return _constants.Count - 1;
+        return new(row.Kind, (ushort)(_constants.Count - 1));
     }
 
     #endregion

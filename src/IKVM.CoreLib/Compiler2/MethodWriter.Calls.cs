@@ -1,5 +1,4 @@
-﻿using System;
-using System.Reflection.Metadata;
+﻿using System.Reflection.Metadata;
 
 using IKVM.ByteCode;
 using IKVM.CoreLib.CodeAnalysis;
@@ -32,14 +31,14 @@ partial class MethodWriter<TContext, TCilGenerator, TJvmClassMethod, TJvmType, T
     /// </summary>
     /// <param name="index"></param>
     /// <returns></returns>
-    OperandStackEntry<TJvmType> GetReceiver(int index) => _analysis.GetIncomingStack(index)[_context.GetParameterCount(_code[index].ConstantIndex)];
+    OperandStackEntry<TJvmType> GetReceiver(int index) => _analysis.GetIncomingStack(index)[_context.GetParameterCount(_code[index].Method)];
 
     /// <summary>
     /// Gets whether an instruction calls a constructor. The decoder has made sure that only invokespecial does.
     /// </summary>
     /// <param name="instruction"></param>
     /// <returns></returns>
-    bool InvokesConstructor(in JvmInstruction instruction) => instruction.OpCode == OpCode.InvokeSpecial && _context.GetConstantName(instruction.ConstantIndex) == StringConstants.INIT;
+    bool InvokesConstructor(in JvmInstruction instruction) => instruction.OpCode == OpCode.InvokeSpecial && _context.GetConstantName(instruction.Method) == StringConstants.INIT;
 
     /// <summary>
     /// Gets whether an instruction calls the constructor of an object that new has created. In .NET this call creates it.
@@ -56,9 +55,9 @@ partial class MethodWriter<TContext, TCilGenerator, TJvmClassMethod, TJvmType, T
     void CompileInvoke(int index, bool isThrown = false)
     {
         ref readonly var instruction = ref _code[index];
-        var constantIndex = instruction.ConstantIndex;
+        var constant = instruction.Method;
         var createsObject = CreatesObject(index);
-        var replacement = _hasReplacedMethods ? _context.GetReplacement(_method, constantIndex) : default;
+        var replacement = _hasReplacedMethods ? _context.GetReplacement(_method, constant) : default;
         if (!_context.IsNil(replacement))
         {
             CompileReplacedCall(index, replacement, createsObject);
@@ -71,7 +70,7 @@ partial class MethodWriter<TContext, TCilGenerator, TJvmClassMethod, TJvmType, T
             return;
         }
 
-        var type = _context.GetClass(constantIndex);
+        var type = _context.GetClass(constant);
         var isSpecial = instruction.OpCode == OpCode.InvokeSpecial && !createsObject;
         if (_context.IsUnloadable(type))
         {
@@ -84,7 +83,7 @@ partial class MethodWriter<TContext, TCilGenerator, TJvmClassMethod, TJvmType, T
             return;
         }
 
-        var found = isSpecial ? _context.GetSpecialMethod(constantIndex) : _context.GetMethod(constantIndex);
+        var found = isSpecial ? _context.GetSpecialMethod(constant) : _context.GetMethod(constant);
         if (FindMethodError(instruction, found, out var usesHostRights) is { } error)
         {
             EmitError(error);
@@ -132,7 +131,7 @@ partial class MethodWriter<TContext, TCilGenerator, TJvmClassMethod, TJvmType, T
         var isSpecial = _code[index].OpCode == OpCode.InvokeSpecial || _code[index].OpCode == OpCode.InvokeInterface && _context.IsPrivate(method);
         if (_context.IsFinalizeOrClone(method))
         {
-            var type = _context.GetClass(_code[index].ConstantIndex);
+            var type = _context.GetClass(_code[index].Method);
             method = GetFinalizeOrClone(method, isSpecial || _context.IsProtectedInOtherPackage(method, type) ? _currentClass : type);
         }
 
@@ -216,7 +215,7 @@ partial class MethodWriter<TContext, TCilGenerator, TJvmClassMethod, TJvmType, T
     /// <returns></returns>
     bool IsSignaturePolymorphic(in JvmInstruction instruction)
     {
-        var name = _context.GetConstantName(instruction.ConstantIndex);
+        var name = _context.GetConstantName(instruction.Method);
         var hasName = instruction.OpCode switch
         {
             OpCode.InvokeVirtual => name is "invoke" or "invokeExact" or "invokeBasic",
@@ -224,7 +223,7 @@ partial class MethodWriter<TContext, TCilGenerator, TJvmClassMethod, TJvmType, T
             _ => false,
         };
 
-        return hasName && _context.IsSameType(_context.GetClass(instruction.ConstantIndex), _context.TypeOfJavaLangInvokeMethodHandle);
+        return hasName && _context.IsSameType(_context.GetClass(instruction.Method), _context.TypeOfJavaLangInvokeMethodHandle);
     }
 
     /// <summary>
@@ -234,7 +233,7 @@ partial class MethodWriter<TContext, TCilGenerator, TJvmClassMethod, TJvmType, T
     void CompileMethodHandleCall(int index)
     {
         // the method handle is an argument, too
-        var parameterTypes = GetParameterTypes(_code[index].ConstantIndex);
+        var parameterTypes = GetParameterTypes(_code[index].Method);
         var size = 1;
         foreach (var type in parameterTypes)
             size += _types.GetVerificationType(type).Size;
@@ -246,7 +245,7 @@ partial class MethodWriter<TContext, TCilGenerator, TJvmClassMethod, TJvmType, T
         }
 
         ConvertArguments(index, parameterTypes);
-        EmitCall(_context.CreateMethodHandleMethod(_code[index].ConstantIndex, _isLambdaForm), isVirtual: _code[index].OpCode != OpCode.InvokeStatic);
+        EmitCall(_context.CreateMethodHandleMethod(_code[index].Method, _isLambdaForm), isVirtual: _code[index].OpCode != OpCode.InvokeStatic);
     }
 
     #endregion
@@ -295,7 +294,7 @@ partial class MethodWriter<TContext, TCilGenerator, TJvmClassMethod, TJvmType, T
     /// <returns></returns>
     IntrinsicArgument<TJvmType>[] GetArguments(int index)
     {
-        var parameterCount = _context.GetParameterCount(_code[index].ConstantIndex);
+        var parameterCount = _context.GetParameterCount(_code[index].Method);
         var arguments = new IntrinsicArgument<TJvmType>[_code[index].OpCode == OpCode.InvokeStatic ? parameterCount : parameterCount + 1];
         var entries = GetEntries(_analysis.GetIncomingStack(index), arguments.Length);
         for (var i = 0; i < arguments.Length; i++)

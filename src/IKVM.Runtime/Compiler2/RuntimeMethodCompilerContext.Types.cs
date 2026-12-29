@@ -1,6 +1,7 @@
 ﻿using System;
 
 using IKVM.Attributes;
+using IKVM.ByteCode;
 using IKVM.CoreLib.CodeAnalysis;
 
 #if IMPORTER
@@ -214,7 +215,7 @@ readonly partial struct RuntimeMethodCompilerContext
     public Type GetDelegateType(ReadOnlySpan<RuntimeJvmType> parameterTypes, RuntimeJvmType returnType) => Context.MethodHandleUtil.CreateMethodHandleDelegateType(ToJavaTypes(parameterTypes), returnType.JavaType);
 
     /// <inheritdoc />
-    public Type GetMethodTypeDelegate(int constantIndex) => Context.MethodHandleUtil.CreateDelegateTypeForLoadConstant(_classFile.Constants.GetParameterTypes(constantIndex), _classFile.Constants.GetReturnType(constantIndex));
+    public Type GetMethodTypeDelegate(InvokeDynamicConstantHandle constant) => Context.MethodHandleUtil.CreateDelegateTypeForLoadConstant(_classFile.Constants.GetParameterTypes(constant), _classFile.Constants.GetReturnType(constant));
 
     /// <summary>
     /// Gets the types that several handles stand for.

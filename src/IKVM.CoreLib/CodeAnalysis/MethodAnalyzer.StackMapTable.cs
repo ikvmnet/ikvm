@@ -215,10 +215,11 @@ partial class MethodAnalyzer<TContext, TJvmClassMethod, TJvmType, TJvmField, TJv
     /// <returns></returns>
     TJvmType GetFrameClass(int constantIndex, BytecodeOffset offset)
     {
-        if (_context.GetConstantKind(constantIndex) != ConstantKind.Class)
+        var constant = _context.GetConstant(constantIndex);
+        if (constant.Kind != ConstantKind.Class)
             throw StackMapTable.CreateFormatException(offset, "bad class index");
 
-        return _context.GetClass(constantIndex);
+        return _context.GetClass((ClassConstantHandle)constant);
     }
 
     /// <summary>

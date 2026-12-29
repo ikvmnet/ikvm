@@ -19,7 +19,7 @@ public class IsolatedAssertionsTests
     /// <summary>
     /// The constant that names $assertionsDisabled. Nothing asks what it is.
     /// </summary>
-    const int StatusConstant = 1;
+    static readonly FieldrefConstantHandle s_statusConstant = new(1);
 
     /// <summary>
     /// <c>if (!$assertionsDisabled &amp;&amp; ...)</c>: a goto skips the whole condition. The original code stays as it was.
@@ -27,7 +27,7 @@ public class IsolatedAssertionsTests
     [TestMethod]
     public void ConditionBecomesGoto()
     {
-        var code = new TestCode().AddConstant(OpCode.GetStatic, StatusConstant).AddBranch(OpCode.Ifne, 3).Add(OpCode.Return, OpCode.Return).ToCode();
+        var code = new TestCode().AddConstant(OpCode.GetStatic, s_statusConstant).AddBranch(OpCode.Ifne, 3).Add(OpCode.Return, OpCode.Return).ToCode();
         var states = TestCode.GetStates(code);
         states[0].OutgoingStackTop = states[1].IncomingStackTop = 1;
 
@@ -46,11 +46,12 @@ public class IsolatedAssertionsTests
     public void InitializationIsRemoved()
     {
         var code = new TestCode()
-            .AddUnresolvedConstant(ConstantKind.Class, 2).AddConstant(OpCode.InvokeVirtual, 3).AddBranch(OpCode.Ifne, 5)    // 0
-            .AddInt32(1).AddBranch(OpCode.Goto, 6)                                                                          // 3
-            .AddInt32(0)                                                                                                    // 5
-            .AddConstant(OpCode.PutStatic, StatusConstant)                                                                  // 6
-            .Add(OpCode.Return)                                                                                             // 7
+            .AddUnresolvedConstant(new ClassConstantHandle(2))                         // 0
+            .AddConstant(OpCode.InvokeVirtual, new MethodrefConstantHandle(3))         // 1
+            .AddBranch(OpCode.Ifne, 5).AddInt32(1).AddBranch(OpCode.Goto, 6)           // 2
+            .AddInt32(0)                                                               // 5
+            .AddConstant(OpCode.PutStatic, s_statusConstant)                           // 6
+            .Add(OpCode.Return)                                                        // 7
             .ToCode();
         var states = TestCode.GetStates(code);
         (states[5].MergePointNumber, states[6].MergePointNumber) = (1, 2);
@@ -67,7 +68,7 @@ public class IsolatedAssertionsTests
     [TestMethod]
     public void OtherAccessStays()
     {
-        var code = new TestCode().AddConstant(OpCode.GetStatic, StatusConstant).Add(OpCode.Ireturn).ToCode();
+        var code = new TestCode().AddConstant(OpCode.GetStatic, s_statusConstant).Add(OpCode.Ireturn).ToCode();
 
         TestCode.GetInstructions(Assertions.Remove(code, TestCode.GetStates(code), [0])).Should().Equal("GetStatic", "Ireturn");
     }

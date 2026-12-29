@@ -117,7 +117,7 @@ public class IsolatedAnalyzerTests
         var code = CreateConditionalExpression(_tables.AddClass("B", a), _tables.AddClass("C", a));
 
         // one frame without a value on the stack for the second call, and one with an A for the return directly after it
-        byte[] frames = [0, 2, 4, StackMapTable.LastSameFrame + 1, (byte)VerificationTypeInfoKind.Object, 0, (byte)_tables.AddClassConstant(a)];
+        byte[] frames = [0, 2, 4, StackMapTable.LastSameFrame + 1, (byte)VerificationTypeInfoKind.Object, 0, (byte)_tables.AddClassConstant(a).Slot];
         var analysis = Analyze(code, new() { MaxLocals = 1, ParameterTypes = [_tables.Int], ReturnType = a, StackMapTable = frames }, ClassFormatVersion.Java8);
 
         GetStacks(analysis).Should().Equal("", "Int", "", "B", "", "A");
@@ -193,10 +193,10 @@ public class IsolatedAnalyzerTests
     {
         var a = _tables.AddClass("A");
         var code = new TestCode()
-            .AddUnresolvedConstant(ConstantKind.Dynamic, _tables.AddDynamicConstant(_tables.Byte))    // 0
-            .AddUnresolvedConstant(ConstantKind.Dynamic, _tables.AddDynamicConstant(_tables.Long))    // 1
-            .AddUnresolvedConstant(ConstantKind.Dynamic, _tables.AddDynamicConstant(a))               // 2
-            .Add(OpCode.Areturn)                                                                      // 3
+            .AddUnresolvedConstant(_tables.AddDynamicConstant(_tables.Byte))    // 0
+            .AddUnresolvedConstant(_tables.AddDynamicConstant(_tables.Long))    // 1
+            .AddUnresolvedConstant(_tables.AddDynamicConstant(a))               // 2
+            .Add(OpCode.Areturn)                                                // 3
             .ToCode();
 
         GetStacks(Analyze(code, new() { ReturnType = a })).Should().Equal("", "Int", "Int Long", "Int Long A");
@@ -236,6 +236,25 @@ public class IsolatedAnalyzerTests
             .ToCode();
 
         GetStacks(Analyze(code, new())).Should().Equal("", "", "Failure");
+    }
+
+    /// <summary>
+    /// What an entry of the exception table catches is a field, or there is no such constant. IKVM refuses such a class file before, but the analyzer doesn't
+    /// rely on that.
+    /// </summary>
+    [TestMethod]
+    public void CatchTypeIsNoClass()
+    {
+        const byte MissingConstant = 200;
+
+        foreach (var index in new[] { (byte)_tables.AddField(_tables.CurrentClass, "count", _tables.Int).Slot, MissingConstant })
+        {
+            var code = new TestCode().Add(OpCode.Return, OpCode.Athrow).ToCode();
+
+            // an entry has four numbers of two bytes: start_pc, end_pc, handler_pc and catch_type
+            byte[] exceptionTable = [0, 1, 0, 0, 0, 1, 0, 1, 0, index];
+            FluentActions.Invoking(() => Analyze(code, new() { ExceptionTable = exceptionTable })).Should().Throw<MalformedAttributeException>().WithMessage($"Illegal exception table catch_type {index} (offset 1)");
+        }
     }
 
     /// <summary>

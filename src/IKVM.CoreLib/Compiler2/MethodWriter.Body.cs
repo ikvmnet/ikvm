@@ -314,10 +314,10 @@ partial class MethodWriter<TContext, TCilGenerator, TJvmClassMethod, TJvmType, T
     /// try block.
     /// </summary>
     /// <param name="handler">The index of the first instruction of the handler.</param>
-    /// <param name="catchType">The index of the constant for the class of exceptions, or 0 if all are caught.</param>
-    void CompileCatch(int handler, int catchType)
+    /// <param name="catchType">The constant for the class of exceptions, or nil if all are caught.</param>
+    void CompileCatch(int handler, ClassConstantHandle catchType)
     {
-        var type = catchType == 0 ? _context.TypeOfJavaLangThrowable : _context.GetClass(catchType);
+        var type = catchType.IsNil ? _context.TypeOfJavaLangThrowable : _context.GetClass(catchType);
         var isDropped = IsStackValueDropped(handler);
         BeginCatchBlock(type, isDropped);
         if (isDropped)
@@ -514,7 +514,7 @@ partial class MethodWriter<TContext, TCilGenerator, TJvmClassMethod, TJvmType, T
         for (var i = common; i < _currentScopes.Count; i++)
         {
             _il.BeginScope();
-            _il.SetLocalName(GetLocal(_currentScopes[i].Variable), _context.GetUtf8(_currentScopes[i].NameConstant));
+            _il.SetLocalName(GetLocal(_currentScopes[i].Variable), _context.GetUtf8(_currentScopes[i].Name));
             _openScopes.Add(_currentScopes[i]);
         }
     }

@@ -67,23 +67,22 @@ sealed class TestCode
     /// Adds an instruction that names a class, a field or a method.
     /// </summary>
     /// <param name="opCode"></param>
-    /// <param name="constantIndex"></param>
+    /// <param name="constant"></param>
     /// <returns></returns>
-    public TestCode AddConstant(OpCode opCode, int constantIndex)
+    public TestCode AddConstant(OpCode opCode, ConstantHandle constant)
     {
-        _builder.Add(JvmInstruction.CreateSymbolicReference(opCode, NextOffset, constantIndex));
+        _builder.Add(JvmInstruction.CreateSymbolicReference(opCode, NextOffset, constant));
         return this;
     }
 
     /// <summary>
     /// Adds an instruction that pushes a constant which still has to be resolved.
     /// </summary>
-    /// <param name="kind"></param>
-    /// <param name="constantIndex"></param>
+    /// <param name="constant"></param>
     /// <returns></returns>
-    public TestCode AddUnresolvedConstant(ConstantKind kind, int constantIndex)
+    public TestCode AddUnresolvedConstant(ConstantHandle constant)
     {
-        _builder.Add(JvmInstruction.CreateUnresolvedConstant(NextOffset, kind, constantIndex));
+        _builder.Add(JvmInstruction.CreateUnresolvedConstant(NextOffset, constant));
         return this;
     }
 
@@ -106,9 +105,9 @@ sealed class TestCode
     /// <param name="start">The index of the first instruction that is protected.</param>
     /// <param name="end">The index of the first one that isn't any more.</param>
     /// <param name="handler">The index of the first instruction of the handler.</param>
-    /// <param name="catchType">The constant for the class of the exceptions, or 0 for all of them.</param>
+    /// <param name="catchType">The constant for the class of the exceptions, or nil for all of them.</param>
     /// <returns></returns>
-    public TestCode Catch(int start, int end, int handler, int catchType = 0)
+    public TestCode Catch(int start, int end, int handler, ClassConstantHandle catchType = default)
     {
         _exceptionTable.Add(new(start, end, handler, catchType));
         return this;

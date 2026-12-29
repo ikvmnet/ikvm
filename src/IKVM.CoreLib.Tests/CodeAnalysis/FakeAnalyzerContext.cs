@@ -55,7 +55,11 @@ readonly struct FakeAnalyzerContext(FakeTables tables, ClassFormatVersion versio
     public int GetMaxLocals(FakeClassMethod method) => method.MaxLocals;
 
     /// <inheritdoc />
-    public ExceptionHandlerTable GetExceptionTable(FakeClassMethod method) => default;
+    public ExceptionHandlerTable GetExceptionTable(FakeClassMethod method)
+    {
+        var reader = new ClassFormatReader(method.ExceptionTable);
+        return ExceptionHandlerTable.TryRead(ref reader, out var table) ? table : throw new InvalidOperationException();
+    }
 
     /// <inheritdoc />
     public ReadOnlySequence<byte>? GetStackMapTable(FakeClassMethod method) => method.StackMapTable is { } content ? new(content) : null;
@@ -178,37 +182,43 @@ readonly struct FakeAnalyzerContext(FakeTables tables, ClassFormatVersion versio
     #region Constants
 
     /// <inheritdoc />
-    public ConstantKind GetConstantKind(int constantIndex) => tables.GetConstant(constantIndex).Kind;
+    public ConstantHandle GetConstant(int index) => tables.GetConstant(index);
 
     /// <inheritdoc />
-    public bool IsLiveObject(int constantIndex) => false;
+    public bool IsLiveObject(StringConstantHandle constant) => false;
 
     /// <inheritdoc />
-    public string GetConstantName(int constantIndex) => tables.GetMember(constantIndex).Name;
+    public string GetConstantName(ConstantHandle constant) => tables.GetMember(constant).Name;
 
     /// <inheritdoc />
-    public FakeType GetClass(int constantIndex) => tables.GetConstant(constantIndex).Type;
+    public FakeType GetClass(ClassConstantHandle constant) => tables[constant].Type;
 
     /// <inheritdoc />
-    public FakeField GetField(int constantIndex) => new(tables.GetConstant(constantIndex).Member);
+    public FakeType GetClass(RefConstantHandle constant) => tables[constant].Type;
 
     /// <inheritdoc />
-    public FakeType GetFieldType(int constantIndex) => tables.GetMember(constantIndex).Type;
+    public FakeField GetField(FieldrefConstantHandle constant) => new(tables[constant].Member);
 
     /// <inheritdoc />
-    public bool IsDisabledAssertionStatus(int constantIndex) => constantIndex == tables.AssertionStatusConstant;
+    public FakeType GetFieldType(FieldrefConstantHandle constant) => tables.GetMember(constant).Type;
 
     /// <inheritdoc />
-    public FakeMethod GetMethod(int constantIndex) => new(tables.GetConstant(constantIndex).Member);
+    public FakeType GetDynamicConstantType(DynamicConstantHandle constant) => tables.GetMember(constant).Type;
 
     /// <inheritdoc />
-    public int GetParameterCount(int constantIndex) => tables.GetMember(constantIndex).ParameterTypes.Length;
+    public bool IsDisabledAssertionStatus(FieldrefConstantHandle constant) => constant == tables.AssertionStatusConstant;
 
     /// <inheritdoc />
-    public FakeType GetParameterType(int constantIndex, int index) => tables.GetMember(constantIndex).ParameterTypes[index];
+    public FakeMethod GetMethod(RefConstantHandle constant) => new(tables[constant].Member);
 
     /// <inheritdoc />
-    public FakeType GetReturnType(int constantIndex) => tables.GetMember(constantIndex).Type;
+    public int GetParameterCount(ConstantHandle constant) => tables.GetMember(constant).ParameterTypes.Length;
+
+    /// <inheritdoc />
+    public FakeType GetParameterType(ConstantHandle constant, int index) => tables.GetMember(constant).ParameterTypes[index];
+
+    /// <inheritdoc />
+    public FakeType GetReturnType(ConstantHandle constant) => tables.GetMember(constant).Type;
 
     #endregion
 

@@ -1,5 +1,7 @@
 ﻿using System;
 
+using IKVM.ByteCode;
+
 namespace IKVM.CoreLib.CodeAnalysis;
 
 /// <summary>
@@ -9,9 +11,9 @@ namespace IKVM.CoreLib.CodeAnalysis;
 /// <param name="StartOffset">The bytecode offset at which the scope begins.</param>
 /// <param name="EndOffset">The bytecode offset at which it ends.</param>
 /// <param name="LocalIndex"></param>
-/// <param name="NameConstant">The constant with the name of the variable.</param>
+/// <param name="Name">The constant with the name of the variable.</param>
 /// <param name="Variable">The CIL variable with its value, or <see cref="CilVariable.None"/> if nothing is ever stored in it.</param>
-readonly record struct LocalVariableScope(BytecodeOffset StartOffset, BytecodeOffset EndOffset, int LocalIndex, int NameConstant, CilVariable Variable = default) : IComparable<LocalVariableScope>
+readonly record struct LocalVariableScope(BytecodeOffset StartOffset, BytecodeOffset EndOffset, int LocalIndex, Utf8ConstantHandle Name, CilVariable Variable = default) : IComparable<LocalVariableScope>
 {
 
     /// <inheritdoc />

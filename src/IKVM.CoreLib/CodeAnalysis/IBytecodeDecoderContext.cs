@@ -15,7 +15,8 @@ namespace IKVM.CoreLib.CodeAnalysis;
 /// </para>
 /// <para>
 /// What stands for a method, a type or a member is an opaque handle: only the context looks into it. So nobody else compares a handle with null either. If
-/// there is nothing behind it, it is nil. That is the default value, and <c>IsNil</c> of the context tells whether a handle is nil.
+/// there is nothing behind it, it is nil. That is the default value, and <c>IsNil</c> of the context tells whether a handle is nil. A constant is a handle
+/// of IKVM.ByteCode instead, which has an <c>IsNil</c> of its own.
 /// </para>
 /// <para>
 /// The context and the handles can be structs or classes. For structs the JIT compiles code of its own, in which the calls are bound statically and can be
@@ -60,40 +61,40 @@ interface IBytecodeDecoderContext<TJvmClassMethod>
     #region Constants
 
     /// <summary>
-    /// Gets the kind of a constant (JVMS 4.4), or <see cref="ConstantKind.Unknown"/> if there is none with this index.
+    /// Gets a constant by its index in the constant pool.
     /// </summary>
-    /// <param name="constantIndex"></param>
-    /// <returns></returns>
-    ConstantKind GetConstantKind(int constantIndex);
+    /// <param name="index"></param>
+    /// <returns>The constant with its kind (JVMS 4.4), or nil if there is none with this index.</returns>
+    ConstantHandle GetConstant(int index);
 
     /// <summary>
     /// Gets the value of an int constant, or the bits of a float constant.
     /// </summary>
-    /// <param name="constantIndex"></param>
+    /// <param name="constant"></param>
     /// <returns></returns>
-    int GetInt32Bits(int constantIndex);
+    int GetInt32Bits(ConstantHandle constant);
 
     /// <summary>
     /// Gets the value of a long constant, or the bits of a double constant.
     /// </summary>
-    /// <param name="constantIndex"></param>
+    /// <param name="constant"></param>
     /// <returns></returns>
-    long GetInt64Bits(int constantIndex);
+    long GetInt64Bits(ConstantHandle constant);
 
     /// <summary>
     /// Gets the name of the class, field, method or call site that a constant names. That of a field or method doesn't include its class or its
     /// descriptor. The name of an array class starts with one bracket for each dimension.
     /// </summary>
-    /// <param name="constantIndex"></param>
+    /// <param name="constant"></param>
     /// <returns></returns>
-    string GetConstantName(int constantIndex);
+    string GetConstantName(ConstantHandle constant);
 
     /// <summary>
     /// Gets the descriptor of a dynamic constant (JVMS 4.4.10), which says of what type its value is.
     /// </summary>
-    /// <param name="constantIndex"></param>
+    /// <param name="constant"></param>
     /// <returns></returns>
-    string GetConstantDescriptor(int constantIndex);
+    string GetConstantDescriptor(DynamicConstantHandle constant);
 
     #endregion
 

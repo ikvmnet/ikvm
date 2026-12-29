@@ -6,6 +6,8 @@ using IKVM.ByteCode;
 using IKVM.CoreLib.CodeAnalysis;
 using IKVM.CoreLib.Compiler;
 
+using ConstantHandle = IKVM.ByteCode.ConstantHandle;
+
 namespace IKVM.CoreLib.Compiler2;
 
 /// <remarks>
@@ -48,15 +50,15 @@ partial class MethodWriter<TContext, TCilGenerator, TJvmClassMethod, TJvmType, T
     /// <param name="index"></param>
     void CompileInvokeDynamic(int index)
     {
-        var constantIndex = _code[index].ConstantIndex;
-        ConvertArguments(index, GetParameterTypes(constantIndex));
+        var constant = _code[index].CallSite;
+        ConvertArguments(index, GetParameterTypes(constant));
 
         // most of them create a lambda, for which a class can be created at once
-        if (_context.EmitLambdaMetafactory(constantIndex, _il))
+        if (_context.EmitLambdaMetafactory(constant, _il))
             return;
 
         // the delegate has to be below the arguments
-        var parameterTypes = GetParameterTypes(constantIndex);
+        var parameterTypes = GetParameterTypes(constant);
         var arguments = new TLocal[parameterTypes.Length];
         for (var i = arguments.Length - 1; i >= 0; i--)
         {
@@ -64,11 +66,11 @@ partial class MethodWriter<TContext, TCilGenerator, TJvmClassMethod, TJvmType, T
             _il.Emit(ILOpCode.Stloc, arguments[i]);
         }
 
-        var returnType = _context.GetReturnType(constantIndex);
+        var returnType = _context.GetReturnType(constant);
         var delegateType = _context.GetDelegateType(parameterTypes, returnType);
         if (!_callSites.TryGetValue(index, out var callSite))
         {
-            callSite = DefineCallSite(constantIndex, delegateType);
+            callSite = DefineCallSite(constant, delegateType);
             _callSites.Add(index, callSite);
         }
 
@@ -92,13 +94,13 @@ partial class MethodWriter<TContext, TCilGenerator, TJvmClassMethod, TJvmType, T
     /// <summary>
     /// Creates a call site.
     /// </summary>
-    /// <param name="constantIndex">The constant for the call site.</param>
+    /// <param name="constant">The constant for the call site.</param>
     /// <param name="delegateType">The delegate type of the target.</param>
     /// <returns></returns>
-    CallSiteDefinition<TCilGenerator, TClrField, TClrMethod> DefineCallSite(int constantIndex, TClrType delegateType)
+    CallSiteDefinition<TCilGenerator, TClrField, TClrMethod> DefineCallSite(InvokeDynamicConstantHandle constant, TClrType delegateType)
     {
-        var callSite = _context.DefineCallSite(delegateType, _context.GetReturnType(constantIndex));
-        EmitBootstrapStub(callSite, constantIndex, delegateType);
+        var callSite = _context.DefineCallSite(delegateType, _context.GetReturnType(constant));
+        EmitBootstrapStub(callSite, constant, delegateType);
         _context.FinishMethod(callSite.StubGenerator);
 
         // the call site calls the stub at first
@@ -117,9 +119,9 @@ partial class MethodWriter<TContext, TCilGenerator, TJvmClassMethod, TJvmType, T
     /// Writes the method that is called at first. It calls the bootstrap method, stores the target that this returns, and calls that.
     /// </summary>
     /// <param name="callSite"></param>
-    /// <param name="constantIndex">The constant for the call site.</param>
+    /// <param name="constant">The constant for the call site.</param>
     /// <param name="delegateType"></param>
-    void EmitBootstrapStub(in CallSiteDefinition<TCilGenerator, TClrField, TClrMethod> callSite, int constantIndex, TClrType delegateType)
+    void EmitBootstrapStub(in CallSiteDefinition<TCilGenerator, TClrField, TClrMethod> callSite, InvokeDynamicConstantHandle constant, TClrType delegateType)
     {
         var il = callSite.StubGenerator;
         var callSiteType = _context.TypeAsSignatureType(_context.LoadClass("java.lang.invoke.CallSite"));
@@ -129,7 +131,7 @@ partial class MethodWriter<TContext, TCilGenerator, TJvmClassMethod, TJvmType, T
 
         // every exception becomes the cause of a java.lang.BootstrapMethodError
         il.BeginExceptionBlock();
-        if (TryEmitBootstrapCall(il, constantIndex))
+        if (TryEmitBootstrapCall(il, constant))
         {
             il.Emit(ILOpCode.Isinst, callSiteType);
             il.Emit(ILOpCode.Stloc, result);
@@ -146,9 +148,9 @@ partial class MethodWriter<TContext, TCilGenerator, TJvmClassMethod, TJvmType, T
         il.Emit(ILOpCode.Ldsflda, callSite.Field);
         il.Emit(ILOpCode.Ldloc, result);
         il.Emit(ILOpCode.Ldloc, exception);
-        if (HasUnloadableType(constantIndex))
+        if (HasUnloadableType(constant))
         {
-            il.EmitLdstr(_context.GetConstantDescriptor(constantIndex));
+            il.EmitLdstr(_context.GetConstantDescriptor(constant));
             _context.EmitCallerID(il, _isLambdaForm);
             il.Emit(ILOpCode.Call, _context.GetHelperMethod(GenericHelperMethod.DynamicLinkIndyCallSite, delegateType));
         }
@@ -173,18 +175,18 @@ partial class MethodWriter<TContext, TCilGenerator, TJvmClassMethod, TJvmType, T
     /// Writes the call of the bootstrap method. If it can't be called, what the JVM throws then is written instead.
     /// </summary>
     /// <param name="il"></param>
-    /// <param name="constantIndex">The constant for the call site.</param>
+    /// <param name="constant">The constant for the call site.</param>
     /// <returns>Whether the result of the bootstrap method is on the stack.</returns>
-    bool TryEmitBootstrapCall(TCilGenerator il, int constantIndex)
+    bool TryEmitBootstrapCall(TCilGenerator il, InvokeDynamicConstantHandle constant)
     {
-        var argumentCount = FixedBootstrapArgumentCount + _context.GetBootstrapArgumentCount(constantIndex);
+        var argumentCount = FixedBootstrapArgumentCount + _context.GetBootstrapArgumentCount(constant);
         if (argumentCount >= MaxArgumentSize)
         {
             EmitThrow(il, "java.lang.BootstrapMethodError", "too many bootstrap method arguments");
             return false;
         }
 
-        var methodHandle = _context.GetBootstrapMethodHandle(constantIndex);
+        var methodHandle = _context.GetBootstrapMethodHandle(constant);
         var kind = _context.GetMethodHandleKind(methodHandle);
         var reference = _context.GetMethodHandleReference(methodHandle);
         var canBeCalled = CanBeBootstrapMethod(kind, reference);
@@ -198,7 +200,7 @@ partial class MethodWriter<TContext, TCilGenerator, TJvmClassMethod, TJvmType, T
         }
 
         // a method that can't be found now is called through a stub, for which its descriptor is enough
-        if (!canBeCalled || !TryEmitBootstrapArguments(il, constantIndex, argumentCount, method, [.. _context.IsNil(method) ? GetParameterTypes(reference) : GetParameterTypes(method)]))
+        if (!canBeCalled || !TryEmitBootstrapArguments(il, constant, argumentCount, method, [.. _context.IsNil(method) ? GetParameterTypes(reference) : GetParameterTypes(method)]))
         {
             EmitThrow(il, "java.lang.invoke.WrongMethodTypeException");
             return false;
@@ -242,7 +244,7 @@ partial class MethodWriter<TContext, TCilGenerator, TJvmClassMethod, TJvmType, T
     /// <param name="kind"></param>
     /// <param name="reference">The constant that names the method. If the method can't be found now, it is what the method handle says.</param>
     /// <returns></returns>
-    bool CanBeBootstrapMethod(MethodHandleKind kind, int reference)
+    bool CanBeBootstrapMethod(MethodHandleKind kind, RefConstantHandle reference)
     {
         if (kind is not (MethodHandleKind.InvokeStatic or MethodHandleKind.NewInvokeSpecial))
             return false;
@@ -259,12 +261,12 @@ partial class MethodWriter<TContext, TCilGenerator, TJvmClassMethod, TJvmType, T
     /// Writes the loads of all arguments of the bootstrap method.
     /// </summary>
     /// <param name="il"></param>
-    /// <param name="constantIndex">The constant for the call site.</param>
+    /// <param name="constant">The constant for the call site.</param>
     /// <param name="argumentCount"></param>
     /// <param name="method">The bootstrap method, or nil if it can't be found now.</param>
     /// <param name="parameterTypes"></param>
     /// <returns>Whether the number of arguments fits the method. If it doesn't, nothing is written.</returns>
-    bool TryEmitBootstrapArguments(TCilGenerator il, int constantIndex, int argumentCount, TJvmMethod? method, TJvmType[] parameterTypes)
+    bool TryEmitBootstrapArguments(TCilGenerator il, InvokeDynamicConstantHandle constant, int argumentCount, TJvmMethod? method, TJvmType[] parameterTypes)
     {
         var hasArray = HasArgumentArray(method, parameterTypes);
         var singleCount = hasArray ? parameterTypes.Length - 1 : parameterTypes.Length;
@@ -273,12 +275,12 @@ partial class MethodWriter<TContext, TCilGenerator, TJvmClassMethod, TJvmType, T
 
         for (var i = 0; i < singleCount; i++)
         {
-            EmitBootstrapArgument(il, constantIndex, i, parameterTypes[i]);
+            EmitBootstrapArgument(il, constant, i, parameterTypes[i]);
             EmitConversionToSignature(il, parameterTypes[i]);
         }
 
         if (hasArray)
-            EmitBootstrapArgumentArray(il, constantIndex, singleCount, argumentCount, _types.GetComponentType(parameterTypes[singleCount]));
+            EmitBootstrapArgumentArray(il, constant, singleCount, argumentCount, _types.GetComponentType(parameterTypes[singleCount]));
 
         return true;
     }
@@ -308,11 +310,11 @@ partial class MethodWriter<TContext, TCilGenerator, TJvmClassMethod, TJvmType, T
     /// Writes the load of an array with arguments of the bootstrap method.
     /// </summary>
     /// <param name="il"></param>
-    /// <param name="constantIndex">The constant for the call site.</param>
+    /// <param name="constant">The constant for the call site.</param>
     /// <param name="start">The number of the first argument.</param>
     /// <param name="end">The number after the last one.</param>
     /// <param name="componentType"></param>
-    void EmitBootstrapArgumentArray(TCilGenerator il, int constantIndex, int start, int end, TJvmType componentType)
+    void EmitBootstrapArgumentArray(TCilGenerator il, InvokeDynamicConstantHandle constant, int start, int end, TJvmType componentType)
     {
         il.EmitLdc_I4(end - start);
         EmitNewArray(il, componentType);
@@ -320,7 +322,7 @@ partial class MethodWriter<TContext, TCilGenerator, TJvmClassMethod, TJvmType, T
         {
             il.Emit(ILOpCode.Dup);
             il.EmitLdc_I4(i - start);
-            EmitBootstrapArgument(il, constantIndex, i, componentType);
+            EmitBootstrapArgument(il, constant, i, componentType);
             il.Emit(ILOpCode.Stelem, _context.TypeAsArrayType(componentType));
         }
     }
@@ -329,12 +331,12 @@ partial class MethodWriter<TContext, TCilGenerator, TJvmClassMethod, TJvmType, T
     /// Writes the load of an argument of the bootstrap method. It is converted like an argument of MethodHandle.invoke.
     /// </summary>
     /// <param name="il"></param>
-    /// <param name="constantIndex">The constant for the call site.</param>
+    /// <param name="constant">The constant for the call site.</param>
     /// <param name="index"></param>
     /// <param name="parameterType"></param>
-    void EmitBootstrapArgument(TCilGenerator il, int constantIndex, int index, TJvmType parameterType)
+    void EmitBootstrapArgument(TCilGenerator il, InvokeDynamicConstantHandle constant, int index, TJvmType parameterType)
     {
-        var type = EmitBootstrapValue(il, constantIndex, index);
+        var type = EmitBootstrapValue(il, constant, index);
         if (!_context.IsSameType(type, parameterType))
             EmitBootstrapConversion(il, type, parameterType);
     }
@@ -343,10 +345,10 @@ partial class MethodWriter<TContext, TCilGenerator, TJvmClassMethod, TJvmType, T
     /// Writes the load of an argument of the bootstrap method in its own type.
     /// </summary>
     /// <param name="il"></param>
-    /// <param name="constantIndex">The constant for the call site.</param>
+    /// <param name="constant">The constant for the call site.</param>
     /// <param name="index"></param>
     /// <returns>The type.</returns>
-    TJvmType EmitBootstrapValue(TCilGenerator il, int constantIndex, int index)
+    TJvmType EmitBootstrapValue(TCilGenerator il, InvokeDynamicConstantHandle constant, int index)
     {
         switch (index)
         {
@@ -358,15 +360,15 @@ partial class MethodWriter<TContext, TCilGenerator, TJvmClassMethod, TJvmType, T
                 return _context.GetReturnType(lookup);
 
             case BootstrapNameArgument:
-                il.EmitLdstr(_context.GetConstantName(constantIndex));
+                il.EmitLdstr(_context.GetConstantName(constant));
                 return _context.TypeOfJavaLangString;
 
             case BootstrapTypeArgument:
-                EmitCallSiteType(il, constantIndex);
+                EmitCallSiteType(il, constant);
                 return _context.TypeOfJavaLangInvokeMethodType;
 
             default:
-                var argument = _context.GetBootstrapArgument(constantIndex, index - FixedBootstrapArgumentCount);
+                var argument = _context.GetBootstrapArgument(constant, index - FixedBootstrapArgumentCount);
                 EmitConstant(il, argument);
                 return GetConstantType(argument);
         }
@@ -376,18 +378,18 @@ partial class MethodWriter<TContext, TCilGenerator, TJvmClassMethod, TJvmType, T
     /// Writes the load of the method type of a call site.
     /// </summary>
     /// <param name="il"></param>
-    /// <param name="constantIndex">The constant for the call site.</param>
-    void EmitCallSiteType(TCilGenerator il, int constantIndex)
+    /// <param name="constant">The constant for the call site.</param>
+    void EmitCallSiteType(TCilGenerator il, InvokeDynamicConstantHandle constant)
     {
-        if (!HasUnloadableType(constantIndex))
+        if (!HasUnloadableType(constant))
         {
-            il.Emit(ILOpCode.Call, _context.GetHelperMethod(GenericHelperMethod.LoadMethodType, _context.GetMethodTypeDelegate(constantIndex)));
+            il.Emit(ILOpCode.Call, _context.GetHelperMethod(GenericHelperMethod.LoadMethodType, _context.GetMethodTypeDelegate(constant)));
             return;
         }
 
         // this is only executed once, so the method type needn't be kept in a field
         il.Emit(ILOpCode.Ldloca, il.DeclareLocal(_context.TypeAsSignatureType(_context.TypeOfJavaLangInvokeMethodType)));
-        EmitDynamicMethodType(il, constantIndex);
+        EmitDynamicMethodType(il, constant);
     }
 
     /// <summary>
@@ -455,19 +457,19 @@ partial class MethodWriter<TContext, TCilGenerator, TJvmClassMethod, TJvmType, T
     /// <summary>
     /// Gets the type of a constant.
     /// </summary>
-    /// <param name="constantIndex"></param>
+    /// <param name="constant"></param>
     /// <returns></returns>
-    TJvmType GetConstantType(int constantIndex) => _context.GetConstantKind(constantIndex) switch
+    TJvmType GetConstantType(ConstantHandle constant) => constant.Kind switch
     {
         ConstantKind.Integer => _context.TypeOfInt,
         ConstantKind.Long => _context.TypeOfLong,
         ConstantKind.Float => _context.TypeOfFloat,
         ConstantKind.Double => _context.TypeOfDouble,
         ConstantKind.Class => _context.TypeOfJavaLangClass,
-        ConstantKind.String => _context.IsLiveObject(constantIndex) ? _context.TypeOfJavaLangObject : _context.TypeOfJavaLangString,
+        ConstantKind.String => _context.IsLiveObject((StringConstantHandle)constant) ? _context.TypeOfJavaLangObject : _context.TypeOfJavaLangString,
         ConstantKind.MethodHandle => _context.TypeOfJavaLangInvokeMethodHandle,
         ConstantKind.MethodType => _context.TypeOfJavaLangInvokeMethodType,
-        ConstantKind.Dynamic => _context.GetFieldType(constantIndex),
+        ConstantKind.Dynamic => _context.GetDynamicConstantType((DynamicConstantHandle)constant),
         _ => throw new InvalidOperationException(),
     };
 

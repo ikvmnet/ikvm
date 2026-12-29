@@ -84,7 +84,7 @@ public class IsolatedSubroutinesTests
         var result = Inline(code);
 
         TestCode.GetInstructions(result).Should().Equal("Jsr 1", "Astore 1", "Nop", "Ret 1", "Athrow", "Jsr 6", "Astore 1", "Nop", "Ret 1", "Athrow", "Return");
-        result.ExceptionTable.ToArray().Should().Equal(new JvmExceptionTableEntry(2, 3, 4, 0), new JvmExceptionTableEntry(7, 8, 9, 0));
+        result.ExceptionTable.ToArray().Should().Equal(new JvmExceptionTableEntry(2, 3, 4, default), new JvmExceptionTableEntry(7, 8, 9, default));
     }
 
     /// <summary>
@@ -94,12 +94,13 @@ public class IsolatedSubroutinesTests
     [TestMethod]
     public void EntryAroundSubroutineStaysOne()
     {
+        var failure = new ClassConstantHandle(1);
         var code = new TestCode()
             .AddBranch(OpCode.Jsr, 3).AddBranch(OpCode.Jsr, 3).Add(OpCode.Return)                      // 0
             .AddLocal(OpCode.Astore, 1).Add(OpCode.Nop).AddLocal(OpCode.Ret, 1)                        // 3
             .Add(OpCode.Athrow)                                                                        // 6
             .Add(OpCode.Athrow)                                                                        // 7
-            .Catch(4, 5, 6, catchType: 1)
+            .Catch(4, 5, 6, failure)
             .Catch(0, 6, 7)
             .ToCode();
 
@@ -107,11 +108,11 @@ public class IsolatedSubroutinesTests
 
         TestCode.GetInstructions(result).Should().Equal("Jsr 1", "Astore 1", "Nop", "Ret 1", "Athrow", "Jsr 6", "Astore 1", "Nop", "Ret 1", "Athrow", "Return", "Athrow");
         result.ExceptionTable.ToArray().Should().Equal(
-            new JvmExceptionTableEntry(2, 3, 4, 1),
-            new JvmExceptionTableEntry(7, 8, 9, 1),
-            new JvmExceptionTableEntry(0, 4, 11, 0),
-            new JvmExceptionTableEntry(5, 9, 11, 0),
-            new JvmExceptionTableEntry(10, 11, 11, 0));
+            new JvmExceptionTableEntry(2, 3, 4, failure),
+            new JvmExceptionTableEntry(7, 8, 9, failure),
+            new JvmExceptionTableEntry(0, 4, 11, default),
+            new JvmExceptionTableEntry(5, 9, 11, default),
+            new JvmExceptionTableEntry(10, 11, 11, default));
     }
 
     /// <summary>

@@ -40,7 +40,7 @@ public class VerificationTypeSystemTests
         var loaded = builder.Load();
         var context = new RuntimeMethodCompilerContext(new(JVM.Context, null, loaded.ClassFile, (RuntimeByteCodeJavaType)loaded.Type, null));
         var system = new VerificationTypeSystem(context);
-        return (system, constants.Select(i => system.GetVerificationType(context.GetClass(i.Slot))).ToArray());
+        return (system, constants.Select(constant => system.GetVerificationType(context.GetClass(constant))).ToArray());
     }
 
     /// <summary>

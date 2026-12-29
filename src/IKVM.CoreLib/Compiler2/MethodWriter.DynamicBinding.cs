@@ -20,18 +20,18 @@ partial class MethodWriter<TContext, TCilGenerator, TJvmClassMethod, TJvmType, T
     /// The static methods of the class that look for a field or a method when they are called for the first time, and use it. All methods of the
     /// class share them. A lambda form has the access rights of its caller, so it needs its own.
     /// </summary>
-    readonly Dictionary<(int ConstantIndex, MethodHandleKind Kind, bool IsLambdaForm), TClrMethod> _stubs = [];
+    readonly Dictionary<(RefConstantHandle Constant, MethodHandleKind Kind, bool IsLambdaForm), TClrMethod> _stubs = [];
 
     /// <summary>
     /// Gets the field that a constant names, if .NET can access it directly. Otherwise it is looked for when the code is executed: it isn't there now,
     /// or only the host class can access it.
     /// </summary>
-    /// <param name="constantIndex"></param>
+    /// <param name="constant"></param>
     /// <returns>Nil if .NET can't access it directly.</returns>
-    TJvmField? GetDirectField(int constantIndex)
+    TJvmField? GetDirectField(FieldrefConstantHandle constant)
     {
-        var field = _context.GetField(constantIndex);
-        return !_context.IsNil(field) && IsAccessibleWithoutHostRights(field, _context.GetClass(constantIndex)) ? field : default;
+        var field = _context.GetField(constant);
+        return !_context.IsNil(field) && IsAccessibleWithoutHostRights(field, _context.GetClass(constant)) ? field : default;
     }
 
     /// <summary>
@@ -49,7 +49,7 @@ partial class MethodWriter<TContext, TCilGenerator, TJvmClassMethod, TJvmType, T
     /// <param name="instruction"></param>
     void CompileDynamicFieldAccess(in JvmInstruction instruction)
     {
-        var type = _context.GetFieldType(instruction.ConstantIndex);
+        var type = _context.GetFieldType(instruction.Field);
         if (instruction.StoresField)
             EmitConversionToSignature(_il, type);
 
@@ -67,21 +67,21 @@ partial class MethodWriter<TContext, TCilGenerator, TJvmClassMethod, TJvmType, T
     void CompileDynamicCall(int index, bool createsObject, bool usesHostRights)
     {
         // the stub gets the address of a ghost interface, like the methods of the interface
-        var constantIndex = _code[index].ConstantIndex;
-        var type = _context.GetClass(constantIndex);
+        var constant = _code[index].Method;
+        var type = _context.GetClass(constant);
         var hasReceiver = _code[index].OpCode != OpCode.InvokeStatic && !InvokesConstructor(_code[index]);
         var receiver = !hasReceiver || !NeedsConversionToSignature(type) ? default : new Conversion(_context.IsGhost(type) ? ConversionKind.ToGhostAddress : ConversionKind.ToSignature, type);
-        ConvertArguments(index, GetParameterTypes(constantIndex), receiver);
+        ConvertArguments(index, GetParameterTypes(constant), receiver);
 
         var kind = GetMethodHandleKind(_code[index].OpCode, createsObject);
-        _il.Emit(ILOpCode.Call, GetMethodStub(constantIndex, kind, usesHostRights));
+        _il.Emit(ILOpCode.Call, GetMethodStub(constant, kind, usesHostRights));
         if (createsObject)
         {
             StoreCreatedObject(index);
             return;
         }
 
-        ConvertResult(_context.GetReturnType(constantIndex));
+        ConvertResult(_context.GetReturnType(constant));
         StoreInitializedThis(index);
     }
 
@@ -112,44 +112,44 @@ partial class MethodWriter<TContext, TCilGenerator, TJvmClassMethod, TJvmType, T
     /// <returns></returns>
     TClrMethod GetFieldStub(in JvmInstruction instruction)
     {
-        var constantIndex = instruction.ConstantIndex;
+        var constant = instruction.Field;
         var kind = GetMethodHandleKind(instruction.OpCode, createsObject: false);
-        if (_stubs.TryGetValue((constantIndex, kind, _isLambdaForm), out var stub))
+        if (_stubs.TryGetValue((constant, kind, _isLambdaForm), out var stub))
             return stub;
 
-        var fieldType = _context.GetFieldType(constantIndex);
+        var fieldType = _context.GetFieldType(constant);
         TJvmType[] parameterTypes = instruction.OpCode switch
         {
-            OpCode.GetField => [_context.GetClass(constantIndex)],
+            OpCode.GetField => [_context.GetClass(constant)],
             OpCode.GetStatic => [],
-            OpCode.PutField => [_context.GetClass(constantIndex), fieldType],
+            OpCode.PutField => [_context.GetClass(constant), fieldType],
             _ => [fieldType],
         };
 
         // if there is a field all the same, only the host class can access it
-        stub = DefineStub(kind, constantIndex, parameterTypes, instruction.StoresField ? _context.TypeOfVoid : fieldType, usesHostRights: !_context.IsNil(_context.GetField(constantIndex)));
-        _stubs.Add((constantIndex, kind, _isLambdaForm), stub);
+        stub = DefineStub(kind, constant, parameterTypes, instruction.StoresField ? _context.TypeOfVoid : fieldType, usesHostRights: !_context.IsNil(_context.GetField(constant)));
+        _stubs.Add((constant, kind, _isLambdaForm), stub);
         return stub;
     }
 
     /// <summary>
     /// Gets a method that calls another one.
     /// </summary>
-    /// <param name="constantIndex">The constant that names the other method.</param>
+    /// <param name="constant">The constant that names the other method.</param>
     /// <param name="kind"></param>
     /// <param name="usesHostRights"></param>
     /// <returns></returns>
-    TClrMethod GetMethodStub(int constantIndex, MethodHandleKind kind, bool usesHostRights)
+    TClrMethod GetMethodStub(RefConstantHandle constant, MethodHandleKind kind, bool usesHostRights)
     {
-        if (_stubs.TryGetValue((constantIndex, kind, _isLambdaForm), out var stub))
+        if (_stubs.TryGetValue((constant, kind, _isLambdaForm), out var stub))
             return stub;
 
         TJvmType[] parameterTypes = kind is MethodHandleKind.InvokeStatic or MethodHandleKind.NewInvokeSpecial
-            ? [.. GetParameterTypes(constantIndex)]
-            : [_context.GetClass(constantIndex), .. GetParameterTypes(constantIndex)];
+            ? [.. GetParameterTypes(constant)]
+            : [_context.GetClass(constant), .. GetParameterTypes(constant)];
 
-        stub = DefineStub(kind, constantIndex, parameterTypes, kind == MethodHandleKind.NewInvokeSpecial ? _context.GetClass(constantIndex) : _context.GetReturnType(constantIndex), usesHostRights);
-        _stubs.Add((constantIndex, kind, _isLambdaForm), stub);
+        stub = DefineStub(kind, constant, parameterTypes, kind == MethodHandleKind.NewInvokeSpecial ? _context.GetClass(constant) : _context.GetReturnType(constant), usesHostRights);
+        _stubs.Add((constant, kind, _isLambdaForm), stub);
         return stub;
     }
 
@@ -157,12 +157,12 @@ partial class MethodWriter<TContext, TCilGenerator, TJvmClassMethod, TJvmType, T
     /// Creates a method that accesses a field or calls another method.
     /// </summary>
     /// <param name="kind"></param>
-    /// <param name="constantIndex">The constant that names the field or the other method.</param>
+    /// <param name="constant">The constant that names the field or the other method.</param>
     /// <param name="parameterTypes"></param>
     /// <param name="returnType"></param>
     /// <param name="usesHostRights"></param>
     /// <returns></returns>
-    TClrMethod DefineStub(MethodHandleKind kind, int constantIndex, TJvmType[] parameterTypes, TJvmType returnType, bool usesHostRights)
+    TClrMethod DefineStub(MethodHandleKind kind, RefConstantHandle constant, TJvmType[] parameterTypes, TJvmType returnType, bool usesHostRights)
     {
         // like the methods of a ghost interface, the stub gets the address of the value with the object
         var takesAddress = kind is MethodHandleKind.InvokeVirtual or MethodHandleKind.InvokeInterface or MethodHandleKind.InvokeSpecial && _context.IsGhost(parameterTypes[0]);
@@ -174,7 +174,7 @@ partial class MethodWriter<TContext, TCilGenerator, TJvmClassMethod, TJvmType, T
         var isFound = il.DefineLabel();
         il.Emit(ILOpCode.Ldsfld, field);
         il.Emit(ILOpCode.Brtrue, isFound);
-        EmitMemberNames(il, kind, constantIndex);
+        EmitMemberNames(il, kind, constant);
         if (usesHostRights)
             _context.EmitHostCallerID(il);
         else

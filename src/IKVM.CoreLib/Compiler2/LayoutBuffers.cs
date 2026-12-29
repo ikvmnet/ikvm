@@ -1,5 +1,6 @@
 ﻿using System.Collections.Generic;
 
+using IKVM.ByteCode;
 using IKVM.CoreLib.Collections;
 
 namespace IKVM.CoreLib.Compiler2;
@@ -47,7 +48,7 @@ sealed class LayoutBuffers
     /// <summary>
     /// Gets a set for the handlers of the ranges that cover the same instruction, to find the ranges that have the same one.
     /// </summary>
-    public HashSet<(int Handler, int CatchType)> VisibleHandlers { get; } = [];
+    public HashSet<(int Handler, ClassConstantHandle CatchType)> VisibleHandlers { get; } = [];
 
     /// <summary>
     /// Gets a list for the try blocks.

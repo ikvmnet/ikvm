@@ -156,58 +156,58 @@ readonly partial struct FakeWriterContext
     #region Constants
 
     /// <inheritdoc />
-    public ConstantKind GetConstantKind(int constantIndex) => throw new NotSupportedException();
+    public bool IsLiveObject(StringConstantHandle constant) => throw new NotSupportedException();
 
     /// <inheritdoc />
-    public bool IsLiveObject(int constantIndex) => throw new NotSupportedException();
+    public int GetInt32Bits(ConstantHandle constant) => throw new NotSupportedException();
 
     /// <inheritdoc />
-    public int GetInt32Bits(int constantIndex) => throw new NotSupportedException();
+    public long GetInt64Bits(ConstantHandle constant) => throw new NotSupportedException();
 
     /// <inheritdoc />
-    public long GetInt64Bits(int constantIndex) => throw new NotSupportedException();
+    public string GetString(StringConstantHandle constant) => throw new NotSupportedException();
 
     /// <inheritdoc />
-    public string GetString(int constantIndex) => throw new NotSupportedException();
+    public string GetUtf8(Utf8ConstantHandle constant) => throw new NotSupportedException();
 
     /// <inheritdoc />
-    public string GetUtf8(int constantIndex) => throw new NotSupportedException();
+    public string GetConstantDescriptor(ConstantHandle constant) => throw new NotSupportedException();
 
     /// <inheritdoc />
-    public string GetConstantDescriptor(int constantIndex) => throw new NotSupportedException();
+    public string GetConstantClassName(RefConstantHandle constant) => throw new NotSupportedException();
 
     /// <inheritdoc />
-    public string GetConstantClassName(int constantIndex) => throw new NotSupportedException();
+    public FakeField GetField(FieldrefConstantHandle constant) => throw new NotSupportedException();
 
     /// <inheritdoc />
-    public FakeField GetField(int constantIndex) => throw new NotSupportedException();
+    public FakeType GetFieldType(FieldrefConstantHandle constant) => throw new NotSupportedException();
 
     /// <inheritdoc />
-    public FakeType GetFieldType(int constantIndex) => throw new NotSupportedException();
+    public FakeType GetDynamicConstantType(DynamicConstantHandle constant) => throw new NotSupportedException();
 
     /// <inheritdoc />
-    public FakeMethod GetSpecialMethod(int constantIndex) => throw new NotSupportedException();
+    public FakeMethod GetSpecialMethod(RefConstantHandle constant) => throw new NotSupportedException();
 
     /// <inheritdoc />
-    public int GetParameterCount(int constantIndex) => throw new NotSupportedException();
+    public int GetParameterCount(ConstantHandle constant) => throw new NotSupportedException();
 
     /// <inheritdoc />
-    public FakeType GetParameterType(int constantIndex, int index) => throw new NotSupportedException();
+    public FakeType GetParameterType(ConstantHandle constant, int index) => throw new NotSupportedException();
 
     /// <inheritdoc />
-    public MethodHandleKind GetMethodHandleKind(int constantIndex) => throw new NotSupportedException();
+    public MethodHandleKind GetMethodHandleKind(MethodHandleConstantHandle constant) => throw new NotSupportedException();
 
     /// <inheritdoc />
-    public int GetMethodHandleReference(int constantIndex) => throw new NotSupportedException();
+    public RefConstantHandle GetMethodHandleReference(MethodHandleConstantHandle constant) => throw new NotSupportedException();
 
     /// <inheritdoc />
-    public int GetBootstrapMethodHandle(int constantIndex) => throw new NotSupportedException();
+    public MethodHandleConstantHandle GetBootstrapMethodHandle(InvokeDynamicConstantHandle constant) => throw new NotSupportedException();
 
     /// <inheritdoc />
-    public int GetBootstrapArgumentCount(int constantIndex) => throw new NotSupportedException();
+    public int GetBootstrapArgumentCount(InvokeDynamicConstantHandle constant) => throw new NotSupportedException();
 
     /// <inheritdoc />
-    public int GetBootstrapArgument(int constantIndex, int index) => throw new NotSupportedException();
+    public ConstantHandle GetBootstrapArgument(InvokeDynamicConstantHandle constant, int index) => throw new NotSupportedException();
 
     #endregion
 
@@ -235,7 +235,7 @@ readonly partial struct FakeWriterContext
     public FakeClrType GetDelegateType(ReadOnlySpan<FakeType> parameterTypes, FakeType returnType) => throw new NotSupportedException();
 
     /// <inheritdoc />
-    public FakeClrType GetMethodTypeDelegate(int constantIndex) => throw new NotSupportedException();
+    public FakeClrType GetMethodTypeDelegate(InvokeDynamicConstantHandle constant) => throw new NotSupportedException();
 
     #endregion
 
@@ -362,7 +362,7 @@ readonly partial struct FakeWriterContext
     #region Methods that something else takes the place of
 
     /// <inheritdoc />
-    public FakeMethod GetReplacement(FakeClassMethod caller, int constantIndex) => throw new NotSupportedException();
+    public FakeMethod GetReplacement(FakeClassMethod caller, RefConstantHandle constant) => throw new NotSupportedException();
 
     /// <inheritdoc />
     public bool EmitIntrinsic(FakeMethod method, ListingGenerator il, FakeClassMethod caller, IntrinsicArgument<FakeType>[] arguments, bool isExecutedOnce) => throw new NotSupportedException();
@@ -371,7 +371,7 @@ readonly partial struct FakeWriterContext
     public FakeType GetIntrinsicResultType(FakeMethod method, IntrinsicArgument<FakeType>[] arguments) => throw new NotSupportedException();
 
     /// <inheritdoc />
-    public FakeMethod CreateMethodHandleMethod(int constantIndex, bool isLambdaForm) => throw new NotSupportedException();
+    public FakeMethod CreateMethodHandleMethod(RefConstantHandle constant, bool isLambdaForm) => throw new NotSupportedException();
 
     #endregion
 
@@ -406,16 +406,16 @@ readonly partial struct FakeWriterContext
     public void EmitHostCallerID(ListingGenerator il) => throw new NotSupportedException();
 
     /// <inheritdoc />
-    public void EmitLiveObject(int constantIndex, ListingGenerator il) => throw new NotSupportedException();
+    public void EmitLiveObject(StringConstantHandle constant, ListingGenerator il) => throw new NotSupportedException();
 
     /// <inheritdoc />
-    public FakeClrField GetMethodTypeField(int constantIndex) => throw new NotSupportedException();
+    public FakeClrField GetMethodTypeField(MethodTypeConstantHandle constant) => throw new NotSupportedException();
 
     /// <inheritdoc />
-    public FakeClrField GetMethodTypeCacheField(int constantIndex) => throw new NotSupportedException();
+    public FakeClrField GetMethodTypeCacheField(MethodTypeConstantHandle constant) => throw new NotSupportedException();
 
     /// <inheritdoc />
-    public FakeClrField GetMethodHandleCacheField(int constantIndex) => throw new NotSupportedException();
+    public FakeClrField GetMethodHandleCacheField(MethodHandleConstantHandle constant) => throw new NotSupportedException();
 
     /// <inheritdoc />
     public FakeClrField DefineDelegateField(FakeClrType delegateType) => throw new NotSupportedException();
@@ -430,7 +430,7 @@ readonly partial struct FakeWriterContext
     public void FinishMethod(ListingGenerator il) => throw new NotSupportedException();
 
     /// <inheritdoc />
-    public bool EmitLambdaMetafactory(int constantIndex, ListingGenerator il) => throw new NotSupportedException();
+    public bool EmitLambdaMetafactory(InvokeDynamicConstantHandle constant, ListingGenerator il) => throw new NotSupportedException();
 
     #endregion
 

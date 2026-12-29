@@ -49,7 +49,7 @@ public class IsolatedWriterTests
     /// <param name="returnType"></param>
     /// <param name="parameterTypes"></param>
     /// <returns>The constant that names it.</returns>
-    int AddMethod(string name, FakeType returnType, params FakeType[] parameterTypes) => _tables.AddMethod(_tables.CurrentClass, name, returnType, parameterTypes);
+    MethodrefConstantHandle AddMethod(string name, FakeType returnType, params FakeType[] parameterTypes) => _tables.AddMethod(_tables.CurrentClass, name, returnType, parameterTypes);
 
     /// <summary>
     /// <c>return a > b ? a : b;</c>. The value stays on the stack where the two paths meet.

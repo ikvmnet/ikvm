@@ -1,5 +1,7 @@
 ﻿using System.Collections.Generic;
 
+using IKVM.ByteCode;
+
 namespace IKVM.CoreLib.CodeAnalysis;
 
 /// <remarks>
@@ -35,11 +37,11 @@ partial class MethodAnalyzer<TContext, TJvmClassMethod, TJvmType, TJvmField, TJv
     /// Verifies the call of a constructor, whose arguments have been popped already. Afterwards every copy of the reference to the object
     /// can be used.
     /// </summary>
-    /// <param name="constantIndex">The constant that names the constructor.</param>
-    void InitializeObject(int constantIndex)
+    /// <param name="constant">The constant that names the constructor.</param>
+    void InitializeObject(RefConstantHandle constant)
     {
         var uninitialized = Pop();
-        var initialized = GetInitializedType(constantIndex, uninitialized);
+        var initialized = GetInitializedType(constant, uninitialized);
         var isThis = uninitialized.Kind == JvmTypeKind.UninitializedThis;
 
         // if the constructor throws, the exception handlers can't use the object (ExceptionStackFrame in JVMS 4.10.1.9)
@@ -94,12 +96,12 @@ partial class MethodAnalyzer<TContext, TJvmClassMethod, TJvmType, TJvmField, TJv
     /// <summary>
     /// Gets the type that an object has after a constructor has been called on it, and throws if it can't be called.
     /// </summary>
-    /// <param name="constantIndex">The constant that names the constructor.</param>
+    /// <param name="constant">The constant that names the constructor.</param>
     /// <param name="uninitialized">The type of the object before.</param>
     /// <returns></returns>
-    VerificationType<TJvmType> GetInitializedType(int constantIndex, VerificationType<TJvmType> uninitialized)
+    VerificationType<TJvmType> GetInitializedType(RefConstantHandle constant, VerificationType<TJvmType> uninitialized)
     {
-        var type = _context.GetClass(constantIndex);
+        var type = _context.GetClass(constant);
         switch (uninitialized.Kind)
         {
             case JvmTypeKind.UninitializedThis:
@@ -109,10 +111,10 @@ partial class MethodAnalyzer<TContext, TJvmClassMethod, TJvmType, TJvmField, TJv
                 return _types.CurrentClass;
 
             case JvmTypeKind.Uninitialized:
-                if (!_types.IsSameClass(type, _context.GetClass(_code[uninitialized.Instruction].ConstantIndex)))
+                if (!_types.IsSameClass(type, _context.GetClass(_code[uninitialized.Instruction].Class)))
                     throw CreateException("Call to wrong <init> method");
 
-                var constructor = _context.GetMethod(constantIndex);
+                var constructor = _context.GetMethod(constant);
                 if (!_context.IsNil(constructor) && _context.IsProtectedInOtherPackage(constructor, type))
                     throw CreateException("Bad access to protected <init> method");
 

@@ -37,6 +37,12 @@ readonly record struct FakeClassMethod()
     public FakeType ReturnType { get; init; }
 
     /// <summary>
+    /// Gets its exception table as it is in a class file: the number of entries, and four numbers of two bytes for each (JVMS 4.7.3). Only the analyzer asks
+    /// for it.
+    /// </summary>
+    public byte[] ExceptionTable { get; init; } = [0, 0];
+
+    /// <summary>
     /// Gets the content of its StackMapTable attribute.
     /// </summary>
     public byte[]? StackMapTable { get; init; }

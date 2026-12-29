@@ -58,11 +58,13 @@ Variable 1 is the parameter. Each of the two stores into local variable 1 made a
 
 - `iload_1`, `iload 1` and `wide iload 1` are all `Iload` with the local variable 1.
 - `goto_w` is `Goto`, and `tableswitch` is `LookupSwitch`.
-- Whatever pushes a constant other than null is `Ldc`: `iconst_1`, `sipush` and `ldc2_w` too. The value of a number is in the instruction. A string, a class or a method handle is only named by its index in the constant pool.
+- Whatever pushes a constant other than null is `Ldc`: `iconst_1`, `sipush` and `ldc2_w` too. The value of a number is in the instruction. A string, a class or a method handle is only named by its constant.
 
-What the operands of an instruction mean depends on its opcode. So they are only reachable through properties that say it, such as `LocalIndex`, `BranchTarget`, `ConstantIndex` and `Int32Constant`.
+What the operands of an instruction mean depends on its opcode. So they are only reachable through properties that say it, such as `LocalIndex`, `BranchTarget`, `Field`, `Method` and `Int32Constant`.
 
 **An instruction is named by its index.** Branches, the exception table and the results use the index in `JvmCode`, which is an `int`. The position in the bytes (`pc` in the specification) is a type of its own, `BytecodeOffset`, so that nobody mixes up the two. It is still needed for error messages, for the line numbers, for the stack map frames and for the scopes of the variables. After the last instruction there is one more entry that stands for the end of the code.
+
+**A constant is a handle of `IKVM.ByteCode`.** An instruction in the class file only contains the index of its constant. The decoder asks for the constant with that index and checks its kind. From then on it is a `FieldrefConstantHandle`, a `ClassConstantHandle` and so on, so that nobody can take one for the other. Where several kinds are possible, it is a `RefConstantHandle` (a field, or a method of a class or an interface) or a `ConstantHandle`, which know their kind. The exception table and the table of the local variables already contain handles, but their types only say what should be there. So the analyzer checks the kind of these, and that of the classes in the stack map frames.
 
 **The static constraints are checked here** (JVMS 4.9.1). They hold for every instruction, even for one that can never be executed: the opcode exists, all operands are there, a local variable is below `max_locals`, a constant has the right kind, a branch leads to the beginning of an instruction.
 
@@ -145,7 +147,7 @@ Each class that needs something from outside has an interface for it, which is c
 | `IVerificationTypeSystemContext` | `VerificationTypeSystem` | types: is this one an interface, what is its superclass, can it be loaded |
 | `IMethodAnalyzerContext` | `MethodAnalyzer` | all of the line above, the parameters and tables of a method, and which field or method a constant names |
 
-The types behind the type parameters `TJvmType`, `TJvmField`, `TJvmMethod` and `TJvmClassMethod` are opaque handles. The code here only passes them around. Whether two types are the same, or whether there is anything behind a handle at all, is a question for the context: `IsSameType` and `IsNil`. For example, `GetField` returns a nil handle if the class doesn't have the field. The default value of a handle is nil.
+The types behind the type parameters `TJvmType`, `TJvmField`, `TJvmMethod` and `TJvmClassMethod` are opaque handles. The code here only passes them around. Whether two types are the same, or whether there is anything behind a handle at all, is a question for the context: `IsSameType` and `IsNil`. For example, `GetField` returns a nil handle if the class doesn't have the field. The default value of a handle is nil. The handles of constants aren't opaque: they come from `IKVM.ByteCode` and have an `IsNil` of their own.
 
 A handle or a context can be a struct or a class. For structs, .NET compiles a version of its own of all this code, in which the questions are ordinary calls that can be inlined. With classes each question is a call through the interface. IKVM uses structs. The unit tests use both.
 

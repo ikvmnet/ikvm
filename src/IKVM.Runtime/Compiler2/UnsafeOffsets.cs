@@ -76,14 +76,14 @@ static class UnsafeOffsets
             var isStatement = code.GetRange(i, i + StatementLength) is
             [
                 { OpCode: OpCode.GetStatic } @unsafe,
-                { ConstantKind: ConstantKind.Class } or { OpCode: OpCode.Aload },
+                { IsClassConstant: true } or { OpCode: OpCode.Aload },
                 { ConstantKind: ConstantKind.String },
                 { OpCode: OpCode.InvokeVirtual } getDeclaredField,
                 { OpCode: OpCode.InvokeVirtual } objectFieldOffset,
                 { OpCode: OpCode.PutStatic } store,
             ]
-            && classFile.GetFieldref((ushort)store.ConstantIndex) == offsetField
-            && classFile.GetFieldref((ushort)@unsafe.ConstantIndex).Signature == "Lsun.misc.Unsafe;"
+            && classFile.GetFieldref(store.Field) == offsetField
+            && classFile.GetFieldref(@unsafe.Field).Signature == "Lsun.misc.Unsafe;"
             && IsMethod(classFile, getDeclaredField, "java.lang.Class", "getDeclaredField", "(Ljava.lang.String;)Ljava.lang.reflect.Field;")
             && IsMethod(classFile, objectFieldOffset, "sun.misc.Unsafe", "objectFieldOffset", "(Ljava.lang.reflect.Field;)J");
 
@@ -105,7 +105,7 @@ static class UnsafeOffsets
     /// <returns></returns>
     static bool IsMethod(ClassFile classFile, in JvmInstruction instruction, string className, string name, string descriptor)
     {
-        var method = classFile.GetMethodref(instruction.ConstantIndex);
+        var method = classFile.GetMethodref(instruction.Method);
         return method.Class == className && method.Name == name && method.Signature == descriptor;
     }
 
@@ -135,7 +135,7 @@ static class UnsafeOffsets
     /// <param name="context"></param>
     /// <param name="instruction"></param>
     /// <returns></returns>
-    static bool IsCurrentClass(RuntimeByteCodeJavaType.FinishContext context, in JvmInstruction instruction) => instruction.ConstantKind == ConstantKind.Class && context.ClassFile.GetConstantPoolClassType(instruction.ConstantIndex) == context.TypeWrapper;
+    static bool IsCurrentClass(RuntimeByteCodeJavaType.FinishContext context, in JvmInstruction instruction) => instruction.IsClassConstant && context.ClassFile.GetConstantPoolClassType(instruction.Class) == context.TypeWrapper;
 
     /// <summary>
     /// Gets the text of a string constant.
@@ -143,6 +143,6 @@ static class UnsafeOffsets
     /// <param name="classFile"></param>
     /// <param name="instruction"></param>
     /// <returns>Null if the constant is another object, which only a class from Unsafe.defineAnonymousClass can have.</returns>
-    static string GetStringConstant(ClassFile classFile, in JvmInstruction instruction) => classFile.GetConstantPoolConstantType(instruction.ConstantIndex) == ConstantType.String ? classFile.GetConstantPoolConstantString(instruction.ConstantIndex) : null;
+    static string GetStringConstant(ClassFile classFile, in JvmInstruction instruction) => classFile.GetConstantPoolConstantType(instruction.Constant) == ConstantType.String ? classFile.GetConstantPoolConstantString((StringConstantHandle)instruction.Constant) : null;
 
 }

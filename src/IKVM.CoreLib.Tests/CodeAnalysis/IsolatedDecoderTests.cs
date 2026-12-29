@@ -51,9 +51,9 @@ public class IsolatedDecoderTests
         code.Select(i => (i.Offset.Value, i.OpCode)).Should().Equal((0, OpCode.Aload), (1, OpCode.IfNonNull), (4, OpCode.Ldc), (6, OpCode.Goto), (9, OpCode.Aload), (10, OpCode.InvokeVirtual), (13, OpCode.Areturn));
         code[0].LocalIndex.Should().Be(0);
         code[1].BranchTarget.Should().Be(4);
-        code[2].ConstantIndex.Should().Be(none.Slot);
+        code[2].Constant.Should().Be(none);
         code[3].BranchTarget.Should().Be(6);
-        code[5].ConstantIndex.Should().Be(toString.Slot);
+        code[5].Constant.Should().Be(toString);
     }
 
     /// <summary>
@@ -95,13 +95,55 @@ public class IsolatedDecoderTests
     {
         var constant = new FakeConstant(ConstantKind.Dynamic, "constant", Descriptor: descriptor);
 
-        decode(ClassFormatVersion.Java11, opCode).Single().Should().Match<JvmInstruction>(i => i.OpCode == OpCode.Ldc && i.ConstantKind == ConstantKind.Dynamic && i.ConstantIndex == 1);
+        decode(ClassFormatVersion.Java11, opCode).Single().Should().Match<JvmInstruction>(i => i.OpCode == OpCode.Ldc && i.Constant == new ConstantHandle(ConstantKind.Dynamic, 1));
 
         const string Message = "Illegal type at constant pool entry 1 (offset 0)";
         FluentActions.Invoking(() => decode(ClassFormatVersion.Java11, opCode == OpCode.Ldc ? OpCode.Ldc2W : OpCode.Ldc)).Should().Throw<BytecodeVerificationException>().WithMessage(Message);
         FluentActions.Invoking(() => decode(ClassFormatVersion.Java10, opCode)).Should().Throw<BytecodeVerificationException>().WithMessage(Message);
 
         JvmInstruction[] decode(ClassFormatVersion version, OpCode actualOpCode) => Decode(new(version, constant), 0, actualOpCode == OpCode.Ldc ? [(byte)OpCode.Ldc, 1] : [(byte)OpCode.Ldc2W, 0, 1]);
+    }
+
+    /// <summary>
+    /// An instruction knows the constant that it refers to and its kind, for example that a method belongs to an interface.
+    /// </summary>
+    [TestMethod]
+    public void ConstantsOfInstructions()
+    {
+        var jvmClass = new FakeClass(ClassFormatVersion.Java8, new(ConstantKind.Class, "Point"), new(ConstantKind.Fieldref, "x"), new(ConstantKind.InterfaceMethodref, "run"), new(ConstantKind.InvokeDynamic, "apply"));
+
+        var code = Decode(jvmClass, 0, [
+            (byte)OpCode.New, 0, 1,
+            (byte)OpCode.GetField, 0, 2,
+            (byte)OpCode.InvokeInterface, 0, 3, 1, 0,
+            (byte)OpCode.InvokeDynamic, 0, 4, 0, 0,
+            (byte)OpCode.Return]);
+
+        code[0].Class.Should().Be(new ClassConstantHandle(1));
+        code[1].Field.Should().Be(new FieldrefConstantHandle(2));
+        code[2].Method.Should().Be(new RefConstantHandle(ConstantKind.InterfaceMethodref, 3));
+        code[3].CallSite.Should().Be(new InvokeDynamicConstantHandle(4));
+        code.Take(4).Select(i => i.Constant).Should().Equal(new ClassConstantHandle(1), new FieldrefConstantHandle(2), new InterfaceMethodrefConstantHandle(3), new InvokeDynamicConstantHandle(4));
+        code[4].ConstantKind.Should().Be(ConstantKind.Unknown);
+    }
+
+    /// <summary>
+    /// Several instructions refer to a class, but only ldc pushes its java.lang.Class.
+    /// </summary>
+    [TestMethod]
+    public void OnlyLdcIsClassConstant()
+    {
+        var jvmClass = new FakeClass(ClassFormatVersion.Java8, new FakeConstant(ConstantKind.Class, "Point"));
+
+        var code = Decode(jvmClass, 0, [
+            (byte)OpCode.Ldc, 1,
+            (byte)OpCode.New, 0, 1,
+            (byte)OpCode.Checkcast, 0, 1,
+            (byte)OpCode.InstanceOf, 0, 1,
+            (byte)OpCode.Anewarray, 0, 1,
+            (byte)OpCode.Return]);
+
+        code.Select(i => i.IsClassConstant).Should().Equal(true, false, false, false, false, false);
     }
 
     /// <summary>

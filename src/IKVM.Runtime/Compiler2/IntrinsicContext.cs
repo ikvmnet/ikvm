@@ -108,30 +108,19 @@ readonly struct IntrinsicContext
     /// </summary>
     /// <param name="index"></param>
     /// <returns></returns>
-    internal RuntimeJavaType GetClassConstant(int index) => IsConstant(index, ConstantType.Class, out var constantIndex) ? ClassFile.GetConstantPoolClassType(constantIndex) : null;
+    internal RuntimeJavaType GetClassConstant(int index) => _arguments[index].Producer is { IsClassConstant: true } producer ? ClassFile.GetConstantPoolClassType(producer.Class) : null;
 
     /// <summary>
-    /// Gets the text, if an argument is a string constant, otherwise null.
+    /// Gets the text, if an argument is a string constant, otherwise null. It is also null if Unsafe.defineAnonymousClass has put another object in its place.
     /// </summary>
     /// <param name="index"></param>
     /// <returns></returns>
-    internal string GetStringConstant(int index) => IsConstant(index, ConstantType.String, out var constantIndex) ? ClassFile.GetConstantPoolConstantString(constantIndex) : null;
-
-    /// <summary>
-    /// Gets whether an argument is a constant of a type.
-    /// </summary>
-    /// <param name="index"></param>
-    /// <param name="type"></param>
-    /// <param name="constantIndex"></param>
-    /// <returns></returns>
-    bool IsConstant(int index, ConstantType type, out int constantIndex)
+    internal string GetStringConstant(int index)
     {
-        constantIndex = 0;
-        if (_arguments[index].Producer is not { OpCode: OpCode.Ldc, IsNumericConstant: false } producer)
-            return false;
+        if (_arguments[index].Producer is not { ConstantKind: ConstantKind.String } producer || ClassFile.GetConstantPoolConstantType(producer.Constant) != ConstantType.String)
+            return null;
 
-        constantIndex = producer.ConstantIndex;
-        return ClassFile.GetConstantPoolConstantType(constantIndex) == type;
+        return ClassFile.GetConstantPoolConstantString((StringConstantHandle)producer.Constant);
     }
 
     /// <summary>
@@ -139,6 +128,6 @@ readonly struct IntrinsicContext
     /// </summary>
     /// <param name="index"></param>
     /// <returns></returns>
-    internal ConstantPoolItemFieldref GetStaticField(int index) => _arguments[index].Producer is { OpCode: OpCode.GetStatic } producer ? ClassFile.GetFieldref((ushort)producer.ConstantIndex) : null;
+    internal ConstantPoolItemFieldref GetStaticField(int index) => _arguments[index].Producer is { OpCode: OpCode.GetStatic } producer ? ClassFile.GetFieldref(producer.Field) : null;
 
 }

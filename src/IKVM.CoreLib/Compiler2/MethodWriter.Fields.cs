@@ -1,7 +1,4 @@
-﻿using System.Reflection.Metadata;
-
-using IKVM.ByteCode;
-using IKVM.CoreLib.CodeAnalysis;
+﻿using IKVM.CoreLib.CodeAnalysis;
 
 namespace IKVM.CoreLib.Compiler2;
 
@@ -76,7 +73,7 @@ partial class MethodWriter<TContext, TCilGenerator, TJvmClassMethod, TJvmType, T
             ref readonly var instruction = ref _code[i];
             if (instruction.AccessesField)
             {
-                var field = GetDirectField(instruction.ConstantIndex);
+                var field = GetDirectField(instruction.Field);
                 if (_context.IsNil(field))
                     return false;
 
