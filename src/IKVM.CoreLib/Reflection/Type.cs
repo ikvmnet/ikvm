@@ -60,10 +60,8 @@ namespace IKVM.Reflection
         [Flags]
         protected enum TypeFlags : ushort
         {
-            // for use by TypeBuilder or TypeDefImpl
-            IsGenericTypeDefinition = 1,
-
             // for use by TypeBuilder
+            IsGenericTypeDefinition = 1,
             HasNestedTypes = 2,
             Baked = 4,
 
@@ -74,9 +72,6 @@ namespace IKVM.Reflection
             // for use by TypeDefImpl, TypeBuilder or MissingType
             PotentialEnumOrValueType = 32,
             EnumOrValueType = 64,
-
-            // for use by TypeDefImpl
-            NotGenericTypeDefinition = 128,
 
             // used to cache __ContainsMissingType
             ContainsMissingType_Unknown = 0,

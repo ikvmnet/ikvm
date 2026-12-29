@@ -109,7 +109,7 @@ namespace IKVM.Java.Externs.java.lang.invoke
             {
                 flags |= global::java.lang.invoke.MemberName.CALLER_SENSITIVE;
             }
-            if (mw.IsConstructor && mw.DeclaringType == JVM.Context.JavaBase.TypeOfJavaLangString)
+            if (mw.IsConstructor && MethodHandleUtil.RequiresNewobj(mw.DeclaringType))
             {
                 global::java.lang.Class[] parameters1 = new global::java.lang.Class[mw.GetParameters().Length];
                 for (int i = 0; i < mw.GetParameters().Length; i++)
@@ -120,7 +120,7 @@ namespace IKVM.Java.Externs.java.lang.invoke
                 self._type(mt);
                 self._flags(flags);
                 self._clazz(mw.DeclaringType.ClassObject);
-                self.vmtarget = CreateMemberNameDelegate(mw, null, false, self.getMethodType().changeReturnType(JVM.Context.JavaBase.TypeOfJavaLangString.ClassObject));
+                self.vmtarget = CreateMemberNameDelegate(mw, null, false, self.getMethodType().changeReturnType(mw.DeclaringType.ClassObject));
                 return;
             }
             self._flags(flags);
@@ -249,9 +249,9 @@ namespace IKVM.Java.Externs.java.lang.invoke
             {
                 throw new global::java.lang.IncompatibleClassChangeError("private interface method requires invokespecial, not invokeinterface: method " + self.getDeclaringClass().getName() + "." + self.getName() + self.getSignature());
             }
-            if (mw.IsConstructor && mw.DeclaringType == JVM.Context.JavaBase.TypeOfJavaLangString)
+            if (mw.IsConstructor && MethodHandleUtil.RequiresNewobj(mw.DeclaringType))
             {
-                self.vmtarget = CreateMemberNameDelegate(mw, caller, false, self.getMethodType().changeReturnType(JVM.Context.JavaBase.TypeOfJavaLangString.ClassObject));
+                self.vmtarget = CreateMemberNameDelegate(mw, caller, false, self.getMethodType().changeReturnType(mw.DeclaringType.ClassObject));
             }
             else if (!mw.IsConstructor || invokeSpecial || newInvokeSpecial)
             {

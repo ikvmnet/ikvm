@@ -78,13 +78,11 @@ namespace IKVM.CoreLib.Tests.Jvm
         }
 
         [TestMethod]
-        public void MergingNullOrObjectWithAnythingButAReferenceGivesTop()
+        public void MergingAReferenceWithAnythingElseGivesTop()
         {
-            foreach (var type in new[] { VT.Top, VT.Int, VT.Float, VT.ExtendedFloat, VT.Long, VT.Double, VT.ExtendedDouble, VT.UninitializedThis, VT.Uninitialized(TestTypes.Object, 3) })
-            {
-                Merge(VT.Null, type).Should().Be(VT.Top, "{0} is not an initialized reference", type);
-                Merge(Ref(TestTypes.Object), type).Should().Be(VT.Top, "{0} is not an initialized reference", type);
-            }
+            foreach (var reference in new[] { Ref(TestTypes.Object), VT.Null, Ref(TestTypes.String), VT.FaultBlockException(TestTypes.Throwable, 0) })
+                foreach (var other in new[] { VT.Top, VT.Int, VT.Long, VT.Float, VT.ExtendedFloat, VT.Double, VT.ExtendedDouble, VT.UninitializedThis, VT.Uninitialized(TestTypes.Object, 3) })
+                    Merge(reference, other).Should().Be(VT.Top, "{0} is merged with {1}", reference, other);
         }
 
         [TestMethod]
@@ -231,6 +229,17 @@ namespace IKVM.CoreLib.Tests.Jvm
                     states[2]._changed.Should().BeTrue("the handler must be analyzed again");
                 }
             }
+        }
+
+        [TestMethod]
+        public void MergingAFaultBlockExceptionWithObjectClearsItAtItsHandler()
+        {
+            var states = new State[1];
+            states[0] = new State(Runtime, states, 0, 1);
+            states[0].PushType(VT.FaultBlockException(TestTypes.Throwable, 0));
+
+            State.FindCommonBaseType(Runtime, states, Ref(TestTypes.Object), VT.FaultBlockException(TestTypes.Throwable, 0)).Should().Be(Ref(TestTypes.Object));
+            states[0].GetStackSlotEx(0).Should().Be(Ref(TestTypes.Throwable));
         }
 
         [TestMethod]
@@ -675,16 +684,24 @@ namespace IKVM.CoreLib.Tests.Jvm
         }
 
         [TestMethod]
-        public void CopyingLocalsGivesAnEmptyStack()
+        public void EnteringAHandlerKeepsTheLocalsAndLeavesTheGivenStackAlone()
         {
             var s = NewState();
             s.PushInt();
             s.SetLocalInt(0, 0);
 
-            var copy = s.CopyLocals();
-            copy.GetStackHeight().Should().Be(0);
-            copy.GetLocalType(0).Should().Be(VT.Int);
-            copy.SetLocalFloat(0, 0);
+            var stack = new VT[4];
+            stack[0] = Ref(TestTypes.Exception);
+
+            var handler = s.EnterHandler(stack);
+            handler.GetStackHeight().Should().Be(1);
+            handler.GetStackSlotEx(0).Should().Be(Ref(TestTypes.Exception));
+            handler.GetLocalType(0).Should().Be(VT.Int);
+
+            handler.PopAnyType();
+            handler.PushFloat();
+            handler.SetLocalFloat(0, 0);
+            stack[0].Should().Be(Ref(TestTypes.Exception), "a state copies a shared stack before it writes to it");
             s.GetLocalType(0).Should().Be(VT.Int);
         }
 

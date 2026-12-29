@@ -104,8 +104,19 @@ namespace IKVM.CoreLib.Jvm
             All = Stack | Locals
         }
 
-        readonly TTypeSystem _typeSystem;
-        readonly InstructionState<TTypeSystem, TType, TMember, TField, TMethod>[] _states;
+        /// <summary>
+        /// What the states of a method share. A state holds a reference to it instead of the type system and the states
+        /// themselves, because there is a state for every instruction.
+        /// </summary>
+        sealed class MethodStates(TTypeSystem typeSystem, InstructionState<TTypeSystem, TType, TMember, TField, TMethod>[] states)
+        {
+
+            internal readonly TTypeSystem TypeSystem = typeSystem;
+            internal readonly InstructionState<TTypeSystem, TType, TMember, TField, TMethod>[] States = states ?? throw new ArgumentNullException(nameof(states));
+
+        }
+
+        readonly MethodStates _method;
         VerificationType<TType>[] _stack;
         int _stackLen;
         int _stackEnd;
@@ -118,18 +129,15 @@ namespace IKVM.CoreLib.Jvm
         /// <summary>
         /// Initializes a new instance.
         /// </summary>
-        /// <param name="typeSystem"></param>
-        /// <param name="states"></param>
+        /// <param name="method"></param>
         /// <param name="stack"></param>
         /// <param name="stackLen"></param>
         /// <param name="stackEnd"></param>
         /// <param name="locals"></param>
         /// <param name="uninitializedThis"></param>
-        /// <exception cref="ArgumentNullException"></exception>
-        InstructionState(TTypeSystem typeSystem, InstructionState<TTypeSystem, TType, TMember, TField, TMethod>[] states, VerificationType<TType>[] stack, int stackLen, int stackEnd, VerificationType<TType>[] locals, bool uninitializedThis)
+        InstructionState(MethodStates method, VerificationType<TType>[] stack, int stackLen, int stackEnd, VerificationType<TType>[] locals, bool uninitializedThis)
         {
-            _typeSystem = typeSystem;
-            _states = states ?? throw new ArgumentNullException(nameof(states));
+            _method = method;
             _flags = ShareFlags.All;
             _stack = stack;
             _stackLen = stackLen;
@@ -149,8 +157,7 @@ namespace IKVM.CoreLib.Jvm
         /// <exception cref="ArgumentNullException"></exception>
         internal InstructionState(TTypeSystem typeSystem, InstructionState<TTypeSystem, TType, TMember, TField, TMethod>[] states, int maxLocals, int maxStack)
         {
-            _typeSystem = typeSystem;
-            _states = states ?? throw new ArgumentNullException(nameof(states));
+            _method = new MethodStates(typeSystem, states);
             _flags = ShareFlags.None;
             _stack = new VerificationType<TType>[maxStack];
             _stackEnd = maxStack;
@@ -161,7 +168,7 @@ namespace IKVM.CoreLib.Jvm
         /// <summary>
         /// Gets the type system.
         /// </summary>
-        internal readonly TTypeSystem TypeSystem => _typeSystem;
+        internal readonly TTypeSystem TypeSystem => _method.TypeSystem;
 
         /// <summary>
         /// Creates a copy of this instance.
@@ -169,37 +176,18 @@ namespace IKVM.CoreLib.Jvm
         /// <returns></returns>
         internal InstructionState<TTypeSystem, TType, TMember, TField, TMethod> Copy()
         {
-            return new InstructionState<TTypeSystem, TType, TMember, TField, TMethod>(_typeSystem, _states, _stack, _stackLen, _stackEnd, _locals, _uninitializedThis);
+            return new InstructionState<TTypeSystem, TType, TMember, TField, TMethod>(_method, _stack, _stackLen, _stackEnd, _locals, _uninitializedThis);
         }
 
         /// <summary>
-        /// Copies this instruction state to the specified instruction state.
+        /// Creates the state at entry to an exception handler: the local variables of this state, and only the exception
+        /// on the stack. The new state shares the given stack, and copies it before it writes to it.
         /// </summary>
-        /// <param name="target"></param>
-        internal void CopyTo(ref InstructionState<TTypeSystem, TType, TMember, TField, TMethod> target)
-        {
-            if (_initialized == false)
-                throw new InvalidOperationException();
-
-            target._flags = ShareFlags.All;
-            target._stack = _stack;
-            target._stackLen = _stackLen;
-            target._stackEnd = _stackEnd;
-            target._locals = _locals;
-            target._uninitializedThis = _uninitializedThis;
-            target._changed = true;
-            target._initialized = _initialized;
-        }
-
-        /// <summary>
-        /// Creates a new instance with the same local variables.
-        /// </summary>
+        /// <param name="exceptionStack">A stack that holds only the exception.</param>
         /// <returns></returns>
-        internal InstructionState<TTypeSystem, TType, TMember, TField, TMethod> CopyLocals()
+        internal InstructionState<TTypeSystem, TType, TMember, TField, TMethod> EnterHandler(VerificationType<TType>[] exceptionStack)
         {
-            var copy = new InstructionState<TTypeSystem, TType, TMember, TField, TMethod>(_typeSystem, _states, new VerificationType<TType>[_stack.Length], 0, _stack.Length, _locals, _uninitializedThis);
-            copy._flags &= ~ShareFlags.Stack;
-            return copy;
+            return new InstructionState<TTypeSystem, TType, TMember, TField, TMethod>(_method, exceptionStack, 1, exceptionStack.Length, _locals, _uninitializedThis);
         }
 
         /// <summary>
@@ -240,7 +228,7 @@ namespace IKVM.CoreLib.Jvm
                 }
                 else if (!type1.IsPrimitive)
                 {
-                    var baseType = FindCommonBaseType(s1._typeSystem, s1._states, type1, type2);
+                    var baseType = FindCommonBaseType(s1._method.TypeSystem, s1._method.States, type1, type2);
                     if (baseType.IsTop)
                         throw new VerifyException(string.Format("cannot merge {0} and {1}", type1, type2));
 
@@ -261,7 +249,7 @@ namespace IKVM.CoreLib.Jvm
             {
                 var type = s._locals[i];
                 var type2 = s2._locals[i];
-                var baseType = FindCommonBaseType(s1._typeSystem, s1._states, type, type2);
+                var baseType = FindCommonBaseType(s1._method.TypeSystem, s1._method.States, type, type2);
                 if (type != baseType)
                 {
                     s.LocalsCopyOnWrite();
@@ -317,8 +305,8 @@ namespace IKVM.CoreLib.Jvm
             if (type1 == type2)
                 return type1;
 
-            // verifier invalid
-            if (type1.IsTop || type2.IsTop)
+            // only references have a common type, null among them; an object whose constructor has not run is not one yet
+            if (!(type1.IsReference || type1.IsNull) || !(type2.IsReference || type2.IsNull))
                 return VerificationType<TType>.Top;
 
             if (type1.IsFaultBlockException)
@@ -333,14 +321,6 @@ namespace IKVM.CoreLib.Jvm
                 return FindCommonBaseType(typeSystem, states, type1, VerificationType<TType>.Reference(typeSystem.TypeOfJavaLangThrowable));
             }
 
-            // primitive types cannot be merged
-            if (type1.IsPrimitive || type2.IsPrimitive)
-                return VerificationType<TType>.Top;
-
-            // an object whose constructor has not run cannot be merged
-            if (type1.IsUninitialized || type2.IsUninitialized)
-                return VerificationType<TType>.Top;
-
             // null merged with a reference gives that reference, but without the 'this' flag: the compiler takes a
             // value of type 'this' to be the receiver, calling methods on it without a null check and loading it again
             // from argument 0 instead of keeping a copy, and a value that may be null is not the receiver
@@ -350,12 +330,11 @@ namespace IKVM.CoreLib.Jvm
             if (type2.IsNull)
                 return type1.WithoutFlags();
 
-            // merging java.lang.Object with any other reference can only result in java.lang.Object
+            // merging java.lang.Object with another reference can only result in java.lang.Object
             var obj = VerificationType<TType>.Reference(typeSystem.TypeOfJavaLangObject);
             if (type1 == obj || type2 == obj)
                 return obj;
 
-            // only references remain
             var tw1 = type1.Type!;
             var tw2 = type2.Type!;
 
@@ -554,7 +533,7 @@ namespace IKVM.CoreLib.Jvm
 
         internal void PushType(TType type)
         {
-            PushHelper(GetVerificationType(_typeSystem, type));
+            PushHelper(GetVerificationType(_method.TypeSystem, type));
         }
 
         internal void PushType(VerificationType<TType> type)
@@ -644,7 +623,7 @@ namespace IKVM.CoreLib.Jvm
 
         internal VerificationType<TType> PopArrayType()
         {
-            return PopArrayTypeImpl(_typeSystem, PopAnyType());
+            return PopArrayTypeImpl(_method.TypeSystem, PopAnyType());
         }
 
         internal static VerificationType<TType> PopArrayTypeImpl(TTypeSystem typeSystem, VerificationType<TType> type)
@@ -672,7 +651,7 @@ namespace IKVM.CoreLib.Jvm
         // null or an initialized object reference derived from baseType (or baseType)
         internal VerificationType<TType> PopObjectType(TType baseType)
         {
-            return PopObjectTypeImpl(_typeSystem, baseType, PopObjectType());
+            return PopObjectTypeImpl(_method.TypeSystem, baseType, PopObjectType());
         }
 
         internal static VerificationType<TType> PopObjectTypeImpl(TTypeSystem typeSystem, TType baseType, VerificationType<TType> type)
@@ -775,7 +754,7 @@ namespace IKVM.CoreLib.Jvm
             if (type.IsCategory2)
                 _stackEnd++;
 
-            return Unwrap(_typeSystem, _states, type);
+            return Unwrap(_method.TypeSystem, _method.States, type);
         }
 
         /// <summary>
@@ -819,7 +798,7 @@ namespace IKVM.CoreLib.Jvm
         // NOTE this can also be used to pop double or long
         internal VerificationType<TType> PopType(TType baseType)
         {
-            return PopTypeImpl(_typeSystem, baseType, PopAnyType());
+            return PopTypeImpl(_method.TypeSystem, baseType, PopAnyType());
         }
 
         internal static VerificationType<TType> PopTypeImpl(TTypeSystem typeSystem, TType baseType, VerificationType<TType> type)
@@ -932,7 +911,7 @@ namespace IKVM.CoreLib.Jvm
             if ((_flags & ShareFlags.Stack) != 0)
             {
                 _flags &= ~ShareFlags.Stack;
-                _stack = (VerificationType<TType>[])_stack.Clone();
+                _stack = _stack.AsSpan().ToArray(); // cheaper than Array.Clone, and most visits of an instruction get here
             }
         }
 
@@ -944,7 +923,7 @@ namespace IKVM.CoreLib.Jvm
             if ((_flags & ShareFlags.Locals) != 0)
             {
                 _flags &= ~ShareFlags.Locals;
-                _locals = (VerificationType<TType>[])_locals.Clone();
+                _locals = _locals.AsSpan().ToArray();
             }
         }
 
@@ -954,7 +933,7 @@ namespace IKVM.CoreLib.Jvm
             {
                 StackCopyOnWrite();
                 _changed = true;
-                _stack[0] = VerificationType<TType>.Reference(_typeSystem.TypeOfJavaLangThrowable);
+                _stack[0] = VerificationType<TType>.Reference(_method.TypeSystem.TypeOfJavaLangThrowable);
             }
         }
 

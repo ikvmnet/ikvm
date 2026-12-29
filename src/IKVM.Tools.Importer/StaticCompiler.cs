@@ -102,9 +102,9 @@ namespace IKVM.Tools.Importer
             universe = new Universe(options, coreLibName);
             universe.ResolvedMissingMember += ResolvedMissingMember;
 
-            // enable embedded symbol writer
-            if (debug == DebugMode.Portable)
-                universe.SetSymbolWriterFactory(module => new PortablePdbSymbolWriter(module));
+            // enable the portable PDB symbol writer, which writes the PDB to a file or embeds it in the assembly
+            if (debug is DebugMode.Portable or DebugMode.Embedded)
+                universe.SetSymbolWriterFactory(module => new PortablePdbSymbolWriter(module, debug == DebugMode.Embedded));
         }
 
         /// <summary>

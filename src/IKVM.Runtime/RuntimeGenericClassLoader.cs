@@ -32,19 +32,27 @@ namespace IKVM.Runtime
     sealed class RuntimeGenericClassLoader : RuntimeClassLoader
     {
 
+        readonly int id;
         readonly RuntimeClassLoader[] delegates;
 
         /// <summary>
         /// Initializes a new instance.
         /// </summary>
         /// <param name="context"></param>
+        /// <param name="id"></param>
         /// <param name="delegates"></param>
         /// <param name="javaClassLoader"></param>
-        internal RuntimeGenericClassLoader(RuntimeContext context, RuntimeClassLoader[] delegates, object javaClassLoader) :
+        internal RuntimeGenericClassLoader(RuntimeContext context, int id, RuntimeClassLoader[] delegates, object javaClassLoader) :
             base(context, CodeGenOptions.None, javaClassLoader)
         {
+            this.id = id;
             this.delegates = delegates;
         }
+
+        /// <summary>
+        /// Gets the number that stands for this class loader in the URLs of its class files. No other class loader ever gets the same one.
+        /// </summary>
+        internal int Id => id;
 
         internal bool Matches(RuntimeClassLoader[] key)
         {
@@ -115,8 +123,8 @@ namespace IKVM.Runtime
                 if (tw != null && !tw.IsArray && !tw.IsDynamic)
                 {
                     var loader = tw.ClassLoader;
-                    if (loader is RuntimeGenericClassLoader)
-                        v.add(new java.net.URL("ikvmres", "gen", Context.ClassLoaderFactory.GetGenericClassLoaderId(loader), "/" + name));
+                    if (loader is RuntimeGenericClassLoader gcl)
+                        v.add(new java.net.URL("ikvmres", "gen", gcl.Id, "/" + name));
                     else if (loader is RuntimeAssemblyClassLoader acl)
                         foreach (java.net.URL url in acl.FindResources(name))
                             v.add(url);
@@ -136,7 +144,7 @@ namespace IKVM.Runtime
             {
                 var tw = FindLoadedClass(name.Substring(0, name.Length - 6).Replace('/', '.'));
                 if (tw != null && tw.ClassLoader == this && !tw.IsArray && !tw.IsDynamic)
-                    return new java.net.URL("ikvmres", "gen", Context.ClassLoaderFactory.GetGenericClassLoaderId(this), "/" + name);
+                    return new java.net.URL("ikvmres", "gen", Id, "/" + name);
             }
 
             return null;

@@ -612,23 +612,25 @@ namespace IKVM.Runtime
             context.Context.AttributeHelper.HideFromJava(mb);
 
             var ilgen = context.Context.CodeEmitterFactory.Create(mb);
+
+            // the receiver of an instance method is the first captured value, or the first argument of the interface method
+            // when nothing is captured, and it has to be converted to what the method takes (see EmitConvReceiver)
+            var receiverType = implMethod.Kind is MethodHandleKind.InvokeVirtual or MethodHandleKind.InvokeInterface or MethodHandleKind.InvokeSpecial ? implParameters[0] : null;
+
             for (int i = 0; i < capturedFields.Length; i++)
             {
                 ilgen.EmitLdarg(0);
-                var opc = OpCodes.Ldfld;
-                if (i == 0 && args[0].IsGhost)
+                if (i == 0 && receiverType != null && receiverType.IsGhost && args[0] == receiverType)
                 {
-                    switch (implMethod.Kind)
-                    {
-                        case MethodHandleKind.InvokeInterface:
-                        case MethodHandleKind.InvokeVirtual:
-                        case MethodHandleKind.InvokeSpecial:
-                            opc = OpCodes.Ldflda;
-                            break;
-                    }
+                    // the methods of a ghost interface take their wrapper value by reference, so pass the captured one in place
+                    ilgen.Emit(OpCodes.Ldflda, capturedFields[i]);
                 }
-
-                ilgen.Emit(opc, capturedFields[i]);
+                else
+                {
+                    ilgen.Emit(OpCodes.Ldfld, capturedFields[i]);
+                    if (i == 0 && receiverType != null)
+                        EmitConvReceiver(ilgen, args[0], receiverType);
+                }
             }
 
             // emit conversions for interface arguments
@@ -705,6 +707,10 @@ namespace IKVM.Runtime
                         Ti.EmitConvSignatureTypeToStackType(ilgen);
                     }
                 }
+
+                // the conversions above leave the receiver as a value of the method's declaring type
+                if (i == 0 && k == 0 && receiverType != null)
+                    EmitConvReceiver(ilgen, Aj, receiverType);
             }
 
             switch (implMethod.Kind)
@@ -799,6 +805,33 @@ namespace IKVM.Runtime
             ilgen.EmitTailCallPrevention();
             ilgen.Emit(OpCodes.Ret);
             ilgen.DoEmit();
+        }
+
+        /// <summary>
+        /// Converts the receiver of the implementation method on the stack, a value of the given type, to what the method
+        /// takes: the instance methods of a ghost interface take the address of a wrapper value, and any other method,
+        /// such as a method of java.lang.Object called through a ghost interface, takes the object itself.
+        /// </summary>
+        /// <param name="ilgen"></param>
+        /// <param name="type"></param>
+        /// <param name="declaringType"></param>
+        static void EmitConvReceiver(CodeEmitter ilgen, RuntimeJavaType type, RuntimeJavaType declaringType)
+        {
+            // unwrap a wrapper value whose interface doesn't declare the method
+            if (type.IsGhost && type != declaringType)
+                type.EmitConvSignatureTypeToStackType(ilgen);
+
+            if (declaringType.IsGhost)
+            {
+                // a receiver of a class that implements the ghost interface, or of an interface that extends it, is an
+                // object reference, which is wrapped first
+                if (type != declaringType)
+                    declaringType.EmitConvStackTypeToSignatureType(ilgen, type);
+
+                var local = ilgen.DeclareLocal(declaringType.TypeAsSignatureType);
+                ilgen.Emit(OpCodes.Stloc, local);
+                ilgen.Emit(OpCodes.Ldloca, local);
+            }
         }
 
         static void EmitConvertingUnbox(CodeEmitter ilgen, RuntimeJavaType tw)

@@ -3,6 +3,7 @@ using System.Linq;
 using FluentAssertions;
 
 using IKVM.ByteCode;
+using IKVM.CoreLib.Linking;
 using IKVM.Runtime;
 
 using Microsoft.VisualStudio.TestTools.UnitTesting;
@@ -40,6 +41,58 @@ namespace IKVM.Tests.Runtime
             v.type.Should().Be(VerificationType.Int);
             locals.GetLocalVar(2).Should().BeSameAs(v);
             locals.GetAllLocalVars().Should().Equal(v);
+        }
+
+        [TestMethod]
+        [DataRow(false)]
+        [DataRow(true)]
+        public void NullIsNotMergedWithObjectUnderConstruction(bool load)
+        {
+            // with symbols, the locals of one variable are merged, and a store that nothing reads has a local too
+            var c = new TestClassBuilder("LocalUnderConstruction");
+            var end = 0;
+            c.AddMethod(AccessFlag.Static, "m", "()Ljava/lang/Object;", 2, 1, (code, handlers) =>
+            {
+                code.AconstNull().Astore0();
+                code.New(c.Class("java/lang/Object")).Dup().Astore0();
+                if (load)
+                    code.Aload0().Pop();
+                code.InvokeSpecial(c.Constants.GetOrAddMethodref("java/lang/Object", "<init>", "()V"));
+                code.AconstNull().Areturn();
+                end = code.Offset;
+            }, attributes => attributes.LocalVariableTable(e => e.LocalVariable(0, (ushort)end, c.Constants.GetOrAddUtf8("x"), c.Constants.GetOrAddUtf8("Ljava/lang/Object;"), 0)));
+
+            var m = c.Load(ClassFileParseOptions.LocalVariableTable).GetMethod("m", "()Ljava/lang/Object;").Analyze();
+            var locals = m.AnalyzeLocals(emitSymbols: true);
+            locals.GetLocalVar(1).name.Should().Be("x");
+            locals.GetLocalVar(1).type.IsNull.Should().BeTrue();
+            locals.GetLocalVar(4).name.Should().Be("x");
+            locals.GetLocalVar(4).type.IsUninitialized.Should().BeTrue();
+        }
+
+        [TestMethod]
+        public void ExceptionOfFaultBlockIsNotMerged()
+        {
+            // try { f(); } finally { f(); } return x;, with the exception in the slot and under the name of x
+            var c = new TestClassBuilder("LocalFaultBlock");
+            var end = 0;
+            var handler = 0;
+            c.AddMethod(AccessFlag.Static, "m", "(Ljava/lang/String;)Ljava/lang/Object;", 1, 1, (code, handlers) =>
+            {
+                code.InvokeStatic(c.F);
+                var tryEnd = code.Offset;
+                code.Aload0().Areturn();
+                handler = code.Offset;
+                code.Astore0().InvokeStatic(c.F).Aload0().Athrow();
+                end = code.Offset;
+                handlers.Add((0, (ushort)tryEnd, (ushort)handler, default));
+            }, attributes => attributes.LocalVariableTable(e => e.LocalVariable(0, (ushort)end, c.Constants.GetOrAddUtf8("x"), c.Constants.GetOrAddUtf8("Ljava/lang/String;"), 0)));
+
+            var m = c.Load(ClassFileParseOptions.LocalVariableTable).GetMethod("m", "(Ljava/lang/String;)Ljava/lang/Object;").Analyze();
+            var start = m.Exceptions[0].HandlerIndex;
+            m.CodeInfo.GetRawStackType(start, 0).IsFaultBlockException.Should().BeTrue();
+            m.AnalyzeLocals(emitSymbols: true).GetAllLocalVars().Should().HaveCountGreaterThan(1).And.OnlyContain(i => i.name == "x");
+            m.CodeInfo.GetRawStackType(start, 0).IsFaultBlockException.Should().BeTrue("the handler is still a fault block");
         }
 
         [TestMethod]
@@ -252,6 +305,32 @@ namespace IKVM.Tests.Runtime
             initialized[0].Should().NotBeNull();
             initialized[0].Should().BeSameAs(locals.GetLocalVar(4));
             initialized[0].type.Should().Be(VerificationType.Reference(JVM.Context.JavaBase.TypeOfJavaLangObject));
+        }
+
+        [TestMethod]
+        public void LocalsOfTwoConstructorCallsFollowMerge()
+        {
+            var c = new TestClassBuilder("LocalNewTwiceRead");
+            c.AddMethod("m", "()Ljava/lang/Object;", 2, 1, (code, handlers) =>
+            {
+                for (int i = 0; i < 2; i++)
+                {
+                    code.New(c.Class("java/lang/Object"));
+                    code.Dup();
+                    code.Astore0();
+                    code.InvokeSpecial(c.Constants.GetOrAddMethodref("java/lang/Object", "<init>", "()V"));
+                    code.Aload0();
+                    if (i == 0)
+                        code.Pop();
+                }
+
+                code.Areturn();
+            });
+
+            // each load reads the local that the call before it initializes, although the two locals are merged
+            var (m, locals) = Analyze(c, "m", "()Ljava/lang/Object;");
+            locals.GetLocalVarsForInvokeSpecial(3)[0].Should().BeSameAs(locals.GetLocalVar(4));
+            locals.GetLocalVarsForInvokeSpecial(9)[0].Should().BeSameAs(locals.GetLocalVar(10));
         }
 
         [TestMethod]

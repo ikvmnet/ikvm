@@ -1170,9 +1170,9 @@ namespace IKVM.Runtime
                             if (method.Instructions[i].NormalizedOpCode == NormalizedOpCode.PutStatic &&
                                 eic.ClassFile.GetFieldref(checked((ushort)method.Instructions[i].Arg1)) == field)
                             {
-                                if (MatchInvokeVirtual(eic, ref method.Instructions[i - 1], "sun.misc.Unsafe", "objectFieldOffset", "(Ljava.lang.reflect.Field;)J") &&
-                                    MatchInvokeVirtual(eic, ref method.Instructions[i - 2], "java.lang.Class", "getDeclaredField", "(Ljava.lang.String;)Ljava.lang.reflect.Field;") &&
-                                    MatchLdc(eic, ref method.Instructions[i - 3], ConstantType.String) &&
+                                if (MatchInvokeVirtual(eic, in method.Instructions[i - 1], "sun.misc.Unsafe", "objectFieldOffset", "(Ljava.lang.reflect.Field;)J") &&
+                                    MatchInvokeVirtual(eic, in method.Instructions[i - 2], "java.lang.Class", "getDeclaredField", "(Ljava.lang.String;)Ljava.lang.reflect.Field;") &&
+                                    MatchLdc(eic, in method.Instructions[i - 3], ConstantType.String) &&
                                     (method.Instructions[i - 4].NormalizedOpCode == NormalizedOpCode.Aload || method.Instructions[i - 4].NormalizedOpCode == NormalizedOpCode.Ldc) &&
                                     method.Instructions[i - 5].NormalizedOpCode == NormalizedOpCode.GetStatic && eic.ClassFile.GetFieldref(checked((ushort)method.Instructions[i - 5].Arg1)).Signature == "Lsun.misc.Unsafe;")
                                 {
@@ -1209,7 +1209,7 @@ namespace IKVM.Runtime
                                     {
                                         if (method.Instructions[j].NormalizedOpCode == NormalizedOpCode.Astore &&
                                             method.Instructions[j].Arg1 == method.Instructions[i - 4].Arg1 &&
-                                            MatchLdc(eic, ref method.Instructions[j - 1], ConstantType.Class) &&
+                                            MatchLdc(eic, in method.Instructions[j - 1], ConstantType.Class) &&
                                             eic.ClassFile.GetConstantPoolClassType(method.Instructions[j - 1].Arg1) == eic.Caller.DeclaringType)
                                         {
                                             var fieldName = eic.ClassFile.GetConstantPoolConstantString(method.Instructions[i - 3].Arg1);
@@ -1247,17 +1247,17 @@ namespace IKVM.Runtime
             return null;
         }
 
-        bool MatchInvokeVirtual(EmitIntrinsicContext eic, ref Instruction instr, string clazz, string name, string sig)
+        bool MatchInvokeVirtual(EmitIntrinsicContext eic, in Instruction instr, string clazz, string name, string sig)
         {
-            return MatchInvoke(eic, ref instr, NormalizedOpCode.InvokeVirtual, clazz, name, sig);
+            return MatchInvoke(eic, in instr, NormalizedOpCode.InvokeVirtual, clazz, name, sig);
         }
 
         bool MatchInvokeStatic(EmitIntrinsicContext eic, int offset, string clazz, string name, string sig)
         {
-            return MatchInvoke(eic, ref eic.Code[eic.OpcodeIndex + offset], NormalizedOpCode.InvokeStatic, clazz, name, sig);
+            return MatchInvoke(eic, in eic.Code[eic.OpcodeIndex + offset], NormalizedOpCode.InvokeStatic, clazz, name, sig);
         }
 
-        bool MatchInvoke(EmitIntrinsicContext eic, ref Instruction instr, NormalizedOpCode opcode, string clazz, string name, string sig)
+        bool MatchInvoke(EmitIntrinsicContext eic, in Instruction instr, NormalizedOpCode opcode, string clazz, string name, string sig)
         {
             if (instr.NormalizedOpCode == opcode)
             {
@@ -1268,7 +1268,7 @@ namespace IKVM.Runtime
             return false;
         }
 
-        bool MatchLdc(EmitIntrinsicContext eic, ref Instruction instr, ConstantType constantType)
+        bool MatchLdc(EmitIntrinsicContext eic, in Instruction instr, ConstantType constantType)
         {
             return (instr.NormalizedOpCode == NormalizedOpCode.Ldc || instr.NormalizedOpCode == NormalizedOpCode.LdcNothrow) && eic.ClassFile.GetConstantPoolConstantType(instr.NormalizedArg1) == constantType;
         }

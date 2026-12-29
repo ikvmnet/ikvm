@@ -33,7 +33,7 @@ using IKVM.CoreLib.Runtime;
 namespace IKVM.Runtime
 {
 
-    struct LocalVarInfo
+    readonly struct LocalVarInfo
     {
 
         readonly LocalVar[/*instructionIndex*/] localVars;
@@ -44,28 +44,29 @@ namespace IKVM.Runtime
         /// Initializes a new instance.
         /// </summary>
         /// <param name="ma"></param>
-        /// <param name="classFile"></param>
         /// <param name="method"></param>
         /// <param name="exceptions"></param>
-        /// <param name="mw"></param>
-        /// <param name="classLoader"></param>
-        internal LocalVarInfo(CodeInfo ma, ClassFile classFile, Method method, UntangledExceptionTable exceptions, RuntimeJavaMethod mw, RuntimeClassLoader classLoader)
+        /// <param name="emitSymbols">Whether debugging symbols are emitted: the locals are then named and merged by the local variable table, and dead stores get one too.</param>
+        /// <param name="entryFlags">The reachability of the instructions from the method entry, if the caller has it; it is needed only when symbols are emitted.</param>
+        internal LocalVarInfo(CodeInfo ma, Method method, UntangledExceptionTable exceptions, bool emitSymbols, InstructionFlags[] entryFlags = null)
         {
-            var localStoreReaders = FindLocalVariables(ma, mw, classFile, method);
+            var localStoreReaders = FindLocalVariables(ma, method);
 
             // now that we've done the code flow analysis, we can do a liveness analysis on the local variables
             var instructions = method.Instructions;
             var localByStoreSite = new Dictionary<long, LocalVar>();
             var locals = new List<LocalVar>();
 
-            for (int i = 0; i < localStoreReaders.Length; i++)
-                if (localStoreReaders[i] != null)
-                    VisitLocalLoads(classLoader.Context, ma, method, locals, localByStoreSite, localStoreReaders[i], i, classLoader.EmitSymbols);
+            if (localStoreReaders != null)
+                for (int i = 0; i < localStoreReaders.Length; i++)
+                    if (localStoreReaders[i] != null)
+                        VisitLocalLoads(ma, method, locals, localByStoreSite, localStoreReaders[i], i, emitSymbols);
 
-            var forwarders = new Dictionary<LocalVar, LocalVar>();
-            if (classLoader.EmitSymbols)
+            // most methods merge no locals
+            Dictionary<LocalVar, LocalVar> forwarders = null;
+            if (emitSymbols)
             {
-                var flags = MethodAnalyzer.ComputePartialReachability(ma, method.Instructions, exceptions, 0, false);
+                var flags = entryFlags ?? MethodAnalyzer.ComputePartialReachability(ma, method.Instructions, exceptions, 0, false);
 
                 // if we're emitting debug info, we need to keep dead stores as well...
                 for (int i = 0; i < instructions.Length; i++)
@@ -86,21 +87,21 @@ namespace IKVM.Runtime
 
                 // to make the debugging experience better, we have to trust the
                 // LocalVariableTable (unless it's clearly bogus) and merge locals
-                // together that are the same according to the LVT
-                for (int i = 0; i < locals.Count - 1; i++)
+                // together that are the same according to the LVT; without a table no local has a name to merge by
+                for (int i = 0; i < locals.Count - 1 && method.LocalVariableTable.Count > 0; i++)
                 {
                     for (int j = i + 1; j < locals.Count; j++)
                     {
                         var v1 = locals[i];
                         var v2 = locals[j];
 
-                        // a fault block exception is not on the stack, so it is never stored in the local, and merging it
-                        // with another type would clear it now that the method has already been analyzed
-                        if (v1.type.IsFaultBlockException || v2.type.IsFaultBlockException)
-                            continue;
-
                         if (v1.name != null && v1.name == v2.name && v1.start_pc == v2.start_pc && v1.end_pc == v2.end_pc && v1.local == v2.local) // FIX: Kotlin’s constructor parameters for nested/anonymous classes often share the same LVT name, prevent merging distinct slots (e.g., two "$receiver" params in kotlin)
                         {
+                            // no local holds the exception of a fault block, and finding a common type for it would make its
+                            // handler a catch block, after the code was patched for a fault block
+                            if (v1.type.IsFaultBlockException || v2.type.IsFaultBlockException)
+                                continue;
+
                             // we can only merge if the resulting type is valid (this protects against incorrect
                             // LVT data, but is also needed for constructors, where the uninitialized this is a different
                             // type from the initialized this)
@@ -109,7 +110,7 @@ namespace IKVM.Runtime
                             {
                                 v1.isArg |= v2.isArg;
                                 v1.type = tw;
-                                forwarders.Add(v2, v1);
+                                (forwarders ??= new Dictionary<LocalVar, LocalVar>()).Add(v2, v1);
                                 locals.RemoveAt(j);
                                 j--;
                             }
@@ -131,7 +132,7 @@ namespace IKVM.Runtime
                         if (v1.local == v2.local && v1.type == v2.type)
                         {
                             v1.isArg |= v2.isArg;
-                            forwarders.Add(v2, v1);
+                            (forwarders ??= new Dictionary<LocalVar, LocalVar>()).Add(v2, v1);
                             locals.RemoveAt(j);
                             j--;
                         }
@@ -139,46 +140,54 @@ namespace IKVM.Runtime
                 }
             }
 
-            invokespecialLocalVars = new LocalVar[instructions.Length][];
+            // a constructor call defines locals only when it initializes an object a local holds, so the table and its
+            // rows are created when one does
+            LocalVar[][] invokespecials = null;
             localVars = new LocalVar[instructions.Length];
             for (int i = 0; i < localVars.Length; i++)
             {
                 LocalVar v = null;
-                if (localStoreReaders[i] != null)
+                var opcode = instructions[i].NormalizedOpCode;
+                if (localStoreReaders != null && localStoreReaders[i] != null)
                 {
                     Debug.Assert(IsLoadLocal(instructions[i].NormalizedOpCode));
 
                     // lame way to look up the local variable for a load
                     // (by indirecting through a corresponding store)
-                    foreach (int store in localStoreReaders[i].Keys)
-                    {
-                        v = localByStoreSite[MakeKey(store, instructions[i].NormalizedArg1)];
-                        break;
-                    }
+                    if (localStoreReaders[i].Length > 0)
+                        v = localByStoreSite[MakeKey(localStoreReaders[i][0], instructions[i].NormalizedArg1)];
                 }
-                else
+                else if (IsInvokeSpecial(opcode))
                 {
-                    if (instructions[i].NormalizedOpCode == NormalizedOpCode.InvokeSpecial || instructions[i].NormalizedOpCode == NormalizedOpCode.DynamicInvokeSpecial)
+                    LocalVar[] row = null;
+                    for (int j = 0; j < method.MaxLocals; j++)
                     {
-                        invokespecialLocalVars[i] = new LocalVar[method.MaxLocals];
-                        for (int j = 0; j < invokespecialLocalVars[i].Length; j++)
-                            localByStoreSite.TryGetValue(MakeKey(i, j), out invokespecialLocalVars[i][j]);
+                        if (localByStoreSite.TryGetValue(MakeKey(i, j), out var local))
+                        {
+                            row ??= new LocalVar[method.MaxLocals];
+                            row[j] = forwarders != null && forwarders.TryGetValue(local, out var target) ? target : local;
+                        }
                     }
-                    else
-                    {
-                        localByStoreSite.TryGetValue(MakeKey(i, instructions[i].NormalizedArg1), out v);
-                    }
+
+                    if (row != null)
+                        (invokespecials ??= new LocalVar[instructions.Length][])[i] = row;
+                }
+                else if (IsStoreLocal(opcode))
+                {
+                    // the other store sites are the constructor calls above and the arguments
+                    localByStoreSite.TryGetValue(MakeKey(i, instructions[i].NormalizedArg1), out v);
                 }
 
                 if (v != null)
                 {
-                    if (forwarders.TryGetValue(v, out var fwd))
+                    if (forwarders != null && forwarders.TryGetValue(v, out var fwd))
                         v = fwd;
 
                     localVars[i] = v;
                 }
             }
 
+            invokespecialLocalVars = invokespecials;
             allLocalVars = locals.ToArray();
         }
 
@@ -211,14 +220,31 @@ namespace IKVM.Runtime
             return localVars[instructionIndex];
         }
 
+        /// <summary>
+        /// Gets the locals, by slot, that a constructor call initializes, with <see langword="null"/> for the other
+        /// slots; the array is empty if the call initializes none.
+        /// </summary>
+        /// <param name="instructionIndex"></param>
+        /// <returns></returns>
         internal LocalVar[] GetLocalVarsForInvokeSpecial(int instructionIndex)
         {
-            return invokespecialLocalVars[instructionIndex];
+            return invokespecialLocalVars?[instructionIndex] ?? [];
         }
 
         internal LocalVar[] GetAllLocalVars()
         {
             return allLocalVars;
+        }
+
+        /// <summary>
+        /// Clears the per-instruction tables once the method is compiled, for the same reason as <see cref="CodeInfo.Release"/>.
+        /// </summary>
+        internal void Release()
+        {
+            if (localVars != null)
+                Array.Clear(localVars, 0, localVars.Length);
+            if (invokespecialLocalVars != null)
+                Array.Clear(invokespecialLocalVars, 0, invokespecialLocalVars.Length);
         }
 
         static bool IsLoadLocal(NormalizedOpCode bc)
@@ -243,6 +269,18 @@ namespace IKVM.Runtime
                 NormalizedOpCode.Dstore;
         }
 
+        /// <summary>
+        /// Gets whether the instruction is an invokespecial, also in the forms the analyzer gives a call to a missing class
+        /// and a call that only the host of an anonymous class may make.
+        /// </summary>
+        static bool IsInvokeSpecial(NormalizedOpCode bc)
+        {
+            return bc is
+                NormalizedOpCode.InvokeSpecial or
+                NormalizedOpCode.DynamicInvokeSpecial or
+                NormalizedOpCode.PrivilegedInvokeSpecial;
+        }
+
         struct FindLocalVarState
         {
 
@@ -254,23 +292,31 @@ namespace IKVM.Runtime
                 if (sites[localIndex].Count == 1 && sites[localIndex][0] == instructionIndex)
                     return;
 
-                sites = (FindLocalVarStoreSite[])sites.Clone();
+                sites = sites.AsSpan().ToArray();
                 sites[localIndex] = new FindLocalVarStoreSite();
                 sites[localIndex].Add(instructionIndex);
             }
 
             internal void Merge(FindLocalVarState state)
             {
+                // a state that nothing flows to has nothing to add
+                if (state.sites == null)
+                    return;
+
                 if (sites == null)
                 {
                     sites = state.sites;
                     changed = true;
                 }
-                else
+                else if (ReferenceEquals(sites, state.sites) == false)
                 {
+                    // states share their arrays until a store, so most merges find the same sites and add nothing
                     var dirty = true;
                     for (int i = 0; i < sites.Length; i++)
                     {
+                        if (sites[i].SameAs(state.sites[i]))
+                            continue;
+
                         for (int j = 0; j < state.sites[i].Count; j++)
                         {
                             if (!sites[i].Contains(state.sites[i][j]))
@@ -278,7 +324,7 @@ namespace IKVM.Runtime
                                 if (dirty)
                                 {
                                     dirty = false;
-                                    sites = (FindLocalVarStoreSite[])sites.Clone();
+                                    sites = sites.AsSpan().ToArray();
                                 }
 
                                 sites[i].Add(state.sites[i][j]);
@@ -344,35 +390,74 @@ namespace IKVM.Runtime
 
             internal readonly int Count => data == null ? 0 : data.Length;
 
+            /// <summary>
+            /// Gets whether the other sites are the same array as these, and so hold the same instructions.
+            /// </summary>
+            /// <param name="other"></param>
+            /// <returns></returns>
+            internal readonly bool SameAs(FindLocalVarStoreSite other) => ReferenceEquals(data, other.data);
+
+            /// <summary>
+            /// Gets the instructions, in the order they were added.
+            /// </summary>
+            internal readonly int[] Instructions => data ?? [];
+
         }
 
-        static Dictionary<int, string>[] FindLocalVariables(CodeInfo codeInfo, RuntimeJavaMethod mw, ClassFile classFile, Method method)
+        /// <summary>
+        /// Finds, for every instruction that loads a local variable, the instructions whose stores it may read, in the
+        /// order they are found, or -1 for the argument a local starts out as.
+        /// </summary>
+        static int[][] FindLocalVariables(CodeInfo codeInfo, Method method)
         {
+            // without a load no store is ever read, so there is nothing to find; this skips the arrays and sweeps of
+            // the analysis for methods such as large static initializers
+            var hasLoad = false;
+            foreach (var instruction in method.Instructions)
+            {
+                if (IsLoadLocal(instruction.NormalizedOpCode))
+                {
+                    hasLoad = true;
+                    break;
+                }
+            }
+
+            if (hasLoad == false)
+                return null;
+
             var state = new FindLocalVarState[method.Instructions.Length];
             state[0].changed = true;
             state[0].sites = new FindLocalVarStoreSite[method.MaxLocals];
 
-            var parameters = mw.GetParameters();
-            int argpos = 0;
-            if (!mw.IsStatic)
-                state[0].sites[argpos++].Add(-1);
+            // the map has -1 for the second local of a long or double, which holds no argument of its own
+            var argMap = method.ArgMap;
+            for (int i = 0; i < argMap.Length; i++)
+                if (argMap[i] != -1)
+                    state[0].sites[i].Add(-1);
 
-            for (int i = 0; i < parameters.Length; i++)
-            {
-                state[0].sites[argpos++].Add(-1);
-                if (parameters[i].IsWidePrimitive)
-                    argpos++;
-            }
+            FlowStoreSites(codeInfo, method, state);
 
-            return FindLocalVariablesImpl(mw.DeclaringType.Context, codeInfo, classFile, method, state);
+            // the flow is done when no state changes any more, so the state at a load holds every store that reaches it
+            var instructions = method.Instructions;
+            var localStoreReaders = new int[instructions.Length][];
+            for (int i = 0; i < instructions.Length; i++)
+                if (state[i].sites != null && IsLoadLocal(instructions[i].NormalizedOpCode) && (instructions[i].NormalizedOpCode != NormalizedOpCode.Aload || !codeInfo.GetRawStackType(i + 1, 0).IsFaultBlockException))
+                    localStoreReaders[i] = state[i].sites[instructions[i].NormalizedArg1].Instructions;
+
+            // cleared for the same reason as in Release
+            Array.Clear(state, 0, state.Length);
+            return localStoreReaders;
         }
 
-        static Dictionary<int, string>[] FindLocalVariablesImpl(RuntimeContext context, CodeInfo codeInfo, ClassFile classFile, Method method, FindLocalVarState[] state)
+        /// <summary>
+        /// Flows the store sites of the locals through the method, from the instructions whose state is changed until no
+        /// state changes any more.
+        /// </summary>
+        static void FlowStoreSites(CodeInfo codeInfo, Method method, FindLocalVarState[] state)
         {
             var instructions = method.Instructions;
             var exceptions = method.ExceptionTable;
             var maxLocals = method.MaxLocals;
-            var localStoreReaders = new Dictionary<int, string>[instructions.Length];
 
             var done = false;
             while (!done)
@@ -391,14 +476,6 @@ namespace IKVM.Runtime
                             if (exceptions[j].StartIndex <= i && i < exceptions[j].EndIndex)
                                 state[exceptions[j].HandlerIndex].Merge(curr);
 
-                        if (IsLoadLocal(instructions[i].NormalizedOpCode) && (instructions[i].NormalizedOpCode != NormalizedOpCode.Aload || !codeInfo.GetRawStackType(i + 1, 0).IsFaultBlockException))
-                        {
-                            localStoreReaders[i] ??= new Dictionary<int, string>();
-
-                            for (int j = 0; j < curr.sites[instructions[i].NormalizedArg1].Count; j++)
-                                localStoreReaders[i][curr.sites[instructions[i].NormalizedArg1][j]] = "";
-                        }
-
                         if (IsStoreLocal(instructions[i].NormalizedOpCode) && (instructions[i].NormalizedOpCode != NormalizedOpCode.Astore || !codeInfo.GetRawStackType(i, 0).IsFaultBlockException))
                         {
                             curr.Store(i, instructions[i].NormalizedArg1);
@@ -410,9 +487,9 @@ namespace IKVM.Runtime
                                     state[exceptions[j].HandlerIndex].Merge(curr);
                         }
 
-                        if (instructions[i].NormalizedOpCode == NormalizedOpCode.InvokeSpecial)
+                        if (IsInvokeSpecial(instructions[i].NormalizedOpCode))
                         {
-                            var cpi = classFile.GetMethodref(instructions[i].Arg1);
+                            var cpi = method.ClassFile.GetMethodref(instructions[i].Arg1);
                             if (ReferenceEquals(cpi.Name, StringConstants.INIT))
                             {
                                 var type = codeInfo.GetRawStackType(i, cpi.GetArgTypes().Length);
@@ -436,7 +513,7 @@ namespace IKVM.Runtime
                             FindLocalVarState[] handlerState = new FindLocalVarState[instructions.Length];
                             handlerState[handler].Merge(curr);
                             curr = new FindLocalVarState();
-                            FindLocalVariablesImpl(context, codeInfo, classFile, method, handlerState);
+                            FlowStoreSites(codeInfo, method, handlerState);
 
                             // Merge back to the target of our __goto_finally
                             for (int j = 0; j < handlerState.Length; j++)
@@ -449,6 +526,8 @@ namespace IKVM.Runtime
                                     curr.Merge(handlerState[j]);
                                 }
                             }
+
+                            Array.Clear(handlerState, 0, handlerState.Length);
                         }
 
                         switch (OpCodeMetaData.GetFlowKind(instructions[i].NormalizedOpCode))
@@ -480,43 +559,42 @@ namespace IKVM.Runtime
                     }
                 }
             }
-
-            return localStoreReaders;
         }
 
-        static void VisitLocalLoads(RuntimeContext context, CodeInfo codeInfo, Method method, List<LocalVar> locals, Dictionary<long, LocalVar> localByStoreSite, Dictionary<int, string> storeSites, int instructionIndex, bool debug)
+        /// <summary>
+        /// Gets the type that a store leaves in a local, or, for -1, the type of the argument that the local starts out as.
+        /// </summary>
+        /// <param name="codeInfo"></param>
+        /// <param name="method"></param>
+        /// <param name="store">The instruction of the store, or -1.</param>
+        /// <param name="localIndex"></param>
+        /// <returns></returns>
+        static VerificationType GetStoreType(CodeInfo codeInfo, Method method, int store, int localIndex)
+        {
+            // it's a method argument, it has no initial store, but the type is simply the parameter type
+            if (store == -1)
+                return codeInfo.GetLocalType(0, localIndex);
+
+            if (IsInvokeSpecial(method.Instructions[store].NormalizedOpCode))
+                return codeInfo.GetLocalType(store + 1, localIndex);
+
+            Debug.Assert(IsStoreLocal(method.Instructions[store].NormalizedOpCode));
+            return codeInfo.GetStackType(store, 0);
+        }
+
+        static void VisitLocalLoads(CodeInfo codeInfo, Method method, List<LocalVar> locals, Dictionary<long, LocalVar> localByStoreSite, int[] storeSites, int instructionIndex, bool debug)
         {
             Debug.Assert(IsLoadLocal(method.Instructions[instructionIndex].NormalizedOpCode));
 
             LocalVar local = null;
-            var type = VerificationType.Null;
             var localIndex = method.Instructions[instructionIndex].NormalizedArg1;
+            var type = storeSites.Length == 0 ? VerificationType.Null : GetStoreType(codeInfo, method, storeSites[0], localIndex);
             var isArg = false;
-            foreach (int store in storeSites.Keys)
+            foreach (int store in storeSites)
             {
-                if (store == -1)
-                {
-                    // it's a method argument, it has no initial store, but the type is simply the parameter type
-                    type = MergeStoreType(codeInfo, type, codeInfo.GetLocalType(0, localIndex));
-                    isArg = true;
-                }
-                else
-                {
-                    if (method.Instructions[store].NormalizedOpCode == NormalizedOpCode.InvokeSpecial)
-                    {
-                        type = MergeStoreType(codeInfo, type, codeInfo.GetLocalType(store + 1, localIndex));
-                    }
-                    else if (method.Instructions[store].NormalizedOpCode == NormalizedOpCode.StaticError)
-                    {
-                        // it's an __invokespecial that turned into a __static_error
-                        // (since a __static_error doesn't continue, we don't need to set type)
-                    }
-                    else
-                    {
-                        Debug.Assert(IsStoreLocal(method.Instructions[store].NormalizedOpCode));
-                        type = MergeStoreType(codeInfo, type, codeInfo.GetStackType(store, 0));
-                    }
-                }
+                isArg |= store == -1;
+                type = codeInfo.FindCommonBaseType(type, GetStoreType(codeInfo, method, store, localIndex));
+
                 // we can't have an invalid type, because that would have failed verification earlier
                 Debug.Assert(!type.IsTop);
 
@@ -561,7 +639,7 @@ namespace IKVM.Runtime
                 Debug.Assert(!local.type.IsTop);
             }
 
-            foreach (int store in storeSites.Keys)
+            foreach (int store in storeSites)
             {
                 if (!localByStoreSite.TryGetValue(MakeKey(store, localIndex), out var v))
                 {
@@ -572,19 +650,6 @@ namespace IKVM.Runtime
                     local = MergeLocals(codeInfo, locals, localByStoreSite, local, v);
                 }
             }
-        }
-
-        /// <summary>
-        /// Merges the type of another store into the type of a local. The type of a local without any stores yet is null,
-        /// which the first store replaces, even if it stores a primitive.
-        /// </summary>
-        /// <param name="codeInfo"></param>
-        /// <param name="type"></param>
-        /// <param name="storeType"></param>
-        /// <returns></returns>
-        static VerificationType MergeStoreType(CodeInfo codeInfo, VerificationType type, VerificationType storeType)
-        {
-            return type.IsNull ? storeType : codeInfo.FindCommonBaseType(type, storeType);
         }
 
         static long MakeKey(int i, int j)

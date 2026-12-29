@@ -43,6 +43,7 @@ namespace IKVM.Runtime
 
         volatile RuntimeJavaType[] interfaces;
         readonly RuntimeJavaType ultimateElementTypeWrapper;
+        RuntimeJavaType elementType;
         Type arrayType;
         bool finished;
 
@@ -173,6 +174,9 @@ namespace IKVM.Runtime
             // but you can represent arrays of primitive types as a class literal
             get { return ultimateElementTypeWrapper.IsFastClassLiteralSafe || ultimateElementTypeWrapper.IsPrimitive; }
         }
+
+        /// <inheritdoc />
+        internal override RuntimeJavaType ElementTypeWrapper => elementType ??= ArrayRank == 1 ? ultimateElementTypeWrapper : ultimateElementTypeWrapper.MakeArrayType(ArrayRank - 1);
 
         internal override RuntimeJavaType GetUltimateElementTypeWrapper()
         {

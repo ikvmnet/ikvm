@@ -67,10 +67,7 @@ namespace IKVM.CoreLib.Linking
                 throw new ClassFormatException("Invalid method Code length {1} in class file {0}", classFile.Name, attribute.Code.Length);
 
             // we don't know how many instructions we will read until we read them, so first parse them into a temporary array
-            var _instructions = ArrayPool<Instruction<TTypeSystem, TType, TMember, TField, TMethod>>.Shared.Rent((int)attribute.Code.Length + 1);
-
-            // a rented array contains whatever was left in it, and reading an instruction only sets the fields its opcode uses
-            Array.Clear(_instructions, 0, (int)attribute.Code.Length + 1);
+            var buffer = ArrayPool<Instruction<TTypeSystem, TType, TMember, TField, TMethod>>.Shared.Rent((int)attribute.Code.Length + 1);
 
             try
             {
@@ -86,13 +83,18 @@ namespace IKVM.CoreLib.Linking
                     {
                         lastIns = instruction;
 
-                        _instructions[instructionCount].Read(instruction, classFile);
-                        _hasJsr |= _instructions[instructionCount].NormalizedOpCode == NormalizedOpCode.Jsr;
+                        // a rented array contains whatever was left in it, and reading an instruction only sets the
+                        // fields its opcode uses, so each slot is cleared as it is used; clearing the whole array
+                        // would touch a slot for every byte of code, of which only one in two or three is used
+                        buffer[instructionCount] = default;
+                        buffer[instructionCount].Read(instruction, classFile);
+                        _hasJsr |= buffer[instructionCount].NormalizedOpCode == NormalizedOpCode.Jsr;
                         instructionCount++;
                     }
 
                     // we add an additional nop instruction to make it easier for consumers of the code array
-                    _instructions[instructionCount++].SetTermNop((ushort)(lastIns.IsNotNil ? lastIns.Offset + lastIns.Data.Length : 0));
+                    buffer[instructionCount] = default;
+                    buffer[instructionCount++].SetTermNop((ushort)(lastIns.IsNotNil ? lastIns.Offset + lastIns.Data.Length : 0));
                 }
                 catch (ArgumentOutOfRangeException e)
                 {
@@ -107,20 +109,22 @@ namespace IKVM.CoreLib.Linking
                     _verifyError = e.Message;
                 }
 
-                // copy from temporary array into properly sized array
-                this._instructions = new Instruction<TTypeSystem, TType, TMember, TField, TMethod>[instructionCount];
-                Array.Copy(_instructions, 0, this._instructions, 0, instructionCount);
+                // copy from temporary array into properly sized array, then clear the slots used, and the one a failed
+                // read stopped at, so that the pooled array does not keep their switch tables alive
+                _instructions = new Instruction<TTypeSystem, TType, TMember, TField, TMethod>[instructionCount];
+                Array.Copy(buffer, 0, _instructions, 0, instructionCount);
+                Array.Clear(buffer, 0, Math.Min(instructionCount + 1, buffer.Length));
 
                 // build the pcIndexMap
-                var pcIndexMap = new int[this._instructions[instructionCount - 1].PC + 1];
+                var pcIndexMap = new int[_instructions[instructionCount - 1].PC + 1];
                 pcIndexMap.AsSpan().Fill(-1);
                 for (int i = 0; i < instructionCount - 1; i++)
-                    pcIndexMap[this._instructions[i].PC] = i;
+                    pcIndexMap[_instructions[i].PC] = i;
 
                 // convert branch offsets to indexes
                 for (int i = 0; i < instructionCount - 1; i++)
                 {
-                    switch (this._instructions[i].NormalizedOpCode)
+                    switch (_instructions[i].NormalizedOpCode)
                     {
                         case NormalizedOpCode.Ifeq:
                         case NormalizedOpCode.Ifne:
@@ -140,11 +144,11 @@ namespace IKVM.CoreLib.Linking
                         case NormalizedOpCode.IfNonNull:
                         case NormalizedOpCode.Goto:
                         case NormalizedOpCode.Jsr:
-                            this._instructions[i].SetTargetIndex(pcIndexMap[this._instructions[i].Arg1 + this._instructions[i].PC]);
+                            _instructions[i].SetTargetIndex(pcIndexMap[_instructions[i].Arg1 + _instructions[i].PC]);
                             break;
                         case NormalizedOpCode.TableSwitch:
                         case NormalizedOpCode.LookupSwitch:
-                            this._instructions[i].MapSwitchTargets(pcIndexMap);
+                            _instructions[i].MapSwitchTargets(pcIndexMap);
                             break;
                     }
                 }
@@ -256,7 +260,7 @@ namespace IKVM.CoreLib.Linking
             }
             finally
             {
-                ArrayPool<Instruction<TTypeSystem, TType, TMember, TField, TMethod>>.Shared.Return(_instructions);
+                ArrayPool<Instruction<TTypeSystem, TType, TMember, TField, TMethod>>.Shared.Return(buffer);
             }
         }
 
