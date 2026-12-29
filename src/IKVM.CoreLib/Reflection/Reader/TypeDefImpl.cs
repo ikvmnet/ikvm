@@ -243,8 +243,18 @@ namespace IKVM.Reflection.Reader
         /// </summary>
         public override bool IsGenericType => IsGenericTypeDefinition;
 
-        /// <inheritdoc />
-        public override bool IsGenericTypeDefinition => _definition.GetGenericParameters().Count > 0;
+        /// <summary>
+        /// Gets a value indicating whether the type has generic parameters. The parameters are kept, because the
+        /// emitter asks for every type it references.
+        /// </summary>
+        public override bool IsGenericTypeDefinition
+        {
+            get
+            {
+                PopulateGenericArguments();
+                return _typeArgs.Length > 0;
+            }
+        }
 
         /// <summary>
         /// Returns a <see cref="Type"/> object that represents a generic type definition from which the current generic

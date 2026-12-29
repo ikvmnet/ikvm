@@ -338,9 +338,17 @@ namespace IKVM.Reflection.Emit
                         Array array = (Array)value;
                         Type elemType = type.GetElementType();
                         WriteInt32(array.Length);
-                        foreach (var val in array)
+
+                        // the line number tables are byte arrays, whose elements the loop below would box; the type is
+                        // compared exactly, because an sbyte[] also passes "is byte[]"
+                        if (elemType == u.System_Byte && value.GetType() == typeof(byte[]))
                         {
-                            WriteFixedArg(elemType, val);
+                            _bb.WriteBytes((byte[])value);
+                        }
+                        else
+                        {
+                            foreach (var val in array)
+                                WriteFixedArg(elemType, val);
                         }
                     }
                 }

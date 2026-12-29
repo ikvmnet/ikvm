@@ -303,6 +303,30 @@ namespace IKVM.CoreLib.Tests.Jvm
         }
 
         [TestMethod]
+        [DataRow("an int")]
+        [DataRow("an object under construction")]
+        [DataRow("nothing")]
+        public void BranchesMergingAnObjectAndSomethingElseLeaveUnusableLocal(string other)
+        {
+            var builder = new SubjectBuilder();
+            builder.AddStatic("m", "(ILjava/lang/Object;)Ljava/lang/Object;", 1, 3, code =>
+            {
+                var otherwise = code.DefineLabel();
+                var join = code.DefineLabel();
+                code.Iload0().Ifeq(otherwise);
+                code.Aload1().Astore2().Goto(join);
+                code.MarkLabel(otherwise);
+                if (other == "an int")
+                    code.Iconst1().Istore2();
+                else if (other == "an object under construction")
+                    code.New(builder.Class("java/lang/String")).Astore2();
+                code.MarkLabel(join).Aload2().Areturn();
+            });
+
+            builder.Invoking(b => Verify(b, "m", "(ILjava/lang/Object;)Ljava/lang/Object;")).Should().Throw<VerifyException>().WithMessage("Object reference expected*");
+        }
+
+        [TestMethod]
         public void BranchesMergingDifferentStackHeightsFail()
         {
             Verifying("(Z)V", 2, 1, code =>
@@ -634,6 +658,61 @@ namespace IKVM.CoreLib.Tests.Jvm
             exception.Type.Should().BeSameAs(TestTypes.Throwable);
             info.GetStackHeight(6).Should().Be(1);
             info.GetRawStackType(6, 0).Type.Should().BeSameAs(TestTypes.Object);
+        }
+
+        [TestMethod]
+        [DataRow(false)]
+        [DataRow(true)]
+        public void HandlerThatIsEnteredAgainStillStartsWithTheException(bool catchAll)
+        {
+            // the handler replaces the exception on its stack, and its jump back changes local 1 in the block, so the
+            // instructions of the block enter the handler again after it wrote to its stack
+            var builder = new SubjectBuilder();
+            builder.AddMethod(AccessFlag.Public | AccessFlag.Static, "m", "(Ljava/lang/Integer;Ljava/lang/String;)V", 2, 2, (code, handlers) =>
+            {
+                var top = code.DefineLabel();
+                var start = code.Offset;
+                code.MarkLabel(top);
+                code.Aload1();
+                code.InvokeVirtual(builder.Constants.GetOrAddMethodref("java/lang/Object", "hashCode", "()I"));
+                code.Pop();
+                var end = code.Offset;
+                code.Return();
+                var handler = code.Offset;
+                code.Pop();
+                code.Iconst0();
+                code.Pop();
+                code.Aload0();
+                code.Astore1();
+                code.Goto(top);
+                handlers.Add((start, end, handler, catchAll ? default : builder.Class("java/lang/RuntimeException")));
+            });
+
+            // aload_1, invokevirtual, pop, return, pop (handler), iconst_0, pop, aload_0, astore_1, goto
+            var info = Verify(builder, "m", "(Ljava/lang/Integer;Ljava/lang/String;)V");
+            info.GetLocalType(0, 1).Type.Should().BeSameAs(TestTypes.Object);
+            info.GetStackHeight(4).Should().Be(1);
+            info.GetRawStackType(4, 0).Should().Be(VerificationType<TestJavaType>.Reference(catchAll ? TestTypes.Throwable : TestTypes.RuntimeException));
+            info.GetLocalType(4, 1).Type.Should().BeSameAs(TestTypes.Object);
+            info.GetRawStackType(6, 0).Should().Be(VerificationType<TestJavaType>.Int);
+        }
+
+        [TestMethod]
+        public void HandlerInMethodWithoutStackFails()
+        {
+            var builder = new SubjectBuilder();
+            builder.AddMethod(AccessFlag.Public | AccessFlag.Static, "m", "()V", 0, 0, (code, handlers) =>
+            {
+                var start = code.Offset;
+                code.Nop();
+                var end = code.Offset;
+                code.Return();
+                var handler = code.Offset;
+                code.Return();
+                handlers.Add((start, end, handler, default));
+            });
+
+            builder.Invoking(b => Verify(b, "m", "()V")).Should().Throw<VerifyException>().WithMessage("Stack overflow *");
         }
 
         [TestMethod]

@@ -123,8 +123,9 @@ namespace IKVM.Tools.Importer
             if (GetParsedEnumValueForOption(context, command.DebugOption, ImportDebug.None) is ImportDebug _debug and not ImportDebug.None)
                 options.Debug = _debug;
 
-            if (context.ParseResult.GetValueForOption(command.DeterministicOption) is false)
-                options.Deterministic = false;
+            // an absent flag reads as false, so only a flag given on the command line may replace the default (or the parent's value)
+            if (context.ParseResult.FindResultFor(command.DeterministicOption) is { IsImplicit: false })
+                options.Deterministic = context.ParseResult.GetValueForOption(command.DeterministicOption);
 
             if (context.ParseResult.GetValueForOption(command.OptimizeOption) is true)
                 options.Optimize = true;

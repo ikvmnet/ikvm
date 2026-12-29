@@ -73,7 +73,7 @@ namespace IKVM.Reflection.Writer
 
         /// <summary>
         /// Writes the module specified by <paramref name="module"/> to the file named by its fully qualified name, and
-        /// its symbols, if the module emits them, to a PDB file next to it.
+        /// its symbols, if the module emits them, to a PDB file next to it or, if the symbol writer embeds them, into the image.
         /// </summary>
         /// <param name="keyPair">The key pair used to strong name sign the image, or <see langword="null"/> to leave it unsigned.</param>
         /// <param name="publicKey">The public key of the assembly, used to size the strong name signature, or <see langword="null"/> if the assembly has none.</param>
@@ -81,7 +81,7 @@ namespace IKVM.Reflection.Writer
         /// <param name="fileKind">The kind of image to write.</param>
         /// <param name="portableExecutableKind">The nature of the code in the image.</param>
         /// <param name="imageFileMachine">The platform the image targets.</param>
-        /// <param name="nativeResources">The unmanaged resources to place in the image.</param>
+        /// <param name="nativeResources">The unmanaged resources to place in the image, or <see langword="null"/> if it has none.</param>
         /// <param name="entryPoint">The entry point of the image, or <see langword="null"/> if it has none.</param>
         internal static void WriteModule(StrongNameKeyPair keyPair, byte[] publicKey, IKVM.Reflection.Emit.ModuleBuilder module, IKVM.Reflection.Emit.PEFileKinds fileKind, PortableExecutableKinds portableExecutableKind, ImageFileMachine imageFileMachine, ModuleResourceSectionBuilder nativeResources, MethodInfo entryPoint) =>
             WriteModule(keyPair, publicKey, module, fileKind, portableExecutableKind, imageFileMachine, nativeResources, entryPoint, null, null, null, null);
@@ -96,12 +96,12 @@ namespace IKVM.Reflection.Writer
         /// <param name="fileKind">The kind of image to write.</param>
         /// <param name="portableExecutableKind">The nature of the code in the image.</param>
         /// <param name="imageFileMachine">The platform the image targets.</param>
-        /// <param name="nativeResources">The unmanaged resources to place in the image.</param>
+        /// <param name="nativeResources">The unmanaged resources to place in the image, or <see langword="null"/> if it has none.</param>
         /// <param name="entryPoint">The entry point of the image, or <see langword="null"/> if it has none.</param>
         /// <param name="peFileName">The file name of the image, or <see langword="null"/> to use the module's fully qualified name.</param>
         /// <param name="peStream">The stream that receives the image, or <see langword="null"/> to create the file named by <paramref name="peFileName"/>.</param>
         /// <param name="pdbFileName">The file name of the PDB, or <see langword="null"/> to derive it from <paramref name="peFileName"/>.</param>
-        /// <param name="pdbStream">The stream that receives the PDB, or <see langword="null"/> to create the file named by <paramref name="pdbFileName"/>. Ignored if the module does not emit symbols.</param>
+        /// <param name="pdbStream">The stream that receives the PDB, or <see langword="null"/> to create the file named by <paramref name="pdbFileName"/>. Ignored if the module does not emit symbols, or if its symbol writer embeds the PDB in the image.</param>
         internal static void WriteModule(StrongNameKeyPair keyPair, byte[] publicKey, IKVM.Reflection.Emit.ModuleBuilder module, IKVM.Reflection.Emit.PEFileKinds fileKind, PortableExecutableKinds portableExecutableKind, ImageFileMachine imageFileMachine, ModuleResourceSectionBuilder nativeResources, MethodInfo entryPoint, string peFileName, Stream peStream, string pdbFileName, Stream pdbStream)
         {
             FileStream disposablePeStream = null;
@@ -112,10 +112,15 @@ namespace IKVM.Reflection.Writer
             peStream ??= disposablePeStream = new FileStream(peFileName, FileMode.Create);
 
             // default values for PDB file output, if emitting symbols
-            if (module.GetSymWriter() is IMetadataSymbolWriter)
+            if (module.GetSymWriter() is IMetadataSymbolWriter msym)
             {
                 pdbFileName ??= Path.ChangeExtension(peFileName, ".pdb");
-                pdbStream ??= disposePdbStream = new FileStream(pdbFileName, FileMode.Create);
+
+                // an embedded PDB goes into the image, so no PDB file is written
+                if (msym.IsEmbedded)
+                    pdbStream = null;
+                else
+                    pdbStream ??= disposePdbStream = new FileStream(pdbFileName, FileMode.Create);
             }
 
             try
@@ -139,7 +144,7 @@ namespace IKVM.Reflection.Writer
         /// <param name="fileKind">The kind of image to write.</param>
         /// <param name="portableExecutableKind">The nature of the code in the image.</param>
         /// <param name="imageFileMachine">The platform the image targets.</param>
-        /// <param name="nativeResources">The unmanaged resources to place in the image.</param>
+        /// <param name="nativeResources">The unmanaged resources to place in the image, or <see langword="null"/> if it has none.</param>
         /// <param name="entryPoint">The entry point of the image, or <see langword="null"/> if it has none.</param>
         /// <param name="peFileName">The file name of the image, used to derive the PDB file name.</param>
         /// <param name="peStream">The stream that receives the image.</param>
@@ -238,6 +243,11 @@ namespace IKVM.Reflection.Writer
                 }
                 else
                 {
+                    // as Roslyn does, describe the PDB with a code view entry too, which debuggers and symbol servers
+                    // use to identify it, and then embed the PDB itself
+                    if (pdbFileName != null)
+                        debugBuilder.AddCodeViewEntry(PadPdbPath(Path.GetFileName(pdbFileName)), pdbContentId, pdb.FormatVersion);
+
                     // embed PDB into PE
                     debugBuilder.AddEmbeddedPortablePdbEntry(pdbContent, pdb.FormatVersion);
                 }
@@ -250,7 +260,7 @@ namespace IKVM.Reflection.Writer
                 rootBuilder,
                 module.ILStream,
                 managedResources: module.ResourceStream,
-                nativeResources: nativeResources.Count > 0 ? nativeResources : null,
+                nativeResources: nativeResources is { Count: > 0 } ? nativeResources : null,
                 debugDirectoryBuilder: debugBuilder,
                 strongNameSignatureSize: strongNameSignatureSize,
                 entryPoint: entryPoint != null ? (MethodDefinitionHandle)MetadataTokens.EntityHandle(entryPoint.GetCurrentToken()) : default,

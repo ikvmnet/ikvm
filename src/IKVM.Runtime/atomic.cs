@@ -42,7 +42,7 @@ namespace IKVM.Runtime
     static class AtomicReferenceFieldUpdaterEmitter
     {
 
-        internal static bool Emit(RuntimeByteCodeJavaType.FinishContext context, RuntimeJavaType wrapper, CodeEmitter ilgen, ClassFile classFile, int i, Instruction[] code, InstructionFlags[] flags)
+        internal static bool Emit(RuntimeByteCodeJavaType.FinishContext context, RuntimeJavaType wrapper, CodeEmitter ilgen, ClassFile classFile, int i, PassInstructions code, InstructionFlags[] flags)
         {
             if (i >= 3
                 && (flags[i - 0] & InstructionFlags.BranchTarget) == 0

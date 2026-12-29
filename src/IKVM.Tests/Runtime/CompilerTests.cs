@@ -6,6 +6,7 @@ using System.Text;
 using FluentAssertions;
 
 using IKVM.ByteCode;
+using IKVM.ByteCode.Encoding;
 using IKVM.Java.Tests.Util;
 using IKVM.Runtime;
 
@@ -279,6 +280,31 @@ namespace IKVM.Tests.Runtime
         }
 
         [TestMethod]
+        public void TwoUninitializedObjectsStoredInOneLocal()
+        {
+            var c = new TestClassBuilder("CompilerUninitializedLocalTwice");
+            c.AddMethod("m", "()Ljava/lang/String;", 3, 1, (code, handlers) =>
+            {
+                foreach (var text in new[] { "first", "second" })
+                {
+                    code.New(c.Class("java/lang/StringBuilder"));
+                    code.Astore0();
+                    code.Aload0();
+                    code.LoadConstant(c.Constants.GetOrAddString(text));
+                    code.InvokeSpecial(c.Constants.GetOrAddMethodref("java/lang/StringBuilder", "<init>", "(Ljava/lang/String;)V"));
+                    code.Aload0();
+                    code.InvokeVirtual(c.Constants.GetOrAddMethodref("java/lang/StringBuilder", "toString", "()Ljava/lang/String;"));
+                    if (text == "first")
+                        code.Pop();
+                }
+
+                code.Areturn();
+            });
+
+            Invoke(c.Load().GetRuntimeType(), "m").Should().Be("second");
+        }
+
+        [TestMethod]
         public void UninitializedObjectStoredInLocal()
         {
             var c = new TestClassBuilder("CompilerUninitializedLocal");
@@ -410,6 +436,35 @@ namespace IKVM.Tests.Runtime
         }
 
         [TestMethod]
+        public void FinallyBlockThatNeverCompletes()
+        {
+            // static int m(int x) { if (x != 0) { try { f(); } finally { throw new RuntimeException(); } } return x; }, but
+            // with the code that rethrows the exception after the finally block, which javac leaves out
+            var c = new TestClassBuilder("CompilerEndlessFinally");
+            c.AddMethod("m", "(I)I", 2, 2, (code, handlers) =>
+            {
+                void EmitThrow() => code.New(c.Class("java/lang/RuntimeException")).Dup().InvokeSpecial(c.Constants.GetOrAddMethodref("java/lang/RuntimeException", "<init>", "()V")).Athrow();
+
+                var after = code.DefineLabel();
+                code.Iload0().Ifeq(after);
+                var start = code.Offset;
+                code.InvokeStatic(c.F);
+                var end = code.Offset;
+                EmitThrow();
+                code.MarkLabel(after).Iload0().Ireturn();
+                var handler = code.Offset;
+                code.Astore1();
+                EmitThrow();
+                code.Aload1().Athrow();
+                handlers.Add(((ushort)start, (ushort)end, (ushort)handler, default));
+            });
+
+            var type = c.Load().GetRuntimeType();
+            Invoke(type, "m", 0).Should().Be(0);
+            FluentActions.Invoking(() => Invoke(type, "m", 1)).Should().Throw<java.lang.RuntimeException>();
+        }
+
+        [TestMethod]
         public void UnreachableCode()
         {
             var c = new TestClassBuilder("CompilerUnreachable");
@@ -510,11 +565,129 @@ namespace IKVM.Tests.Runtime
                 handlers.Add((start, handler, handler, default(ClassConstantHandle)));
             });
 
+            Invoke(DefineAnonymousClass(hostClass, guest), "m", "x").Should().Be("x");
+        }
+
+        /// <summary>
+        /// Defines a class with a host, whose private members it may use, and returns its .NET type.
+        /// </summary>
+        static Type DefineAnonymousClass(LoadedClass host, TestClassBuilder guest)
+        {
             var theUnsafe = ((java.lang.Class)typeof(global::sun.misc.Unsafe)).getDeclaredField("theUnsafe");
             theUnsafe.setAccessible(true);
-            var clazz = ((global::sun.misc.Unsafe)theUnsafe.get(null)).defineAnonymousClass(hostClass.JavaClass, guest.ToArray(), null);
-            var type = global::ikvm.runtime.Util.getRuntimeTypeFromClass(clazz);
-            Invoke(type, "m", "x").Should().Be("x");
+            var clazz = ((global::sun.misc.Unsafe)theUnsafe.get(null)).defineAnonymousClass(host.JavaClass, guest.ToArray(), null);
+            return global::ikvm.runtime.Util.getRuntimeTypeFromClass(clazz);
+        }
+
+        [TestMethod]
+        [DataRow("OnStack")]
+        [DataRow("InUnreadLocal")]
+        [DataRow("InReadLocal")]
+        public void PrivilegedConstructorCall(string variant)
+        {
+            // an anonymous class may call the private constructor of its host, so the analyzer patches the call to a
+            // privileged invokespecial; the object can be in a local as well while its constructor runs
+            var host = new TestClassBuilder("CompilerPrivilegedConstructorHost" + variant);
+            host.AddMethod(AccessFlag.Private, "<init>", "()V", 1, 1, (code, handlers) => code
+                .Aload0()
+                .InvokeSpecial(host.Constants.GetOrAddMethodref("java/lang/Object", "<init>", "()V"))
+                .Return());
+            var hostClass = host.Load();
+
+            var guest = new TestClassBuilder("CompilerPrivilegedConstructorGuest" + variant);
+            guest.AddMethod("m", "()Ljava/lang/Object;", 2, 1, (code, handlers) =>
+            {
+                code.New(guest.Class(host.Name));
+                code.Dup();
+                if (variant != "OnStack")
+                    code.Astore0();
+                code.InvokeSpecial(guest.Constants.GetOrAddMethodref(host.Name, "<init>", "()V"));
+                if (variant == "InUnreadLocal")
+                    code.AconstNull();
+                else if (variant == "InReadLocal")
+                    code.Aload0();
+                code.Areturn();
+            });
+
+            var created = Invoke(DefineAnonymousClass(hostClass, guest), "m");
+            if (variant == "InUnreadLocal")
+                created.Should().BeNull();
+            else
+                created.Should().BeOfType(hostClass.GetRuntimeType());
+        }
+
+        [TestMethod]
+        public void ObjectUnderConstructionInArgument()
+        {
+            // the argument is read as well, so that its slot has one local
+            var c = new TestClassBuilder("CompilerObjectInArgument");
+            c.AddMethod("m", "(Ljava/lang/Object;)Ljava/lang/Object;", 2, 1, (code, handlers) => code
+                .Aload0().Pop()
+                .New(c.Class("java/lang/Object")).Dup().Astore0()
+                .InvokeSpecial(c.Constants.GetOrAddMethodref("java/lang/Object", "<init>", "()V"))
+                .Aload0().Areturn());
+
+            var argument = new object();
+            Invoke(c.Load().GetRuntimeType(), "m", argument).Should().NotBeNull().And.NotBeSameAs(argument);
+        }
+
+        [TestMethod]
+        public void ThisInArgumentBeforeSuperCall()
+        {
+            // the call of other is there so that the compiler does not know that the last load reads this
+            var c = new TestClassBuilder("CompilerThisInArgument");
+            c.AddField(AccessFlag.Public, "self", "LCompilerThisInArgument;");
+            c.AddMethod("other", "()LCompilerThisInArgument;", 1, 0, (code, handlers) => code.AconstNull().Areturn());
+            c.AddMethod(AccessFlag.Public, "<init>", "(LCompilerThisInArgument;I)V", 2, 3, (code, handlers) =>
+            {
+                var join = code.DefineLabel();
+                code.Aload1().Pop();
+                code.Aload0().Astore1();
+                code.Aload0().InvokeSpecial(c.Constants.GetOrAddMethodref("java/lang/Object", "<init>", "()V"));
+                code.Iload2().Ifeq(join);
+                code.InvokeStatic(c.Constants.GetOrAddMethodref(c.Name, "other", "()LCompilerThisInArgument;")).Astore1();
+                code.MarkLabel(join).Aload0().Aload1().PutField(c.Constants.GetOrAddFieldref(c.Name, "self", "LCompilerThisInArgument;"));
+                code.Return();
+            });
+
+            var type = c.Load().GetRuntimeType();
+            var created = type.GetConstructors(AllDeclared).Single().Invoke([null, 0]);
+            type.GetField("self", AllDeclared).GetValue(created).Should().BeSameAs(created);
+        }
+
+        [TestMethod]
+        public void ConstructorOfMissingClassWithObjectInLocal()
+        {
+            // the constructor is bound at run time; the class with this method could not be compiled at all
+            var c = new TestClassBuilder("CompilerMissingConstructor");
+            c.AddMethod("m", "()Ljava/lang/Object;", 2, 1, (code, handlers) => code
+                .New(c.Class("missing/Missing")).Dup().Astore0()
+                .InvokeSpecial(c.Constants.GetOrAddMethodref("missing/Missing", "<init>", "()V"))
+                .Aload0().Areturn());
+
+            var type = c.Load().GetRuntimeType();
+            FluentActions.Invoking(() => Invoke(type, "m")).Should().Throw<java.lang.NoClassDefFoundError>();
+        }
+
+        [TestMethod]
+        public void PrivilegedSuperCallThrows()
+        {
+            // the runtime makes a privileged call to a constructor only to create an object, not to run it on this
+            var host = new TestClassBuilder("CompilerPrivilegedSuperHost");
+            host.AddMethod(AccessFlag.Private, "<init>", "()V", 1, 1, (code, handlers) => code
+                .Aload0()
+                .InvokeSpecial(host.Constants.GetOrAddMethodref("java/lang/Object", "<init>", "()V"))
+                .Return());
+            var hostClass = host.Load();
+
+            var guest = TestClassBuilder.Extending(host.Name, "CompilerPrivilegedSuperGuest");
+            guest.AddMethod(AccessFlag.Public, "<init>", "()V", 1, 1, (code, handlers) => code
+                .Aload0()
+                .InvokeSpecial(guest.Constants.GetOrAddMethodref(host.Name, "<init>", "()V"))
+                .Return());
+
+            var type = DefineAnonymousClass(hostClass, guest);
+            type.Invoking(t => Activator.CreateInstance(t)).Should().Throw<TargetInvocationException>().WithInnerException<java.lang.IllegalAccessError>();
         }
 
         [TestMethod]
@@ -541,6 +714,254 @@ namespace IKVM.Tests.Runtime
 
             SkipIfEmittingSymbols();
             SnapshotAssert.Match("CompilerMissingMethod.m", FormatMethods(clazz, type, "m"));
+        }
+
+        const string CharSequence = "java/lang/CharSequence";
+
+        static object InvokeOn(object target, Type type, string name, params object[] args)
+        {
+            try
+            {
+                return type.GetMethod(name, AllDeclared).Invoke(target, args);
+            }
+            catch (TargetInvocationException e)
+            {
+                throw e.InnerException;
+            }
+        }
+
+        /// <summary>
+        /// Adds the methods of a CharSequence that holds the given text.
+        /// </summary>
+        static void AddCharSequenceMethods(TestClassBuilder c, string text)
+        {
+            var value = c.Constants.GetOrAddString(text);
+            c.AddMethod(AccessFlag.Public, "length", "()I", 1, 1, (code, handlers) => code
+                .LoadConstant(value)
+                .InvokeVirtual(c.Constants.GetOrAddMethodref("java/lang/String", "length", "()I"))
+                .Ireturn());
+            c.AddMethod(AccessFlag.Public, "charAt", "(I)C", 2, 2, (code, handlers) => code
+                .LoadConstant(value)
+                .Iload1()
+                .InvokeVirtual(c.Constants.GetOrAddMethodref("java/lang/String", "charAt", "(I)C"))
+                .Ireturn());
+            c.AddMethod(AccessFlag.Public, "subSequence", "(II)Ljava/lang/CharSequence;", 3, 3, (code, handlers) => code
+                .LoadConstant(value)
+                .Iload1()
+                .Iload2()
+                .InvokeVirtual(c.Constants.GetOrAddMethodref("java/lang/String", "subSequence", "(II)Ljava/lang/CharSequence;"))
+                .Areturn());
+            c.AddMethod(AccessFlag.Public, "toString", "()Ljava/lang/String;", 1, 1, (code, handlers) => code
+                .LoadConstant(value)
+                .Areturn());
+        }
+
+        /// <summary>
+        /// Builds a class that implements the three ghost interfaces: CharSequence, holding the text "abc", Cloneable
+        /// and Serializable. Its class file version lets it call the default methods of CharSequence with invokespecial.
+        /// </summary>
+        static TestClassBuilder GhostImplementer(string name)
+        {
+            var c = new TestClassBuilder(name, AccessFlag.Public, 52, CharSequence, "java/lang/Cloneable", "java/io/Serializable");
+            c.AddDefaultConstructor();
+            AddCharSequenceMethods(c, "abc");
+            return c;
+        }
+
+        /// <summary>
+        /// Emits IntStream.sum() on the stream on the stack.
+        /// </summary>
+        static CodeBuilder Sum(TestClassBuilder c, CodeBuilder code) => code
+            .InvokeInterface(c.Constants.GetOrAddInterfaceMethodref("java/util/stream/IntStream", "sum", "()I"), 1, 0);
+
+        /// <summary>
+        /// Emits new StringBuilder().append(this).toString(), which calls append(CharSequence).
+        /// </summary>
+        static CodeBuilder AppendThis(TestClassBuilder c, CodeBuilder code) => code
+            .New(c.Class("java/lang/StringBuilder"))
+            .Dup()
+            .InvokeSpecial(c.Constants.GetOrAddMethodref("java/lang/StringBuilder", "<init>", "()V"))
+            .Aload0()
+            .InvokeVirtual(c.Constants.GetOrAddMethodref("java/lang/StringBuilder", "append", "(Ljava/lang/CharSequence;)Ljava/lang/StringBuilder;"))
+            .InvokeVirtual(c.Constants.GetOrAddMethodref("java/lang/StringBuilder", "toString", "()Ljava/lang/String;"));
+
+        /// <summary>
+        /// Asserts that the compiled method stores a reference in the wrapper value of the given ghost interface, as a
+        /// method must when it passes this where the interface is expected: only in the ghost interface's own methods
+        /// is this already a pointer to a wrapper. The tests check this before they run the method, because a callee
+        /// that is handed the object itself as the wrapper reads the object's method table pointer as the reference,
+        /// and the access violation that follows cannot be caught, so it would end the whole test run.
+        /// </summary>
+        static void ShouldWrapThis(LoadedClass clazz, Type type, string name, string ghost)
+        {
+            FormatMethods(clazz, type, name).Should().Contain($"stfld System.Object {ghost.Replace('/', '.')}::__<ref>", "{0} passes this as a {1}", name, ghost);
+        }
+
+        /// <summary>
+        /// Asserts that the compiled method calls the default method of CharSequence with the given name itself, which
+        /// takes the wrapper value by reference, as invokespecial does.
+        /// </summary>
+        static void ShouldCallDefaultMethod(LoadedClass clazz, Type type, string name, string method)
+        {
+            FormatMethods(clazz, type, name).Should().Contain($"java.lang.CharSequence::<default>{method}()", "{0} calls CharSequence.{1} with invokespecial", name, method);
+        }
+
+        [TestMethod]
+        [DataRow("java/lang/CharSequence")]
+        [DataRow("java/lang/Cloneable")]
+        [DataRow("java/io/Serializable")]
+        public void ThisIsPassedAsGhostInterface(string ghost)
+        {
+            // the callee must get the object itself back, whether this is the only argument or follows another one of
+            // the ghost type (then the compiler saves it and loads it again from arg 0)
+            var c = GhostImplementer("CompilerGhostThis" + ghost.Substring(ghost.LastIndexOf('/') + 1));
+            var first = c.Constants.GetOrAddMethodref(c.Name, "first", $"(L{ghost};)Ljava/lang/Object;");
+            var second = c.Constants.GetOrAddMethodref(c.Name, "second", $"(L{ghost};L{ghost};)Ljava/lang/Object;");
+            c.AddMethod("first", $"(L{ghost};)Ljava/lang/Object;", 1, 1, (code, handlers) => code.Aload0().Areturn());
+            c.AddMethod("second", $"(L{ghost};L{ghost};)Ljava/lang/Object;", 1, 2, (code, handlers) => code.Aload1().Areturn());
+            c.AddMethod(AccessFlag.Public, "alone", "()Ljava/lang/Object;", 1, 1, (code, handlers) => code.Aload0().InvokeStatic(first).Areturn());
+            c.AddMethod(AccessFlag.Public, "twice", "()Ljava/lang/Object;", 2, 1, (code, handlers) => code.Aload0().Aload0().InvokeStatic(second).Areturn());
+
+            var clazz = c.Load();
+            var type = clazz.GetRuntimeType();
+            ShouldWrapThis(clazz, type, "alone", ghost);
+            ShouldWrapThis(clazz, type, "twice", ghost);
+
+            var instance = Activator.CreateInstance(type);
+            ReferenceEquals(InvokeOn(instance, type, "alone"), instance).Should().BeTrue();
+            ReferenceEquals(InvokeOn(instance, type, "twice"), instance).Should().BeTrue();
+        }
+
+        [TestMethod]
+        public void ThisPassedAsCharSequenceCanBeUsed()
+        {
+            var c = GhostImplementer("CompilerGhostThisUse");
+            var length = c.Constants.GetOrAddInterfaceMethodref(CharSequence, "length", "()I");
+            var measure = c.Constants.GetOrAddMethodref(c.Name, "measure", "(Ljava/lang/CharSequence;)I");
+            c.AddMethod("measure", "(Ljava/lang/CharSequence;)I", 1, 1, (code, handlers) => code.Aload0().InvokeInterface(length, 1, 0).Ireturn());
+            c.AddMethod(AccessFlag.Public, "m", "()I", 1, 1, (code, handlers) => code.Aload0().InvokeStatic(measure).Ireturn());
+
+            var clazz = c.Load();
+            var type = clazz.GetRuntimeType();
+            ShouldWrapThis(clazz, type, "m", CharSequence);
+            InvokeOn(Activator.CreateInstance(type), type, "m").Should().Be(3);
+        }
+
+        [TestMethod]
+        public void StringBuilderAppendsThis()
+        {
+            var c = GhostImplementer("CompilerGhostThisAppend");
+            c.AddMethod(AccessFlag.Public, "m", "()Ljava/lang/String;", 3, 1, (code, handlers) => AppendThis(c, code).Areturn());
+
+            var clazz = c.Load();
+            var type = clazz.GetRuntimeType();
+            ShouldWrapThis(clazz, type, "m", CharSequence);
+            InvokeOn(Activator.CreateInstance(type), type, "m").Should().Be("abc");
+        }
+
+        [TestMethod]
+        public void GhostInterfaceMethodIsCalledOnThis()
+        {
+            // ((CharSequence)this).length(): the ghost interface's methods take their wrapper by reference
+            var c = GhostImplementer("CompilerGhostThisReceiver");
+            c.AddMethod(AccessFlag.Public, "m", "()I", 1, 1, (code, handlers) => code
+                .Aload0()
+                .InvokeInterface(c.Constants.GetOrAddInterfaceMethodref(CharSequence, "length", "()I"), 1, 0)
+                .Ireturn());
+
+            var clazz = c.Load();
+            var type = clazz.GetRuntimeType();
+            ShouldWrapThis(clazz, type, "m", CharSequence);
+            InvokeOn(Activator.CreateInstance(type), type, "m").Should().Be(3);
+        }
+
+        [TestMethod]
+        [DataRow("chars")]
+        [DataRow("codePoints")]
+        public void DefaultMethodIsCalledWithSuper(string method)
+        {
+            // CharSequence.super.chars()
+            var c = GhostImplementer("CompilerGhostSuper" + method);
+            var target = c.Constants.GetOrAddInterfaceMethodref(CharSequence, method, "()Ljava/util/stream/IntStream;");
+            c.AddMethod(AccessFlag.Public, "m", "()I", 1, 1, (code, handlers) => Sum(c, code.Aload0().InvokeSpecial(target)).Ireturn());
+
+            var clazz = c.Load();
+            var type = clazz.GetRuntimeType();
+            ShouldWrapThis(clazz, type, "m", CharSequence);
+            ShouldCallDefaultMethod(clazz, type, "m", method);
+            InvokeOn(Activator.CreateInstance(type), type, "m").Should().Be('a' + 'b' + 'c');
+        }
+
+        [TestMethod]
+        public void DefaultMethodIsCalledWithSuperOnCopyOfThis()
+        {
+            // only hand-made code calls invokespecial on another reference than this (here a copy of it)
+            var c = GhostImplementer("CompilerGhostSuperCopy");
+            var chars = c.Constants.GetOrAddInterfaceMethodref(CharSequence, "chars", "()Ljava/util/stream/IntStream;");
+            c.AddMethod(AccessFlag.Public, "m", "()I", 1, 2, (code, handlers) => Sum(c, code.Aload0().Astore1().Aload1().InvokeSpecial(chars)).Ireturn());
+
+            var clazz = c.Load();
+            var type = clazz.GetRuntimeType();
+            ShouldWrapThis(clazz, type, "m", CharSequence);
+            ShouldCallDefaultMethod(clazz, type, "m", "chars");
+            InvokeOn(Activator.CreateInstance(type), type, "m").Should().Be('a' + 'b' + 'c');
+        }
+
+        [TestMethod]
+        public void SuperCallOnNullThrowsNullPointerException()
+        {
+            // the verifier lets null be the receiver of invokespecial, and the call itself must throw: chars() would
+            // run without touching it, as it only returns a stream
+            var c = GhostImplementer("CompilerGhostSuperNull");
+            var chars = c.Constants.GetOrAddInterfaceMethodref(CharSequence, "chars", "()Ljava/util/stream/IntStream;");
+            c.AddMethod(AccessFlag.Public, "m", "()I", 1, 1, (code, handlers) =>
+            {
+                var start = code.Offset;
+                code.AconstNull().InvokeSpecial(chars);
+                var end = code.Offset;
+                code.Pop().Iconst0().Ireturn();
+                var handler = code.Offset;
+                code.Pop().IconstM1().Ireturn();
+                handlers.Add((start, end, handler, c.Class("java/lang/NullPointerException")));
+            });
+
+            var clazz = c.Load();
+            var type = clazz.GetRuntimeType();
+            ShouldWrapThis(clazz, type, "m", CharSequence);
+            ShouldCallDefaultMethod(clazz, type, "m", "chars");
+            InvokeOn(Activator.CreateInstance(type), type, "m").Should().Be(-1);
+        }
+
+        [TestMethod]
+        public void DefaultMethodOfInterfaceExtendingCharSequenceUsesThis()
+        {
+            // the default methods of an interface that extends a ghost interface get this as an object reference too
+            var loader = new ByteArrayClassLoader();
+            var t = new TestClassBuilder("CompilerGhostThisText", AccessFlag.Public | AccessFlag.Interface | AccessFlag.Abstract, 52, CharSequence);
+            t.AddMethod(AccessFlag.Public, "copy", "()Ljava/lang/String;", 3, 1, (code, handlers) => AppendThis(t, code).Areturn());
+            t.AddMethod(AccessFlag.Public, "twice", "()I", 2, 1, (code, handlers) => code
+                .Aload0()
+                .InvokeInterface(t.Constants.GetOrAddInterfaceMethodref(t.Name, "length", "()I"), 1, 0)
+                .Iconst2()
+                .Imul()
+                .Ireturn());
+            var chars = t.Constants.GetOrAddInterfaceMethodref(CharSequence, "chars", "()Ljava/util/stream/IntStream;");
+            t.AddMethod(AccessFlag.Public, "sum", "()I", 1, 1, (code, handlers) => Sum(t, code.Aload0().InvokeSpecial(chars)).Ireturn());
+
+            var text = t.Load(loader);
+            var textType = text.GetRuntimeType();
+            ShouldWrapThis(text, textType, "<default>copy", CharSequence);
+            ShouldWrapThis(text, textType, "<default>twice", CharSequence);
+            ShouldWrapThis(text, textType, "<default>sum", CharSequence);
+            ShouldCallDefaultMethod(text, textType, "<default>sum", "chars");
+
+            var c = new TestClassBuilder("CompilerGhostThisTextImpl", AccessFlag.Public, 52, t.Name);
+            c.AddDefaultConstructor();
+            AddCharSequenceMethods(c, "xy");
+            var instance = Activator.CreateInstance(c.Load(loader).GetRuntimeType());
+            InvokeOn(instance, textType, "copy").Should().Be("xy");
+            InvokeOn(instance, textType, "twice").Should().Be(4);
+            InvokeOn(instance, textType, "sum").Should().Be('x' + 'y');
         }
 
     }

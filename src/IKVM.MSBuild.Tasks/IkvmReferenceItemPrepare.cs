@@ -541,6 +541,7 @@
                 manifest.WriteLine("Static={0}", item.Static ? "true" : "false");
                 manifest.WriteLine("StrictFinalFieldSemantics={0}", item.StrictFinalFieldSemantics ? "true" : "false");
                 manifest.WriteLine("RemoveAssertions={0}", item.RemoveAssertions ? "true" : "false");
+                manifest.WriteLine("Deterministic={0}", item.Deterministic ? "true" : "false");
 
                 // each Compile item should be a jar or class file, or a directory of them, written in order since order is part of the identity
                 foreach (var path in item.Compile)

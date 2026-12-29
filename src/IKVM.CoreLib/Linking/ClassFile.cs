@@ -377,8 +377,24 @@ namespace IKVM.CoreLib.Linking
                 throw new UnsupportedClassVersionException(reader.Version);
 
             // this is a terrible way to go about encoding this information
-            isstub = reader.Constants.Any(i => i.Kind == ConstantKind.Utf8 && reader.Constants.Get((Utf8ConstantHandle)i).Value == "IKVM.NET.Assembly");
+            isstub = HasStubMarker(reader);
             return string.Intern(reader.Constants.Get(reader.This).Name.Replace('/', '.'));
+        }
+
+        /// <summary>
+        /// Returns whether a class file has the UTF-8 constant that marks an IKVM stub. This runs for every class file the
+        /// importer reads, so it compares the bytes of the constants instead of decoding each one into a string.
+        /// </summary>
+        /// <param name="reader"></param>
+        /// <returns></returns>
+        static bool HasStubMarker(ByteCode.Decoding.ClassFile reader)
+        {
+            // the data of a UTF-8 constant starts with its length, in two bytes
+            foreach (var handle in reader.Constants)
+                if (handle.Kind == ConstantKind.Utf8 && reader.Constants[handle].Data.First.Span.Slice(2).SequenceEqual("IKVM.NET.Assembly"u8))
+                    return true;
+
+            return false;
         }
 
         readonly TTypeSystem _typeSystem;

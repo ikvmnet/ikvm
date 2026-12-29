@@ -34,6 +34,7 @@
         public static readonly string Optimize = "Optimize";
         public static readonly string StrictFinalFieldSemantics = "StrictFinalFieldSemantics";
         public static readonly string RemoveAssertions = "RemoveAssertions";
+        public static readonly string Deterministic = "Deterministic";
 
     }
 

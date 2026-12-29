@@ -1,7 +1,10 @@
 ﻿using System;
+using System.Collections.Immutable;
+using System.Diagnostics.SymbolStore;
 using System.IO;
 using System.Linq;
 using System.Reflection.Metadata;
+using System.Reflection.Metadata.Ecma335;
 using System.Reflection.PortableExecutable;
 
 using FluentAssertions;
@@ -72,6 +75,51 @@ namespace IKVM.Reflection.Tests.Diagnostics
 
             Check("Without", 1);
             Check("With", 2);
+        }
+
+        /// <summary>
+        /// Checks that symbols defined out of order are written in the order that a Portable PDB requires: sequence points
+        /// by offset, scopes by start offset and then the longest first, and locals by slot.
+        /// </summary>
+        [Fact]
+        public void SortsSymbolsDefinedOutOfOrder()
+        {
+            using var u = TestUniverse.Create(Fixture.HostTargetFramework);
+            var writer = new PortablePdbSymbolWriter(u.DefineAssembly().DefineDynamicModule("Test", "Test.dll", false));
+            var document = writer.DefineDocument("Test.java", Guid.Empty, Guid.Empty, Guid.Empty);
+            var other = writer.DefineDocument("Other.java", Guid.Empty, Guid.Empty, Guid.Empty);
+
+            writer.OpenMethod(new SymbolToken(0x06000001));
+            writer.DefineSequencePoints(document, [8, 0], [3, 1], [1, 1], [3, 1], [9, 9]);
+            writer.DefineSequencePoints(other, [4], [2], [1], [2], [9]);
+            writer.OpenScope(6);
+            writer.DefineLocalVariable("c", default, [], SymAddressKind.ILOffset, 2, 0, 0, 0, 0);
+            writer.DefineLocalVariable("b", default, [], SymAddressKind.ILOffset, 1, 0, 0, 0, 0);
+            writer.CloseScope(9);
+            writer.OpenScope(0);
+            writer.CloseScope(2);
+            writer.OpenScope(0);
+            writer.CloseScope(5);
+            writer.CloseMethod();
+
+            // a method whose sequence points are in order already, but in two documents as well
+            writer.OpenMethod(new SymbolToken(0x06000002));
+            writer.DefineSequencePoints(document, [0], [4], [1], [4], [9]);
+            writer.DefineSequencePoints(other, [2], [5], [1], [5], [9]);
+            writer.CloseMethod();
+
+            var metadata = new MetadataBuilder();
+            writer.WriteTo(metadata, out _);
+            var blob = new BlobBuilder();
+            new PortablePdbBuilder(metadata, [1, .. new int[MetadataTokens.TableCount - 1]], default).Serialize(blob);
+            using var pdbProvider = MetadataReaderProvider.FromPortablePdbImage(ImmutableArray.Create(blob.ToArray()));
+            var pdb = pdbProvider.GetMetadataReader();
+
+            (int, int, string)[] SequencePoints(int method) => pdb.GetMethodDebugInformation(MetadataTokens.MethodDefinitionHandle(method)).GetSequencePoints().Select(i => (i.Offset, i.StartLine, pdb.GetString(pdb.GetDocument(i.Document).Name))).ToArray();
+            SequencePoints(1).Should().Equal((0, 1, "Test.java"), (4, 2, "Other.java"), (8, 3, "Test.java"));
+            SequencePoints(2).Should().Equal((0, 4, "Test.java"), (2, 5, "Other.java"));
+            pdb.LocalScopes.Select(pdb.GetLocalScope).Select(i => (i.StartOffset, i.EndOffset)).Should().Equal((0, 5), (0, 2), (6, 9));
+            pdb.LocalVariables.Select(pdb.GetLocalVariable).Select(i => (pdb.GetString(i.Name), i.Index)).Should().Equal(("b", 1), ("c", 2));
         }
 
         /// <summary>

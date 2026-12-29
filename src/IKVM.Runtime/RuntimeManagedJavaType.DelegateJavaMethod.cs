@@ -114,20 +114,6 @@ namespace IKVM.Runtime
                 ilgen.Emit(OpCodes.Castclass, delegateConstructor.DeclaringType);
             }
 
-            internal override void EmitCall(CodeEmitter ilgen)
-            {
-                // This is a bit of a hack. We bind the existing delegate to a new delegate to be able to reuse the DynamicCreateDelegate error
-                // handling. This leaks out to the user because Delegate.Target will return the target delegate instead of the bound object.
-
-                // create the target delegate
-                EmitNewobj(ilgen);
-
-                // invoke the constructor, binding the delegate to the target delegate
-                ilgen.Emit(OpCodes.Dup);
-                ilgen.Emit(OpCodes.Ldvirtftn, DeclaringType.Context.MethodHandleUtil.GetDelegateInvokeMethod(delegateConstructor.DeclaringType));
-                ilgen.Emit(OpCodes.Call, delegateConstructor);
-            }
-
 #endif
 
         }

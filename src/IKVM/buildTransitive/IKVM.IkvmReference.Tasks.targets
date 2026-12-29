@@ -49,6 +49,7 @@
             Runtime="$([System.IO.Path]::GetFullPath('$(IkvmRuntimeAssembly)'))"
             Target="library"
             Debug="%(IkvmReferenceItem.Debug)"
+            Deterministic="%(IkvmReferenceItem.Deterministic)"
             Optimize="%(IkvmReferenceItem.Optimize)"
             KeyFile="%(IkvmReferenceItem.KeyFile)"
             DelaySign="%(IkvmReferenceItem.DelaySign)"

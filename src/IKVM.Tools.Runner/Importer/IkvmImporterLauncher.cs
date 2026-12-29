@@ -143,6 +143,9 @@ namespace IKVM.Tools.Runner.Importer
             else if (options.Debug == IkvmImporterDebugMode.Embedded)
                 w.WriteLine("-debug embedded");
 
+            if (options.Deterministic is bool deterministic)
+                w.WriteLine(deterministic ? "-deterministic" : "-deterministic:false");
+
             if (options.NoAutoSerialization)
                 w.WriteLine("-noautoserialization");
 
