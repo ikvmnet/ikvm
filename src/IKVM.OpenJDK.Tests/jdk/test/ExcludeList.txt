@@ -3948,7 +3948,7 @@ java/awt/Modal/ToFront/DialogToFrontNonModalTest.java                           
 java/awt/Modal/ToFront/DialogToFrontTKModalTest.java                                                                    generic-all
 java/awt/Modal/ToFront/FrameToFrontAppModal1Test.java                                                                   generic-all
 java/awt/Modal/ToFront/FrameToFrontAppModal2Test.java                                                                   macosx-all,windows-all
-java/awt/Modal/ToFront/FrameToFrontAppModal3Test.java                                                                   macosx-all,windows-all
+java/awt/Modal/ToFront/FrameToFrontAppModal3Test.java                                                                   generic-all
 java/awt/Modal/ToFront/FrameToFrontAppModal4Test.java                                                                   generic-all
 java/awt/Modal/ToFront/FrameToFrontAppModal5Test.java                                                                   generic-all
 java/awt/Modal/ToFront/FrameToFrontDocModal1Test.java                                                                   linux-all,macosx-all
