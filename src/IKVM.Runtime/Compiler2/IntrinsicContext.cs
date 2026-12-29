@@ -30,10 +30,9 @@ using IKVM.CoreLib.Linking;
 namespace IKVM.Runtime.Compiler2;
 
 /// <summary>
-/// What is known about a call that may be replaced by something better. The arguments are counted from 0, and the object of an instance method
-/// is the first one.
+/// What is known about the call of an intrinsic. The arguments are counted from 0, and the object of an instance method is the first one.
 /// </summary>
-sealed class IntrinsicContext
+readonly struct IntrinsicContext
 {
 
     readonly IntrinsicArgument<RuntimeJvmType>[] _arguments;

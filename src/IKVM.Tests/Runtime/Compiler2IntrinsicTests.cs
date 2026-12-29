@@ -59,6 +59,10 @@ public class Compiler2IntrinsicTests : CompilerIntrinsicTests
     static UseCompiler2 compiler;
     static System.Type type;
 
+    /// <summary>
+    /// Turns the second compiler on before the classes of the tests are loaded.
+    /// </summary>
+    /// <param name="context"></param>
     [ClassInitialize]
     public static void ClassInitialize2(TestContext context)
     {
@@ -70,6 +74,9 @@ public class Compiler2IntrinsicTests : CompilerIntrinsicTests
         type = LoadedClass.Load("CompilerIntrinsicTest2", javac.GetClassBytes("CompilerIntrinsicTest2")).GetRuntimeType();
     }
 
+    /// <summary>
+    /// Turns the second compiler off again, if it was off before.
+    /// </summary>
     [ClassCleanup(ClassCleanupBehavior.EndOfClass)]
     public static void ClassCleanup2() => compiler.Dispose();
 

@@ -1,8 +1,7 @@
 ﻿namespace IKVM.Runtime.Compiler2;
 
 /// <summary>
-/// Stands for a method of the class that is being compiled. For the compiler it is opaque: only <see cref="RuntimeMethodCompilerContext"/> looks
-/// into it.
+/// Stands for a method of the class that is being compiled. For the compiler it is opaque: only the runtime looks into it.
 /// </summary>
 /// <param name="Method"></param>
 /// <param name="JavaMethod"></param>

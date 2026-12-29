@@ -36,19 +36,19 @@ using System.Reflection.Emit;
 namespace IKVM.Runtime.Compiler2;
 
 /// <summary>
-/// Replaces the calls of a few methods by something better.
+/// The intrinsics: methods whose calls are replaced by other code, if enough is known about their arguments.
 /// </summary>
 /// <remarks>
-/// Whether a method is one of them is a property of the method. It comes from the table of the first compiler.
+/// Whether a method is an intrinsic is a property of the method. It comes from the table of the first compiler.
 /// </remarks>
 static class Intrinsics
 {
 
     /// <summary>
-    /// Writes what does the same as a call. The arguments are on the stack.
+    /// Writes the code that replaces a call. The arguments are on the stack.
     /// </summary>
     /// <param name="context"></param>
-    /// <returns>Whether there is something better than the call.</returns>
+    /// <returns>Whether there is any for these arguments.</returns>
     internal static bool Emit(IntrinsicContext context) => (context.Method.DeclaringType.Name, context.Method.Name) switch
     {
         ("java.lang.Class", "desiredAssertionStatus") => EmitDesiredAssertionStatus(context),
@@ -122,8 +122,11 @@ static class Intrinsics
     /// <returns></returns>
     static bool EmitArrayCopy(IntrinsicContext context)
     {
-        var arrayType = context.GetArgumentType(2);
-        if (arrayType.IsUnloadable || !arrayType.IsArray || arrayType != context.GetArgumentType(0))
+        // arraycopy(source, sourcePosition, destination, destinationPosition, length)
+        const int SourceArgument = 0, DestinationArgument = 2;
+
+        var arrayType = context.GetArgumentType(DestinationArgument);
+        if (arrayType.IsUnloadable || !arrayType.IsArray || arrayType != context.GetArgumentType(SourceArgument))
             return false;
 
         // the second character of the name, after the bracket, says what the components are
@@ -167,8 +170,11 @@ static class Intrinsics
     /// <returns></returns>
     static bool EmitAtomicReferenceFieldUpdater(IntrinsicContext context)
     {
+        // newUpdater(declaringClass, fieldClass, fieldName)
+        const int DeclaringClassArgument = 0, FieldClassArgument = 1, FieldNameArgument = 2;
+
         var declaringType = context.Caller.DeclaringType;
-        if (context.GetClassConstant(0) != declaringType || context.GetClassConstant(1) is not { IsUnloadable: false, IsPrimitive: false, IsNonPrimitiveValueType: false, IsGhost: false } fieldType || context.GetStringConstant(2) is not { } fieldName)
+        if (context.GetClassConstant(DeclaringClassArgument) != declaringType || context.GetClassConstant(FieldClassArgument) is not { IsUnloadable: false, IsPrimitive: false, IsNonPrimitiveValueType: false, IsGhost: false } fieldType || context.GetStringConstant(FieldNameArgument) is not { } fieldName)
             return false;
 
         var field = declaringType.GetFieldWrapper(fieldName, fieldType.SignatureName);

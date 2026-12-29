@@ -47,7 +47,7 @@ static class UnsafeIntrinsics
 {
 
     /// <summary>
-    /// The index of the argument with the object or the array.
+    /// The index of the argument with the object, the array or the class.
     /// </summary>
     const int TargetArgument = 1;
 
@@ -67,10 +67,10 @@ static class UnsafeIntrinsics
     const int UpdateArgument = 4;
 
     /// <summary>
-    /// Writes what does the same as a call. The arguments are on the stack.
+    /// Writes the code that replaces a call. The arguments are on the stack.
     /// </summary>
     /// <param name="context"></param>
-    /// <returns>Whether there is something better than the call.</returns>
+    /// <returns>Whether there is any for these arguments.</returns>
     internal static bool Emit(IntrinsicContext context) => context.Method.Name switch
     {
         "ensureClassInitialized" => EmitEnsureClassInitialized(context),
@@ -92,7 +92,7 @@ static class UnsafeIntrinsics
     /// <returns></returns>
     static bool EmitEnsureClassInitialized(IntrinsicContext context)
     {
-        if (context.GetClassConstant(1) is not { IsUnloadable: false } type)
+        if (context.GetClassConstant(TargetArgument) is not { IsUnloadable: false } type)
             return false;
 
         context.Emitter.Emit(OpCodes.Pop);
@@ -102,7 +102,7 @@ static class UnsafeIntrinsics
     }
 
     /// <summary>
-    /// Writes what pops the Unsafe. It must not be null.
+    /// Writes the instructions that drop the Unsafe. It must not be null.
     /// </summary>
     /// <param name="context"></param>
     static void EmitPopUnsafe(IntrinsicContext context)
@@ -194,22 +194,18 @@ static class UnsafeIntrinsics
     /// </summary>
     /// <param name="context"></param>
     /// <param name="arrayType"></param>
-    /// <param name="valueCount">How many arguments follow the offset.</param>
-    /// <param name="emitOperation">
-    /// Writes the operation. The address of the component is on the stack. The argument is the local variables with the arguments after the
-    /// offset.
-    /// </param>
-    static void EmitComponentOperation(IntrinsicContext context, RuntimeJavaType arrayType, int valueCount, Action<CodeEmitterLocal[]> emitOperation)
+    /// <param name="isCompareAndSwap">Whether it is a compare and swap, with two values after the offset. Otherwise it is an exchange with one.</param>
+    static void EmitComponentOperation(IntrinsicContext context, RuntimeJavaType arrayType, bool isCompareAndSwap)
     {
         var il = context.Emitter;
         var componentType = arrayType.TypeAsLocalOrStackType.GetElementType();
-        var values = new CodeEmitterLocal[valueCount];
-        for (var i = 0; i < valueCount; i++)
+        var values = new CodeEmitterLocal[isCompareAndSwap ? 2 : 1];
+        for (var i = 0; i < values.Length; i++)
             values[i] = il.AllocTempLocal(componentType);
 
         var offset = il.AllocTempLocal(arrayType.Context.Types.Int64);
         var array = il.AllocTempLocal(arrayType.TypeAsLocalOrStackType);
-        for (var i = valueCount - 1; i >= 0; i--)
+        for (var i = values.Length - 1; i >= 0; i--)
             il.Emit(OpCodes.Stloc, values[i]);
 
         il.Emit(OpCodes.Stloc, offset);
@@ -253,7 +249,14 @@ static class UnsafeIntrinsics
             il.Emit(OpCodes.Ldloc, array);
             EmitArrayIndex(context, offset);
             il.Emit(OpCodes.Ldelema, componentType);
-            emitOperation(values);
+            if (isCompareAndSwap)
+            {
+                EmitCompareExchange(context, componentType, values[0], values[1]);
+                return;
+            }
+
+            il.Emit(OpCodes.Ldloc, values[0]);
+            il.Emit(OpCodes.Call, arrayType.Context.InterlockedMethods.ExchangeOfT.MakeGenericMethod(componentType));
         }
     }
 
@@ -268,12 +271,7 @@ static class UnsafeIntrinsics
         if (!IsSupportedArray(arrayType) || !context.GetArgumentType(ValueArgument).IsAssignableTo(arrayType.ElementTypeWrapper))
             return false;
 
-        EmitComponentOperation(context, arrayType, valueCount: 1, values =>
-        {
-            context.Emitter.Emit(OpCodes.Ldloc, values[0]);
-            context.Emitter.Emit(OpCodes.Call, arrayType.Context.InterlockedMethods.ExchangeOfT.MakeGenericMethod(arrayType.TypeAsLocalOrStackType.GetElementType()));
-        });
-
+        EmitComponentOperation(context, arrayType, isCompareAndSwap: false);
         return true;
     }
 
@@ -360,7 +358,7 @@ static class UnsafeIntrinsics
         var updateType = context.GetArgumentType(UpdateArgument);
         if (IsSupportedArray(targetType) && expectedType.IsAssignableTo(targetType.ElementTypeWrapper) && updateType.IsAssignableTo(targetType.ElementTypeWrapper))
         {
-            EmitComponentOperation(context, targetType, valueCount: 2, values => EmitCompareExchange(context, targetType.TypeAsLocalOrStackType.GetElementType(), values[0], values[1]));
+            EmitComponentOperation(context, targetType, isCompareAndSwap: true);
             return true;
         }
 
@@ -420,7 +418,7 @@ static class UnsafeIntrinsics
     #region Fields
 
     /// <summary>
-    /// Writes what pops the offset, the object and the Unsafe. Only the object is still needed.
+    /// Writes the instructions that drop the offset and the Unsafe, and store the object between them, which is still needed.
     /// </summary>
     /// <param name="context"></param>
     /// <returns>The local variable with the object, which the caller has to release.</returns>
@@ -515,7 +513,7 @@ static class UnsafeIntrinsics
             return null;
 
         // TODO should we attempt to make sure the field is definitely assigned (and only once)?
-        if (new UnsafeOffsetFinder(context.Context).FindFieldName(offsetField) is not { } name)
+        if (UnsafeOffsets.FindFieldName(context.Context, offsetField) is not { } name)
             return null;
 
         // a class can have several fields with the same name and different types

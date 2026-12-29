@@ -215,8 +215,12 @@ sealed class DirectCodeEmitter : CodeEmitter
     /// <inheritdoc />
     public override void EmitSwitch(CodeEmitterLabel[] labels)
     {
+        var targets = new Label[labels.Length];
+        for (var i = 0; i < targets.Length; i++)
+            targets[i] = labels[i].Label;
+
         BeginInstruction();
-        _il.Emit(OpCodes.Switch, Array.ConvertAll(labels, static label => label.Label));
+        _il.Emit(OpCodes.Switch, targets);
     }
 
     /// <inheritdoc />

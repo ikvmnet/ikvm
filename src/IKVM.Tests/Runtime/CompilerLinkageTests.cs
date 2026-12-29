@@ -28,6 +28,7 @@ public class CompilerLinkageTests
     /// <summary>
     /// Loads the classes that the instructions name.
     /// </summary>
+    /// <returns></returns>
     static ByteArrayClassLoader LoadTargets()
     {
         var loader = new ByteArrayClassLoader();
@@ -62,8 +63,12 @@ public class CompilerLinkageTests
     }
 
     /// <summary>
-    /// Puts an instruction into a method that only reaches it if its parameter isn't 0.
+    /// Puts an instruction into a method that only reaches it if its parameter isn't 0. Checks that it throws an error each time, and that nothing happens
+    /// if it isn't reached.
     /// </summary>
+    /// <typeparam name="TError">The class of the error.</typeparam>
+    /// <param name="className">The name of the class with the method.</param>
+    /// <param name="emit">Writes the instruction.</param>
     static void Throws<TError>(string className, Action<TestClassBuilder, CodeBuilder> emit)
         where TError : java.lang.Throwable
     {
@@ -105,6 +110,9 @@ public class CompilerLinkageTests
             FluentActions.Invoking(() => type.GetMethod(name).Invoke(null, ["text"])).Should().Throw<TargetInvocationException>().Which.InnerException.Should().BeOfType<java.lang.NoClassDefFoundError>().Which.Message;
     }
 
+    /// <summary>
+    /// The class has no method with this name, or none with this descriptor. The error comes even if the object is null.
+    /// </summary>
     [TestMethod]
     [DataRow(Target, "missing", "()V")]
     [DataRow(Target, "shared", "(I)V")]
@@ -141,6 +149,9 @@ public class CompilerLinkageTests
         });
     }
 
+    /// <summary>
+    /// The class has no constructor with these parameters.
+    /// </summary>
     [TestMethod]
     public void MissingConstructor()
     {
@@ -152,6 +163,9 @@ public class CompilerLinkageTests
             .Pop());
     }
 
+    /// <summary>
+    /// The interface has no method with this name.
+    /// </summary>
     [TestMethod]
     public void MissingInterfaceMethod()
     {
@@ -160,6 +174,9 @@ public class CompilerLinkageTests
             .InvokeInterface(c.Constants.GetOrAddInterfaceMethodref(Face, "missing", "()V"), 1, 0));
     }
 
+    /// <summary>
+    /// The class has no field with this name, or none with this type.
+    /// </summary>
     [TestMethod]
     public void MissingField()
     {
@@ -170,6 +187,9 @@ public class CompilerLinkageTests
         Throws<java.lang.NoSuchFieldError>("LinkageOtherType", (c, code) => code.GetStatic(c.Constants.GetOrAddFieldref(Target, "sharedField", "J")).Pop2());
     }
 
+    /// <summary>
+    /// An instruction for static members names one of an object, or the other way round.
+    /// </summary>
     [TestMethod]
     public void StaticAndInstanceAreMixedUp()
     {
@@ -181,6 +201,9 @@ public class CompilerLinkageTests
         Throws<java.lang.IncompatibleClassChangeError>("LinkageMixedPutField", (c, code) => code.AconstNull().Iconst0().PutField(c.Constants.GetOrAddFieldref(Target, "sharedField", "I")));
     }
 
+    /// <summary>
+    /// invokeinterface names a class, or invokevirtual an interface.
+    /// </summary>
     [TestMethod]
     public void ClassAndInterfaceAreMixedUp()
     {
@@ -188,6 +211,9 @@ public class CompilerLinkageTests
         Throws<java.lang.IncompatibleClassChangeError>("LinkageMixedInterface", (c, code) => code.AconstNull().InvokeVirtual(c.Constants.GetOrAddMethodref(Face, "instance", "()V")));
     }
 
+    /// <summary>
+    /// Another class can't use a private member, and it can't store into a final field.
+    /// </summary>
     [TestMethod]
     public void MemberCannotBeAccessed()
     {
@@ -198,6 +224,9 @@ public class CompilerLinkageTests
         Throws<java.lang.IllegalAccessError>("LinkageFinalInstance", (c, code) => code.AconstNull().Iconst0().PutField(c.Constants.GetOrAddFieldref(Target, "instanceFinal", "I")));
     }
 
+    /// <summary>
+    /// A class that isn't public can't be used from another package.
+    /// </summary>
     [TestMethod]
     public void ClassCannotBeAccessed()
     {
@@ -208,6 +237,9 @@ public class CompilerLinkageTests
         Throws<java.lang.IllegalAccessError>("LinkageHiddenCall", (c, code) => code.InvokeStatic(c.Constants.GetOrAddMethodref(Hidden, "f", "()V")));
     }
 
+    /// <summary>
+    /// There are no objects of an abstract class or an interface itself.
+    /// </summary>
     [TestMethod]
     [DataRow(Abstract)]
     [DataRow(Face)]
@@ -258,6 +290,9 @@ public class CompilerLinkageTests
         java.lang.System.getProperty("linkage.watched").Should().Be("initialized");
     }
 
+    /// <summary>
+    /// Every instruction that needs a class looks for it when it is executed. The class isn't there then, either.
+    /// </summary>
     [TestMethod]
     public void MissingClass()
     {
