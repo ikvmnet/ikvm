@@ -5,6 +5,7 @@ using FluentAssertions;
 
 using IKVM.ByteCode;
 using IKVM.ByteCode.Encoding;
+using IKVM.CoreLib.CodeAnalysis;
 using IKVM.CoreLib.Linking;
 using IKVM.CoreLib.Tests.CodeAnalysis;
 
@@ -229,6 +230,39 @@ public class MethodCompilerContextTests : BytecodeTestBase
 
         classFile.GetConstantPoolClassType(classInFrame).Name.Should().Be("Circle");
         classFile.GetConstantPoolClassType(unusedClass).Should().BeNull();
+    }
+
+    /// <summary>
+    /// Most types of frames can name classes (JVMS 4.7.4). If one of them is read wrongly, the classes in the frames after it aren't found either.
+    /// </summary>
+    [TestMethod]
+    public void ClassesInAllTypesOfFramesAreLoaded()
+    {
+        const byte Integer = (byte)VerificationTypeInfoKind.Integer, Object = (byte)VerificationTypeInfoKind.Object, Uninitialized = (byte)VerificationTypeInfoKind.Uninitialized;
+
+        Version = ClassFormatVersion.Java8;
+        string[] names = ["Circle", "Box", "Derived", "Child", "Lib"];
+        ClassConstantHandle[] classes = [];
+        var classFile = Link(ClassFileParseOptions.Compiler2, new TestMethodDefinition(AccessFlag.Static, "m", "()V", (code, tables) =>
+        {
+            classes = names.Select(Class).ToArray();
+            var indexes = classes.Select(i => (byte)i.Slot).ToArray();
+
+            // a number of two bytes begins with a 0, because all of them are small
+            tables.StackMapTable = [
+                0, 7,    // the number of frames
+                StackMapTable.LastSameFrame,
+                StackMapTable.LastSameLocalsOneStackItemFrame, Object, 0, indexes[0],
+                StackMapTable.SameLocalsOneStackItemFrameExtended, 0, 1, Object, 0, indexes[1],
+                StackMapTable.LastChopFrame, 0, 1,
+                StackMapTable.SameFrameExtended, 0, 1,
+                StackMapTable.LastAppendFrame, 0, 1, Integer, Uninitialized, 0, 1, Object, 0, indexes[2],
+                StackMapTable.FullFrame, 0, 1, 0, 1, Object, 0, indexes[3], 0, 1, Object, 0, indexes[4],
+            ];
+            code.Return();
+        }));
+
+        classes.Select(i => classFile.GetConstantPoolClassType(i)?.Name).Should().Equal(names);
     }
 
 }
