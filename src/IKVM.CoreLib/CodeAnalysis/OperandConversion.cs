@@ -9,4 +9,4 @@
 /// <param name="Type">The expected type.</param>
 /// <typeparam name="TJvmType">The representation of a JVM type.</typeparam>
 readonly record struct OperandConversion<TJvmType>(int StackIndex, VerificationType<TJvmType> Type)
-    where TJvmType : struct;
+    where TJvmType : notnull;

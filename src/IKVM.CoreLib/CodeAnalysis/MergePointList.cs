@@ -12,7 +12,7 @@ namespace IKVM.CoreLib.CodeAnalysis;
 /// </remarks>
 /// <typeparam name="TJvmType">The representation of a JVM type.</typeparam>
 sealed class MergePointList<TJvmType> : IDisposable
-    where TJvmType : struct
+    where TJvmType : notnull
 {
 
     /// <summary>

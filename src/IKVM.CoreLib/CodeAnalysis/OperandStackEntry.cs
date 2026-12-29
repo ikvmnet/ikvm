@@ -9,7 +9,7 @@
 /// </remarks>
 /// <typeparam name="TJvmType">The representation of a JVM type.</typeparam>
 readonly struct OperandStackEntry<TJvmType>
-    where TJvmType : struct
+    where TJvmType : notnull
 {
 
     /// <summary>

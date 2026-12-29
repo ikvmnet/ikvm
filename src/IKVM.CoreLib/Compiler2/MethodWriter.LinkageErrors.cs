@@ -69,7 +69,7 @@ partial class MethodWriter<TContext, TCilGenerator, TJvmClassMethod, TJvmType, T
     /// <param name="name"></param>
     /// <param name="descriptor"></param>
     /// <returns></returns>
-    TJvmMethod GetLibraryMethod(TJvmType type, string name, string descriptor) => _context.GetMethod(type, name, descriptor, inherit: false)!.Value;
+    TJvmMethod GetLibraryMethod(TJvmType type, string name, string descriptor) => _context.GetMethod(type, name, descriptor, inherit: false)!;
 
     #endregion
 
@@ -128,17 +128,18 @@ partial class MethodWriter<TContext, TCilGenerator, TJvmClassMethod, TJvmType, T
     /// Finds the error that the JVM throws when an instruction accesses a field that it can't access (JVMS 5.4.3.2 and 6.5).
     /// </summary>
     /// <param name="instruction"></param>
-    /// <param name="directField">Receives the field if .NET can access it directly (see <see cref="GetDirectField"/>).</param>
+    /// <param name="directField">Receives the field if .NET can access it directly (see <see cref="GetDirectField"/>), otherwise nil.</param>
     /// <returns><c>null</c> if the field can be accessed.</returns>
     LinkageError? FindFieldError(in JvmInstruction instruction, out TJvmField? directField)
     {
-        directField = null;
+        directField = default;
         var constantIndex = instruction.ConstantIndex;
         var type = _context.GetClass(constantIndex);
         if (_context.IsUnloadable(type))
             return FindMissingClass(type);
 
-        if (_context.GetField(constantIndex) is not { } field)
+        var field = _context.GetField(constantIndex);
+        if (_context.IsNil(field))
             return new(HardError.NoSuchFieldError, $"{_context.GetConstantClassName(constantIndex)}.{_context.GetConstantName(constantIndex)}");
 
         if (_context.IsStatic(field) != (instruction.OpCode is OpCode.GetStatic or OpCode.PutStatic))
@@ -194,7 +195,7 @@ partial class MethodWriter<TContext, TCilGenerator, TJvmClassMethod, TJvmType, T
     /// Finds the error that the JVM throws when an instruction calls a method that it can't call (JVMS 5.4.3.3, 5.4.3.4 and 6.5).
     /// </summary>
     /// <param name="instruction">The instruction. The class that it names has to be there.</param>
-    /// <param name="method">The method, or <c>null</c> if there is none.</param>
+    /// <param name="method">The method, or nil if there is none.</param>
     /// <param name="usesHostRights">Receives whether only the host class can call the method.</param>
     /// <returns><c>null</c> if the method can be called.</returns>
     LinkageError? FindMethodError(in JvmInstruction instruction, TJvmMethod? method, out bool usesHostRights)
@@ -216,21 +217,21 @@ partial class MethodWriter<TContext, TCilGenerator, TJvmClassMethod, TJvmType, T
                 ? "interface method must be invoked using invokeinterface, invokespecial or invokestatic"
                 : "interface method must be invoked using invokeinterface");
 
-        if (method is not { } target)
+        if (_context.IsNil(method))
             return new(HardError.NoSuchMethodError, GetDisplayName(constantIndex));
 
-        if (_context.FindLoaderConstraintViolation(target, constantIndex) is { } violation)
+        if (_context.FindLoaderConstraintViolation(method, constantIndex) is { } violation)
             return new(HardError.LinkageError, violation);
 
-        if (_context.IsStatic(target) != isStatic)
+        if (_context.IsStatic(method) != isStatic)
             return new(HardError.IncompatibleClassChangeError, "static call to non-static method (or v.v.)");
 
-        if (isSpecial && _context.IsAbstract(target))
+        if (isSpecial && _context.IsAbstract(method))
             return new(HardError.AbstractMethodError, GetDisplayName(constantIndex));
 
-        usesHostRights = !IsAccessibleWithoutHostRights(target, type);
-        if (usesHostRights && !_context.IsAccessibleFrom(target, type, _context.HostClass))
-            return new(HardError.IllegalAccessError, $"tried to access method {ToInternalName(_context.GetName(_context.GetDeclaringType(target)))}.{_context.GetConstantName(constantIndex)}{ToInternalName(_context.GetConstantDescriptor(constantIndex))} from class {ToInternalName(_context.GetName(_currentClass))}");
+        usesHostRights = !IsAccessibleWithoutHostRights(method, type);
+        if (usesHostRights && !_context.IsAccessibleFrom(method, type, _context.HostClass))
+            return new(HardError.IllegalAccessError, $"tried to access method {ToInternalName(_context.GetName(_context.GetDeclaringType(method)))}.{_context.GetConstantName(constantIndex)}{ToInternalName(_context.GetConstantDescriptor(constantIndex))} from class {ToInternalName(_context.GetName(_currentClass))}");
 
         return null;
     }
@@ -287,14 +288,16 @@ partial class MethodWriter<TContext, TCilGenerator, TJvmClassMethod, TJvmType, T
         bool isAccessible;
         if (kind is >= MethodHandleKind.GetField and <= MethodHandleKind.PutStatic)
         {
-            if (_context.GetField(reference) is not { } field || _context.IsStatic(field) != isStatic)
+            var field = _context.GetField(reference);
+            if (_context.IsNil(field) || _context.IsStatic(field) != isStatic)
                 return new(HardError.NoSuchFieldError, _context.GetConstantName(reference));
 
             isAccessible = _context.IsAccessibleFrom(field, type, _currentClass) || _context.IsProtected(field) && _context.IsSubTypeOf(_currentClass, _context.GetDeclaringType(field));
         }
         else
         {
-            if (_context.GetMethod(reference) is not { } method || _context.IsStatic(method) != isStatic)
+            var method = _context.GetMethod(reference);
+            if (_context.IsNil(method) || _context.IsStatic(method) != isStatic)
                 return new(HardError.NoSuchMethodError, GetDisplayName(reference));
 
             // a protected method of a superclass can only be called on objects of the current class, and the method handle makes sure of that

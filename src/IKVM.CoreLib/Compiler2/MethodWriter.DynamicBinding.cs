@@ -27,8 +27,8 @@ partial class MethodWriter<TContext, TCilGenerator, TJvmClassMethod, TJvmType, T
     /// or only the host class can access it.
     /// </summary>
     /// <param name="constantIndex"></param>
-    /// <returns></returns>
-    TJvmField? GetDirectField(int constantIndex) => _context.GetField(constantIndex) is { } field && IsAccessibleWithoutHostRights(field, _context.GetClass(constantIndex)) ? field : null;
+    /// <returns>Nil if .NET can't access it directly.</returns>
+    TJvmField? GetDirectField(int constantIndex) => _context.GetField(constantIndex) is var field && !_context.IsNil(field) && IsAccessibleWithoutHostRights(field, _context.GetClass(constantIndex)) ? field : default;
 
     /// <summary>
     /// Gets whether a method is looked for when the code is executed, although it is known now: its class isn't there, only the host class can call it, or
@@ -123,7 +123,7 @@ partial class MethodWriter<TContext, TCilGenerator, TJvmClassMethod, TJvmType, T
         };
 
         // if there is a field all the same, only the host class can access it
-        stub = DefineStub(kind, constantIndex, parameterTypes, instruction.StoresField ? _context.TypeOfVoid : fieldType, usesHostRights: _context.GetField(constantIndex) != null);
+        stub = DefineStub(kind, constantIndex, parameterTypes, instruction.StoresField ? _context.TypeOfVoid : fieldType, usesHostRights: !_context.IsNil(_context.GetField(constantIndex)));
         _stubs.Add((constantIndex, kind, _isLambdaForm), stub);
         return stub;
     }

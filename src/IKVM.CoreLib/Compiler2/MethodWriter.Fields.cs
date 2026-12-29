@@ -20,13 +20,13 @@ partial class MethodWriter<TContext, TCilGenerator, TJvmClassMethod, TJvmType, T
     void CompileFieldAccess(int index)
     {
         ref readonly var instruction = ref _code[index];
-        if (FindFieldError(instruction, out var directField) is { } error)
+        if (FindFieldError(instruction, out var field) is { } error)
         {
             EmitError(error);
             return;
         }
 
-        if (directField is not { } field)
+        if (_context.IsNil(field))
         {
             CompileDynamicFieldAccess(instruction);
             return;
@@ -57,7 +57,7 @@ partial class MethodWriter<TContext, TCilGenerator, TJvmClassMethod, TJvmType, T
     /// <returns></returns>
     bool IsSimpleFieldAccess(in JvmInstruction instruction)
     {
-        if (FindFieldError(instruction, out var directField) != null || directField is not { } field || _context.GetFieldAccessKind(field) == FieldAccessKind.Method)
+        if (FindFieldError(instruction, out var field) != null || _context.IsNil(field) || _context.GetFieldAccessKind(field) == FieldAccessKind.Method)
             return false;
 
         return !_context.IsStatic(field) || _context.IsSameType(_context.GetDeclaringType(field), _currentClass);
@@ -76,7 +76,8 @@ partial class MethodWriter<TContext, TCilGenerator, TJvmClassMethod, TJvmType, T
             ref readonly var instruction = ref _code[i];
             if (instruction.AccessesField)
             {
-                if (GetDirectField(instruction.ConstantIndex) is not { } field)
+                var field = GetDirectField(instruction.ConstantIndex);
+                if (_context.IsNil(field))
                     return false;
 
                 var kind = _context.GetFieldAccessKind(field);

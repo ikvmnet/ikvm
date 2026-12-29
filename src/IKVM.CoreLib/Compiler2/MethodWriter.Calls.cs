@@ -58,7 +58,7 @@ partial class MethodWriter<TContext, TCilGenerator, TJvmClassMethod, TJvmType, T
         ref readonly var instruction = ref _code[index];
         var constantIndex = instruction.ConstantIndex;
         var createsObject = CreatesObject(index);
-        if (_hasReplacedMethods && _context.GetReplacement(_method, constantIndex) is { } replacement)
+        if (_hasReplacedMethods && _context.GetReplacement(_method, constantIndex) is var replacement && !_context.IsNil(replacement))
         {
             CompileReplacedCall(index, replacement, createsObject);
             return;
@@ -91,7 +91,7 @@ partial class MethodWriter<TContext, TCilGenerator, TJvmClassMethod, TJvmType, T
         }
 
         // that there is none would have been an error
-        var method = found!.Value;
+        var method = found!;
         if (usesHostRights || _context.IsDynamicOnly(method))
             CompileDynamicCall(index, createsObject, usesHostRights);
         else if (createsObject)
@@ -202,7 +202,7 @@ partial class MethodWriter<TContext, TCilGenerator, TJvmClassMethod, TJvmType, T
             : _context.IsAssignableTo(receiverType, _context.TypeOfJavaLangThrowable) ? _context.TypeOfJavaLangThrowable
             : _context.GetDeclaringType(method);
 
-        return _context.IsSameType(declaringType, _context.GetDeclaringType(method)) ? method : _context.GetMethod(declaringType, _context.GetName(method), _context.GetDescriptor(method), inherit: true)!.Value;
+        return _context.IsSameType(declaringType, _context.GetDeclaringType(method)) ? method : _context.GetMethod(declaringType, _context.GetName(method), _context.GetDescriptor(method), inherit: true)!;
     }
 
     #region Method handles

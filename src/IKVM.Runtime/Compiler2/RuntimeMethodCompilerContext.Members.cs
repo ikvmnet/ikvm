@@ -28,6 +28,9 @@ readonly partial struct RuntimeMethodCompilerContext
     #region Fields
 
     /// <inheritdoc />
+    public bool IsNil(RuntimeJvmField field) => field.JavaField == null;
+
+    /// <inheritdoc />
     public string GetName(RuntimeJvmField field) => field.JavaField.Name;
 
     /// <inheritdoc />
@@ -82,10 +85,13 @@ readonly partial struct RuntimeMethodCompilerContext
     #region Methods
 
     /// <inheritdoc />
-    public RuntimeJvmMethod? GetMethod(RuntimeJvmType type, string name, string descriptor, bool inherit) => type.JavaType.GetMethod(name, descriptor, inherit) is { } method ? Link(method) : null;
+    public bool IsNil(RuntimeJvmMethod method) => method.JavaMethod == null;
 
     /// <inheritdoc />
-    public RuntimeJvmType? FindDeclaringType(RuntimeJvmType type, string name, string descriptor) => type.JavaType.GetMethod(name, descriptor, inherit: true) is { } method ? new(method.DeclaringType) : null;
+    public RuntimeJvmMethod GetMethod(RuntimeJvmType type, string name, string descriptor, bool inherit) => Link(type.JavaType.GetMethod(name, descriptor, inherit));
+
+    /// <inheritdoc />
+    public RuntimeJvmType FindDeclaringType(RuntimeJvmType type, string name, string descriptor) => new(type.JavaType.GetMethod(name, descriptor, inherit: true)?.DeclaringType);
 
     /// <inheritdoc />
     public string GetName(RuntimeJvmMethod method) => method.JavaMethod.Name;
@@ -150,11 +156,11 @@ readonly partial struct RuntimeMethodCompilerContext
     /// <summary>
     /// Links a method, so that it can be called.
     /// </summary>
-    /// <param name="method"></param>
+    /// <param name="method">The method, or <c>null</c> if there is none.</param>
     /// <returns></returns>
     static RuntimeJvmMethod Link(RuntimeJavaMethod method)
     {
-        method.Link();
+        method?.Link();
         return new(method);
     }
 
@@ -224,7 +230,7 @@ readonly partial struct RuntimeMethodCompilerContext
     public bool HasReplacedMethods(RuntimeJvmClassMethod caller) => finishContext.GetReplacedMethods(caller.JavaMethod) != null;
 
     /// <inheritdoc />
-    public RuntimeJvmMethod? GetReplacement(RuntimeJvmClassMethod caller, int constantIndex)
+    public RuntimeJvmMethod GetReplacement(RuntimeJvmClassMethod caller, int constantIndex)
     {
         // map.xml has the class that the constant names, even if a superclass declares the method
         var constant = _classFile.GetMethodref(constantIndex);
@@ -232,14 +238,14 @@ readonly partial struct RuntimeMethodCompilerContext
             if (method.Name == constant.Name && method.Signature == constant.Signature && method.DeclaringType == constant.GetClassType())
                 return Link(method);
 
-        return null;
+        return default;
     }
 #else
     /// <inheritdoc />
     public bool HasReplacedMethods(RuntimeJvmClassMethod caller) => false;
 
     /// <inheritdoc />
-    public RuntimeJvmMethod? GetReplacement(RuntimeJvmClassMethod caller, int constantIndex) => null;
+    public RuntimeJvmMethod GetReplacement(RuntimeJvmClassMethod caller, int constantIndex) => default;
 #endif
 
     /// <inheritdoc />
@@ -249,7 +255,7 @@ readonly partial struct RuntimeMethodCompilerContext
     public bool EmitIntrinsic(RuntimeJvmMethod method, CodeEmitter il, RuntimeJvmClassMethod caller, IntrinsicArgument<RuntimeJvmType>[] arguments, bool isExecutedOnce) => method.JavaMethod.EmitIntrinsic(new IntrinsicContext(method.JavaMethod, finishContext, il, caller.JavaMethod, arguments, isExecutedOnce));
 
     /// <inheritdoc />
-    public RuntimeJvmType? GetIntrinsicResultType(RuntimeJvmMethod method, IntrinsicArgument<RuntimeJvmType>[] arguments) => Intrinsics.GetResultType(method.JavaMethod, arguments) is { } type ? new(type) : null;
+    public RuntimeJvmType GetIntrinsicResultType(RuntimeJvmMethod method, IntrinsicArgument<RuntimeJvmType>[] arguments) => new(Intrinsics.GetResultType(method.JavaMethod, arguments));
 
     /// <inheritdoc />
     public RuntimeJvmMethod CreateMethodHandleMethod(int constantIndex, bool isLambdaForm) => new(new RuntimeMethodHandleJavaMethod(finishContext, GetConstantName(constantIndex), GetConstantDescriptor(constantIndex), _classFile.Constants.GetReturnType(constantIndex), _classFile.Constants.GetParameterTypes(constantIndex), isLambdaForm));

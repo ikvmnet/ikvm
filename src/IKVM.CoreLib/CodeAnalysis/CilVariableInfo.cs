@@ -15,7 +15,7 @@
 /// </param>
 /// <typeparam name="TJvmType">The representation of a JVM type.</typeparam>
 readonly record struct CilVariableInfo<TJvmType>(VariableOrigin Origin, VerificationType<TJvmType> Type, int ArgumentIndex, CilVariable VariableToClear)
-    where TJvmType : struct
+    where TJvmType : notnull
 {
 
     /// <summary>

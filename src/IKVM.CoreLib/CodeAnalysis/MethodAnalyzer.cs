@@ -31,11 +31,11 @@ namespace IKVM.CoreLib.CodeAnalysis;
 /// <typeparam name="TJvmField">The representation of a field that the code accesses.</typeparam>
 /// <typeparam name="TJvmMethod">The representation of a method that the code calls.</typeparam>
 sealed partial class MethodAnalyzer<TContext, TJvmClassMethod, TJvmType, TJvmField, TJvmMethod> : IDisposable
-    where TContext : struct, IMethodAnalyzerContext<TJvmClassMethod, TJvmType, TJvmField, TJvmMethod>
-    where TJvmClassMethod : struct
-    where TJvmType : struct
-    where TJvmField : struct
-    where TJvmMethod : struct
+    where TContext : IMethodAnalyzerContext<TJvmClassMethod, TJvmType, TJvmField, TJvmMethod>
+    where TJvmClassMethod : notnull
+    where TJvmType : notnull
+    where TJvmField : notnull
+    where TJvmMethod : notnull
 {
 
     readonly TContext _context;
@@ -49,7 +49,7 @@ sealed partial class MethodAnalyzer<TContext, TJvmClassMethod, TJvmType, TJvmFie
     /// <summary>
     /// The method that is being verified.
     /// </summary>
-    TJvmClassMethod _method;
+    TJvmClassMethod _method = default!;
 
     /// <summary>
     /// The instructions of the method. After the walk, some of them may be replaced.

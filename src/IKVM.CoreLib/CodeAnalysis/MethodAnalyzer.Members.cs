@@ -57,16 +57,16 @@ partial class MethodAnalyzer<TContext, TJvmClassMethod, TJvmType, TJvmField, TJv
         if (isStore && Peek(stackIndex).Type.Kind == JvmTypeKind.UninitializedThis && _context.IsSameType(type, _currentClass) && IsDeclaredByCurrentClass(field))
             return;
 
-        var needsOwnObject = field is { } member && _context.IsProtectedInOtherPackage(member, type);
+        var needsOwnObject = !_context.IsNil(field) && _context.IsProtectedInOtherPackage(field, type);
         CheckOperand(stackIndex, needsOwnObject ? _types.CurrentClass : _types.GetVerificationType(type));
     }
 
     /// <summary>
     /// Gets whether the current class declares a field itself.
     /// </summary>
-    /// <param name="field">The field, or <c>null</c> if there is none.</param>
+    /// <param name="field">The field, or nil if there is none.</param>
     /// <returns></returns>
-    bool IsDeclaredByCurrentClass(TJvmField? field) => field is { } member && _context.IsSameType(_context.GetDeclaringType(member), _currentClass);
+    bool IsDeclaredByCurrentClass(TJvmField? field) => !_context.IsNil(field) && _context.IsSameType(_context.GetDeclaringType(field), _currentClass);
 
     #endregion
 
@@ -177,7 +177,7 @@ partial class MethodAnalyzer<TContext, TJvmClassMethod, TJvmType, TJvmField, TJv
 
         // clone is protected in java.lang.Object, but arrays have a public one (JVMS 4.10.1.8)
         var isCloneOfArray = _context.GetConstantName(constantIndex) == StringConstants.CLONE && _types.IsArray(Peek(stackIndex).Type);
-        var needsOwnObject = !isCloneOfArray && _context.GetMethod(constantIndex) is { } method && _context.IsProtectedInOtherPackage(method, type);
+        var needsOwnObject = !isCloneOfArray && _context.GetMethod(constantIndex) is var method && !_context.IsNil(method) && _context.IsProtectedInOtherPackage(method, type);
         CheckOperand(stackIndex, needsOwnObject ? _types.CurrentClass : _types.GetVerificationType(type));
     }
 
@@ -227,7 +227,8 @@ partial class MethodAnalyzer<TContext, TJvmClassMethod, TJvmType, TJvmField, TJv
     /// <returns></returns>
     TJvmType GetTypeOfFieldValue(int constantIndex)
     {
-        if (_context.GetField(constantIndex) is { } field && _context.GetFieldType(field) is var declaredType && _context.IsUnloadable(declaredType))
+        var field = _context.GetField(constantIndex);
+        if (!_context.IsNil(field) && _context.GetFieldType(field) is var declaredType && _context.IsUnloadable(declaredType))
             return declaredType;
 
         return _context.GetFieldType(constantIndex);
@@ -241,7 +242,8 @@ partial class MethodAnalyzer<TContext, TJvmClassMethod, TJvmType, TJvmField, TJv
     /// <returns></returns>
     TJvmType GetTypeOfReturnValue(int constantIndex)
     {
-        if (_context.GetMethod(constantIndex) is { } method && _context.GetReturnType(method) is var declaredType && _context.IsUnloadable(declaredType))
+        var method = _context.GetMethod(constantIndex);
+        if (!_context.IsNil(method) && _context.GetReturnType(method) is var declaredType && _context.IsUnloadable(declaredType))
             return declaredType;
 
         return _context.GetReturnType(constantIndex);

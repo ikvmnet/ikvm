@@ -121,7 +121,8 @@ partial class MethodWriter<TContext, TCilGenerator, TJvmClassMethod, TJvmType, T
     /// <returns></returns>
     bool CapturesStackTrace(TJvmType type) =>
         _context.IsSubTypeOf(type, _context.TypeOfJavaLangThrowable)
-        && _context.FindDeclaringType(type, "fillInStackTrace", "()Ljava.lang.Throwable;") is { } declaringType
+        && _context.FindDeclaringType(type, "fillInStackTrace", "()Ljava.lang.Throwable;") is var declaringType
+        && !_context.IsNil(declaringType)
         && _context.IsSameType(declaringType, _context.TypeOfJavaLangThrowable);
 
     /// <summary>

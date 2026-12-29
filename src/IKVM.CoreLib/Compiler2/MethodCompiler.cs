@@ -43,12 +43,12 @@ namespace IKVM.CoreLib.Compiler2;
 /// <typeparam name="TLabel">The label of a place in the CIL.</typeparam>
 /// <typeparam name="TLocal">A local variable in the CIL.</typeparam>
 sealed class MethodCompiler<TContext, TCilGenerator, TJvmClassMethod, TJvmType, TJvmField, TJvmMethod, TClrType, TClrField, TClrMethod, TLabel, TLocal> : IDisposable
-    where TContext : struct, IMethodCompilerContext<TCilGenerator, TJvmClassMethod, TJvmType, TJvmField, TJvmMethod, TClrType, TClrField, TClrMethod>
+    where TContext : IMethodCompilerContext<TCilGenerator, TJvmClassMethod, TJvmType, TJvmField, TJvmMethod, TClrType, TClrField, TClrMethod>
     where TCilGenerator : CilGenerator<TClrType, TClrField, TClrMethod, TLabel, TLocal>
-    where TJvmClassMethod : struct
-    where TJvmType : struct
-    where TJvmField : struct
-    where TJvmMethod : struct
+    where TJvmClassMethod : notnull
+    where TJvmType : notnull
+    where TJvmField : notnull
+    where TJvmMethod : notnull
     where TClrType : notnull
     where TClrField : notnull
     where TClrMethod : notnull

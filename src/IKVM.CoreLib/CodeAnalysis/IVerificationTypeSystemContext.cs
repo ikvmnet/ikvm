@@ -1,4 +1,6 @@
-﻿namespace IKVM.CoreLib.CodeAnalysis;
+﻿using System.Diagnostics.CodeAnalysis;
+
+namespace IKVM.CoreLib.CodeAnalysis;
 
 /// <summary>
 /// What <see cref="VerificationTypeSystem{TContext, TJvmType}"/> asks: what a type is, and how it relates to others.
@@ -14,7 +16,7 @@
 /// </remarks>
 /// <typeparam name="TJvmType">The representation of a JVM type.</typeparam>
 interface IVerificationTypeSystemContext<TJvmType>
-    where TJvmType : struct
+    where TJvmType : notnull
 {
 
     #region Well-known types
@@ -77,6 +79,13 @@ interface IVerificationTypeSystemContext<TJvmType>
     #endregion
 
     #region Types
+
+    /// <summary>
+    /// Gets whether there is no type, because the value is the default of <typeparamref name="TJvmType"/>.
+    /// </summary>
+    /// <param name="type"></param>
+    /// <returns></returns>
+    bool IsNil([NotNullWhen(false)] TJvmType? type);
 
     /// <summary>
     /// Gets the kind of a type.
@@ -144,7 +153,7 @@ interface IVerificationTypeSystemContext<TJvmType>
     /// Gets the superclass of a class.
     /// </summary>
     /// <param name="type"></param>
-    /// <returns><c>null</c> if there is none: for java.lang.Object and for an interface.</returns>
+    /// <returns>Nil if there is none: for java.lang.Object and for an interface.</returns>
     TJvmType? GetBaseType(TJvmType type);
 
     /// <summary>

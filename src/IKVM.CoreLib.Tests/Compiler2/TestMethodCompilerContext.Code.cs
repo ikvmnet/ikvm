@@ -19,7 +19,7 @@ namespace IKVM.CoreLib.Tests.Compiler2;
 /// Which types and methods of .NET stand for those of Java, and the code that works with them. What the runtime would write for a type or a member is
 /// as short as possible here, so that the listings show what the compiler does.
 /// </summary>
-readonly partial struct TestMethodCompilerContext
+sealed partial class TestMethodCompilerContext
 {
 
     /// <summary>
@@ -32,28 +32,28 @@ readonly partial struct TestMethodCompilerContext
     #region .NET types of Java types
 
     /// <inheritdoc />
-    public Type GetClrType(TestJvmType type) => s_library.GetClrType(type.JavaType);
+    public Type GetClrType(TestJavaType type) => s_library.GetClrType(type);
 
     /// <inheritdoc />
-    public Type TypeAsSignatureType(TestJvmType type) => type.JavaType.ElementType is { } elementType ? TypeAsArrayType(new(elementType)).MakeArrayType() : GetClrType(type);
+    public Type TypeAsSignatureType(TestJavaType type) => type.ElementType is { } elementType ? TypeAsArrayType(elementType).MakeArrayType() : GetClrType(type);
 
     /// <inheritdoc />
-    public Type TypeAsLocalOrStackType(TestJvmType type) => IsGhost(type) || IsNonPrimitiveValueType(type) ? typeof(object) : TypeAsSignatureType(type);
+    public Type TypeAsLocalOrStackType(TestJavaType type) => IsGhost(type) || IsNonPrimitiveValueType(type) ? typeof(object) : TypeAsSignatureType(type);
 
     /// <inheritdoc />
-    public Type TypeAsArrayType(TestJvmType type) => IsGhost(type) ? typeof(object) : TypeAsSignatureType(type);
+    public Type TypeAsArrayType(TestJavaType type) => IsGhost(type) ? typeof(object) : TypeAsSignatureType(type);
 
     /// <inheritdoc />
-    public Type TypeAsBaseType(TestJvmType type) => GetClrType(type);
+    public Type TypeAsBaseType(TestJavaType type) => GetClrType(type);
 
     /// <inheritdoc />
-    public Type TypeAsExceptionType(TestJvmType type) => GetClrType(type);
+    public Type TypeAsExceptionType(TestJavaType type) => GetClrType(type);
 
     /// <inheritdoc />
-    public FieldInfo GetGhostRefField(TestJvmType type) => typeof(CharSequence).GetField(nameof(CharSequence.__ref))!;
+    public FieldInfo GetGhostRefField(TestJavaType type) => typeof(CharSequence).GetField(nameof(CharSequence.__ref))!;
 
     /// <inheritdoc />
-    public Type GetDelegateType(ReadOnlySpan<TestJvmType> parameterTypes, TestJvmType returnType)
+    public Type GetDelegateType(ReadOnlySpan<TestJavaType> parameterTypes, TestJavaType returnType)
     {
         var clrTypes = TypesAsSignatureTypes(parameterTypes);
         if (clrTypes.Length > MaxDelegateParameterCount)
@@ -70,14 +70,14 @@ readonly partial struct TestMethodCompilerContext
     /// </summary>
     /// <param name="constantIndex"></param>
     /// <returns></returns>
-    TestJvmType[] GetParameterTypes(int constantIndex) => classFile.Constants.GetParameterTypes(constantIndex).Select(i => new TestJvmType(i)).ToArray();
+    TestJavaType[] GetParameterTypes(int constantIndex) => classFile.Constants.GetParameterTypes(constantIndex);
 
     /// <summary>
     /// Gets what <see cref="TypeAsSignatureType"/> gets, for several types.
     /// </summary>
     /// <param name="types"></param>
     /// <returns></returns>
-    Type[] TypesAsSignatureTypes(ReadOnlySpan<TestJvmType> types)
+    Type[] TypesAsSignatureTypes(ReadOnlySpan<TestJavaType> types)
     {
         var clrTypes = new Type[types.Length];
         for (var i = 0; i < clrTypes.Length; i++)
@@ -91,7 +91,7 @@ readonly partial struct TestMethodCompilerContext
     #region Code for Java types
 
     /// <inheritdoc />
-    public void EmitConvStackTypeToSignatureType(TestJvmType type, TestCodeGenerator il)
+    public void EmitConvStackTypeToSignatureType(TestJavaType type, TestCodeGenerator il)
     {
         if (IsGhost(type))
             il.Emit(ILOpCode.Call, typeof(CharSequence).GetMethod(nameof(CharSequence.Cast))!);
@@ -100,9 +100,9 @@ readonly partial struct TestMethodCompilerContext
     }
 
     /// <inheritdoc />
-    public void EmitConvSignatureTypeToStackType(TestJvmType type, TestCodeGenerator il)
+    public void EmitConvSignatureTypeToStackType(TestJavaType type, TestCodeGenerator il)
     {
-        if (type.JavaType == TestTypes.PrimitiveByte)
+        if (type == TestTypes.PrimitiveByte)
             il.Emit(ILOpCode.Conv_i1);
         else if (IsGhost(type))
             il.Emit(ILOpCode.Call, typeof(CharSequence).GetMethod(nameof(CharSequence.GetObject))!);
@@ -111,7 +111,7 @@ readonly partial struct TestMethodCompilerContext
     }
 
     /// <inheritdoc />
-    public void EmitCheckcast(TestJvmType type, TestCodeGenerator il)
+    public void EmitCheckcast(TestJavaType type, TestCodeGenerator il)
     {
         if (IsGhost(type))
         {
@@ -125,33 +125,33 @@ readonly partial struct TestMethodCompilerContext
     }
 
     /// <inheritdoc />
-    public void EmitAssertType(TestJvmType type, TestCodeGenerator il) => il.Emit(ILOpCode.Call, typeof(RuntimeMethods).GetMethod(nameof(RuntimeMethods.AssertType))!.MakeGenericMethod(TypeAsLocalOrStackType(type)));
+    public void EmitAssertType(TestJavaType type, TestCodeGenerator il) => il.Emit(ILOpCode.Call, typeof(RuntimeMethods).GetMethod(nameof(RuntimeMethods.AssertType))!.MakeGenericMethod(TypeAsLocalOrStackType(type)));
 
     /// <inheritdoc />
-    public void EmitInstanceOf(TestJvmType type, TestCodeGenerator il) => il.Emit(ILOpCode.Call, typeof(CharSequence).GetMethod(nameof(CharSequence.IsInstance))!);
+    public void EmitInstanceOf(TestJavaType type, TestCodeGenerator il) => il.Emit(ILOpCode.Call, typeof(CharSequence).GetMethod(nameof(CharSequence.IsInstance))!);
 
     /// <inheritdoc />
-    public void EmitBox(TestJvmType type, TestCodeGenerator il) => il.Emit(ILOpCode.Box, GetClrType(type));
+    public void EmitBox(TestJavaType type, TestCodeGenerator il) => il.Emit(ILOpCode.Box, GetClrType(type));
 
     /// <inheritdoc />
-    public void EmitUnbox(TestJvmType type, TestCodeGenerator il) => il.Emit(ILOpCode.Unbox_any, GetClrType(type));
+    public void EmitUnbox(TestJavaType type, TestCodeGenerator il) => il.Emit(ILOpCode.Unbox_any, GetClrType(type));
 
     /// <inheritdoc />
-    public void EmitClassLiteral(TestJvmType type, TestCodeGenerator il)
+    public void EmitClassLiteral(TestJavaType type, TestCodeGenerator il)
     {
         il.Emit(ILOpCode.Ldtoken, TypeAsSignatureType(type));
         il.Emit(ILOpCode.Call, GetHelperMethod(HelperMethod.GetTypeFromHandle));
     }
 
     /// <inheritdoc />
-    public void EmitDynamicClassLiteral(TestJvmType type, TestCodeGenerator il, bool isLambdaForm)
+    public void EmitDynamicClassLiteral(TestJavaType type, TestCodeGenerator il, bool isLambdaForm)
     {
-        il.EmitLdstr(type.JavaType.Name);
+        il.EmitLdstr(type.Name);
         EmitCall(il, nameof(RuntimeMethods.GetDynamicClass));
     }
 
     /// <inheritdoc />
-    public void EmitRunClassConstructor(TestJvmType type, TestCodeGenerator il)
+    public void EmitRunClassConstructor(TestJavaType type, TestCodeGenerator il)
     {
         if (GetClrType(type).TypeInitializer == null)
             return;
@@ -161,10 +161,10 @@ readonly partial struct TestMethodCompilerContext
     }
 
     /// <inheritdoc />
-    public void EmitThrow(TestJvmType type, TestCodeGenerator il, string? message)
+    public void EmitThrow(TestJavaType type, TestCodeGenerator il, string? message)
     {
         // all errors have the same .NET type here
-        il.EmitLdstr(message == null ? type.JavaType.Name : $"{type.JavaType.Name}: {message}");
+        il.EmitLdstr(message == null ? type.Name : $"{type.Name}: {message}");
         il.Emit(ILOpCode.Newobj, typeof(JavaError).GetConstructor([typeof(string)])!);
         il.Emit(ILOpCode.Throw);
     }
@@ -181,12 +181,12 @@ readonly partial struct TestMethodCompilerContext
     #region Fields
 
     /// <inheritdoc />
-    public FieldAccessKind GetFieldAccessKind(TestJvmField field) => (field.JavaField.AccessFlags & ClassFileAccessFlags.Volatile) == 0 ? FieldAccessKind.Instruction
-        : field.JavaField.FieldType == TestTypes.PrimitiveLong ? FieldAccessKind.Method
+    public FieldAccessKind GetFieldAccessKind(TestJavaField field) => (field.AccessFlags & ClassFileAccessFlags.Volatile) == 0 ? FieldAccessKind.Instruction
+        : field.FieldType == TestTypes.PrimitiveLong ? FieldAccessKind.Method
         : FieldAccessKind.VolatileInstruction;
 
     /// <inheritdoc />
-    public void EmitGet(TestJvmField field, TestCodeGenerator il)
+    public void EmitGet(TestJavaField field, TestCodeGenerator il)
     {
         switch (GetFieldAccessKind(field))
         {
@@ -199,11 +199,11 @@ readonly partial struct TestMethodCompilerContext
                 break;
         }
 
-        il.Emit(IsStatic(field) ? ILOpCode.Ldsfld : ILOpCode.Ldfld, (FieldInfo)s_library.GetClrMember(field.JavaField));
+        il.Emit(IsStatic(field) ? ILOpCode.Ldsfld : ILOpCode.Ldfld, (FieldInfo)s_library.GetClrMember(field));
     }
 
     /// <inheritdoc />
-    public void EmitSet(TestJvmField field, TestCodeGenerator il)
+    public void EmitSet(TestJavaField field, TestCodeGenerator il)
     {
         EmitSetWithoutBarrier(field, il);
         if (GetFieldAccessKind(field) == FieldAccessKind.VolatileInstruction)
@@ -211,7 +211,7 @@ readonly partial struct TestMethodCompilerContext
     }
 
     /// <inheritdoc />
-    public void EmitSetWithoutBarrier(TestJvmField field, TestCodeGenerator il)
+    public void EmitSetWithoutBarrier(TestJavaField field, TestCodeGenerator il)
     {
         switch (GetFieldAccessKind(field))
         {
@@ -223,7 +223,7 @@ readonly partial struct TestMethodCompilerContext
                 break;
         }
 
-        il.Emit(IsStatic(field) ? ILOpCode.Stsfld : ILOpCode.Stfld, (FieldInfo)s_library.GetClrMember(field.JavaField));
+        il.Emit(IsStatic(field) ? ILOpCode.Stsfld : ILOpCode.Stfld, (FieldInfo)s_library.GetClrMember(field));
     }
 
     /// <summary>
@@ -240,13 +240,13 @@ readonly partial struct TestMethodCompilerContext
     /// <remarks>
     /// A method of the class that is being compiled is a stub, which has none.
     /// </remarks>
-    public bool HasCallerID(TestJvmMethod method) => GetClrMethod(method) is { DeclaringType: not TypeBuilder } clrMethod && clrMethod.GetParameters().Any(JavaClassLibrary.IsCallerID);
+    public bool HasCallerID(TestJavaMethod method) => GetClrMethod(method) is { DeclaringType: not TypeBuilder } clrMethod && clrMethod.GetParameters().Any(JavaClassLibrary.IsCallerID);
 
     /// <inheritdoc />
-    public void EmitCall(TestJvmMethod method, TestCodeGenerator il) => il.Emit(ILOpCode.Call, GetClrMethod(method));
+    public void EmitCall(TestJavaMethod method, TestCodeGenerator il) => il.Emit(ILOpCode.Call, GetClrMethod(method));
 
     /// <inheritdoc />
-    public void EmitCallvirt(TestJvmMethod method, TestCodeGenerator il)
+    public void EmitCallvirt(TestJavaMethod method, TestCodeGenerator il)
     {
         // a method of a value type can't be virtual, and some instance methods are static ones in .NET
         var clrMethod = GetClrMethod(method);
@@ -254,10 +254,10 @@ readonly partial struct TestMethodCompilerContext
     }
 
     /// <inheritdoc />
-    public void EmitNewobj(TestJvmMethod constructor, TestCodeGenerator il) => il.Emit(ILOpCode.Newobj, GetClrMethod(constructor));
+    public void EmitNewobj(TestJavaMethod constructor, TestCodeGenerator il) => il.Emit(ILOpCode.Newobj, GetClrMethod(constructor));
 
     /// <inheritdoc />
-    public bool IsIntrinsic(TestJvmMethod method) => GetClrMethod(method).DeclaringType == typeof(Unsafe);
+    public bool IsIntrinsic(TestJavaMethod method) => GetClrMethod(method).DeclaringType == typeof(Unsafe);
 
     /// <summary>
     /// Writes the call of another method if the offset is known.
@@ -268,7 +268,7 @@ readonly partial struct TestMethodCompilerContext
     /// <param name="arguments"></param>
     /// <param name="isExecutedOnce"></param>
     /// <returns></returns>
-    public bool EmitIntrinsic(TestJvmMethod method, TestCodeGenerator il, TestJvmClassMethod caller, IntrinsicArgument<TestJvmType>[] arguments, bool isExecutedOnce)
+    public bool EmitIntrinsic(TestJavaMethod method, TestCodeGenerator il, TestJvmClassMethod caller, IntrinsicArgument<TestJavaType>[] arguments, bool isExecutedOnce)
     {
         if (settings.IntrinsicMistake != null)
             throw settings.IntrinsicMistake;
@@ -276,7 +276,7 @@ readonly partial struct TestMethodCompilerContext
         if (arguments[2].Producer is not { Int64Constant: not null })
             return false;
 
-        EmitCall(il, method.JavaMethod.Name == "getInt" ? isExecutedOnce ? nameof(RuntimeMethods.getIntOnce) : nameof(RuntimeMethods.getIntAtKnownOffset) : nameof(RuntimeMethods.getObjectAtKnownOffset));
+        EmitCall(il, method.Name == "getInt" ? isExecutedOnce ? nameof(RuntimeMethods.getIntOnce) : nameof(RuntimeMethods.getIntAtKnownOffset) : nameof(RuntimeMethods.getObjectAtKnownOffset));
         return true;
     }
 
@@ -286,21 +286,19 @@ readonly partial struct TestMethodCompilerContext
     /// <param name="method"></param>
     /// <param name="arguments"></param>
     /// <returns></returns>
-    public TestJvmType? GetIntrinsicResultType(TestJvmMethod method, IntrinsicArgument<TestJvmType>[] arguments)
+    public TestJavaType? GetIntrinsicResultType(TestJavaMethod method, IntrinsicArgument<TestJavaType>[] arguments)
     {
-        if (method.JavaMethod.Name != "getObject" || arguments[2].Producer is not { Int64Constant: not null })
-            return null;
-
-        return arguments[1].Type is { IsObject: true, Type.JavaType.ElementType: { } componentType } ? new(componentType) : null;
+        var isReplaced = method.Name == "getObject" && arguments[2].Producer is { Int64Constant: not null };
+        return isReplaced && arguments[1].Type.IsObject ? arguments[1].Type.Type.ElementType : null;
     }
 
     /// <inheritdoc />
-    public TestJvmMethod CreateMethodHandleMethod(int constantIndex, bool isLambdaForm)
+    public TestJavaMethod CreateMethodHandleMethod(int constantIndex, bool isLambdaForm)
     {
         var constant = classFile.GetMethodref(constantIndex);
         var parameterTypes = TypesAsSignatureTypes(GetParameterTypes(constantIndex));
         var clrMethod = compilingClass!.DefineMethod(constant.Name, TypeAsSignatureType(GetReturnType(constantIndex)), constant.Name.StartsWith("linkTo") ? parameterTypes : [typeof(Delegate), .. parameterTypes]);
-        return new(s_library.CreateMethod(TestTypes.MethodHandle, constant.Name, constant.Signature, constant.GetArgTypes()!, constant.GetRetType()!, clrMethod));
+        return s_library.CreateMethod(TestTypes.MethodHandle, constant.Name, constant.Signature, constant.GetArgTypes()!, constant.GetRetType()!, clrMethod);
     }
 
     /// <summary>
@@ -308,7 +306,7 @@ readonly partial struct TestMethodCompilerContext
     /// </summary>
     /// <param name="method"></param>
     /// <returns></returns>
-    static MethodBase GetClrMethod(TestJvmMethod method) => (MethodBase)s_library.GetClrMember(method.JavaMethod);
+    static MethodBase GetClrMethod(TestJavaMethod method) => (MethodBase)s_library.GetClrMember(method);
 
     #endregion
 
@@ -391,7 +389,7 @@ readonly partial struct TestMethodCompilerContext
     public FieldInfo DefineDelegateField(Type delegateType) => compilingClass!.DefineField("target", delegateType);
 
     /// <inheritdoc />
-    public MethodBase DefineStub(ReadOnlySpan<TestJvmType> parameterTypes, TestJvmType returnType, bool takesAddress, out TestCodeGenerator il)
+    public MethodBase DefineStub(ReadOnlySpan<TestJavaType> parameterTypes, TestJavaType returnType, bool takesAddress, out TestCodeGenerator il)
     {
         var clrTypes = TypesAsSignatureTypes(parameterTypes);
         if (takesAddress)
@@ -401,7 +399,7 @@ readonly partial struct TestMethodCompilerContext
     }
 
     /// <inheritdoc />
-    public CallSiteDefinition<TestCodeGenerator, FieldInfo, MethodBase> DefineCallSite(Type delegateType, TestJvmType returnType) => compilingClass!.DefineCallSite(delegateType, TypeAsSignatureType(returnType));
+    public CallSiteDefinition<TestCodeGenerator, FieldInfo, MethodBase> DefineCallSite(Type delegateType, TestJavaType returnType) => compilingClass!.DefineCallSite(delegateType, TypeAsSignatureType(returnType));
 
     /// <inheritdoc />
     public void FinishMethod(TestCodeGenerator il) => compilingClass!.FinishMethod(il);

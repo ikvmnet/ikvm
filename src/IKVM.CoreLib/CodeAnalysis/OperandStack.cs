@@ -5,7 +5,7 @@
 /// </summary>
 /// <typeparam name="TJvmType">The representation of a JVM type.</typeparam>
 readonly struct OperandStack<TJvmType>
-    where TJvmType : struct
+    where TJvmType : notnull
 {
 
     readonly OperandStackEntry<TJvmType>[] _entries;

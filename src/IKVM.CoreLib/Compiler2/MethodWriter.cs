@@ -42,12 +42,12 @@ namespace IKVM.CoreLib.Compiler2;
 /// <typeparam name="TLabel">The label of a place in the CIL.</typeparam>
 /// <typeparam name="TLocal">A local variable in the CIL.</typeparam>
 sealed partial class MethodWriter<TContext, TCilGenerator, TJvmClassMethod, TJvmType, TJvmField, TJvmMethod, TClrType, TClrField, TClrMethod, TLabel, TLocal> : IDisposable
-    where TContext : struct, IMethodWriterContext<TCilGenerator, TJvmClassMethod, TJvmType, TJvmField, TJvmMethod, TClrType, TClrField, TClrMethod>
+    where TContext : IMethodWriterContext<TCilGenerator, TJvmClassMethod, TJvmType, TJvmField, TJvmMethod, TClrType, TClrField, TClrMethod>
     where TCilGenerator : CilGenerator<TClrType, TClrField, TClrMethod, TLabel, TLocal>
-    where TJvmClassMethod : struct
-    where TJvmType : struct
-    where TJvmField : struct
-    where TJvmMethod : struct
+    where TJvmClassMethod : notnull
+    where TJvmType : notnull
+    where TJvmField : notnull
+    where TJvmMethod : notnull
     where TClrType : notnull
     where TClrField : notnull
     where TClrMethod : notnull
@@ -62,12 +62,12 @@ sealed partial class MethodWriter<TContext, TCilGenerator, TJvmClassMethod, TJvm
     /// <summary>
     /// The method that is being written.
     /// </summary>
-    TJvmClassMethod _method;
+    TJvmClassMethod _method = default!;
 
     /// <summary>
     /// The type of the result of the method, which can be void.
     /// </summary>
-    TJvmType _returnType;
+    TJvmType _returnType = default!;
 
     /// <summary>
     /// Whether the method is a compiled lambda form, which is a part of a method handle. It has the access rights of its caller, not those of its

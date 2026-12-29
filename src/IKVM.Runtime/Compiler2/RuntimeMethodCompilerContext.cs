@@ -178,7 +178,7 @@ readonly partial struct RuntimeMethodCompilerContext(RuntimeByteCodeJavaType.Fin
     public RuntimeJvmType GetClass(int constantIndex) => new(_classFile.Constants.GetClassType(constantIndex));
 
     /// <inheritdoc />
-    public RuntimeJvmField? GetField(int constantIndex) => _classFile.GetFieldref((ushort)constantIndex).GetField() is { } field ? new(field) : null;
+    public RuntimeJvmField GetField(int constantIndex) => new(_classFile.GetFieldref((ushort)constantIndex).GetField());
 
     /// <inheritdoc />
     public RuntimeJvmType GetFieldType(int constantIndex) => new(_classFile.GetFieldref((ushort)constantIndex).GetFieldType());
@@ -187,10 +187,10 @@ readonly partial struct RuntimeMethodCompilerContext(RuntimeByteCodeJavaType.Fin
     public bool IsDisabledAssertionStatus(int constantIndex) => _classFile.IsDisabledAssertionStatus(_classFile.GetFieldref((ushort)constantIndex));
 
     /// <inheritdoc />
-    public RuntimeJvmMethod? GetMethod(int constantIndex) => _classFile.GetMethodref(constantIndex).GetMethod() is { } method ? new(method) : null;
+    public RuntimeJvmMethod GetMethod(int constantIndex) => new(_classFile.GetMethodref(constantIndex).GetMethod());
 
     /// <inheritdoc />
-    public RuntimeJvmMethod? GetSpecialMethod(int constantIndex) => _classFile.GetMethodref(constantIndex).GetMethodForInvokespecial() is { } method ? new(method) : null;
+    public RuntimeJvmMethod GetSpecialMethod(int constantIndex) => new(_classFile.GetMethodref(constantIndex).GetMethodForInvokespecial());
 
     /// <inheritdoc />
     public int GetParameterCount(int constantIndex) => _classFile.Constants.GetParameterTypes(constantIndex).Length;

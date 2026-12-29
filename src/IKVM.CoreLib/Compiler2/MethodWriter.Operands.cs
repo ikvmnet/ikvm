@@ -58,7 +58,7 @@ partial class MethodWriter<TContext, TCilGenerator, TJvmClassMethod, TJvmType, T
     /// </summary>
     /// <param name="Kind"></param>
     /// <param name="Type">The class that the operand is converted to, if the kind needs one.</param>
-    readonly record struct Conversion(ConversionKind Kind, TJvmType Type = default);
+    readonly record struct Conversion(ConversionKind Kind, TJvmType Type = default!);
 
     /// <summary>
     /// What has to be done with each operand of the current instruction. The one on top of the stack comes first.

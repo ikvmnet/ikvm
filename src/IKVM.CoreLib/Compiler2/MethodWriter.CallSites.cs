@@ -188,31 +188,31 @@ partial class MethodWriter<TContext, TCilGenerator, TJvmClassMethod, TJvmType, T
         var kind = _context.GetMethodHandleKind(methodHandle);
         var reference = _context.GetMethodHandleReference(methodHandle);
         var canBeCalled = CanBeBootstrapMethod(kind, reference);
-        var method = canBeCalled ? _context.GetMethod(reference) : null;
+        var method = canBeCalled ? _context.GetMethod(reference) : default;
 
         // if there is something wrong with the method handle, loading it throws the right error
-        if (method == null || HasUnloadableType(method.Value))
+        if (_context.IsNil(method) || HasUnloadableType(method))
         {
             EmitMethodHandle(il, methodHandle);
             il.Emit(ILOpCode.Pop);
         }
 
         // a method that can't be found now is called through a stub, for which its descriptor is enough
-        if (!canBeCalled || !TryEmitBootstrapArguments(il, constantIndex, argumentCount, method, [.. method == null ? GetParameterTypes(reference) : GetParameterTypes(method.Value)]))
+        if (!canBeCalled || !TryEmitBootstrapArguments(il, constantIndex, argumentCount, method, [.. _context.IsNil(method) ? GetParameterTypes(reference) : GetParameterTypes(method)]))
         {
             EmitThrow(il, "java.lang.invoke.WrongMethodTypeException");
             return false;
         }
 
-        if (method == null)
+        if (_context.IsNil(method))
             il.Emit(ILOpCode.Call, GetMethodStub(reference, kind, usesHostRights: false));
         else if (kind == MethodHandleKind.NewInvokeSpecial)
-            _context.EmitNewobj(method.Value, il);
+            _context.EmitNewobj(method, il);
         else
-            _context.EmitCall(method.Value, il);
+            _context.EmitCall(method, il);
 
         if (kind != MethodHandleKind.NewInvokeSpecial)
-            EmitBootstrapResult(il, method == null ? _context.GetReturnType(reference) : _context.GetReturnType(method.Value));
+            EmitBootstrapResult(il, _context.IsNil(method) ? _context.GetReturnType(reference) : _context.GetReturnType(method));
 
         return true;
     }
@@ -244,8 +244,8 @@ partial class MethodWriter<TContext, TCilGenerator, TJvmClassMethod, TJvmType, T
     /// <returns></returns>
     bool CanBeBootstrapMethod(MethodHandleKind kind, int reference) => kind switch
     {
-        MethodHandleKind.InvokeStatic => _context.GetMethod(reference) is not { } method || _context.IsStatic(method),
-        MethodHandleKind.NewInvokeSpecial => _context.GetMethod(reference) is not { } method || _context.IsConstructor(method),
+        MethodHandleKind.InvokeStatic => _context.GetMethod(reference) is var method && (_context.IsNil(method) || _context.IsStatic(method)),
+        MethodHandleKind.NewInvokeSpecial => _context.GetMethod(reference) is var method && (_context.IsNil(method) || _context.IsConstructor(method)),
         _ => false,
     };
 
@@ -259,7 +259,7 @@ partial class MethodWriter<TContext, TCilGenerator, TJvmClassMethod, TJvmType, T
     /// <param name="il"></param>
     /// <param name="constantIndex">The constant for the call site.</param>
     /// <param name="argumentCount"></param>
-    /// <param name="method">The bootstrap method, or <c>null</c> if it can't be found now.</param>
+    /// <param name="method">The bootstrap method, or nil if it can't be found now.</param>
     /// <param name="parameterTypes"></param>
     /// <returns>Whether the number of arguments fits the method. If it doesn't, nothing is written.</returns>
     bool TryEmitBootstrapArguments(TCilGenerator il, int constantIndex, int argumentCount, TJvmMethod? method, TJvmType[] parameterTypes)
@@ -285,7 +285,7 @@ partial class MethodWriter<TContext, TCilGenerator, TJvmClassMethod, TJvmType, T
     /// Gets whether the last parameter of a bootstrap method is an array with all arguments that have no parameter of their own. Java calls that a
     /// method with a variable number of arguments.
     /// </summary>
-    /// <param name="method">The method, or <c>null</c> if it can't be found now.</param>
+    /// <param name="method">The method, or nil if it can't be found now.</param>
     /// <param name="parameterTypes"></param>
     /// <returns></returns>
     bool HasArgumentArray(TJvmMethod? method, TJvmType[] parameterTypes)
@@ -294,7 +294,7 @@ partial class MethodWriter<TContext, TCilGenerator, TJvmClassMethod, TJvmType, T
             return false;
 
         // of a missing method only the signature is known. No argument is an array itself, so the parameter can't be meant for a single one
-        if (method is { } found && !_context.IsVarArgs(found))
+        if (!_context.IsNil(method) && !_context.IsVarArgs(method))
             return false;
 
         // nothing can be converted to a value type of .NET

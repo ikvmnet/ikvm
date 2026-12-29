@@ -17,8 +17,8 @@ namespace IKVM.CoreLib.CodeAnalysis;
 /// <typeparam name="TContext">What answers the questions about the method and its constants.</typeparam>
 /// <typeparam name="TJvmClassMethod">The representation of a method of the class.</typeparam>
 sealed class BytecodeDecoder<TContext, TJvmClassMethod> : IDisposable
-    where TContext : struct, IBytecodeDecoderContext<TJvmClassMethod>
-    where TJvmClassMethod : struct
+    where TContext : IBytecodeDecoderContext<TJvmClassMethod>
+    where TJvmClassMethod : notnull
 {
 
     /// <summary>
@@ -43,7 +43,7 @@ sealed class BytecodeDecoder<TContext, TJvmClassMethod> : IDisposable
     /// <summary>
     /// The method that is being decoded.
     /// </summary>
-    TJvmClassMethod _method;
+    TJvmClassMethod _method = default!;
 
     /// <summary>
     /// The number of local variables of the method.

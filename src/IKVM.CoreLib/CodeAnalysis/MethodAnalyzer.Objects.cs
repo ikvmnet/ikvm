@@ -112,7 +112,8 @@ partial class MethodAnalyzer<TContext, TJvmClassMethod, TJvmType, TJvmField, TJv
                 if (!_types.IsSameClass(type, _context.GetClass(_code[uninitialized.Instruction].ConstantIndex)))
                     throw CreateException("Call to wrong <init> method");
 
-                if (_context.GetMethod(constantIndex) is { } constructor && _context.IsProtectedInOtherPackage(constructor, type))
+                var constructor = _context.GetMethod(constantIndex);
+                if (!_context.IsNil(constructor) && _context.IsProtectedInOtherPackage(constructor, type))
                     throw CreateException("Bad access to protected <init> method");
 
                 return _types.GetVerificationType(type);
@@ -127,6 +128,6 @@ partial class MethodAnalyzer<TContext, TJvmClassMethod, TJvmType, TJvmField, TJv
     /// </summary>
     /// <param name="type"></param>
     /// <returns></returns>
-    bool IsSuperclass(TJvmType type) => _context.GetBaseType(_currentClass) is { } superclass && _types.IsSameClass(type, superclass);
+    bool IsSuperclass(TJvmType type) => _context.GetBaseType(_currentClass) is var superclass && !_context.IsNil(superclass) && _types.IsSameClass(type, superclass);
 
 }

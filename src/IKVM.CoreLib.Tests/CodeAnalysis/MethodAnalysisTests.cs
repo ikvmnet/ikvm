@@ -7,6 +7,7 @@ using IKVM.ByteCode;
 using IKVM.ByteCode.Encoding;
 using IKVM.CoreLib.CodeAnalysis;
 using IKVM.CoreLib.Tests.Compiler2;
+using IKVM.CoreLib.Tests.Linking;
 
 using Microsoft.VisualStudio.TestTools.UnitTesting;
 
@@ -24,7 +25,7 @@ public class MethodAnalysisTests : VerifierTestBase
     /// </summary>
     /// <param name="analysis"></param>
     /// <returns></returns>
-    static string[] GetStacks(MethodAnalysis<TestJvmType> analysis)
+    static string[] GetStacks(MethodAnalysis<TestJavaType> analysis)
     {
         return Enumerable.Range(0, analysis.Code.Count).Select(getStack).ToArray();
 
@@ -163,7 +164,7 @@ public class MethodAnalysisTests : VerifierTestBase
     [TestMethod]
     public void NumberOfTypesIsLimited()
     {
-        using var mergePoints = new MergePointList<TestJvmType>();
+        using var mergePoints = new MergePointList<TestJavaType>();
         var mergePoint = new MergePoint();
 
         mergePoints.TryAddValues(ref mergePoint, localCount: 1 << 26, stackCount: 1).Should().BeFalse();

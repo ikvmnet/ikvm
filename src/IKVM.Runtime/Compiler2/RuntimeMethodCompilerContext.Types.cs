@@ -80,6 +80,9 @@ readonly partial struct RuntimeMethodCompilerContext
     #region Types
 
     /// <inheritdoc />
+    public bool IsNil(RuntimeJvmType type) => type.JavaType == null;
+
+    /// <inheritdoc />
     public JvmTypeKind GetKind(RuntimeJvmType type) => type.JavaType.Kind;
 
     /// <inheritdoc />
@@ -132,7 +135,7 @@ readonly partial struct RuntimeMethodCompilerContext
     #region Classes
 
     /// <inheritdoc />
-    public RuntimeJvmType? GetBaseType(RuntimeJvmType type) => type.JavaType.BaseTypeWrapper is { } baseType ? new(baseType) : null;
+    public RuntimeJvmType GetBaseType(RuntimeJvmType type) => new(type.JavaType.BaseTypeWrapper);
 
     /// <inheritdoc />
     public bool HasUnloadableBaseType(RuntimeJvmType type) =>

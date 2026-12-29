@@ -45,7 +45,7 @@ readonly struct FakeAnalyzerContext(FakeTables tables, ClassFormatVersion versio
     public FakeType GetParameterType(FakeClassMethod method, int index) => method.ParameterTypes[index];
 
     /// <inheritdoc />
-    public FakeType GetReturnType(FakeClassMethod method) => method.ReturnType;
+    public FakeType GetReturnType(FakeClassMethod method) => IsNil(method.ReturnType) ? tables.Void : method.ReturnType;
 
     /// <inheritdoc />
     public int GetMaxStack(FakeClassMethod method) => method.MaxStack;
@@ -113,6 +113,9 @@ readonly struct FakeAnalyzerContext(FakeTables tables, ClassFormatVersion versio
     #region Types
 
     /// <inheritdoc />
+    public bool IsNil(FakeType type) => type == default;
+
+    /// <inheritdoc />
     public JvmTypeKind GetKind(FakeType type) => tables[type].Kind;
 
     /// <inheritdoc />
@@ -137,13 +140,13 @@ readonly struct FakeAnalyzerContext(FakeTables tables, ClassFormatVersion versio
     public bool IsNonPrimitiveValueType(FakeType type) => false;
 
     /// <inheritdoc />
-    public FakeType? GetBaseType(FakeType type) => tables[type].Superclass;
+    public FakeType GetBaseType(FakeType type) => tables[type].Superclass;
 
     /// <inheritdoc />
     public bool HasUnloadableBaseType(FakeType type) => false;
 
     /// <inheritdoc />
-    public bool IsSubTypeOf(FakeType type, FakeType baseType) => type == baseType || tables[type].Superclass is { } superclass && IsSubTypeOf(superclass, baseType);
+    public bool IsSubTypeOf(FakeType type, FakeType baseType) => type == baseType || tables[type].Superclass is var superclass && !IsNil(superclass) && IsSubTypeOf(superclass, baseType);
 
     /// <inheritdoc />
     public bool ImplementsInterface(FakeType type, FakeType interfaceType) => false;
@@ -158,10 +161,10 @@ readonly struct FakeAnalyzerContext(FakeTables tables, ClassFormatVersion versio
     public bool IsAccessibleFrom(FakeType type, FakeType caller) => !tables[type].IsHidden;
 
     /// <inheritdoc />
-    public FakeType GetPublicBaseType(FakeType type) => tables[type].IsHidden ? GetPublicBaseType(tables[type].Superclass!.Value) : type;
+    public FakeType GetPublicBaseType(FakeType type) => tables[type].IsHidden ? GetPublicBaseType(tables[type].Superclass) : type;
 
     /// <inheritdoc />
-    public FakeType GetComponentType(FakeType arrayType) => tables[arrayType].ComponentType!.Value;
+    public FakeType GetComponentType(FakeType arrayType) => tables[arrayType].ComponentType;
 
     /// <inheritdoc />
     public FakeType MakeArrayType(FakeType componentType) => tables.AddArray(componentType);
@@ -186,7 +189,7 @@ readonly struct FakeAnalyzerContext(FakeTables tables, ClassFormatVersion versio
     public FakeType GetClass(int constantIndex) => tables.GetConstant(constantIndex).Type;
 
     /// <inheritdoc />
-    public FakeField? GetField(int constantIndex) => new(tables.GetConstant(constantIndex).Member);
+    public FakeField GetField(int constantIndex) => new(tables.GetConstant(constantIndex).Member);
 
     /// <inheritdoc />
     public FakeType GetFieldType(int constantIndex) => tables.GetMember(constantIndex).Type;
@@ -195,7 +198,7 @@ readonly struct FakeAnalyzerContext(FakeTables tables, ClassFormatVersion versio
     public bool IsDisabledAssertionStatus(int constantIndex) => constantIndex == tables.AssertionStatusConstant;
 
     /// <inheritdoc />
-    public FakeMethod? GetMethod(int constantIndex) => new(tables.GetConstant(constantIndex).Member);
+    public FakeMethod GetMethod(int constantIndex) => new(tables.GetConstant(constantIndex).Member);
 
     /// <inheritdoc />
     public int GetParameterCount(int constantIndex) => tables.GetMember(constantIndex).ParameterTypes.Length;
@@ -209,6 +212,12 @@ readonly struct FakeAnalyzerContext(FakeTables tables, ClassFormatVersion versio
     #endregion
 
     #region Fields and methods
+
+    /// <inheritdoc />
+    public bool IsNil(FakeField field) => field == default;
+
+    /// <inheritdoc />
+    public bool IsNil(FakeMethod method) => method == default;
 
     /// <inheritdoc />
     public FakeType GetDeclaringType(FakeField field) => tables[field].DeclaringType;

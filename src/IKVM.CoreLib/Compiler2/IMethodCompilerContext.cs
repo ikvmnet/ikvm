@@ -28,10 +28,10 @@ interface IMethodCompilerContext<TCilGenerator, TJvmClassMethod, TJvmType, TJvmF
     IMethodAnalyzerContext<TJvmClassMethod, TJvmType, TJvmField, TJvmMethod>,
     IMethodWriterContext<TCilGenerator, TJvmClassMethod, TJvmType, TJvmField, TJvmMethod, TClrType, TClrField, TClrMethod>
     where TCilGenerator : notnull
-    where TJvmClassMethod : struct
-    where TJvmType : struct
-    where TJvmField : struct
-    where TJvmMethod : struct
+    where TJvmClassMethod : notnull
+    where TJvmType : notnull
+    where TJvmField : notnull
+    where TJvmMethod : notnull
     where TClrType : notnull
     where TClrField : notnull
     where TClrMethod : notnull

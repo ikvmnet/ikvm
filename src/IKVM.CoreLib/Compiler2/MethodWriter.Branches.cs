@@ -326,7 +326,8 @@ partial class MethodWriter<TContext, TCilGenerator, TJvmClassMethod, TJvmType, T
     /// </summary>
     /// <returns></returns>
     bool HasFinalizer() =>
-        _context.FindDeclaringType(_currentClass, StringConstants.FINALIZE, StringConstants.SIG_VOID) is { } declaringType
+        _context.FindDeclaringType(_currentClass, StringConstants.FINALIZE, StringConstants.SIG_VOID) is var declaringType
+        && !_context.IsNil(declaringType)
         && !_context.IsSameType(declaringType, _context.TypeOfJavaLangObject)
         && !_context.IsSameType(declaringType, _context.TypeOfCliSystemObject)
         && !_context.IsSameType(declaringType, _context.TypeOfJavaLangThrowable)

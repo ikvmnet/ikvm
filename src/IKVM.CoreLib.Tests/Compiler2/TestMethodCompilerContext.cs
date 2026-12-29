@@ -16,12 +16,16 @@ using ClassFile = ClassFile<TestJvmTypeSystem, TestJavaType, TestJavaMember, Tes
 /// <summary>
 /// The surroundings of the compiler in a test: answers what it asks about a class file with the classes of a <see cref="JavaClassLibrary"/>.
 /// </summary>
+/// <remarks>
+/// In the runtime, the context and what stands for a type or a member are structs, and so they are in the tests that run a part of the compiler alone. Here all
+/// of them are classes. The compiler doesn't care.
+/// </remarks>
 /// <param name="classFile"></param>
 /// <param name="jvm">The type system that the class file has been linked with.</param>
 /// <param name="settings"></param>
 /// <param name="compilingClass">The class that the methods become a part of, or <c>null</c> if the methods are only verified.</param>
-readonly partial struct TestMethodCompilerContext(ClassFile classFile, TestJvmTypeSystem jvm, TestCompilerSettings settings, TestCompilingClass? compilingClass = null) :
-    IMethodCompilerContext<TestCodeGenerator, TestJvmClassMethod, TestJvmType, TestJvmField, TestJvmMethod, Type, FieldInfo, MethodBase>
+sealed partial class TestMethodCompilerContext(ClassFile classFile, TestJvmTypeSystem jvm, TestCompilerSettings settings, TestCompilingClass? compilingClass = null) :
+    IMethodCompilerContext<TestCodeGenerator, TestJvmClassMethod, TestJavaType, TestJavaField, TestJavaMethod, Type, FieldInfo, MethodBase>
 {
 
     readonly TestJavaType _currentClass = jvm.LoadType(TestTypes.Object, classFile.Name, LoadMode.Link);
@@ -57,10 +61,10 @@ readonly partial struct TestMethodCompilerContext(ClassFile classFile, TestJvmTy
     public ClassFormatVersion Version => classFile.Version;
 
     /// <inheritdoc />
-    public TestJvmType CurrentClass => new(_currentClass);
+    public TestJavaType CurrentClass => _currentClass;
 
     /// <inheritdoc />
-    public TestJvmType HostClass => new(settings.HostClass ?? _currentClass);
+    public TestJavaType HostClass => settings.HostClass ?? _currentClass;
 
     /// <inheritdoc />
     public bool IsInJavaLangInvoke => _currentClass.Package == TestTypes.MethodHandle.Package;
@@ -94,10 +98,10 @@ readonly partial struct TestMethodCompilerContext(ClassFile classFile, TestJvmTy
     public int GetParameterCount(TestJvmClassMethod method) => method.JavaMethod.Parameters.Length;
 
     /// <inheritdoc />
-    public TestJvmType GetParameterType(TestJvmClassMethod method, int index) => new(method.JavaMethod.Parameters[index]);
+    public TestJavaType GetParameterType(TestJvmClassMethod method, int index) => method.JavaMethod.Parameters[index];
 
     /// <inheritdoc />
-    public TestJvmType GetReturnType(TestJvmClassMethod method) => new(method.JavaMethod.ReturnType);
+    public TestJavaType GetReturnType(TestJvmClassMethod method) => method.JavaMethod.ReturnType;
 
     /// <inheritdoc />
     public ReadOnlySpan<byte> GetCode(TestJvmClassMethod method) => method.Method.CodeBytes;
@@ -152,31 +156,31 @@ readonly partial struct TestMethodCompilerContext(ClassFile classFile, TestJvmTy
     public string GetConstantClassName(int constantIndex) => classFile.Constants.GetClassName(constantIndex);
 
     /// <inheritdoc />
-    public TestJvmType GetClass(int constantIndex) => new(classFile.Constants.GetClassType(constantIndex));
+    public TestJavaType GetClass(int constantIndex) => classFile.Constants.GetClassType(constantIndex);
 
     /// <inheritdoc />
-    public TestJvmField? GetField(int constantIndex) => classFile.GetFieldref((ushort)constantIndex).GetField() is { } field ? new(field) : null;
+    public TestJavaField? GetField(int constantIndex) => classFile.GetFieldref((ushort)constantIndex).GetField();
 
     /// <inheritdoc />
-    public TestJvmType GetFieldType(int constantIndex) => new(classFile.GetFieldref((ushort)constantIndex).GetFieldType()!);
+    public TestJavaType GetFieldType(int constantIndex) => classFile.GetFieldref((ushort)constantIndex).GetFieldType()!;
 
     /// <inheritdoc />
     public bool IsDisabledAssertionStatus(int constantIndex) => classFile.IsDisabledAssertionStatus(classFile.GetFieldref((ushort)constantIndex));
 
     /// <inheritdoc />
-    public TestJvmMethod? GetMethod(int constantIndex) => classFile.GetMethodref(constantIndex).GetMethod() is { } method ? new(method) : null;
+    public TestJavaMethod? GetMethod(int constantIndex) => classFile.GetMethodref(constantIndex).GetMethod();
 
     /// <inheritdoc />
-    public TestJvmMethod? GetSpecialMethod(int constantIndex) => classFile.GetMethodref(constantIndex).GetMethodForInvokespecial() is { } method ? new(method) : null;
+    public TestJavaMethod? GetSpecialMethod(int constantIndex) => classFile.GetMethodref(constantIndex).GetMethodForInvokespecial();
 
     /// <inheritdoc />
     public int GetParameterCount(int constantIndex) => classFile.Constants.GetParameterTypes(constantIndex).Length;
 
     /// <inheritdoc />
-    public TestJvmType GetParameterType(int constantIndex, int index) => new(classFile.Constants.GetParameterTypes(constantIndex)[index]);
+    public TestJavaType GetParameterType(int constantIndex, int index) => classFile.Constants.GetParameterTypes(constantIndex)[index];
 
     /// <inheritdoc />
-    public TestJvmType GetReturnType(int constantIndex) => new(classFile.Constants.GetReturnType(constantIndex));
+    public TestJavaType GetReturnType(int constantIndex) => classFile.Constants.GetReturnType(constantIndex);
 
     /// <inheritdoc />
     public MethodHandleKind GetMethodHandleKind(int constantIndex) => classFile.GetConstantPoolConstantMethodHandle((ushort)constantIndex).Kind;
@@ -205,58 +209,58 @@ readonly partial struct TestMethodCompilerContext(ClassFile classFile, TestJvmTy
     #region Well-known types
 
     /// <inheritdoc />
-    public TestJvmType TypeOfJavaLangObject => new(TestTypes.Object);
+    public TestJavaType TypeOfJavaLangObject => TestTypes.Object;
 
     /// <inheritdoc />
-    public TestJvmType TypeOfJavaLangThrowable => new(TestTypes.Throwable);
+    public TestJavaType TypeOfJavaLangThrowable => TestTypes.Throwable;
 
     /// <inheritdoc />
-    public TestJvmType TypeOfJavaLangString => new(TestTypes.String);
+    public TestJavaType TypeOfJavaLangString => TestTypes.String;
 
     /// <inheritdoc />
-    public TestJvmType TypeOfJavaLangClass => new(TestTypes.Class);
+    public TestJavaType TypeOfJavaLangClass => TestTypes.Class;
 
     /// <inheritdoc />
-    public TestJvmType TypeOfJavaLangInvokeMethodHandle => new(TestTypes.MethodHandle);
+    public TestJavaType TypeOfJavaLangInvokeMethodHandle => TestTypes.MethodHandle;
 
     /// <inheritdoc />
-    public TestJvmType TypeOfJavaLangInvokeMethodType => new(TestTypes.MethodType);
+    public TestJavaType TypeOfJavaLangInvokeMethodType => TestTypes.MethodType;
 
     /// <inheritdoc />
-    public TestJvmType TypeOfCliSystemObject => new(TestTypes.Missing);
+    public TestJavaType TypeOfCliSystemObject => TestTypes.Missing;
 
     /// <inheritdoc />
-    public TestJvmType TypeOfCliSystemException => new(TestTypes.Missing);
+    public TestJavaType TypeOfCliSystemException => TestTypes.Missing;
 
     /// <inheritdoc />
-    public TestJvmType TypeOfVoid => new(TestTypes.PrimitiveVoid);
+    public TestJavaType TypeOfVoid => TestTypes.PrimitiveVoid;
 
     /// <inheritdoc />
-    public TestJvmType TypeOfBoolean => new(TestTypes.PrimitiveBoolean);
+    public TestJavaType TypeOfBoolean => TestTypes.PrimitiveBoolean;
 
     /// <inheritdoc />
-    public TestJvmType TypeOfByte => new(TestTypes.PrimitiveByte);
+    public TestJavaType TypeOfByte => TestTypes.PrimitiveByte;
 
     /// <inheritdoc />
-    public TestJvmType TypeOfChar => new(TestTypes.PrimitiveChar);
+    public TestJavaType TypeOfChar => TestTypes.PrimitiveChar;
 
     /// <inheritdoc />
-    public TestJvmType TypeOfShort => new(TestTypes.PrimitiveShort);
+    public TestJavaType TypeOfShort => TestTypes.PrimitiveShort;
 
     /// <inheritdoc />
-    public TestJvmType TypeOfInt => new(TestTypes.PrimitiveInt);
+    public TestJavaType TypeOfInt => TestTypes.PrimitiveInt;
 
     /// <inheritdoc />
-    public TestJvmType TypeOfLong => new(TestTypes.PrimitiveLong);
+    public TestJavaType TypeOfLong => TestTypes.PrimitiveLong;
 
     /// <inheritdoc />
-    public TestJvmType TypeOfFloat => new(TestTypes.PrimitiveFloat);
+    public TestJavaType TypeOfFloat => TestTypes.PrimitiveFloat;
 
     /// <inheritdoc />
-    public TestJvmType TypeOfDouble => new(TestTypes.PrimitiveDouble);
+    public TestJavaType TypeOfDouble => TestTypes.PrimitiveDouble;
 
     /// <inheritdoc />
-    public TestJvmType LoadClass(string name) => new(FindClass(JavaClassLibrary.Instance.Classes, name) ?? FindClass(TestTypes.Classes, name) ?? new(name, TestTypes.Error));
+    public TestJavaType LoadClass(string name) => FindClass(JavaClassLibrary.Instance.Classes, name) ?? FindClass(TestTypes.Classes, name) ?? new(name, TestTypes.Error);
 
     /// <summary>
     /// Finds a class that can be loaded by its name.
@@ -271,135 +275,133 @@ readonly partial struct TestMethodCompilerContext(ClassFile classFile, TestJvmTy
     #region Types
 
     /// <inheritdoc />
-    public JvmTypeKind GetKind(TestJvmType type) => type.JavaType.Kind;
+    public bool IsNil(TestJavaType? type) => type is null;
 
     /// <inheritdoc />
-    public bool IsSameType(TestJvmType first, TestJvmType second) => first.JavaType == second.JavaType;
+    public JvmTypeKind GetKind(TestJavaType type) => type.Kind;
 
     /// <inheritdoc />
-    public string GetName(TestJvmType type) => type.JavaType.Name;
+    public bool IsSameType(TestJavaType first, TestJavaType second) => first == second;
 
     /// <inheritdoc />
-    public string GetDescriptor(TestJvmType type) => type.JavaType.SignatureName;
+    public string GetName(TestJavaType type) => type.Name;
 
     /// <inheritdoc />
-    public bool IsUnloadable(TestJvmType type) => type.JavaType.IsUnloadable;
+    public string GetDescriptor(TestJavaType type) => type.SignatureName;
 
     /// <inheritdoc />
-    public bool IsPrimitive(TestJvmType type) => type.JavaType.IsPrimitive;
+    public bool IsUnloadable(TestJavaType type) => type.IsUnloadable;
 
     /// <inheritdoc />
-    public bool IsInterface(TestJvmType type) => type.JavaType.IsInterface;
+    public bool IsPrimitive(TestJavaType type) => type.IsPrimitive;
 
     /// <inheritdoc />
-    public bool IsInterfaceOrInterfaceArray(TestJvmType type) => type.JavaType.InnermostElementType.IsInterface;
+    public bool IsInterface(TestJavaType type) => type.IsInterface;
 
     /// <inheritdoc />
-    public bool IsAbstract(TestJvmType type) => type.JavaType.IsInterface || (type.JavaType.AccessFlags & ClassFileAccessFlags.Abstract) != 0;
+    public bool IsInterfaceOrInterfaceArray(TestJavaType type) => type.InnermostElementType.IsInterface;
 
     /// <inheritdoc />
-    public bool IsFinal(TestJvmType type) => type.JavaType == TestTypes.String || (type.JavaType.AccessFlags & ClassFileAccessFlags.Final) != 0;
+    public bool IsAbstract(TestJavaType type) => type.IsInterface || (type.AccessFlags & ClassFileAccessFlags.Abstract) != 0;
 
     /// <inheritdoc />
-    public bool IsNonPrimitiveValueType(TestJvmType type) => type.JavaType.IsValueType;
+    public bool IsFinal(TestJavaType type) => type == TestTypes.String || (type.AccessFlags & ClassFileAccessFlags.Final) != 0;
 
     /// <inheritdoc />
-    public bool IsGhost(TestJvmType type) => type.JavaType == TestTypes.CharSequence;
+    public bool IsNonPrimitiveValueType(TestJavaType type) => type.IsValueType;
 
     /// <inheritdoc />
-    public bool IsGhostArray(TestJvmType type) => type.JavaType.ArrayRank > 0 && type.JavaType.InnermostElementType == TestTypes.CharSequence;
+    public bool IsGhost(TestJavaType type) => type == TestTypes.CharSequence;
 
     /// <inheritdoc />
-    public bool IsRemapped(TestJvmType type) => type.JavaType == TestTypes.Object || type.JavaType == TestTypes.String || type.JavaType == TestTypes.Throwable;
+    public bool IsGhostArray(TestJavaType type) => type.ArrayRank > 0 && type.InnermostElementType == TestTypes.CharSequence;
 
     /// <inheritdoc />
-    public bool IsClrType(TestJvmType type) => type.JavaType == TestTypes.String;
+    public bool IsRemapped(TestJavaType type) => type == TestTypes.Object || type == TestTypes.String || type == TestTypes.Throwable;
 
     /// <inheritdoc />
-    public bool IsMapUnsafeException(TestJvmType type) => type.JavaType == TestTypes.Exception || type.JavaType == TestTypes.RuntimeException;
+    public bool IsClrType(TestJavaType type) => type == TestTypes.String;
+
+    /// <inheritdoc />
+    public bool IsMapUnsafeException(TestJavaType type) => type == TestTypes.Exception || type == TestTypes.RuntimeException;
 
     #endregion
 
     #region Classes
 
     /// <inheritdoc />
-    public TestJvmType? GetBaseType(TestJvmType type) => type.JavaType.BaseType is { } baseType ? new(baseType) : null;
+    public TestJavaType? GetBaseType(TestJavaType type) => type.BaseType;
 
     /// <inheritdoc />
-    public bool HasUnloadableBaseType(TestJvmType type) => jvm.IsImporter && jvm.HasUnloadableBaseType(type.JavaType);
+    public bool HasUnloadableBaseType(TestJavaType type) => jvm.IsImporter && jvm.HasUnloadableBaseType(type);
 
     /// <inheritdoc />
-    public bool IsSubTypeOf(TestJvmType type, TestJvmType baseType) => jvm.IsSubTypeOf(type.JavaType, baseType.JavaType);
+    public bool IsSubTypeOf(TestJavaType type, TestJavaType baseType) => jvm.IsSubTypeOf(type, baseType);
 
     /// <inheritdoc />
-    public bool ImplementsInterface(TestJvmType type, TestJvmType interfaceType) => jvm.ImplementsInterface(type.JavaType, interfaceType.JavaType);
+    public bool ImplementsInterface(TestJavaType type, TestJavaType interfaceType) => jvm.ImplementsInterface(type, interfaceType);
 
     /// <inheritdoc />
-    public bool NamesInterface(TestJvmType type, TestJvmType interfaceType) => Array.IndexOf(type.JavaType.Interfaces, interfaceType.JavaType) >= 0;
+    public bool NamesInterface(TestJavaType type, TestJavaType interfaceType) => Array.IndexOf(type.Interfaces, interfaceType) >= 0;
 
     /// <inheritdoc />
-    public bool IsAssignableTo(TestJvmType type, TestJvmType target) => jvm.IsAssignableTo(type.JavaType, target.JavaType);
+    public bool IsAssignableTo(TestJavaType type, TestJavaType target) => jvm.IsAssignableTo(type, target);
 
     /// <inheritdoc />
-    public bool IsAccessibleFrom(TestJvmType type, TestJvmType caller) => IsAccessibleFrom(type.JavaType, caller.JavaType);
+    public bool IsAccessibleFrom(TestJavaType type, TestJavaType caller) => (type.InnermostElementType.AccessFlags & ClassFileAccessFlags.Public) != 0 || type.InnermostElementType.Package == caller.Package;
 
     /// <inheritdoc />
-    public TestJvmType GetPublicBaseType(TestJvmType type)
+    public TestJavaType GetPublicBaseType(TestJavaType type)
     {
-        while ((type.JavaType.AccessFlags & ClassFileAccessFlags.Public) == 0)
-            type = new(type.JavaType.BaseType ?? TestTypes.Object);
+        while ((type.AccessFlags & ClassFileAccessFlags.Public) == 0)
+            type = type.BaseType ?? TestTypes.Object;
 
         return type;
     }
-
-    /// <summary>
-    /// Gets whether the code of a class can use a type.
-    /// </summary>
-    /// <param name="type"></param>
-    /// <param name="caller"></param>
-    /// <returns></returns>
-    static bool IsAccessibleFrom(TestJavaType type, TestJavaType caller) => (type.InnermostElementType.AccessFlags & ClassFileAccessFlags.Public) != 0 || type.InnermostElementType.Package == caller.Package;
 
     #endregion
 
     #region Arrays
 
     /// <inheritdoc />
-    public TestJvmType GetComponentType(TestJvmType arrayType) => new(jvm.GetElementType(arrayType.JavaType));
+    public TestJavaType GetComponentType(TestJavaType arrayType) => jvm.GetElementType(arrayType);
 
     /// <inheritdoc />
-    public TestJvmType MakeArrayType(TestJvmType componentType) => new(componentType.JavaType.MakeArrayType());
+    public TestJavaType MakeArrayType(TestJavaType componentType) => componentType.MakeArrayType();
 
     /// <inheritdoc />
-    public TestJvmType CreateUnloadableType(string name) => new(jvm.CreateUnloadableType(name));
+    public TestJavaType CreateUnloadableType(string name) => jvm.CreateUnloadableType(name);
 
     #endregion
 
     #region Fields
 
     /// <inheritdoc />
-    public string GetName(TestJvmField field) => field.JavaField.Name;
+    public bool IsNil(TestJavaField? field) => field is null;
 
     /// <inheritdoc />
-    public TestJvmType GetDeclaringType(TestJvmField field) => new(field.JavaField.DeclaringType);
+    public string GetName(TestJavaField field) => field.Name;
 
     /// <inheritdoc />
-    public TestJvmType GetFieldType(TestJvmField field) => new(field.JavaField.FieldType);
+    public TestJavaType GetDeclaringType(TestJavaField field) => field.DeclaringType;
 
     /// <inheritdoc />
-    public bool IsStatic(TestJvmField field) => IsStatic(field.JavaField);
+    public TestJavaType GetFieldType(TestJavaField field) => field.FieldType;
 
     /// <inheritdoc />
-    public bool IsProtected(TestJvmField field) => IsProtected(field.JavaField);
+    public bool IsStatic(TestJavaField field) => HasFlag(field, ClassFileAccessFlags.Static);
 
     /// <inheritdoc />
-    public bool IsFinal(TestJvmField field) => (field.JavaField.AccessFlags & ClassFileAccessFlags.Final) != 0;
+    public bool IsProtected(TestJavaField field) => HasFlag(field, ClassFileAccessFlags.Protected);
 
     /// <inheritdoc />
-    public bool IsAccessibleFrom(TestJvmField field, TestJvmType referencedType, TestJvmType caller) => IsAccessibleFrom(field.JavaField, referencedType.JavaType, caller.JavaType);
+    public bool IsFinal(TestJavaField field) => HasFlag(field, ClassFileAccessFlags.Final);
 
     /// <inheritdoc />
-    public bool IsProtectedInOtherPackage(TestJvmField field, TestJvmType referencedType) => IsProtectedInOtherPackage(field.JavaField, referencedType.JavaType);
+    public bool IsAccessibleFrom(TestJavaField field, TestJavaType referencedType, TestJavaType caller) => IsMemberAccessible(field, referencedType, caller);
+
+    /// <inheritdoc />
+    public bool IsProtectedInOtherPackage(TestJavaField field, TestJavaType referencedType) => NeedsOwnObject(field, referencedType);
 
     /// <summary>
     /// Gets whether the current class can only use a member with its own objects.
@@ -407,8 +409,8 @@ readonly partial struct TestMethodCompilerContext(ClassFile classFile, TestJvmTy
     /// <param name="member"></param>
     /// <param name="referencedType"></param>
     /// <returns></returns>
-    bool IsProtectedInOtherPackage(TestJavaMember member, TestJavaType referencedType) =>
-        IsProtected(member) && !IsStatic(member) && member.DeclaringType.Package != _currentClass.Package && !referencedType.IsUnloadable && _currentClass != referencedType && jvm.IsSubTypeOf(_currentClass, referencedType);
+    bool NeedsOwnObject(TestJavaMember member, TestJavaType referencedType) =>
+        HasFlag(member, ClassFileAccessFlags.Protected) && !HasFlag(member, ClassFileAccessFlags.Static) && member.DeclaringType.Package != _currentClass.Package && !referencedType.IsUnloadable && _currentClass != referencedType && jvm.IsSubTypeOf(_currentClass, referencedType);
 
     /// <summary>
     /// Gets whether the code of a class can use a member, whatever object it belongs to (JVMS 5.4.4).
@@ -417,108 +419,101 @@ readonly partial struct TestMethodCompilerContext(ClassFile classFile, TestJvmTy
     /// <param name="referencedType">The class that the constant names.</param>
     /// <param name="caller"></param>
     /// <returns></returns>
-    bool IsAccessibleFrom(TestJavaMember member, TestJavaType referencedType, TestJavaType caller)
+    bool IsMemberAccessible(TestJavaMember member, TestJavaType referencedType, TestJavaType caller)
     {
         if (member.DeclaringType == caller)
             return true;
 
-        if (!IsAccessibleFrom(referencedType, caller) || (member.AccessFlags & ClassFileAccessFlags.Private) != 0)
+        if (!IsAccessibleFrom(referencedType, caller) || HasFlag(member, ClassFileAccessFlags.Private))
             return false;
 
-        if ((member.AccessFlags & ClassFileAccessFlags.Public) != 0 || member.DeclaringType.Package == caller.Package)
+        if (HasFlag(member, ClassFileAccessFlags.Public) || member.DeclaringType.Package == caller.Package)
             return true;
 
         // with a protected member of another package the object has to be one of the caller's own
-        return IsProtected(member) && jvm.IsSubTypeOf(caller, member.DeclaringType) && (IsStatic(member) || referencedType.IsUnloadable || jvm.IsSubTypeOf(referencedType, caller));
+        return HasFlag(member, ClassFileAccessFlags.Protected) && jvm.IsSubTypeOf(caller, member.DeclaringType) && (HasFlag(member, ClassFileAccessFlags.Static) || referencedType.IsUnloadable || jvm.IsSubTypeOf(referencedType, caller));
     }
 
     /// <summary>
-    /// Gets whether a member is static.
+    /// Gets whether a member has an access flag.
     /// </summary>
     /// <param name="member"></param>
+    /// <param name="flag"></param>
     /// <returns></returns>
-    static bool IsStatic(TestJavaMember member) => (member.AccessFlags & ClassFileAccessFlags.Static) != 0;
-
-    /// <summary>
-    /// Gets whether a member is protected.
-    /// </summary>
-    /// <param name="member"></param>
-    /// <returns></returns>
-    static bool IsProtected(TestJavaMember member) => (member.AccessFlags & ClassFileAccessFlags.Protected) != 0;
+    static bool HasFlag(TestJavaMember member, ClassFileAccessFlags flag) => (member.AccessFlags & flag) != 0;
 
     #endregion
 
     #region Methods
 
     /// <inheritdoc />
-    public TestJvmMethod? GetMethod(TestJvmType type, string name, string descriptor, bool inherit) => jvm.GetMethod(type.JavaType, name, descriptor, inherit) is { } method ? new(method) : null;
+    public bool IsNil(TestJavaMethod? method) => method is null;
 
     /// <inheritdoc />
-    public TestJvmType? FindDeclaringType(TestJvmType type, string name, string descriptor) => jvm.GetMethod(type.JavaType, name, descriptor, inherit: true) is { } method ? new(method.DeclaringType) : null;
+    public TestJavaMethod? GetMethod(TestJavaType type, string name, string descriptor, bool inherit) => jvm.GetMethod(type, name, descriptor, inherit);
 
     /// <inheritdoc />
-    public string GetName(TestJvmMethod method) => method.JavaMethod.Name;
+    public TestJavaType? FindDeclaringType(TestJavaType type, string name, string descriptor) => jvm.GetMethod(type, name, descriptor, inherit: true)?.DeclaringType;
 
     /// <inheritdoc />
-    public string GetDescriptor(TestJvmMethod method) => method.JavaMethod.Signature;
+    public string GetName(TestJavaMethod method) => method.Name;
 
     /// <inheritdoc />
-    public TestJvmType GetDeclaringType(TestJvmMethod method) => new(method.JavaMethod.DeclaringType);
+    public string GetDescriptor(TestJavaMethod method) => method.Signature;
 
     /// <inheritdoc />
-    public int GetParameterCount(TestJvmMethod method) => method.JavaMethod.Parameters.Length;
+    public TestJavaType GetDeclaringType(TestJavaMethod method) => method.DeclaringType;
 
     /// <inheritdoc />
-    public TestJvmType GetParameterType(TestJvmMethod method, int index) => new(method.JavaMethod.Parameters[index]);
+    public int GetParameterCount(TestJavaMethod method) => method.Parameters.Length;
 
     /// <inheritdoc />
-    public TestJvmType GetReturnType(TestJvmMethod method) => new(method.JavaMethod.ReturnType);
+    public TestJavaType GetParameterType(TestJavaMethod method, int index) => method.Parameters[index];
 
     /// <inheritdoc />
-    public bool IsStatic(TestJvmMethod method) => IsStatic(method.JavaMethod);
+    public TestJavaType GetReturnType(TestJavaMethod method) => method.ReturnType;
 
     /// <inheritdoc />
-    public bool IsPrivate(TestJvmMethod method) => (method.JavaMethod.AccessFlags & ClassFileAccessFlags.Private) != 0;
+    public bool IsStatic(TestJavaMethod method) => HasFlag(method, ClassFileAccessFlags.Static);
 
     /// <inheritdoc />
-    public bool IsProtected(TestJvmMethod method) => IsProtected(method.JavaMethod);
+    public bool IsPrivate(TestJavaMethod method) => HasFlag(method, ClassFileAccessFlags.Private);
 
     /// <inheritdoc />
-    public bool IsAbstract(TestJvmMethod method) => (method.JavaMethod.AccessFlags & ClassFileAccessFlags.Abstract) != 0;
+    public bool IsProtected(TestJavaMethod method) => HasFlag(method, ClassFileAccessFlags.Protected);
 
     /// <inheritdoc />
-    public bool IsConstructor(TestJvmMethod method) => method.JavaMethod.Name == StringConstants.INIT;
+    public bool IsAbstract(TestJavaMethod method) => HasFlag(method, ClassFileAccessFlags.Abstract);
 
     /// <inheritdoc />
-    public bool IsVarArgs(TestJvmMethod method) => (method.JavaMethod.AccessFlags & ClassFileAccessFlags.VarArgs) != 0;
+    public bool IsConstructor(TestJavaMethod method) => method.Name == StringConstants.INIT;
 
     /// <inheritdoc />
-    public bool IsFinalizeOrClone(TestJvmMethod method) => method.JavaMethod.Name is "finalize" or "clone" && (method.JavaMethod.DeclaringType == TestTypes.Object || method.JavaMethod.DeclaringType == TestTypes.Throwable);
+    public bool IsVarArgs(TestJavaMethod method) => HasFlag(method, ClassFileAccessFlags.VarArgs);
 
     /// <inheritdoc />
-    public bool IsDynamicOnly(TestJvmMethod method) => method.JavaMethod.Name == settings.DynamicOnlyMethod;
+    public bool IsFinalizeOrClone(TestJavaMethod method) => method.Name is "finalize" or "clone" && (method.DeclaringType == TestTypes.Object || method.DeclaringType == TestTypes.Throwable);
 
     /// <inheritdoc />
-    public bool IsAccessibleFrom(TestJvmMethod method, TestJvmType referencedType, TestJvmType caller) => IsAccessibleFrom(method.JavaMethod, referencedType.JavaType, caller.JavaType);
+    public bool IsDynamicOnly(TestJavaMethod method) => method.Name == settings.DynamicOnlyMethod;
 
     /// <inheritdoc />
-    public bool IsProtectedInOtherPackage(TestJvmMethod method, TestJvmType referencedType) => IsProtectedInOtherPackage(method.JavaMethod, referencedType.JavaType);
+    public bool IsAccessibleFrom(TestJavaMethod method, TestJavaType referencedType, TestJavaType caller) => IsMemberAccessible(method, referencedType, caller);
 
     /// <inheritdoc />
-    public string? FindLoaderConstraintViolation(TestJvmMethod method, int constantIndex) => settings.LoaderConstraintViolation;
+    public bool IsProtectedInOtherPackage(TestJavaMethod method, TestJavaType referencedType) => NeedsOwnObject(method, referencedType);
+
+    /// <inheritdoc />
+    public string? FindLoaderConstraintViolation(TestJavaMethod method, int constantIndex) => settings.LoaderConstraintViolation;
 
     /// <inheritdoc />
     public bool HasReplacedMethods(TestJvmClassMethod caller) => settings.ReplacedMethods != null;
 
     /// <inheritdoc />
-    public TestJvmMethod? GetReplacement(TestJvmClassMethod caller, int constantIndex)
+    public TestJavaMethod? GetReplacement(TestJvmClassMethod caller, int constantIndex)
     {
         var constant = classFile.GetMethodref(constantIndex);
-        foreach (var method in settings.ReplacedMethods!)
-            if (method.Name == constant.Name && method.Signature == constant.Signature && method.DeclaringType == constant.GetClassType())
-                return new(method);
-
-        return null;
+        return Array.Find(settings.ReplacedMethods!, method => method.Name == constant.Name && method.Signature == constant.Signature && method.DeclaringType == constant.GetClassType());
     }
 
     #endregion

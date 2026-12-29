@@ -7,6 +7,7 @@ using IKVM.ByteCode;
 using IKVM.CoreLib.CodeAnalysis;
 using IKVM.CoreLib.Tests.Compiler2.JavaClasses;
 using IKVM.CoreLib.Tests.Compiler2;
+using IKVM.CoreLib.Tests.Linking;
 
 using Microsoft.VisualStudio.TestTools.UnitTesting;
 
@@ -41,7 +42,7 @@ public class StackMapTableFormatTests : VerifierTestBase
     /// <param name="descriptor"></param>
     /// <param name="loadedLocal">A local variable that is loaded as an int before the method returns, or <c>null</c> for none.</param>
     /// <returns></returns>
-    MethodAnalysis<TestJvmType> VerifyFrames(byte[] stackMapTable, int maxLocals = 2, int maxStack = TestMethodDefinition.DefaultSize, string descriptor = "(II)V", int? loadedLocal = null) => Verify(descriptor, (code, tables) =>
+    MethodAnalysis<TestJavaType> VerifyFrames(byte[] stackMapTable, int maxLocals = 2, int maxStack = TestMethodDefinition.DefaultSize, string descriptor = "(II)V", int? loadedLocal = null) => Verify(descriptor, (code, tables) =>
     {
         var target = code.DefineLabel();
 

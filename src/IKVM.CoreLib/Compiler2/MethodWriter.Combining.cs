@@ -110,10 +110,12 @@ partial class MethodWriter<TContext, TCilGenerator, TJvmClassMethod, TJvmType, T
     /// <returns></returns>
     bool IsIntrinsicResult(int index, in JvmInstruction call, TJvmType type)
     {
-        if (_context.GetMethod(call.ConstantIndex) is not { } method || !_context.IsIntrinsic(method))
+        var method = _context.GetMethod(call.ConstantIndex);
+        if (_context.IsNil(method) || !_context.IsIntrinsic(method))
             return false;
 
-        return _context.GetIntrinsicResultType(method, GetArguments(index)) is { } resultType && _context.IsAssignableTo(resultType, type);
+        var resultType = _context.GetIntrinsicResultType(method, GetArguments(index));
+        return !_context.IsNil(resultType) && _context.IsAssignableTo(resultType, type);
     }
 
     #region Conditions
@@ -183,10 +185,11 @@ partial class MethodWriter<TContext, TCilGenerator, TJvmClassMethod, TJvmType, T
         if (_context.GetConstantName(constantIndex) != "getClass" || _context.GetConstantDescriptor(constantIndex) != "()Ljava.lang.Class;")
             return false;
 
-        if (_context.GetMethod(constantIndex) is not { } method || !IsDeclaredByObject(method) || FindMethodError(call, method, out _) != null)
+        var method = _context.GetMethod(constantIndex);
+        if (_context.IsNil(method) || !IsDeclaredByObject(method) || FindMethodError(call, method, out _) != null)
             return false;
 
-        return !_hasReplacedMethods || _context.GetReplacement(_method, constantIndex) == null;
+        return !_hasReplacedMethods || _context.IsNil(_context.GetReplacement(_method, constantIndex));
     }
 
     /// <summary>

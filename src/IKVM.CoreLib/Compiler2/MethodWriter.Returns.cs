@@ -243,7 +243,7 @@ partial class MethodWriter<TContext, TCilGenerator, TJvmClassMethod, TJvmType, T
 
         // .NET creates a String by calling a method
         var type = _context.GetClass(_code[index].ConstantIndex);
-        return CreatesObject(index) && _context.GetMethod(_code[index].ConstantIndex) is { } constructor && !IsBoundDynamically(type, constructor) && !_context.IsRemapped(type);
+        return CreatesObject(index) && _context.GetMethod(_code[index].ConstantIndex) is var constructor && !_context.IsNil(constructor) && !IsBoundDynamically(type, constructor) && !_context.IsRemapped(type);
     }
 
     /// <summary>
@@ -257,7 +257,8 @@ partial class MethodWriter<TContext, TCilGenerator, TJvmClassMethod, TJvmType, T
         if (!instruction.StoresField && NeedsConversionFromSignature(_context.GetFieldType(instruction.ConstantIndex)))
             return false;
 
-        return GetDirectField(instruction.ConstantIndex) is not { } field || _context.GetFieldAccessKind(field) == FieldAccessKind.Method;
+        var field = GetDirectField(instruction.ConstantIndex);
+        return _context.IsNil(field) || _context.GetFieldAccessKind(field) == FieldAccessKind.Method;
     }
 
 }

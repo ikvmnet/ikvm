@@ -14,13 +14,17 @@ namespace IKVM.CoreLib.CodeAnalysis;
 /// answers. If a class uses another one that has a context, its own contains that one.
 /// </para>
 /// <para>
-/// Implement it with a struct, and constrain the type parameter to <c>struct</c>: then the calls are bound statically and can be inlined. What
-/// stands for a method, a type or a member is an opaque handle, which only the context looks into.
+/// What stands for a method, a type or a member is an opaque handle: only the context looks into it. So nobody else compares a handle with null either. If
+/// there is nothing behind it, it is nil, which is the default value, and the context says so.
+/// </para>
+/// <para>
+/// The context and the handles can be structs or classes. For structs the JIT compiles code of its own, in which the calls are bound statically and can be
+/// inlined. With classes, each question is a call through the interface.
 /// </para>
 /// </remarks>
 /// <typeparam name="TJvmClassMethod">The representation of a method of the class that is being compiled.</typeparam>
 interface IBytecodeDecoderContext<TJvmClassMethod>
-    where TJvmClassMethod : struct
+    where TJvmClassMethod : notnull
 {
 
     /// <summary>

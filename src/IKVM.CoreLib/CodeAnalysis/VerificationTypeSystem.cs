@@ -19,8 +19,8 @@ namespace IKVM.CoreLib.CodeAnalysis;
 /// <typeparam name="TContext">What answers the questions about types.</typeparam>
 /// <typeparam name="TJvmType">The representation of a JVM type.</typeparam>
 sealed class VerificationTypeSystem<TContext, TJvmType>
-    where TContext : struct, IVerificationTypeSystemContext<TJvmType>
-    where TJvmType : struct
+    where TContext : IVerificationTypeSystemContext<TJvmType>
+    where TJvmType : notnull
 {
 
     readonly TContext _context;
@@ -40,8 +40,8 @@ sealed class VerificationTypeSystem<TContext, TJvmType>
         Float = GetVerificationType(context.TypeOfFloat);
         Long = GetVerificationType(context.TypeOfLong);
         Double = GetVerificationType(context.TypeOfDouble);
-        Null = new(JvmTypeKind.Null, default);
-        UninitializedThis = new(JvmTypeKind.UninitializedThis, default);
+        Null = new(JvmTypeKind.Null, default!);
+        UninitializedThis = new(JvmTypeKind.UninitializedThis, default!);
         Throwable = GetVerificationType(context.TypeOfJavaLangThrowable);
     }
 
@@ -104,14 +104,14 @@ sealed class VerificationTypeSystem<TContext, TJvmType>
     /// </summary>
     /// <param name="index">The index of the instruction.</param>
     /// <returns></returns>
-    public VerificationType<TJvmType> GetUninitialized(int index) => new(JvmTypeKind.Uninitialized, default, index);
+    public VerificationType<TJvmType> GetUninitialized(int index) => new(JvmTypeKind.Uninitialized, default!, index);
 
     /// <summary>
     /// Gets the type of the value that jsr pushes.
     /// </summary>
     /// <param name="returnTarget">The index of the instruction that ret goes on with, or 0 if the subroutine doesn't return.</param>
     /// <returns></returns>
-    public VerificationType<TJvmType> GetReturnAddress(int returnTarget) => new(JvmTypeKind.ReturnAddress, default, returnTarget);
+    public VerificationType<TJvmType> GetReturnAddress(int returnTarget) => new(JvmTypeKind.ReturnAddress, default!, returnTarget);
 
     /// <summary>
     /// Gets the type of the values that the instructions of the JVM push for a kind.
@@ -345,7 +345,8 @@ sealed class VerificationTypeSystem<TContext, TJvmType>
         var common = first;
         while (!_context.IsSubTypeOf(second, common))
         {
-            if (_context.GetBaseType(common) is not { } superclass)
+            var superclass = _context.GetBaseType(common);
+            if (_context.IsNil(superclass))
                 return javaLangObject;
 
             common = superclass;

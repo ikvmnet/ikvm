@@ -22,8 +22,8 @@ namespace IKVM.CoreLib.CodeAnalysis;
 /// <typeparam name="TContext">What answers the questions about types.</typeparam>
 /// <typeparam name="TJvmType">The representation of a JVM type.</typeparam>
 sealed class CilVariables<TContext, TJvmType> : IDisposable
-    where TContext : struct, IVerificationTypeSystemContext<TJvmType>
-    where TJvmType : struct
+    where TContext : IVerificationTypeSystemContext<TJvmType>
+    where TJvmType : notnull
 {
 
     /// <summary>

@@ -1,4 +1,5 @@
 ﻿using System;
+using System.Diagnostics.CodeAnalysis;
 
 using IKVM.ByteCode;
 using IKVM.ByteCode.Decoding;
@@ -17,10 +18,10 @@ namespace IKVM.CoreLib.CodeAnalysis;
 /// <typeparam name="TJvmField">The representation of a field that the code accesses.</typeparam>
 /// <typeparam name="TJvmMethod">The representation of a method that the code calls.</typeparam>
 interface IMethodAnalyzerContext<TJvmClassMethod, TJvmType, TJvmField, TJvmMethod> : IVerificationTypeSystemContext<TJvmType>
-    where TJvmClassMethod : struct
-    where TJvmType : struct
-    where TJvmField : struct
-    where TJvmMethod : struct
+    where TJvmClassMethod : notnull
+    where TJvmType : notnull
+    where TJvmField : notnull
+    where TJvmMethod : notnull
 {
 
     #region Class
@@ -175,10 +176,24 @@ interface IMethodAnalyzerContext<TJvmClassMethod, TJvmType, TJvmField, TJvmMetho
     TJvmType GetClass(int constantIndex);
 
     /// <summary>
+    /// Gets whether there is no field, because the value is the default of <typeparamref name="TJvmField"/>.
+    /// </summary>
+    /// <param name="field"></param>
+    /// <returns></returns>
+    bool IsNil([NotNullWhen(false)] TJvmField? field);
+
+    /// <summary>
+    /// Gets whether there is no method, because the value is the default of <typeparamref name="TJvmMethod"/>.
+    /// </summary>
+    /// <param name="method"></param>
+    /// <returns></returns>
+    bool IsNil([NotNullWhen(false)] TJvmMethod? method);
+
+    /// <summary>
     /// Gets the field that a constant names (JVMS 5.4.3.2).
     /// </summary>
     /// <param name="constantIndex"></param>
-    /// <returns><c>null</c> if there is none, or if its class can't be loaded.</returns>
+    /// <returns>Nil if there is none, or if its class can't be loaded.</returns>
     TJvmField? GetField(int constantIndex);
 
     /// <summary>
@@ -199,7 +214,7 @@ interface IMethodAnalyzerContext<TJvmClassMethod, TJvmType, TJvmField, TJvmMetho
     /// Gets the method that a constant names (JVMS 5.4.3.3 and 5.4.3.4).
     /// </summary>
     /// <param name="constantIndex"></param>
-    /// <returns><c>null</c> if there is none, or if its class can't be loaded.</returns>
+    /// <returns>Nil if there is none, or if its class can't be loaded.</returns>
     TJvmMethod? GetMethod(int constantIndex);
 
     /// <summary>

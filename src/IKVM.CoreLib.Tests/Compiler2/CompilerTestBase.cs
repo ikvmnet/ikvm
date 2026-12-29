@@ -21,7 +21,7 @@ using Label = System.Reflection.Emit.Label;
 
 namespace IKVM.CoreLib.Tests.Compiler2;
 
-using MethodCompiler = MethodCompiler<TestMethodCompilerContext, TestCodeGenerator, TestJvmClassMethod, TestJvmType, TestJvmField, TestJvmMethod, Type, FieldInfo, MethodBase, Label, LocalBuilder>;
+using MethodCompiler = MethodCompiler<TestMethodCompilerContext, TestCodeGenerator, TestJvmClassMethod, TestJavaType, TestJavaField, TestJavaMethod, Type, FieldInfo, MethodBase, Label, LocalBuilder>;
 
 /// <summary>
 /// Compiles methods to real .NET methods. The JIT compiles each of them, so that a test fails if the CIL isn't correct.
@@ -82,11 +82,11 @@ public abstract class CompilerTestBase : BytecodeTestBase
 
         TestCodeGenerator defineMethod(string name, TestJavaMethod member)
         {
-            var parameterTypes = member.Parameters.Select(i => context.TypeAsSignatureType(new(i))).ToList();
-            if (!context.IsStatic(new TestJvmMethod(member)))
-                parameterTypes.Insert(0, context.GetClrType(new(member.DeclaringType)));
+            var parameterTypes = member.Parameters.Select(i => context.TypeAsSignatureType(i)).ToList();
+            if (!context.IsStatic(member))
+                parameterTypes.Insert(0, context.GetClrType(member.DeclaringType));
 
-            return new(type.DefineMethod(name, MethodAttributes.Public | MethodAttributes.Static, context.TypeAsSignatureType(new(member.ReturnType)), parameterTypes.ToArray()).GetILGenerator());
+            return new(type.DefineMethod(name, MethodAttributes.Public | MethodAttributes.Static, context.TypeAsSignatureType(member.ReturnType), parameterTypes.ToArray()).GetILGenerator());
         }
 
         MethodInfo getMethod(string name)

@@ -1,4 +1,5 @@
 ﻿using System;
+using System.Diagnostics.CodeAnalysis;
 
 using IKVM.ByteCode;
 using IKVM.ByteCode.Decoding;
@@ -39,10 +40,10 @@ namespace IKVM.CoreLib.Compiler2;
 /// <typeparam name="TClrMethod">The representation of a .NET method or constructor.</typeparam>
 interface IMethodWriterContext<TCilGenerator, TJvmClassMethod, TJvmType, TJvmField, TJvmMethod, TClrType, TClrField, TClrMethod> : IVerificationTypeSystemContext<TJvmType>
     where TCilGenerator : notnull
-    where TJvmClassMethod : struct
-    where TJvmType : struct
-    where TJvmField : struct
-    where TJvmMethod : struct
+    where TJvmClassMethod : notnull
+    where TJvmType : notnull
+    where TJvmField : notnull
+    where TJvmMethod : notnull
     where TClrType : notnull
     where TClrField : notnull
     where TClrMethod : notnull
@@ -251,7 +252,7 @@ interface IMethodWriterContext<TCilGenerator, TJvmClassMethod, TJvmType, TJvmFie
     /// Gets the field that a constant names (JVMS 5.4.3.2).
     /// </summary>
     /// <param name="constantIndex"></param>
-    /// <returns><c>null</c> if there is none, or if its class can't be loaded.</returns>
+    /// <returns>Nil if there is none, or if its class can't be loaded.</returns>
     TJvmField? GetField(int constantIndex);
 
     /// <summary>
@@ -265,7 +266,7 @@ interface IMethodWriterContext<TCilGenerator, TJvmClassMethod, TJvmType, TJvmFie
     /// Gets the method that a constant names (JVMS 5.4.3.3 and 5.4.3.4).
     /// </summary>
     /// <param name="constantIndex"></param>
-    /// <returns><c>null</c> if there is none, or if its class can't be loaded.</returns>
+    /// <returns>Nil if there is none, or if its class can't be loaded.</returns>
     TJvmMethod? GetMethod(int constantIndex);
 
     /// <summary>
@@ -273,7 +274,7 @@ interface IMethodWriterContext<TCilGenerator, TJvmClassMethod, TJvmType, TJvmFie
     /// direct superclass has (ACC_SUPER in JVMS 4.1).
     /// </summary>
     /// <param name="constantIndex"></param>
-    /// <returns><c>null</c> if there is none, or if its class can't be loaded.</returns>
+    /// <returns>Nil if there is none, or if its class can't be loaded.</returns>
     TJvmMethod? GetSpecialMethod(int constantIndex);
 
     /// <summary>
@@ -454,7 +455,7 @@ interface IMethodWriterContext<TCilGenerator, TJvmClassMethod, TJvmType, TJvmFie
     /// <param name="name"></param>
     /// <param name="descriptor">The descriptor with dots instead of slashes.</param>
     /// <param name="inherit">Whether it can also be one of a superclass.</param>
-    /// <returns><c>null</c> if there is none.</returns>
+    /// <returns>Nil if there is none.</returns>
     TJvmMethod? GetMethod(TJvmType type, string name, string descriptor, bool inherit);
 
     /// <summary>
@@ -467,7 +468,7 @@ interface IMethodWriterContext<TCilGenerator, TJvmClassMethod, TJvmType, TJvmFie
     /// <param name="type"></param>
     /// <param name="name"></param>
     /// <param name="descriptor">The descriptor with dots instead of slashes.</param>
-    /// <returns><c>null</c> if there is no such method.</returns>
+    /// <returns>Nil if there is no such method.</returns>
     TJvmType? FindDeclaringType(TJvmType type, string name, string descriptor);
 
     #endregion
@@ -627,6 +628,13 @@ interface IMethodWriterContext<TCilGenerator, TJvmClassMethod, TJvmType, TJvmFie
     #region Fields
 
     /// <summary>
+    /// Gets whether there is no field, because the value is the default of <typeparamref name="TJvmField"/>.
+    /// </summary>
+    /// <param name="field"></param>
+    /// <returns></returns>
+    bool IsNil([NotNullWhen(false)] TJvmField? field);
+
+    /// <summary>
     /// Gets the name of a field.
     /// </summary>
     /// <param name="field"></param>
@@ -717,6 +725,13 @@ interface IMethodWriterContext<TCilGenerator, TJvmClassMethod, TJvmType, TJvmFie
     #endregion
 
     #region Methods
+
+    /// <summary>
+    /// Gets whether there is no method, because the value is the default of <typeparamref name="TJvmMethod"/>.
+    /// </summary>
+    /// <param name="method"></param>
+    /// <returns></returns>
+    bool IsNil([NotNullWhen(false)] TJvmMethod? method);
 
     /// <summary>
     /// Gets the name of a method.
@@ -889,7 +904,7 @@ interface IMethodWriterContext<TCilGenerator, TJvmClassMethod, TJvmType, TJvmFie
     /// </summary>
     /// <param name="caller">The method with the call.</param>
     /// <param name="constantIndex"></param>
-    /// <returns><c>null</c> if there is none.</returns>
+    /// <returns>Nil if there is none.</returns>
     TJvmMethod? GetReplacement(TJvmClassMethod caller, int constantIndex);
 
     /// <summary>
@@ -921,7 +936,7 @@ interface IMethodWriterContext<TCilGenerator, TJvmClassMethod, TJvmType, TJvmFie
     /// </summary>
     /// <param name="method"></param>
     /// <param name="arguments"></param>
-    /// <returns><c>null</c> if nothing more is known than what the descriptor of the method says.</returns>
+    /// <returns>Nil if nothing more is known than what the descriptor of the method says.</returns>
     TJvmType? GetIntrinsicResultType(TJvmMethod method, IntrinsicArgument<TJvmType>[] arguments);
 
     /// <summary>

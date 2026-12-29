@@ -11,8 +11,15 @@ namespace IKVM.CoreLib.Tests.CodeAnalysis;
 sealed class FakeTables
 {
 
-    readonly List<FakeTypeRow> _types = [];
-    readonly List<FakeMemberRow> _members = [];
+    /// <summary>
+    /// The types by their number. The first row is empty: the number 0 stands for no type.
+    /// </summary>
+    readonly List<FakeTypeRow> _types = [default];
+
+    /// <summary>
+    /// The fields and methods by their number. The first row is empty: the number 0 stands for none.
+    /// </summary>
+    readonly List<FakeMemberRow> _members = [default];
 
     /// <summary>
     /// The constants by their index. No constant has the index 0 (JVMS 4.1).
@@ -41,7 +48,7 @@ sealed class FakeTables
     #region Types
 
     /// <summary>
-    /// Gets the type void. It has the first row, so it is also the default.
+    /// Gets the type void.
     /// </summary>
     public FakeType Void { get; }
 
@@ -111,17 +118,17 @@ sealed class FakeTables
     /// Adds a class.
     /// </summary>
     /// <param name="name"></param>
-    /// <param name="superclass">The superclass, or <c>null</c> for java.lang.Object.</param>
+    /// <param name="superclass">The superclass. Without one it is java.lang.Object.</param>
     /// <returns></returns>
-    public FakeType AddClass(string name, FakeType? superclass = null) => AddType(new(name, JvmTypeKind.Object, superclass ?? Object));
+    public FakeType AddClass(string name, FakeType superclass = default) => AddType(new(name, JvmTypeKind.Object, superclass == default ? Object : superclass));
 
     /// <summary>
     /// Adds a class that the current one can't use, because it is in another package.
     /// </summary>
     /// <param name="name"></param>
-    /// <param name="superclass">The superclass, or <c>null</c> for java.lang.Object.</param>
+    /// <param name="superclass">The superclass. Without one it is java.lang.Object.</param>
     /// <returns></returns>
-    public FakeType AddHiddenClass(string name, FakeType? superclass = null) => AddType(new(name, JvmTypeKind.Object, superclass ?? Object, IsHidden: true));
+    public FakeType AddHiddenClass(string name, FakeType superclass = default) => AddType(new(name, JvmTypeKind.Object, superclass == default ? Object : superclass, IsHidden: true));
 
     /// <summary>
     /// Adds a class that can't be loaded.
@@ -142,7 +149,7 @@ sealed class FakeTables
     /// </summary>
     /// <param name="type"></param>
     /// <returns></returns>
-    public string GetDescriptor(FakeType type) => this[type].ComponentType != null ? this[type].Name : $"L{this[type].Name};";
+    public string GetDescriptor(FakeType type) => this[type].ComponentType != default ? this[type].Name : $"L{this[type].Name};";
 
     /// <summary>
     /// Adds a row to the table of types.
