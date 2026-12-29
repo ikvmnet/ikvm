@@ -23,19 +23,19 @@
 */
 using System;
 
-using IKVM.CoreLib.Symbols;
-using IKVM.CoreLib.Symbols.IkvmReflection;
 
+using IKVM.Runtime;
+
+using Assembly = IKVM.Reflection.Assembly;
 using Type = IKVM.Reflection.Type;
 
 namespace IKVM.Tools.Importer
 {
 
-    class ManagedResolver : ISymbolResolver
+    class ManagedResolver : IManagedTypeResolver
     {
 
         readonly StaticCompiler compiler;
-        readonly IkvmReflectionSymbolContext context = new();
 
         /// <summary>
         /// Initializes a new instance.
@@ -46,28 +46,28 @@ namespace IKVM.Tools.Importer
             this.compiler = compiler ?? throw new ArgumentNullException(nameof(compiler));
         }
 
-        public IAssemblySymbol ResolveBaseAssembly()
+        public Assembly ResolveBaseAssembly()
         {
-            return compiler.baseAssembly != null ? context.GetOrCreateAssemblySymbol(compiler.baseAssembly) : null;
+            return compiler.baseAssembly;
         }
 
-        public IAssemblySymbol ResolveAssembly(string assemblyName)
+        public Assembly ResolveAssembly(string assemblyName)
         {
-            return compiler.Universe.Load(assemblyName) is { } a ? context.GetOrCreateAssemblySymbol(a) : null;
+            return compiler.Universe.Load(assemblyName);
         }
 
-        public ITypeSymbol ResolveCoreType(string typeName)
+        public Type ResolveCoreType(string typeName)
         {
             foreach (var assembly in compiler.Universe.GetAssemblies())
                 if (assembly.GetType(typeName) is Type t)
-                    return context.GetOrCreateTypeSymbol(t);
+                    return t;
 
             return null;
         }
 
-        public ITypeSymbol ResolveRuntimeType(string typeName)
+        public Type ResolveRuntimeType(string typeName)
         {
-            return compiler.GetRuntimeType(typeName) is { } t ? context.GetOrCreateTypeSymbol(t) : null;
+            return compiler.GetRuntimeType(typeName);
         }
 
     }

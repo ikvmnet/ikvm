@@ -1117,7 +1117,7 @@ namespace IKVM.Runtime
                 }
                 if (fld.IsTransient)
                 {
-                    var transientAttrib = new CustomAttributeBuilder(wrapper.Context.Resolver.ResolveCoreType(typeof(NonSerializedAttribute).FullName).GetConstructor([]).AsReflection(), Array.Empty<object>());
+                    var transientAttrib = new CustomAttributeBuilder(wrapper.Context.Resolver.ResolveCoreType(typeof(NonSerializedAttribute).FullName).GetConstructor([]), Array.Empty<object>());
                     field.SetCustomAttribute(transientAttrib);
                 }
 #if IMPORTER
@@ -1275,7 +1275,7 @@ namespace IKVM.Runtime
 
                     if (annotationBuilder != null)
                     {
-                        var cab = new CustomAttributeBuilder(wrapper.Context.Resolver.ResolveRuntimeType(typeof(AnnotationAttributeAttribute).FullName).AsReflection().GetConstructor(new Type[] { wrapper.Context.Types.String }), new object[] { UnicodeUtil.EscapeInvalidSurrogates(annotationBuilder.AttributeTypeName) });
+                        var cab = new CustomAttributeBuilder(wrapper.Context.Resolver.ResolveRuntimeType(typeof(AnnotationAttributeAttribute).FullName).GetConstructor(new Type[] { wrapper.Context.Types.String }), new object[] { UnicodeUtil.EscapeInvalidSurrogates(annotationBuilder.AttributeTypeName) });
                         typeBuilder.SetCustomAttribute(cab);
                     }
 
@@ -1518,7 +1518,7 @@ namespace IKVM.Runtime
                                                 }
                                             }
 
-                                            attributeUsageAttribute = new CustomAttributeBuilder(context.Resolver.ResolveCoreType(typeof(AttributeUsageAttribute).FullName).GetConstructor([context.Resolver.ResolveCoreType(typeof(AttributeTargets).FullName)]).AsReflection(), [targets]);
+                                            attributeUsageAttribute = new CustomAttributeBuilder(context.Resolver.ResolveCoreType(typeof(AttributeUsageAttribute).FullName).GetConstructor([context.Resolver.ResolveCoreType(typeof(AttributeTargets).FullName)]), [targets]);
                                         }
                                     }
                                 }
@@ -1540,7 +1540,7 @@ namespace IKVM.Runtime
                             attributeTypeBuilder.SetCustomAttribute(attributeUsageAttribute);
                     }
 
-                    defineConstructor = ReflectUtil.DefineConstructor(attributeTypeBuilder, MethodAttributes.Public, new Type[] { context.Resolver.ResolveCoreType(typeof(object).FullName).MakeArrayType().AsReflection() });
+                    defineConstructor = ReflectUtil.DefineConstructor(attributeTypeBuilder, MethodAttributes.Public, new Type[] { context.Resolver.ResolveCoreType(typeof(object).FullName).MakeArrayType() });
                     context.AttributeHelper.SetEditorBrowsableNever(defineConstructor);
                 }
 
@@ -1818,7 +1818,7 @@ namespace IKVM.Runtime
 
                                     // TODO implement the getter method
                                     ilgen = context.CodeEmitterFactory.Create(getter);
-                                    ilgen.ThrowException(context.Resolver.ResolveCoreType(typeof(NotImplementedException).FullName).AsReflection());
+                                    ilgen.ThrowException(context.Resolver.ResolveCoreType(typeof(NotImplementedException).FullName));
                                     ilgen.DoEmit();
                                 }
                             }
@@ -1834,7 +1834,7 @@ namespace IKVM.Runtime
 
                     ConstructorInfo ctor = defineConstructor != null
                         ? defineConstructor.__AsConstructorInfo()
-                        : context.Resolver.ResolveRuntimeType("IKVM.Attributes.DynamicAnnotationAttribute").AsReflection().GetConstructor([context.Types.Object.MakeArrayType()]);
+                        : context.Resolver.ResolveRuntimeType("IKVM.Attributes.DynamicAnnotationAttribute").GetConstructor([context.Types.Object.MakeArrayType()]);
 
                     return new CustomAttributeBuilder(ctor, [AnnotationDefaultAttribute.Escape(QualifyClassNames(loader, annotation))]);
                 }
@@ -2835,7 +2835,7 @@ namespace IKVM.Runtime
 #if IMPORTER
                     if (classFile.Methods[index].AnnotationDefault != null)
                     {
-                        var cab = new CustomAttributeBuilder(wrapper.Context.Resolver.ResolveRuntimeType("IKVM.Attributes.AnnotationDefaultAttribute").AsReflection().GetConstructor([wrapper.Context.Types.Object]), [AnnotationDefaultAttribute.Escape(classFile.Methods[index].AnnotationDefault)]);
+                        var cab = new CustomAttributeBuilder(wrapper.Context.Resolver.ResolveRuntimeType("IKVM.Attributes.AnnotationDefaultAttribute").GetConstructor([wrapper.Context.Types.Object]), [AnnotationDefaultAttribute.Escape(classFile.Methods[index].AnnotationDefault)]);
                         mb.SetCustomAttribute(cab);
                     }
 #endif

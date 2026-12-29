@@ -948,7 +948,7 @@ namespace IKVM.Runtime
             RuntimeJavaType tw = null;
             foreach (var type in modopt)
             {
-                if (type == context.Resolver.ResolveRuntimeType(typeof(IKVM.Attributes.AccessStub).FullName).AsReflection())
+                if (type == context.Resolver.ResolveRuntimeType(typeof(IKVM.Attributes.AccessStub).FullName))
                 {
                     // ignore
                 }
@@ -1188,7 +1188,7 @@ namespace IKVM.Runtime
             internal CompiledAnnotation(RuntimeContext context, Type type)
             {
                 this.context = context ?? throw new ArgumentNullException(nameof(context));
-                constructor = type.GetConstructor(new Type[] { context.Resolver.ResolveCoreType(typeof(object).FullName).MakeArrayType().AsReflection() });
+                constructor = type.GetConstructor(new Type[] { context.Resolver.ResolveCoreType(typeof(object).FullName).MakeArrayType() });
             }
 
             private CustomAttributeBuilder MakeCustomAttributeBuilder(RuntimeClassLoader loader, object annotation)

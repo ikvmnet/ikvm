@@ -109,9 +109,9 @@ namespace IKVM.Runtime
                     return FromAssembly(mainAssembly);
             }
 
-            var baseAssembly = context.Resolver.ResolveBaseAssembly().AsReflection();
+            var baseAssembly = context.Resolver.ResolveBaseAssembly();
 #if IMPORTER
-            if (baseAssembly != null && assembly.IsDefined(context.Resolver.ResolveRuntimeType("IKVM.Attributes.RemappedClassAttribute").AsReflection(), false))
+            if (baseAssembly != null && assembly.IsDefined(context.Resolver.ResolveRuntimeType("IKVM.Attributes.RemappedClassAttribute"), false))
                 context.ClassLoaderFactory.LoadRemappedTypes();
 #endif
 

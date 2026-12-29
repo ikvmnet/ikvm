@@ -1,20 +1,18 @@
 ﻿using System;
 
-using IKVM.CoreLib.Symbols;
-using IKVM.CoreLib.Symbols.IkvmReflection;
 using IKVM.Reflection;
+using IKVM.Runtime;
 
 using Type = IKVM.Reflection.Type;
 
 namespace IKVM.Tools.Exporter
 {
 
-	class ManagedTypeResolver : ISymbolResolver
+	class ManagedTypeResolver : IManagedTypeResolver
 	{
 
 		readonly StaticCompiler compiler;
 		readonly Assembly baseAssembly;
-		readonly IkvmReflectionSymbolContext context = new();
 
 		/// <summary>
 		/// Initializes a new instance.
@@ -31,9 +29,9 @@ namespace IKVM.Tools.Exporter
 		/// Attempts to resolve the base Java assembly.
 		/// </summary>
 		/// <returns></returns>
-		public IAssemblySymbol ResolveBaseAssembly()
+		public Assembly ResolveBaseAssembly()
 		{
-			return baseAssembly != null ? context.GetOrCreateAssemblySymbol(baseAssembly) : null;
+			return baseAssembly;
 		}
 
 		/// <summary>
@@ -41,9 +39,9 @@ namespace IKVM.Tools.Exporter
 		/// </summary>
 		/// <param name="assemblyName"></param>
 		/// <returns></returns>
-		public IAssemblySymbol ResolveAssembly(string assemblyName)
+		public Assembly ResolveAssembly(string assemblyName)
 		{
-			return compiler.Load(assemblyName) is { } a ? context.GetOrCreateAssemblySymbol(a) : null;
+			return compiler.Load(assemblyName);
 		}
 
 		/// <summary>
@@ -51,11 +49,11 @@ namespace IKVM.Tools.Exporter
 		/// </summary>
 		/// <param name="typeName"></param>
 		/// <returns></returns>
-		public ITypeSymbol ResolveCoreType(string typeName)
+		public Type ResolveCoreType(string typeName)
 		{
 			foreach (var assembly in compiler.Universe.GetAssemblies())
 				if (assembly.GetType(typeName) is Type t)
-					return context.GetOrCreateTypeSymbol(t);
+					return t;
 
 			return null;
 		}
@@ -65,9 +63,9 @@ namespace IKVM.Tools.Exporter
 		/// </summary>
 		/// <param name="typeName"></param>
 		/// <returns></returns>
-		public ITypeSymbol ResolveRuntimeType(string typeName)
+		public Type ResolveRuntimeType(string typeName)
 		{
-			return compiler.GetRuntimeType(typeName) is { } t ? context.GetOrCreateTypeSymbol(t) : null;
+			return compiler.GetRuntimeType(typeName);
 		}
 
 	}
