@@ -52,6 +52,8 @@ sealed class MethodCompiler<TContext, TCilGenerator, TJvmClassMethod, TJvmType, 
     where TClrType : notnull
     where TClrField : notnull
     where TClrMethod : notnull
+    where TLabel : notnull
+    where TLocal : notnull
 {
 
     readonly TContext _context;

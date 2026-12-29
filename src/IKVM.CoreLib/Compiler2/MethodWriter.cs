@@ -51,6 +51,8 @@ sealed partial class MethodWriter<TContext, TCilGenerator, TJvmClassMethod, TJvm
     where TClrType : notnull
     where TClrField : notnull
     where TClrMethod : notnull
+    where TLabel : notnull
+    where TLocal : notnull
 {
 
     readonly TContext _context;

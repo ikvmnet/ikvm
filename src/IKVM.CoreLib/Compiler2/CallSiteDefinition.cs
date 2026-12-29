@@ -13,7 +13,10 @@
 /// </param>
 /// <param name="StubGenerator">What the code of the stub is written to.</param>
 /// <param name="InitializerGenerator">What the code of the static initializer is written to, which creates the call site.</param>
-/// <typeparam name="TCilGenerator"></typeparam>
+/// <typeparam name="TCilGenerator">What the CIL is written to.</typeparam>
 /// <typeparam name="TClrField">The representation of a .NET field.</typeparam>
 /// <typeparam name="TClrMethod">The representation of a .NET method or constructor.</typeparam>
-readonly record struct CallSiteDefinition<TCilGenerator, TClrField, TClrMethod>(TClrField Field, TClrMethod GetTargetMethod, TClrMethod CreateMethod, TClrMethod Stub, int StubParameterCount, TCilGenerator StubGenerator, TCilGenerator InitializerGenerator);
+readonly record struct CallSiteDefinition<TCilGenerator, TClrField, TClrMethod>(TClrField Field, TClrMethod GetTargetMethod, TClrMethod CreateMethod, TClrMethod Stub, int StubParameterCount, TCilGenerator StubGenerator, TCilGenerator InitializerGenerator)
+    where TCilGenerator : notnull
+    where TClrField : notnull
+    where TClrMethod : notnull;

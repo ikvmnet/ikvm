@@ -21,6 +21,11 @@ namespace IKVM.CoreLib.Cil;
 /// <typeparam name="TLabel">The label of a place in the code that a branch leads to.</typeparam>
 /// <typeparam name="TLocal">A local variable of the method.</typeparam>
 abstract class CilGenerator<TClrType, TClrField, TClrMethod, TLabel, TLocal>
+    where TClrType : notnull
+    where TClrField : notnull
+    where TClrMethod : notnull
+    where TLabel : notnull
+    where TLocal : notnull
 {
 
     #region Labels and local variables
