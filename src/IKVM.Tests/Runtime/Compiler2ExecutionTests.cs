@@ -106,6 +106,60 @@ public class Compiler2ExecutionTests : CompilerExecutionTests
         type.Invoking(t => t.GetMethod(method, BindingFlags.Public | BindingFlags.Static).Invoke(null, null)).Should().NotThrow();
     }
 
+    const string ConditionsWithoutEffect = """
+        public class ConditionsWithoutEffect {
+
+            static void work(int x) {
+                if (x == 1) throw new IllegalStateException();
+                if (x == 2) throw new RuntimeException();
+            }
+
+            public static int twoCatchBlocks(int x) {
+                int n = 0;
+                if (x > 0) n++;
+                try { work(x); } catch (IllegalStateException e) { return 1; } catch (RuntimeException e) { return 2; }
+                return 3;
+            }
+
+            public static int catchAndFinally(int x) {
+                int n = 0, result = 3;
+                if (x > 0 && x < 9) n++;
+                try { work(x); } catch (RuntimeException e) { result = 1; } finally { result += 10; }
+                return result;
+            }
+
+            public static int inLoop(int x) {
+                int n = 0, result = 0;
+                do {
+                    if (x > 0) { if (x > 1) n++; } else n--;
+                    try { work(x); result++; } catch (IllegalStateException e) { result += 10; } catch (RuntimeException e) { result += 100; }
+                } while (--x >= 0);
+                return result;
+            }
+
+        }
+        """;
+
+    /// <summary>
+    /// Nobody needs the variable that is incremented, so nothing is written for that, and the condition before it leads to the next instruction. Two try
+    /// blocks begin there.
+    /// </summary>
+    [TestMethod]
+    [DataRow("twoCatchBlocks", 0, 3)]
+    [DataRow("twoCatchBlocks", 1, 1)]
+    [DataRow("twoCatchBlocks", 2, 2)]
+    [DataRow("catchAndFinally", 0, 13)]
+    [DataRow("catchAndFinally", 1, 11)]
+    [DataRow("inLoop", 0, 1)]
+    [DataRow("inLoop", 2, 111)]
+    public void ConditionWithoutEffectBeforeTryBlocks(string method, int argument, int expected)
+    {
+        var javac = new InMemoryCompiler([new InMemoryCodeUnit(nameof(ConditionsWithoutEffect), ConditionsWithoutEffect)]);
+        javac.Compile();
+        var type = LoadedClass.Load(nameof(ConditionsWithoutEffect), javac.GetClassBytes(nameof(ConditionsWithoutEffect))).GetRuntimeType();
+        type.GetMethod(method, BindingFlags.Public | BindingFlags.Static).Invoke(null, [argument]).Should().Be(expected);
+    }
+
     const string ClassesOfArrays = """
         import java.io.Serializable;
 

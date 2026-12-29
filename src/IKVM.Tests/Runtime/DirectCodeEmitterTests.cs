@@ -200,6 +200,72 @@ public class DirectCodeEmitterTests
     }
 
     /// <summary>
+    /// A conditional branch leads to the next instruction, and two exception blocks begin there. Without the nop, the JIT of .NET 9 to 11 would end the process.
+    /// </summary>
+    [TestMethod]
+    public void NopAfterBranchToNextInstruction()
+    {
+        var method = Create(typeof(int), typeof(int), il =>
+        {
+            var next = il.DefineLabel();
+            il.Emit(OpCodes.Ldarg_0);
+            il.EmitBrtrue(next);
+            il.MarkLabel(next);
+            WriteTwoExceptionBlocks(il);
+            il.Emit(OpCodes.Ldarg_0);
+            il.Emit(OpCodes.Ret);
+        });
+
+        GetInstructions(method).Should().StartWith("ldarg.0 brtrue nop nop ");
+        method.Invoke(null, [5]).Should().Be(5);
+    }
+
+    /// <summary>
+    /// The nop isn't needed if the branch skips something, or if it leads elsewhere.
+    /// </summary>
+    [TestMethod]
+    public void NoNopAfterOtherBranches()
+    {
+        var method = Create(typeof(int), typeof(int), il =>
+        {
+            var next = il.DefineLabel();
+            var other = il.DefineLabel();
+            var end = il.DefineLabel();
+            il.Emit(OpCodes.Ldarg_0);
+            il.EmitBrtrue(end);
+            il.MarkLabel(other);
+            il.Emit(OpCodes.Ldarg_0);
+            il.EmitBrtrue(next);
+            il.Emit(OpCodes.Ldarg_0);
+            il.Emit(OpCodes.Ret);
+            il.MarkLabel(next);
+            il.EmitBr(end);
+            il.MarkLabel(end);
+            il.Emit(OpCodes.Ldarg_0);
+            il.Emit(OpCodes.Ret);
+        });
+
+        GetInstructions(method).Should().Be("ldarg.0 brtrue ldarg.0 brtrue ldarg.0 ret br ldarg.0 ret");
+    }
+
+    /// <summary>
+    /// Writes an exception block that begins with another one. The inner one contains a nop.
+    /// </summary>
+    /// <param name="il"></param>
+    static void WriteTwoExceptionBlocks(CodeEmitter il)
+    {
+        il.BeginExceptionBlock();
+        il.BeginExceptionBlock();
+        il.Emit(OpCodes.Nop);
+        il.BeginCatchBlock(typeof(FormatException));
+        il.Emit(OpCodes.Pop);
+        il.EndExceptionBlock();
+        il.BeginCatchBlock(typeof(TimeoutException));
+        il.Emit(OpCodes.Pop);
+        il.EndExceptionBlock();
+    }
+
+    /// <summary>
     /// An instruction whose line is unknown doesn't get the line of the one before it. Line 0 is a line like any other.
     /// </summary>
     [TestMethod]

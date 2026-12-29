@@ -153,6 +153,7 @@ Some values look different in a field, a parameter or a result than on the stack
 | `invokedynamic` | Most lambda expressions become a class of their own, which the context writes (`EmitLambdaMetafactory`). Every other call goes through a delegate in a static field. At first that is a stub, which calls the bootstrap method. | `CallSites` |
 | Some exceptions of .NET stand for exceptions of Java. | They are mapped when they are caught, and mapped back when they are thrown. | `Exceptions` |
 | The JIT can drop a method from stack traces, if its last instruction is a call. | A `leave` stands between the call and `ret`, or a `nop` if the method has a result. The JIT of .NET Framework overlooks a `nop`, so there it is `ldnull` and `pop`. | `Returns` |
+| A conditional branch may lead to the next instruction, because nothing is written for what it skips, such as `n++` if nobody needs `n` any more. If two try blocks begin there, the JIT of .NET 9 to 11 ends the process. | A `nop` stands between the branch and its target. | `DirectCodeEmitter` |
 | .NET may finalize an object while its constructor is still running. | If the class has a finalizer, `GC.KeepAlive` stands at every exit and in every loop of the constructor. | `Branches` |
 | Division, shifts, conversions and comparisons have different corner cases. | A few more instructions. | `Arithmetic`, and `CilGenerator` |
 

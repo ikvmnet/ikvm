@@ -42,6 +42,16 @@ sealed class DirectCodeEmitter : CodeEmitter
     Type _boxedType;
 
     /// <summary>
+    /// The label that the last conditional branch leads to, or <c>null</c> if there was none.
+    /// </summary>
+    CodeEmitterLabel _branchTarget;
+
+    /// <summary>
+    /// The offset after the last conditional branch.
+    /// </summary>
+    int _branchEnd;
+
+    /// <summary>
     /// Where the last exception block ended, or -1 if there was none.
     /// </summary>
     int _blockEnd = -1;
@@ -74,9 +84,16 @@ sealed class DirectCodeEmitter : CodeEmitter
     #region Labels and local variables
 
     /// <inheritdoc />
+    /// <remarks>
+    /// A conditional branch may lead to the next instruction. If two exception blocks begin there, the JIT of .NET 9 to 11 ends the process, unless something
+    /// stands between the branch and its target.
+    /// </remarks>
     public override void MarkLabel(CodeEmitterLabel label)
     {
         WriteBox();
+        if (label == _branchTarget && _il.ILOffset == _branchEnd)
+            _il.Emit(OpCodes.Nop);
+
         _il.MarkLabel(label.Label);
     }
 
@@ -200,6 +217,8 @@ sealed class DirectCodeEmitter : CodeEmitter
     {
         BeginInstruction();
         _il.Emit(opcode, label.Label);
+        if (opcode.FlowControl == FlowControl.Cond_Branch)
+            (_branchTarget, _branchEnd) = (label, _il.ILOffset);
     }
 
     /// <inheritdoc />

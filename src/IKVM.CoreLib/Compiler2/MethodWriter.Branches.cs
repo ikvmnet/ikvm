@@ -165,8 +165,7 @@ partial class MethodWriter<TContext, TCilGenerator, TJvmClassMethod, TJvmType, T
     /// <param name="target"></param>
     void BranchIf(BranchCondition condition, int source, int target)
     {
-        // Both ways lead to the target, so only the operands are popped. The JIT of .NET 9 to 11 fails if a branch over nothing stands before two try
-        // blocks that begin at the same place.
+        // both ways lead to the target, so only the operands are popped
         if (IsNext(source, target, _layoutIndex))
         {
             EmitPopOperands(condition);

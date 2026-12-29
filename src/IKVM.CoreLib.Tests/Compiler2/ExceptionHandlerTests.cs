@@ -187,8 +187,8 @@ public class ExceptionHandlerTests : CompilerTestBase
     }
 
     /// <summary>
-    /// The JIT of .NET 9 to 11 fails if a conditional branch over nothing stands before two try blocks. So only the operands are
-    /// popped.
+    /// A conditional branch leads to the next instruction, and two try blocks begin there. Only the operand is popped, because the JIT of .NET 9 to 11 can't
+    /// compile such a branch.
     /// </summary>
     [TestMethod]
     public void BranchOverNothingBeforeTryBlocks()
