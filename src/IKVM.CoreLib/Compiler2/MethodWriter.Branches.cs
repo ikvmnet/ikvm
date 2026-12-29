@@ -160,7 +160,7 @@ partial class MethodWriter<TContext, TCilGenerator, TJvmClassMethod, TJvmType, T
     {
         // Both ways lead to the target, so only the operands are popped. The JIT of .NET 9 to 11 fails if a branch over nothing stands before two try
         // blocks that begin at the same place.
-        if (IsNext(source, target))
+        if (IsNext(source, target, _layoutIndex))
         {
             EmitPopOperands(condition);
             return;
@@ -196,19 +196,20 @@ partial class MethodWriter<TContext, TCilGenerator, TJvmClassMethod, TJvmType, T
         StoreStackFor(_analysis.GetMergePoint(target), _analysis.GetOutgoingStack(source));
         if (_layout.Blocks.LeavesTryBlock(source, target))
             _il.Emit(ILOpCode.Leave, GetLabel(target));
-        else if (!canFallThrough || !IsNext(source, target))
+        else if (!canFallThrough || !IsNext(source, target, _layoutIndex))
             _il.Emit(ILOpCode.Br, GetLabel(target));
     }
 
     /// <summary>
     /// Gets whether nothing is written between a branch and its target.
     /// </summary>
-    /// <param name="source">An instruction of the range that is being written.</param>
+    /// <param name="source"></param>
     /// <param name="target"></param>
+    /// <param name="item">The index of the layout item that the branch belongs to.</param>
     /// <returns></returns>
-    bool IsNext(int source, int target)
+    bool IsNext(int source, int target, int item)
     {
-        for (var i = source + 1; i < _rangeEnd; i++)
+        for (var i = source + 1; i < _layout.Items[item].End; i++)
         {
             if (i == target)
                 return true;
@@ -219,7 +220,7 @@ partial class MethodWriter<TContext, TCilGenerator, TJvmClassMethod, TJvmType, T
         }
 
         // the target can be the first instruction of the next range, with nothing but the beginning of try blocks in between
-        var item = _layoutIndex + 1;
+        item++;
         while (item < _layout.Items.Length && _layout.Items[item].Kind == LayoutItemKind.TryBegin)
             item++;
 

@@ -81,14 +81,15 @@ public class IsolatedLayoutTests
 
     /// <summary>
     /// The handler for finally stands directly after its try block and nowhere else. It doesn't store the exception, and its athrow becomes the end
-    /// of the fault handler.
+    /// of the fault handler. This is the example in the README of the compiler.
     /// </summary>
     [TestMethod]
     public void FaultHandlerAfterTryBlock()
     {
         GetItems(CreateLayout(new TestCode()
-            .AddConstant(OpCode.InvokeStatic, _work).AddConstant(OpCode.InvokeStatic, _work).Add(OpCode.Return)                 // 0
+            .AddConstant(OpCode.InvokeStatic, _work).AddConstant(OpCode.InvokeStatic, _work).AddBranch(OpCode.Goto, 7)          // 0
             .AddLocal(OpCode.Astore, 1).AddConstant(OpCode.InvokeStatic, _work).AddLocal(OpCode.Aload, 1).Add(OpCode.Athrow)    // 3
+            .Add(OpCode.Return)                                                                                                 // 7
             .Catch(0, 1, 3))).Should().Equal(
                 "TryBegin 0",
                 "Instructions 0-1",
@@ -96,7 +97,8 @@ public class IsolatedLayoutTests
                 "Instructions 4-5",
                 "FaultExit 5",
                 "TryEnd",
-                "Instructions 1-3");
+                "Instructions 1-3",
+                "Instructions 7-8");
     }
 
     /// <summary>

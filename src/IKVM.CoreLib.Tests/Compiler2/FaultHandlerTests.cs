@@ -686,6 +686,8 @@ public class FaultHandlerTests : CompilerTestBase
             "// line 4",
             "call Lib.close",
             "// line 6",
+            "leave L1",
+            "L1:",
             "ret");
     }
 

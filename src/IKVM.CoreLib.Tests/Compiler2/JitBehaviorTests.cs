@@ -78,6 +78,61 @@ public class JitBehaviorTests : CompilerTestBase
     }
 
     /// <summary>
+    /// <c>try { work(); } finally { close(); }</c> at the end of a method, which is the example in the README of the compiler. In the Java code the exception
+    /// handler stands between the last call and the return, but in the CIL nothing does.
+    /// </summary>
+    [TestMethod]
+    public void LastCallInFinallyBlock()
+    {
+        Compile("()V", (code, tables) =>
+        {
+            var start = code.DefineLabel();
+            var end = code.DefineLabel();
+            var handler = code.DefineLabel();
+            var exit = code.DefineLabel();
+
+            code.MarkLabel(start).InvokeStatic(Method("Lib", "work", "()V"));
+            code.MarkLabel(end).InvokeStatic(Method("Lib", "close", "()V")).Goto(exit);
+            code.MarkLabel(handler).Astore0().InvokeStatic(Method("Lib", "close", "()V")).Aload0().Athrow();
+            code.MarkLabel(exit).Return();
+            tables.Catch(start, end, handler);
+        }).Cil.Should().Equal(
+            "try",
+            "call Lib.work",
+            "leave L0",
+            "fault",
+            "call Lib.close",
+            "endfinally",
+            "end",
+            "L0:",
+            "call Lib.close",
+            "leave L1",
+            "L1:",
+            "ret");
+    }
+
+    /// <summary>
+    /// The finally block at the end of the method doesn't end with a call, so nothing has to stand before ret.
+    /// </summary>
+    [TestMethod]
+    public void StoreAtEndOfFinallyBlock()
+    {
+        Compile(AccessFlag.Public, "set", "()V", (code, tables) =>
+        {
+            var start = code.DefineLabel();
+            var end = code.DefineLabel();
+            var handler = code.DefineLabel();
+            var exit = code.DefineLabel();
+
+            code.MarkLabel(start).InvokeStatic(Method("Lib", "work", "()V"));
+            code.MarkLabel(end).Aload0().Iconst1().PutField(Field("Subject", "count", "I")).Goto(exit);
+            code.MarkLabel(handler).Astore1().Aload0().Iconst1().PutField(Field("Subject", "count", "I")).Aload1().Athrow();
+            code.MarkLabel(exit).Return();
+            tables.Catch(start, end, handler);
+        }).Cil.Should().EndWith(["stfld Subject.count", "ret"]);
+    }
+
+    /// <summary>
     /// A volatile long is stored by a method of the runtime, and that is a call like any other.
     /// </summary>
     [TestMethod]

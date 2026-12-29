@@ -1,4 +1,5 @@
-﻿using System.Reflection.Metadata;
+﻿using System;
+using System.Reflection.Metadata;
 
 using IKVM.ByteCode;
 using IKVM.CoreLib.CodeAnalysis;
@@ -171,9 +172,12 @@ partial class MethodWriter<TContext, TCilGenerator, TJvmClassMethod, TJvmType, T
         if (hasValue && NeedsConversionToSignature(_returnType))
             return LastInstruction.Other;
 
-        for (var i = index - 1; i >= _rangeStart; i--)
-            if (_analysis[i].IsReachable && !IsIgnoredBeforeReturn(i, hasValue))
-                return ClassifyLastInstruction(i);
+        // In the Java code an exception handler can stand between the call and the return. Then they are in two ranges, although nothing stands between
+        // them in the CIL, because the handler is written elsewhere.
+        for (var item = _layoutIndex; item >= 0 && _layout.Items[item] is { Kind: LayoutItemKind.Instructions } range; item--)
+            for (var i = Math.Min(index, range.End) - 1; i >= range.Start; i--)
+                if (_analysis[i].IsReachable && !IsIgnoredBeforeReturn(i, item, hasValue))
+                    return ClassifyLastInstruction(i);
 
         return LastInstruction.Other;
     }
@@ -182,14 +186,15 @@ partial class MethodWriter<TContext, TCilGenerator, TJvmClassMethod, TJvmType, T
     /// Gets whether an instruction between a call and a return doesn't keep the JIT from removing the method from stack traces.
     /// </summary>
     /// <param name="index"></param>
+    /// <param name="item">The index of the layout item that the instruction belongs to.</param>
     /// <param name="hasValue"></param>
     /// <returns></returns>
-    bool IsIgnoredBeforeReturn(int index, bool hasValue)
+    bool IsIgnoredBeforeReturn(int index, int item, bool hasValue)
     {
         ref readonly var instruction = ref _code[index];
 
         // nothing is written for these
-        var isBranchToNext = instruction.IsBranch && IsNext(index, instruction.BranchTarget);
+        var isBranchToNext = instruction.IsBranch && IsNext(index, instruction.BranchTarget, item);
         if (instruction.OpCode == OpCode.Nop || instruction.OpCode == OpCode.Goto && isBranchToNext)
             return true;
 

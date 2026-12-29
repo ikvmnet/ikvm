@@ -30,12 +30,7 @@ partial class MethodWriter<TContext, TCilGenerator, TJvmClassMethod, TJvmType, T
     int _layoutIndex;
 
     /// <summary>
-    /// The first instruction of the range that is being written. No try block begins or ends between it and the current one.
-    /// </summary>
-    int _rangeStart;
-
-    /// <summary>
-    /// The index after the last instruction of the range.
+    /// The index after the last instruction of the range that is being written. No try block begins or ends between the current instruction and this one.
     /// </summary>
     int _rangeEnd;
 
@@ -257,7 +252,7 @@ partial class MethodWriter<TContext, TCilGenerator, TJvmClassMethod, TJvmType, T
     /// <param name="end"></param>
     void CompileInstructions(int start, int end)
     {
-        (_rangeStart, _rangeEnd) = (start, end);
+        _rangeEnd = end;
         for (var i = start; i < end;)
         {
             // something else than the instruction before leads here
