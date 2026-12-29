@@ -347,6 +347,10 @@ sealed partial class MethodAnalyzer<TContext, TJvmClassMethod, TJvmType, TJvmFie
         // the entries in the class file are more than those of the code if a subroutine that is never called has some
         foreach (var entry in _context.GetExceptionTable(_method))
         {
+            // The method begins without an exception. With stack map frames, this can't be overlooked, because the handler would need one.
+            if (entry.HandlerOffset == 0 && !_usesTypeChecking)
+                throw new MalformedAttributeException(new(entry.HandlerOffset), "Illegal exception table handler_pc 0");
+
             if (_maxStack == 0)
                 throw new BytecodeVerificationException(new(entry.HandlerOffset), "Operand stack overflow");
 

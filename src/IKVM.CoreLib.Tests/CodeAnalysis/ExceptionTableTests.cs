@@ -76,6 +76,19 @@ public class ExceptionTableTests : VerifierTestBase
     }
 
     /// <summary>
+    /// The method begins without an exception, so its first instruction can't be a handler. That is an error, too, if the protected instructions are never
+    /// executed.
+    /// </summary>
+    [TestMethod]
+    [DataRow(0, 4)]
+    [DataRow(5, 7)]
+    public void HandlerAtBeginningFails(int startOffset, int endOffset)
+    {
+        FluentActions.Invoking(() => VerifyEntry(startOffset, endOffset, 0, hasFrames: true)).Should().Throw<BytecodeVerificationException>();
+        FluentActions.Invoking(() => VerifyEntry(startOffset, endOffset, 0, hasFrames: false)).Should().Throw<MalformedAttributeException>().WithMessage("Illegal exception table handler_pc 0*");
+    }
+
+    /// <summary>
     /// The exception needs a place on the operand stack, even if the protected instructions never throw.
     /// </summary>
     [TestMethod]
