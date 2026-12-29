@@ -1,8 +1,10 @@
 ﻿using System;
 using System.Collections.Generic;
+using System.Diagnostics;
 using System.IO;
 using System.Runtime.InteropServices;
 using System.Text;
+using System.Threading;
 using System.Threading.Tasks;
 
 using CliWrap;
@@ -177,10 +179,14 @@ namespace IKVM.Tests.Java.java.net
 
         /// <summary>
         /// Fetches a page from several badssl.com hosts, to show that TLS works with the certificates and key exchanges they use.
-        /// badssl.com is a public site that sometimes doesn't accept connections or stops answering, so a host that cannot be reached,
-        /// or a connect or read that times out, makes the result inconclusive rather than a failure. Other failures, such as a failed
-        /// handshake, a rejected certificate or a connection reset during the handshake, still fail the test.
         /// </summary>
+        /// <remarks>
+        /// badssl.com is a public site that sometimes doesn't accept connections, stops answering or breaks connections off. A host that
+        /// cannot be reached, or a connect or read that times out, makes the result inconclusive rather than a failure. After a broken
+        /// connection the test tries again every ten seconds for about two minutes, because broken connections sometimes come in bursts.
+        /// If every attempt ends that way, it fails, since a mistake in IKVM's handshake can make a server break off the connection too.
+        /// Other failures, such as an alert from the server or a rejected certificate, fail the test at once.
+        /// </remarks>
         /// <param name="prefix"></param>
         [DataTestMethod]
         [DataRow("tls-v1-2")]
@@ -198,25 +204,45 @@ namespace IKVM.Tests.Java.java.net
         public void CanGetFromURL(string prefix)
         {
             var url = $"https://{prefix}.badssl.com/";
+            var stopwatch = Stopwatch.StartNew();
 
-            try
+            while (true)
             {
-                // Without timeouts, a host that stops answering can hang the test. The read timeout is longer than the 60 seconds
-                // servers commonly allow for a handshake, so a handshake that IKVM stalls should end with the server closing the
-                // connection, which fails the test, rather than with a read timeout, which does not.
-                var con = new global::java.net.URL(url).openConnection();
-                con.setConnectTimeout(30000);
-                con.setReadTimeout(90000);
-                var stm = con.getInputStream();
-                var buf = new byte[8192];
-                var bytesRead = stm.read(buf, 0, buf.Length);
-                var str = Encoding.UTF8.GetString(buf, 0, bytesRead);
-                str.Should().Contain($"{prefix}.badssl.com");
+                try
+                {
+                    ReadStartOfPage(url).Should().Contain($"{prefix}.badssl.com");
+                    return;
+                }
+                catch (global::java.io.IOException e) when (IsUnavailable(e))
+                {
+                    Assert.Inconclusive($"{url} could not be reached or stopped answering: {string.Join(" <- ", Causes(e))}");
+                }
+                catch (global::java.io.IOException e) when (IsBrokenOff(e) && stopwatch.Elapsed < TimeSpan.FromMinutes(2))
+                {
+                    // once the two minutes are over, the exception is no longer caught here and fails the test
+                    Console.WriteLine($"{url} broke off the connection, next attempt in 10 s: {string.Join(" <- ", Causes(e))}");
+                    Thread.Sleep(TimeSpan.FromSeconds(10));
+                }
             }
-            catch (global::java.io.IOException e) when (IsUnavailable(e))
-            {
-                Assert.Inconclusive($"{url} could not be reached or stopped answering: {string.Join(" <- ", Causes(e))}");
-            }
+        }
+
+        /// <summary>
+        /// Fetches a page and returns what the first read gets of it.
+        /// </summary>
+        /// <param name="url"></param>
+        /// <returns></returns>
+        static string ReadStartOfPage(string url)
+        {
+            // Without timeouts, a host that stops answering can hang the test. The read timeout is longer than the 60 seconds servers
+            // commonly allow for a handshake, so a handshake that IKVM stalls should end with the server closing the connection, which
+            // fails the test in the end, rather than with a read timeout, which does not.
+            var con = new global::java.net.URL(url).openConnection();
+            con.setConnectTimeout(30000);
+            con.setReadTimeout(90000);
+            var stm = con.getInputStream();
+            var buf = new byte[8192];
+            var bytesRead = stm.read(buf, 0, buf.Length);
+            return Encoding.UTF8.GetString(buf, 0, bytesRead);
         }
 
         /// <summary>
@@ -231,6 +257,24 @@ namespace IKVM.Tests.Java.java.net
         {
             foreach (var t in Causes(e))
                 if (t is global::java.net.ConnectException or global::java.net.NoRouteToHostException or global::java.net.UnknownHostException or global::java.net.SocketTimeoutException)
+                    return true;
+
+            return false;
+        }
+
+        /// <summary>
+        /// Returns whether the exception, or one of its causes, is a SocketException or EOFException: the server reset the connection, or
+        /// closed it before it answered.
+        /// </summary>
+        /// <remarks>
+        /// ConnectException and NoRouteToHostException are SocketExceptions too, so check <see cref="IsUnavailable"/> first.
+        /// </remarks>
+        /// <param name="e"></param>
+        /// <returns></returns>
+        static bool IsBrokenOff(Exception e)
+        {
+            foreach (var t in Causes(e))
+                if (t is global::java.net.SocketException or global::java.io.EOFException)
                     return true;
 
             return false;
