@@ -63,6 +63,7 @@ static class Intrinsics
         ("sun.misc.Unsafe", _) => UnsafeIntrinsics.Emit(context),
 #if IMPORTER
         ("sun.reflect.Reflection", "getCallerClass") => EmitCallerClass(context),
+        ("java.lang.ClassLoader", "getClassLoader") => EmitCallerClassLoader(context),
         ("ikvm.internal.CallerID", "getCallerID") => EmitCallerID(context),
         ("java.lang.Class", "getPrimitiveClass") => EmitPrimitiveClass(context),
 #endif
@@ -226,6 +227,24 @@ static class Intrinsics
 
         context.Context.TypeWrapper.ClassLoader.Diagnostics.ReflectionCallerClassRequiresCallerID(context.ClassFile.Name, caller.Name, caller.Signature);
         return false;
+    }
+
+    /// <summary>
+    /// Replaces ClassLoader.getClassLoader, if the class is the one of the caller. The argument that says who has called the method knows its class loader.
+    /// </summary>
+    /// <param name="context"></param>
+    /// <returns></returns>
+    static bool EmitCallerClassLoader(IntrinsicContext context)
+    {
+        if (!context.Caller.HasCallerID || context.GetStaticMethod(0) is not { Class: "sun.reflect.Reflection", Name: "getCallerClass" })
+            return false;
+
+        context.Emitter.Emit(OpCodes.Pop);
+        EmitLoadCallerID(context);
+        var getCallerClassLoader = context.Context.Context.JavaBase.TypeOfIkvmInternalCallerID.GetMethod("getCallerClassLoader", "()Ljava.lang.ClassLoader;", false);
+        getCallerClassLoader.Link();
+        getCallerClassLoader.EmitCallvirt(context.Emitter);
+        return true;
     }
 
     /// <summary>

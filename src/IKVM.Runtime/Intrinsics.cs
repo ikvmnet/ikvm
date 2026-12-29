@@ -118,6 +118,8 @@ namespace IKVM.Runtime
 #if IMPORTER
                 [new("sun.reflect.Reflection", "getCallerClass", "()Ljava.lang.Class;")] = Reflection_getCallerClass,
                 [new("ikvm.internal.CallerID", "getCallerID", "()Likvm.internal.CallerID;")] = CallerID_getCallerID,
+                // the first compiler already replaces this one when it gets to the call of getCallerClass before it
+                [new("java.lang.ClassLoader", "getClassLoader", "(Ljava.lang.Class;)Ljava.lang.ClassLoader;")] = _ => false,
 #endif
                 [new("ikvm.runtime.Util", "getInstanceTypeFromClass", "(Ljava.lang.Class;)Lcli.System.Type;")] = Util_getInstanceTypeFromClass,
 #if IMPORTER

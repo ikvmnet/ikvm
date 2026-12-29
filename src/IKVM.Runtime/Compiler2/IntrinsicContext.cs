@@ -124,6 +124,13 @@ readonly struct IntrinsicContext
     }
 
     /// <summary>
+    /// Gets the static method, if an argument is the result of a call, otherwise null.
+    /// </summary>
+    /// <param name="index"></param>
+    /// <returns></returns>
+    internal ConstantPoolItemMI GetStaticMethod(int index) => _arguments[index].Producer is { OpCode: OpCode.InvokeStatic } producer ? ClassFile.GetMethodref(producer.Method) : null;
+
+    /// <summary>
     /// Gets the static field, if an argument has just been read from one, otherwise null.
     /// </summary>
     /// <param name="index"></param>
