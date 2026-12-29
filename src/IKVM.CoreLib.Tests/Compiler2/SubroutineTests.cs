@@ -218,6 +218,61 @@ public class SubroutineTests : CompilerTestBase
     }
 
     /// <summary>
+    /// <c>try { try { fail(); } finally { close(); } } catch (Failure e) { say(7); }</c>, compiled for an old version of Java. The outer try block contains
+    /// both copies of the finally block, and stays a single one.
+    /// </summary>
+    [TestMethod]
+    public void TryBlockAroundSubroutine()
+    {
+        var method = Compile("()V", (code, tables) =>
+        {
+            var start = code.DefineLabel();
+            var normalEnd = code.DefineLabel();
+            var handler = code.DefineLabel();
+            var subroutine = code.DefineLabel();
+            var outerHandler = code.DefineLabel();
+            var end = code.DefineLabel();
+
+            code.MarkLabel(start).InvokeStatic(Method("Lib", "fail", "()V"));
+            code.MarkLabel(normalEnd).Jsr(subroutine).Goto(end);
+            code.MarkLabel(handler).Astore0().Jsr(subroutine).Aload0().Athrow();
+            code.MarkLabel(subroutine).Astore1().InvokeStatic(Method("Lib", "close", "()V")).Ret(1);
+            code.MarkLabel(outerHandler).Pop().Bipush(7).InvokeStatic(Method("Lib", "say", "(I)V"));
+            code.MarkLabel(end).Return();
+            tables.Catch(start, normalEnd, handler);
+            tables.Catch(start, outerHandler, outerHandler, "Failure");
+        });
+
+        method.Cil.Should().Equal(
+            "try",
+            "try",
+            "call Lib.fail",
+            "leave L0",
+            "fault",
+            "call Lib.close",
+            "br L1",
+            "L1:",
+            "endfinally",
+            "end",
+            "L0:",
+            "call Lib.close",
+            "leave L2",
+            "catch Failure",
+            "pop",
+            "leave L3",
+            "end",
+            "L3:",
+            "ldc.i4 7",
+            "call Lib.say",
+            "L2:",
+            "leave L4",
+            "L4:",
+            "ret");
+        method.CreateDelegate<Action>()();
+        Lib.Said.Should().Equal("close", "7");
+    }
+
+    /// <summary>
     /// The finally block returns itself, so the call is only a branch.
     /// </summary>
     [TestMethod]

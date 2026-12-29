@@ -92,6 +92,33 @@ public class IsolatedSubroutinesTests
     }
 
     /// <summary>
+    /// A try block contains both calls of a subroutine and the subroutine itself. It protects the copies, too, and one entry is enough for all of them. The
+    /// entry for the instruction in the subroutine comes first, as before.
+    /// </summary>
+    [TestMethod]
+    public void EntryAroundSubroutineStaysOne()
+    {
+        var code = new TestCode()
+            .AddBranch(OpCode.Jsr, 3).AddBranch(OpCode.Jsr, 3).Add(OpCode.Return)                      // 0
+            .AddLocal(OpCode.Astore, 1).Add(OpCode.Nop).AddLocal(OpCode.Ret, 1)                        // 3
+            .Add(OpCode.Athrow)                                                                        // 6
+            .Add(OpCode.Athrow)                                                                        // 7
+            .Catch(4, 5, 6, catchType: 1)
+            .Catch(0, 6, 7)
+            .ToCode();
+
+        var result = Inline(code);
+
+        TestCode.GetInstructions(result).Should().Equal("Jsr 1", "Astore 1", "Nop", "Ret 1", "Athrow", "Jsr 6", "Astore 1", "Nop", "Ret 1", "Athrow", "Return", "Athrow");
+        result.ExceptionTable.ToArray().Should().Equal(
+            new JvmExceptionTableEntry(2, 3, 4, 1),
+            new JvmExceptionTableEntry(7, 8, 9, 1),
+            new JvmExceptionTableEntry(0, 4, 11, 0),
+            new JvmExceptionTableEntry(5, 9, 11, 0),
+            new JvmExceptionTableEntry(10, 11, 11, 0));
+    }
+
+    /// <summary>
     /// A finally block contains two try statements with a finally block of their own, and a break leads from either of these to the same instruction. It can
     /// only be reached through the outer one, so it belongs to that.
     /// </summary>

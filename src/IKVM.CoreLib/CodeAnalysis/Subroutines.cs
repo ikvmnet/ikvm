@@ -263,17 +263,21 @@ static class Subroutines
     }
 
     /// <summary>
-    /// Copies the entries of the exception table for each range that they cover. An instruction of a subroutine is protected by what the
-    /// table says about itself, not by what protects the jsr.
+    /// Copies the entries of the exception table for the ranges that they cover. An instruction of a subroutine is protected by what the table says about
+    /// itself, not by what protects the jsr.
     /// </summary>
+    /// <remarks>
+    /// The entries that cover an instruction keep their order, because the first one that fits counts. If an entry covers ranges that follow each other, it
+    /// stays a single one. Otherwise a try block would be split wherever it contains a call of a subroutine.
+    /// </remarks>
     /// <param name="code"></param>
     /// <param name="copies"></param>
     /// <returns></returns>
     static JvmExceptionTableEntry[] CopyExceptionTable(JvmCode code, SubroutineCopies copies)
     {
         var entries = new List<JvmExceptionTableEntry>();
-        foreach (var (copy, start, end) in copies.Ranges)
-            foreach (var entry in code.ExceptionTable)
+        foreach (var entry in code.ExceptionTable)
+            foreach (var (copy, start, end) in copies.Ranges)
             {
                 var (first, last) = (start, end - 1);
                 while (first <= last && copies.SourceIndexes[first] < entry.Start)
@@ -285,10 +289,17 @@ static class Subroutines
                 if (first > last)
                     continue;
 
+                var newEntry = new JvmExceptionTableEntry(first, last + 1, copy.GetResultIndex(entry.Handler), entry.CatchType);
+                if (entries.Count > 0 && entries[entries.Count - 1].End == first && entries[entries.Count - 1].HasSameHandlerAs(newEntry))
+                {
+                    entries[entries.Count - 1] = entries[entries.Count - 1] with { End = newEntry.End };
+                    continue;
+                }
+
                 if (entries.Count == MaxExceptionTableLength)
                     throw new BytecodeVerificationException("Too many exception handlers in copies of subroutines");
 
-                entries.Add(new(first, last + 1, copy.GetResultIndex(entry.Handler), entry.CatchType));
+                entries.Add(newEntry);
             }
 
         return entries.ToArray();
