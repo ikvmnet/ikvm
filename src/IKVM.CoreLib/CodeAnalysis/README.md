@@ -154,9 +154,9 @@ A handle or a context can be a struct or a class. For structs, .NET compiles a v
 | `BytecodeVerificationException` | The code breaks a rule of JVMS 4.9 or 4.10. | `VerifyError` |
 | `MalformedAttributeException` | The exception table or an attribute can't be read. | `ClassFormatError` |
 
-Both know the bytecode offset. The first error ends the analysis, and there is no result.
+The first error ends the analysis, and there is no result. If the error belongs to an instruction, its bytecode offset is at the end of the message.
 
-A method has at most 65,535 bytes of code, but it can be made so that an analysis of it would take hours or more memory than there is. A few limits stop that with a `BytecodeVerificationException`. They are constants whose names begin with `Max`, in `Subroutines`, `ReturningSubroutines`, `Reachability` and `MergePointList`. No Java compiler comes anywhere near them.
+A method has at most 65,535 bytes of code, but it can be made so that an analysis of it would take hours or more memory than there is. A few limits stop that with a `BytecodeVerificationException`. They are constants whose names begin with `Max`, in `Subroutines`, `ReturningSubroutines`, `Reachability`, `MergePointList` and `MethodAnalyzer`. No method of a real program comes near them.
 
 ## Memory
 

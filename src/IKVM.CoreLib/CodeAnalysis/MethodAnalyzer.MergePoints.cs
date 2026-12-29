@@ -10,6 +10,23 @@ partial class MethodAnalyzer<TContext, TJvmClassMethod, TJvmType, TJvmField, TJv
 {
 
     /// <summary>
+    /// The highest number of CIL variables, so that a class file can't use up all memory. One variable takes about 100 bytes, and a merge point needs one
+    /// for each local variable if only branches from further down lead there. No Java compiler writes a method that needs nearly as many.
+    /// </summary>
+    const int MaxVariableCount = 1 << 23;
+
+    /// <summary>
+    /// How many local variables all merges for one method may look at together. With many exception handlers around instructions that change a local
+    /// variable, a class file could be made so that the analysis takes hours. No Java compiler writes a method that needs nearly as many.
+    /// </summary>
+    const long MaxMergedLocalCount = 1L << 30;
+
+    /// <summary>
+    /// How many local variables the merges for the method have looked at so far.
+    /// </summary>
+    long _mergedLocalCount;
+
+    /// <summary>
     /// The number of the first merge point that can have changed since the code after it was verified.
     /// </summary>
     int _firstChanged;
@@ -108,6 +125,9 @@ partial class MethodAnalyzer<TContext, TJvmClassMethod, TJvmType, TJvmField, TJv
         _isReachable = _assignsVariables = !mergePoint.IsUnreachable;
         _isThisUninitialized = mergePoint.IsThisUninitialized;
         _haveLocalsChanged = true;
+
+        if (_variables.Count + mergePoint.LocalCount + mergePoint.StackCount > MaxVariableCount)
+            throw CreateTooManyLocalsException();
 
         // if only branches from further down lead here, nothing has arrived yet that could have brought a variable
         var locals = _mergePoints.GetLocals(mergePoint);
@@ -217,7 +237,7 @@ partial class MethodAnalyzer<TContext, TJvmClassMethod, TJvmType, TJvmField, TJv
             localCount--;
 
         if (!_mergePoints.TryAddValues(ref mergePoint, localCount, stackCount))
-            throw CreateException("Too many local variables at too many branch targets");
+            throw CreateTooManyLocalsException();
 
         // hardly any local variable stays a boolean, and a type that changes later can cost another walk
         var locals = _mergePoints.GetLocals(mergePoint);
@@ -243,7 +263,12 @@ partial class MethodAnalyzer<TContext, TJvmClassMethod, TJvmType, TJvmField, TJv
             SetChanged(ref mergePoint);
         }
 
+        // a merge without local variables takes time, too
         var locals = _mergePoints.GetLocals(mergePoint);
+        _mergedLocalCount += locals.Length + 1;
+        if (_mergedLocalCount > MaxMergedLocalCount)
+            throw CreateTooManyLocalsException();
+
         for (var i = 0; i < locals.Length; i++)
         {
             ref var known = ref locals[i];
@@ -374,6 +399,12 @@ partial class MethodAnalyzer<TContext, TJvmClassMethod, TJvmType, TJvmField, TJv
     /// <returns></returns>
     BytecodeVerificationException CreateMismatchException(in MergePoint mergePoint, string message) =>
         CreateException($"Inconsistent stackmap frames at branch target {_code[mergePoint.InstructionIndex].Offset}: {message}");
+
+    /// <summary>
+    /// Creates the exception for a method whose analysis would take too much time or memory.
+    /// </summary>
+    /// <returns></returns>
+    BytecodeVerificationException CreateTooManyLocalsException() => CreateException("Too many local variables at too many branch targets");
 
     #endregion
 

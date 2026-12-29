@@ -198,9 +198,12 @@ public class SubroutineVerificationTests : VerifierTestBase
     /// Each handler can only be reached through the one before it, and the exception table has them in reverse order. So a search for the instructions
     /// that can be executed finds one handler each time it goes over the table, and there is a search for each subroutine.
     /// </summary>
+    /// <param name="protectsAll">Whether an entry protects everything from the handler before its own on, or only that one handler.</param>
     [TestMethod]
+    [DataRow(true)]
+    [DataRow(false)]
     [Timeout(20000)]
-    public void TooManyExceptionHandlersThatLeadToEachOtherFail()
+    public void TooManyExceptionHandlersThatLeadToEachOtherFail(bool protectsAll)
     {
         const int SubroutineCount = 100, HandlerCount = 4000;
 
@@ -223,8 +226,40 @@ public class SubroutineVerificationTests : VerifierTestBase
             var end = code.DefineLabel();
             code.MarkLabel(end);
             for (var i = HandlerCount; i > 0; i--)
-                tables.Catch(handlers[i - 1], end, handlers[i]);
-        })).Should().Throw<BytecodeVerificationException>().WithMessage("Too many exception handlers that lead to each other*");
+                tables.Catch(handlers[i - 1], protectsAll ? end : handlers[i], handlers[i]);
+        })).Should().Throw<BytecodeVerificationException>().WithMessage("Too many exception handlers that lead to each other");
+    }
+
+    /// <summary>
+    /// What the Eclipse compiler writes for 1,200 try statements with a finally block, one after the other, if it compiles for Java 1.4. The limits are only
+    /// there for class files that no compiler has written, so they must not refuse this one.
+    /// </summary>
+    [TestMethod]
+    [Timeout(20000)]
+    public void ManyFinallyBlocks()
+    {
+        const int Count = 1200;
+
+        FluentActions.Invoking(() => Verify("()V", (code, tables) =>
+        {
+            for (var i = 0; i < Count; i++)
+            {
+                var start = code.DefineLabel();
+                var handler = code.DefineLabel();
+                var subroutine = code.DefineLabel();
+                var next = code.DefineLabel();
+                var end = code.DefineLabel();
+
+                code.MarkLabel(start).Nop().Goto(next);
+                code.MarkLabel(handler).Astore1().Jsr(subroutine).Aload1().Athrow();
+                code.MarkLabel(subroutine).Astore0().Nop().Ret(0);
+                code.MarkLabel(next).Jsr(subroutine).MarkLabel(end);
+                tables.Catch(start, handler, handler);
+                tables.Catch(next, end, handler);
+            }
+
+            code.Return();
+        }, maxLocals: 2)).Should().NotThrow();
     }
 
 }

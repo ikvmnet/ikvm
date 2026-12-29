@@ -97,6 +97,11 @@ sealed class CilVariables<TContext, TJvmType> : IDisposable
     }
 
     /// <summary>
+    /// Gets the number of variables, with <see cref="CilVariable.None"/>.
+    /// </summary>
+    public int Count => _variables.Count;
+
+    /// <summary>
     /// Gets the number of parameters. Their variables are the first ones.
     /// </summary>
     public int ParameterCount => _parameterTypes.Count;

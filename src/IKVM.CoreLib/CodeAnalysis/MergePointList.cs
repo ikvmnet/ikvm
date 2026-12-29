@@ -16,10 +16,10 @@ sealed class MergePointList<TJvmType> : IDisposable
 {
 
     /// <summary>
-    /// The highest number of values that all merge points of a method can have together, so that a class file can't use up all memory. If each of them
-    /// gets a CIL variable of its own, one value takes about 140 bytes. No Java compiler writes a method with a tenth of this number.
+    /// The highest number of values that all merge points of a method can have together, so that a class file can't use up all memory. One value takes
+    /// 24 bytes. A method that consists of statements like <c>int x = flag ? 1 : 2;</c> has at most 25 million values.
     /// </summary>
-    const int MaxValueCount = 1 << 23;
+    const int MaxValueCount = 1 << 25;
 
     /// <summary>
     /// The merge points by their number. The first one stands for none.

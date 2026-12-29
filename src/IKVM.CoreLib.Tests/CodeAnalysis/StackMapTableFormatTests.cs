@@ -222,6 +222,31 @@ public class StackMapTableFormatTests : VerifierTestBase
     }
 
     /// <summary>
+    /// Nothing leads to the loops after the return, so at each of their frames every local variable needs a CIL variable of its own. After the first frame, one
+    /// byte is enough to declare them all once more.
+    /// </summary>
+    [TestMethod]
+    [Timeout(20000)]
+    public void TooManyVariablesFail()
+    {
+        const int LoopCount = 150, LocalCount = 60000;
+        const byte SizeOfGoto = 3;
+
+        FluentActions.Invoking(() => Verify("()V", (code, tables) =>
+        {
+            code.Return();
+            for (var i = 0; i < LoopCount; i++)
+            {
+                var loop = code.DefineLabel();
+                code.MarkLabel(loop).Goto(loop);
+            }
+
+            byte[] firstFrame = [StackMapTable.FullFrame, 0, 1, LocalCount >> 8, LocalCount & byte.MaxValue, .. Enumerable.Repeat(IntegerTag, LocalCount), 0, 0];
+            tables.StackMapTable = [0, LoopCount, .. firstFrame, .. Enumerable.Repeat((byte)(SizeOfGoto - 1), LoopCount - 1)];
+        }, maxLocals: LocalCount)).Should().Throw<BytecodeVerificationException>().WithMessage("Too many local variables at too many branch targets*");
+    }
+
+    /// <summary>
     /// A frame has to belong to an instruction.
     /// </summary>
     [TestMethod]

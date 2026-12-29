@@ -26,6 +26,11 @@ sealed class LayoutBuffers : IDisposable
     public Dictionary<int, FaultHandler> FaultHandlers { get; } = [];
 
     /// <summary>
+    /// Gets a set for the handlers that have already been examined, by their first instruction.
+    /// </summary>
+    public HashSet<int> ExaminedHandlers { get; } = [];
+
+    /// <summary>
     /// Gets a list for the ranges that the exception table protects.
     /// </summary>
     public ArrayBuilder<ProtectedRange> Ranges { get; } = new();

@@ -16,10 +16,15 @@ static class Reachability
     const int StackallocThreshold = 256;
 
     /// <summary>
-    /// How many instructions that an exception handler protects all searches for one method may look at together. No Java compiler writes a method that
-    /// needs nearly as many, but with handlers that lead to each other a class file could be made so that the searches take hours.
+    /// The highest number of steps that all searches for one method may take together. With handlers that lead to each other a class file could be made
+    /// so that they take hours. 3,000 finally blocks as subroutines, which nearly fill a method, need a third of this.
     /// </summary>
-    const long MaxStepCount = 1L << 34;
+    const long MaxStepCount = 1L << 32;
+
+    /// <summary>
+    /// How many steps it counts to look at an entry of the exception table. Each instruction that the entry protects is one more, if it is looked at.
+    /// </summary>
+    const int EntryStepCount = 32;
 
     /// <summary>
     /// Stands for no subroutine.
@@ -33,7 +38,7 @@ static class Reachability
     /// <param name="start">The index of the instruction that is executed first.</param>
     /// <param name="isReachable">Receives for each instruction whether it can be executed, also for the end of the code. Everything has to be
     /// <c>false</c> before.</param>
-    /// <param name="stepCount">How many protected instructions all searches for the method have looked at so far. It begins with 0.</param>
+    /// <param name="stepCount">The number of steps that all searches for the method have taken so far. It begins with 0.</param>
     /// <param name="returningSubroutines">For each instruction whether it begins a subroutine that returns. If it is empty, none does. The instruction
     /// after the call of such a subroutine can be executed.</param>
     /// <param name="skippedSubroutine">The index of the first instruction of a subroutine that is not entered where it is called, or
@@ -63,6 +68,7 @@ static class Reachability
             }
 
             // a handler can be executed as soon as one of the instructions that it protects can, and may lead to instructions that others protect
+            stepCount += (long)EntryStepCount * code.ExceptionTable.Length;
             foreach (var entry in code.ExceptionTable)
             {
                 if (isReachable[entry.Handler])
@@ -71,7 +77,7 @@ static class Reachability
                 var length = entry.End - entry.Start;
                 stepCount += length;
                 if (stepCount > MaxStepCount)
-                    throw new BytecodeVerificationException(default, "Too many exception handlers that lead to each other");
+                    throw new BytecodeVerificationException("Too many exception handlers that lead to each other");
 
                 if (isReachable.Slice(entry.Start, length).IndexOf(true) >= 0)
                     Reach(entry.Handler, isReachable, pending, ref count);

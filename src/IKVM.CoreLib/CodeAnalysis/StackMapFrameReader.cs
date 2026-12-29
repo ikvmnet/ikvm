@@ -52,6 +52,6 @@ ref struct StackMapFrameReader
     /// Creates the exception for an attribute that is too short.
     /// </summary>
     /// <returns></returns>
-    static MalformedAttributeException CreateEndException() => StackMapTable.CreateFormatException(default, "access beyond the end of attribute");
+    static MalformedAttributeException CreateEndException() => StackMapTable.CreateFormatException("access beyond the end of attribute");
 
 }

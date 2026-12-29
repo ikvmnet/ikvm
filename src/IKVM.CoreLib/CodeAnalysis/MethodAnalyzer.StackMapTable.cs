@@ -77,7 +77,7 @@ partial class MethodAnalyzer<TContext, TJvmClassMethod, TJvmType, TJvmField, TJv
         }
 
         if (!reader.IsAtEnd)
-            throw StackMapTable.CreateFormatException(default, "wrong attribute size");
+            throw StackMapTable.CreateFormatException("wrong attribute size");
     }
 
     /// <summary>

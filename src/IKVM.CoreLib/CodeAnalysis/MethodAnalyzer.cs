@@ -183,6 +183,7 @@ sealed partial class MethodAnalyzer<TContext, TJvmClassMethod, TJvmType, TJvmFie
         _maxLocals = _context.GetMaxLocals(_method);
         _maxStack = _context.GetMaxStack(_method);
         _usesTypeChecking = usesTypeChecking;
+        _mergedLocalCount = 0;
         _hasStoredUninitialized = HasUninitializedThis;
         ClearNotes();
         _subroutineStackCounts.Clear();
@@ -194,7 +195,7 @@ sealed partial class MethodAnalyzer<TContext, TJvmClassMethod, TJvmType, TJvmFie
 
         // no stack map frame can describe what the local variables are in a subroutine that is called from several places
         if (usesTypeChecking && _code.HasSubroutines)
-            throw new BytecodeVerificationException(default, "Bad instruction: jsr and ret can't be verified by type checking");
+            throw new BytecodeVerificationException("Bad instruction: jsr and ret can't be verified by type checking");
 
         if (usesTypeChecking)
             ReadStackMapTable();

@@ -187,6 +187,34 @@ public class MethodCompilerTests : CompilerTestBase
     }
 
     /// <summary>
+    /// A method with nothing but statements like <c>int x = flag ? 1 : 2;</c>. There is one local variable more after each of them, so all merge points
+    /// together have 9 million. HotSpot has no limit for that, so the one of the analyzer must not refuse what a Java compiler can write.
+    /// </summary>
+    [TestMethod]
+    public void ManyConditionalExpressions()
+    {
+        const int Count = 3000;
+
+        var method = Compile("(I)I", code =>
+        {
+            for (ushort i = 1; i <= Count; i++)
+            {
+                var other = code.DefineLabel();
+                var store = code.DefineLabel();
+
+                code.Iload0().Ifeq(other);
+                code.Iconst1().Goto(store);
+                code.MarkLabel(other).Iconst2();
+                code.MarkLabel(store).Istore(i);
+            }
+
+            code.Iload(Count).Ireturn();
+        }, maxLocals: Count + 1).CreateDelegate<Func<int, int>>();
+        method(1).Should().Be(1);
+        method(0).Should().Be(2);
+    }
+
+    /// <summary>
     /// Compiles a method with many merge points, of whose local variables the last one is used.
     /// </summary>
     /// <param name="mergePointCount"></param>

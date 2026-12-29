@@ -75,6 +75,35 @@ public class IsolatedReachabilityTests
     }
 
     /// <summary>
+    /// Each handler leads to the next one, and the exception table has them in reverse order, so it takes many rounds to find them all. Every round goes
+    /// over the whole table, also over the many entries whose handler was found long ago.
+    /// </summary>
+    [TestMethod]
+    [Timeout(20000)]
+    public void TooManyEntriesFail()
+    {
+        const int HandlerCount = 1700, EntryCount = 60000, SearchCount = 1000;
+
+        var code = new TestCode().Add(OpCode.Nop, OpCode.Return);
+        for (var i = 0; i < HandlerCount; i++)
+            code.Add(OpCode.Athrow);
+
+        for (var i = 0; i < EntryCount; i++)
+            code.Catch(0, 1, HandlerCount + 1);
+
+        for (var i = 2; i <= HandlerCount; i++)
+            code.Catch(i + 1, i + 2, i);
+
+        var result = code.ToCode();
+        FluentActions.Invoking(() =>
+        {
+            var stepCount = 0L;
+            for (var i = 0; i < SearchCount; i++)
+                Reachability.Find(result, start: 0, new bool[result.Count + 1], ref stepCount);
+        }).Should().Throw<BytecodeVerificationException>().WithMessage("Too many exception handlers that lead to each other");
+    }
+
+    /// <summary>
     /// The instruction after jsr can only be executed if the subroutine returns.
     /// </summary>
     [TestMethod]

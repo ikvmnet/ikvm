@@ -48,11 +48,18 @@ static class StackMapTable
     public const byte FullFrame = 255;
 
     /// <summary>
-    /// Creates the exception for an attribute that can't be read.
+    /// Creates the exception for an attribute whose length is wrong.
     /// </summary>
-    /// <param name="offset"></param>
     /// <param name="message"></param>
-    /// <param name="isOutdated">Whether the attribute can be read, but doesn't fit the code.</param>
+    /// <returns></returns>
+    public static MalformedAttributeException CreateFormatException(string message) => new($"StackMapTable format error: {message}");
+
+    /// <summary>
+    /// Creates the exception for a frame that can't be read.
+    /// </summary>
+    /// <param name="offset">The bytecode offset of the frame.</param>
+    /// <param name="message"></param>
+    /// <param name="isOutdated">Whether the frame can be read, but doesn't fit the code.</param>
     /// <returns></returns>
     public static MalformedAttributeException CreateFormatException(BytecodeOffset offset, string message, bool isOutdated = false) => new(offset, $"StackMapTable format error: {message}", isOutdated);
 

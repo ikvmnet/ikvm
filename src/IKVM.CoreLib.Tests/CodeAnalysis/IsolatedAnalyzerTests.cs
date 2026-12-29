@@ -51,6 +51,26 @@ public class IsolatedAnalyzerTests
     }
 
     /// <summary>
+    /// Many entries of the exception table have the same handler. So the local variables are merged into it many times, and again after each store.
+    /// </summary>
+    [TestMethod]
+    [Timeout(20000)]
+    public void TooManyMergedLocalVariablesFail()
+    {
+        const int StoreCount = 20, EntryCount = 65535, LocalCount = 65535, End = 2 + 2 * StoreCount;
+
+        var code = new TestCode().AddInt32(1).AddLocal(OpCode.Istore, LocalCount - 1);
+        for (var i = 0; i < StoreCount; i++)
+            code.AddInt32(1).AddLocal(OpCode.Istore, 0);
+
+        code.Add(OpCode.Return).Add(OpCode.Pop, OpCode.Return);
+        for (var i = 0; i < EntryCount; i++)
+            code.Catch(2, End, End + 1);
+
+        FluentActions.Invoking(() => Analyze(code.ToCode(), new() { ReturnType = _tables.Void, MaxLocals = LocalCount })).Should().Throw<BytecodeVerificationException>().WithMessage("Too many local variables at too many branch targets*");
+    }
+
+    /// <summary>
     /// Gets the name of the type of a value.
     /// </summary>
     /// <param name="type"></param>

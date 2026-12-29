@@ -33,7 +33,7 @@ public class IsolatedFaultHandlersTests
         using var buffers = new LayoutBuffers();
         var result = code.ToCode();
         var states = TestCode.GetStates(result);
-        FaultHandlers.FindCandidates(result, states, TryBlocks.FindBranches(result, states, buffers.Branches), buffers.FaultHandlers);
+        FaultHandlers.FindCandidates(result, states, TryBlocks.FindBranches(result, states, buffers.Branches), buffers);
         return buffers.FaultHandlers;
     }
 
@@ -59,6 +59,33 @@ public class IsolatedFaultHandlersTests
             .Add(OpCode.Nop, OpCode.Return)                                      // 0
             .AddLocal(OpCode.Aload, 1).Add(OpCode.MonitorExit, OpCode.Athrow)    // 2
             .Catch(0, 1, 2)).Should().Equal(new Dictionary<int, FaultHandler> { [2] = new(Handler: 2, Start: 2, End: 5, FaultHandler.OnOperandStack) });
+    }
+
+    /// <summary>
+    /// A branch leads over every athrow of the handler, so it takes a while to find out that this is no fault handler. That must not begin anew for each
+    /// entry of the exception table.
+    /// </summary>
+    [TestMethod]
+    [Timeout(20000)]
+    public void HandlerOfManyEntries()
+    {
+        const int BranchCount = 10000, ThrowCount = 15000, EntryCount = 65535;
+        const int Handler = BranchCount + 2, FirstLoad = Handler + 3;
+
+        var code = new TestCode();
+        for (var i = 0; i < BranchCount; i++)
+            code.AddBranch(OpCode.Goto, i + 1);
+
+        code.Add(OpCode.Nop, OpCode.Return);
+        code.AddLocal(OpCode.Astore, 1).AddLocal(OpCode.Iload, 0).AddBranch(OpCode.Ifeq, FirstLoad + 2 * ThrowCount);
+        for (var i = 0; i < ThrowCount; i++)
+            code.AddLocal(OpCode.Aload, 1).Add(OpCode.Athrow);
+
+        code.Add(OpCode.Return);
+        for (var i = 0; i < EntryCount; i++)
+            code.Catch(BranchCount, BranchCount + 1, Handler);
+
+        FindCandidates(code).Should().BeEmpty();
     }
 
     /// <summary>

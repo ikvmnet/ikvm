@@ -71,7 +71,7 @@ sealed class MethodLayout<TJvmType>
         {
             var branches = TryBlocks.FindBranches(code, states, buffers.Branches);
             var faultHandlers = buffers.FaultHandlers;
-            FaultHandlers.FindCandidates(code, states, branches, faultHandlers);
+            FaultHandlers.FindCandidates(code, states, branches, buffers);
 
             // which handlers are suitable depends on the try blocks, and where those end depends on the handlers
             var rounds = 0;

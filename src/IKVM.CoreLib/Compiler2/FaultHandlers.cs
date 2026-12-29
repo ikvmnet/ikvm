@@ -30,12 +30,14 @@ static class FaultHandlers
     /// <param name="code"></param>
     /// <param name="states"></param>
     /// <param name="branches">All branches of the method.</param>
-    /// <param name="candidates">Receives the handlers by their first instruction. Its previous content is discarded.</param>
-    public static void FindCandidates(JvmCode code, ReadOnlySpan<InstructionState> states, ReadOnlySpan<Branch> branches, Dictionary<int, FaultHandler> candidates)
+    /// <param name="buffers">Its fault handlers receive the result.</param>
+    public static void FindCandidates(JvmCode code, ReadOnlySpan<InstructionState> states, ReadOnlySpan<Branch> branches, LayoutBuffers buffers)
     {
+        var (candidates, examined) = (buffers.FaultHandlers, buffers.ExaminedHandlers);
         candidates.Clear();
+        examined.Clear();
         foreach (ref readonly var entry in code.ExceptionTable)
-            if (entry.CatchType == 0 && !candidates.ContainsKey(entry.Handler) && Recognize(code, states, branches, entry.Handler) is { } handler)
+            if (entry.CatchType == 0 && examined.Add(entry.Handler) && Recognize(code, states, branches, entry.Handler) is { } handler)
                 candidates.Add(entry.Handler, handler);
     }
 
