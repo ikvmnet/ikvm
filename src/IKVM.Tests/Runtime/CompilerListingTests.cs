@@ -41,6 +41,12 @@ public class CompilerListingTests
         return listing;
     }
 
+    /// <summary>
+    /// Compiles the static method with the given name of the class that <paramref name="builder"/> builds, which need
+    /// not be valid.
+    /// </summary>
+    /// <param name="result">What the compiler reports about the method, such as why it is invalid.</param>
+    /// <returns>The listing of the compiled method.</returns>
     static string Compile(TestClassBuilder builder, string name, bool emitSymbols, out CompileResult result)
     {
         var context = new FakeContext();
@@ -72,6 +78,10 @@ public class CompilerListingTests
         SnapshotAssert.MatchRuntimeOpCodes("CompilerSnapshotTest." + name, listing);
     }
 
+    /// <summary>
+    /// The arithmetic instructions for 'int'. A divisor of -1 is treated separately, because the CLR throws an
+    /// exception where Java overflows silently.
+    /// </summary>
     [TestMethod]
     public void Arithmetic()
     {
@@ -91,6 +101,10 @@ public class CompilerListingTests
             .Ireturn());
     }
 
+    /// <summary>
+    /// The arithmetic instructions for 'long'. The distance of a shift is masked as in Java, because the CLR does not
+    /// do that.
+    /// </summary>
     [TestMethod]
     public void Longs()
     {
@@ -109,6 +123,9 @@ public class CompilerListingTests
             .Lreturn());
     }
 
+    /// <summary>
+    /// The arithmetic instructions for 'double'.
+    /// </summary>
     [TestMethod]
     public void Doubles()
     {
@@ -123,6 +140,10 @@ public class CompilerListingTests
             .Dreturn());
     }
 
+    /// <summary>
+    /// The arithmetic instructions for 'float'. Results are converted to 'float', because the CLR may calculate them
+    /// with a higher precision.
+    /// </summary>
     [TestMethod]
     public void Floats()
     {
@@ -137,6 +158,10 @@ public class CompilerListingTests
             .Freturn());
     }
 
+    /// <summary>
+    /// The conversions between numeric types. Those from a floating-point type to an integral one call the runtime,
+    /// because the CLR does not define the result for every value as Java does.
+    /// </summary>
     [TestMethod]
     public void Conversions()
     {
@@ -154,6 +179,10 @@ public class CompilerListingTests
             .Ireturn());
     }
 
+    /// <summary>
+    /// Comparisons of 'long', 'double' and 'float' values in 'if' statements. The instruction that compares and the
+    /// branch after it become one branch, which treats a NaN as Java does.
+    /// </summary>
     [TestMethod]
     public void Compares()
     {
@@ -177,6 +206,9 @@ public class CompilerListingTests
         });
     }
 
+    /// <summary>
+    /// A 'for' loop, with its test at the start and a branch back to it at the end.
+    /// </summary>
     [TestMethod]
     public void Loop()
     {
@@ -193,6 +225,9 @@ public class CompilerListingTests
         });
     }
 
+    /// <summary>
+    /// An endless loop that a 'break' leaves.
+    /// </summary>
     [TestMethod]
     public void WhileTrueBreak()
     {
@@ -210,6 +245,9 @@ public class CompilerListingTests
         });
     }
 
+    /// <summary>
+    /// A 'tableswitch', which javac writes for cases that follow one another. It becomes a 'switch' in IL.
+    /// </summary>
     [TestMethod]
     public void TableSwitch()
     {
@@ -229,6 +267,9 @@ public class CompilerListingTests
         });
     }
 
+    /// <summary>
+    /// A 'lookupswitch', which javac writes for cases that are far apart. It becomes a comparison for each case.
+    /// </summary>
     [TestMethod]
     public void LookupSwitch()
     {
@@ -248,6 +289,9 @@ public class CompilerListingTests
         });
     }
 
+    /// <summary>
+    /// Variables of the types 'long' and 'double', which take two slots each in the JVM and one local each in IL.
+    /// </summary>
     [TestMethod]
     public void WideLocals()
     {

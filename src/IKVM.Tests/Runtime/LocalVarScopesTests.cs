@@ -63,12 +63,19 @@ public class LocalVarScopesTests
         return string.Join(" ", words);
     }
 
+    /// <summary>
+    /// Variables whose ranges are nested, or follow one another, have one scope each.
+    /// </summary>
     [TestMethod]
     public void NestedRangesHaveOneScopeEach()
     {
         Emit([("x", 1, 6), ("y", 2, 4), ("z", 4, 6)], 0, 1, 2, 3, 4, 5, 6).Should().Be("0 { 1 { 2 3 y } { 4 5 z } x } 6");
     }
 
+    /// <summary>
+    /// A variable that comes into scope within the scope of another one, and stays longer, has a second scope from
+    /// where the other one ends.
+    /// </summary>
     [TestMethod]
     public void RangeThatEndsLaterThanTheOneAroundItIsSplit()
     {
@@ -78,12 +85,19 @@ public class LocalVarScopesTests
         Emit([("x", 1, 4), ("y", 2, 6), ("z", 3, 7)], 1, 2, 3, 4, 5, 6).Should().Be("{ 1 { 2 { 3 z } y } x } { { 4 5 y } 6 z }");
     }
 
+    /// <summary>
+    /// Of the variables that come into scope at the same instruction, the one that stays longest has the outermost
+    /// scope, so that none needs a second one.
+    /// </summary>
     [TestMethod]
     public void RangeThatEndsLastIsOutermost()
     {
         Emit([("x", 1, 3), ("y", 1, 5), ("z", 1, 4)], 1, 2, 3, 4, 5).Should().Be("{ { { 1 2 x } 3 z } 4 y } 5");
     }
 
+    /// <summary>
+    /// A variable that has more than one range has a scope for each.
+    /// </summary>
     [TestMethod]
     public void VariableHasScopeForEveryRange()
     {

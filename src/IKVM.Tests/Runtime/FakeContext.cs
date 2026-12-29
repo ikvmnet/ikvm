@@ -63,6 +63,9 @@ sealed class FakeContext
         [TestTypes.MethodType] = s_javaMethodType,
     };
 
+    /// <summary>
+    /// Gets a type of the base class library.
+    /// </summary>
     public FakeClrType GetCoreType(CoreType type) => type switch
     {
         CoreType.Object => s_object,
@@ -73,6 +76,9 @@ sealed class FakeContext
         _ => throw new ArgumentOutOfRangeException(nameof(type)),
     };
 
+    /// <summary>
+    /// Gets a method of the runtime or of the base class library.
+    /// </summary>
     public FakeClrMethod GetHelperMethod(HelperMethod method) => method switch
     {
         HelperMethod.DynamicLoadMethodType => FakeClrMethod.Static(s_javaMethodType, s_byteCodeHelper, "DynamicLoadMethodType", s_javaMethodType.MakeByRefType(), s_string, s_callerID),
@@ -100,6 +106,9 @@ sealed class FakeContext
         _ => throw new ArgumentOutOfRangeException(nameof(method)),
     };
 
+    /// <summary>
+    /// Gets a generic method of the runtime, instantiated with <paramref name="typeArgument"/>.
+    /// </summary>
     public FakeClrMethod GetHelperMethod(GenericHelperMethod method, FakeClrType typeArgument)
     {
         var definition = method switch

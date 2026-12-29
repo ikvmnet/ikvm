@@ -8,6 +8,9 @@ sealed record FakeClrField
 
     readonly string _text;
 
+    /// <summary>
+    /// Initializes a new instance.
+    /// </summary>
     public FakeClrField(FakeClrType fieldType, FakeClrType declaringType, string name)
     {
         _text = fieldType + " " + declaringType.Owner + "::" + FakeClrType.FormatName(name);

@@ -653,6 +653,10 @@ namespace IKVM.Tests.Runtime
             SnapshotAssert.Match("CompilerHelpers", listing.ToString());
         }
 
+        /// <summary>
+        /// A method type constant loads as the type that it describes, and a method handle constant as a handle to the
+        /// method that it refers to.
+        /// </summary>
         [TestMethod]
         public void MethodTypeAndMethodHandleConstantsLoad()
         {
@@ -694,6 +698,10 @@ namespace IKVM.Tests.Runtime
             }
         }
 
+        /// <summary>
+        /// A method handle constant that refers to a method which the class can't access, here a private one of another
+        /// class, throws an error when it is loaded.
+        /// </summary>
         [TestMethod]
         public void HandleOfInaccessibleMethodThrows()
         {

@@ -592,6 +592,9 @@ namespace IKVM.Tests.Runtime
             }).Should().Equal("x 1-8 V0", "x 9-10 V0", "x 11-13 V0");
         }
 
+        /// <summary>
+        /// Without symbols, no variable has a range, because only the names in the debugging symbols need one.
+        /// </summary>
         [TestMethod]
         public void NoRangesWithoutSymbols()
         {

@@ -8,6 +8,9 @@ using Microsoft.VisualStudio.TestTools.UnitTesting;
 
 namespace IKVM.Tests.Runtime;
 
+/// <summary>
+/// Tests for <see cref="IlasmSink"/>: the text that it writes, and the broken code that it refuses.
+/// </summary>
 [TestClass]
 public class IlasmSinkTests
 {
@@ -29,11 +32,17 @@ public class IlasmSinkTests
         return IlasmSink.Write(FakeClrMethod.Static(s_void, s_test, "method", s_int32), il);
     }
 
+    /// <summary>
+    /// Checks that the sink refuses code, with an exception that has the given message.
+    /// </summary>
     static void Refuses(string message, Action<FakeCodeEmitter> write)
     {
         FluentActions.Invoking(() => Write(write)).Should().ThrowExactly<InvalidOperationException>().WithMessage(message);
     }
 
+    /// <summary>
+    /// The text of each kind of operand, and of the instructions that the emitter writes on its own.
+    /// </summary>
     [TestMethod]
     public void WritesEveryKindOfOperand()
     {
@@ -73,6 +82,9 @@ public class IlasmSinkTests
         }));
     }
 
+    /// <summary>
+    /// The text of exception blocks, scopes, labels and line numbers.
+    /// </summary>
     [TestMethod]
     public void WritesBlocksLabelsAndLines()
     {
@@ -115,6 +127,9 @@ public class IlasmSinkTests
         }));
     }
 
+    /// <summary>
+    /// The name of a local in the debugging symbols is written as a comment, where the emitter gives it to the local.
+    /// </summary>
     [TestMethod]
     public void WritesNamesOfLocals()
     {
@@ -133,6 +148,9 @@ public class IlasmSinkTests
             "// V_0 is x", "// begin scope", "// V_0 is y", "// end scope", "// begin scope", "// V_0 is z", "// end scope");
     }
 
+    /// <summary>
+    /// The sink throws an exception for code that an <see cref="ILGenerator"/> refuses, or encodes into broken IL.
+    /// </summary>
     [TestMethod]
     public void RefusesBrokenCode()
     {
@@ -170,6 +188,9 @@ public class IlasmSinkTests
         Refuses("ldsfld has no operand.", il => il.Emit(OpCodes.Ldsfld, (FakeClrField)null));
     }
 
+    /// <summary>
+    /// The code of an emitter can be written once. A second time throws an exception.
+    /// </summary>
     [TestMethod]
     public void EmitterIsReplayedOnce()
     {

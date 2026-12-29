@@ -6,14 +6,23 @@
 sealed record FakeClrMethod
 {
 
+    /// <summary>
+    /// Gets a static method.
+    /// </summary>
     public static FakeClrMethod Static(FakeClrType returnType, FakeClrType declaringType, string name, params FakeClrType[] parameterTypes) => new(true, returnType, declaringType, name, parameterTypes);
 
+    /// <summary>
+    /// Gets an instance method or a constructor.
+    /// </summary>
     public static FakeClrMethod Instance(FakeClrType returnType, FakeClrType declaringType, string name, params FakeClrType[] parameterTypes) => new(false, returnType, declaringType, name, parameterTypes);
 
     readonly string _member;
     readonly string _typeArguments;
     readonly string _parameters;
 
+    /// <summary>
+    /// Initializes a new instance.
+    /// </summary>
     FakeClrMethod(bool isStatic, FakeClrType returnType, FakeClrType declaringType, string name, FakeClrType[] parameterTypes)
     {
         IsStatic = isStatic;
@@ -22,6 +31,9 @@ sealed record FakeClrMethod
         _parameters = "(" + string.Join<FakeClrType>(", ", parameterTypes) + ")";
     }
 
+    /// <summary>
+    /// Initializes the instantiation of <paramref name="definition"/>, a generic method with one type parameter.
+    /// </summary>
     FakeClrMethod(FakeClrMethod definition, FakeClrType typeArgument)
     {
         IsStatic = definition.IsStatic;
@@ -30,6 +42,9 @@ sealed record FakeClrMethod
         _parameters = definition._parameters;
     }
 
+    /// <summary>
+    /// Gets whether the method is static.
+    /// </summary>
     public bool IsStatic { get; }
 
     /// <summary>

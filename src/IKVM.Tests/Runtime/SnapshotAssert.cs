@@ -32,6 +32,9 @@ namespace IKVM.Tests.Runtime
 
         static readonly string FileSuffix = RuntimeInformation.FrameworkDescription.StartsWith(".NET Framework", StringComparison.Ordinal) ? ".netfx.il" : ".il";
 
+        /// <summary>
+        /// Gets whether the snapshots are being written instead of compared with.
+        /// </summary>
         static bool IsUpdating => string.Equals(Environment.GetEnvironmentVariable(UpdateVariable), "true", StringComparison.OrdinalIgnoreCase);
 
         public static void Match(string name, string actual, [CallerFilePath] string callerFilePath = "")
@@ -61,6 +64,12 @@ namespace IKVM.Tests.Runtime
             OpCodes(listing, @"^ +(?!catch |finally$|fault$)([a-z]\S*)").Should().Equal(OpCodes(Read(name + ".il"), @"^IL_[0-9a-f]{4}: (\S+)"));
         }
 
+        /// <summary>
+        /// Compares text with a snapshot, or writes it as the new snapshot if the snapshots are being updated.
+        /// </summary>
+        /// <param name="fileName">The name of the snapshot's file in the 'CompilerSnapshots' directory.</param>
+        /// <param name="actual">The text that the test got.</param>
+        /// <param name="callerFilePath">The path of the source file of the test, which is next to that directory.</param>
         static void MatchFile(string fileName, string actual, string callerFilePath)
         {
             actual = Normalize(actual);
@@ -84,6 +93,9 @@ namespace IKVM.Tests.Runtime
                 Assert.Fail($"Snapshot '{fileName}' does not match. If the change is intended, run the test with {UpdateVariable}=true to update it.\n\nExpected:\n{expected}\nActual:\n{actual}");
         }
 
+        /// <summary>
+        /// Gets the text of a snapshot from the test assembly, in which it is embedded.
+        /// </summary>
         static string Read(string fileName)
         {
             using var stream = typeof(SnapshotAssert).Assembly.GetManifestResourceStream("CompilerSnapshots/" + fileName);
@@ -99,6 +111,9 @@ namespace IKVM.Tests.Runtime
             return text.Replace("\r\n", "\n");
         }
 
+        /// <summary>
+        /// Removes the lines with the max stack from a listing.
+        /// </summary>
         static string RemoveMaxStack(string text)
         {
             return Regex.Replace(text, @"^\.maxstack \d+\n", "", RegexOptions.Multiline);

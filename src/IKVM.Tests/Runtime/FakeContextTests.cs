@@ -20,6 +20,9 @@ namespace IKVM.Tests.Runtime;
 public class FakeContextTests
 {
 
+    /// <summary>
+    /// Gets the fake type for a type that the runtime uses.
+    /// </summary>
     static FakeClrType ToFake(Type type)
     {
         if (type.IsByRef)
@@ -37,6 +40,9 @@ public class FakeContextTests
         return type.IsValueType ? FakeClrType.ValueType(name) : FakeClrType.Class(name);
     }
 
+    /// <summary>
+    /// Gets the fake method for a method that the runtime uses.
+    /// </summary>
     static FakeClrMethod ToFake(MethodBase methodBase)
     {
         var method = (MethodInfo)methodBase;
@@ -49,6 +55,9 @@ public class FakeContextTests
         return method.IsGenericMethod ? fake.MakeGenericMethod(ToFake(method.GetGenericArguments().Single())) : fake;
     }
 
+    /// <summary>
+    /// The .NET type of each Java type is the one that the runtime uses for it, both in signatures and on the stack.
+    /// </summary>
     [TestMethod]
     public void TypesOfJavaTypesAreThoseOfTheRuntime()
     {
@@ -61,6 +70,9 @@ public class FakeContextTests
         }
     }
 
+    /// <summary>
+    /// Every <see cref="CoreType"/> is the same type as in the runtime.
+    /// </summary>
     [TestMethod]
     public void CoreTypesAreThoseOfTheRuntime()
     {
@@ -69,6 +81,10 @@ public class FakeContextTests
             new FakeContext().GetCoreType(type).Should().Be(ToFake(runtime.GetCoreType(type)));
     }
 
+    /// <summary>
+    /// Every <see cref="HelperMethod"/> and <see cref="GenericHelperMethod"/> is the same method as in the runtime,
+    /// with the same signature.
+    /// </summary>
     [TestMethod]
     public void HelperMethodsAreThoseOfTheRuntime()
     {
@@ -84,6 +100,10 @@ public class FakeContextTests
         }
     }
 
+    /// <summary>
+    /// The types and methods that <see cref="FakeCodeEmitter"/> uses for instructions of its own are those of the
+    /// runtime's <see cref="CodeEmitter"/>.
+    /// </summary>
     [TestMethod]
     public void CodeEmitterOperandsAreThoseOfTheRuntime()
     {

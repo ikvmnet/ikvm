@@ -1059,6 +1059,11 @@ namespace IKVM.CoreLib.Tests.Verification
                 .Should().Throw<VerifyException>().WithMessage("Primitive static field expected *");
         }
 
+        /// <summary>
+        /// An instruction does not verify if its operand is not the index of a constant that it can take: if it is
+        /// zero, the second slot of a 'long', past the end of the constant pool, or the index of another kind of
+        /// constant.
+        /// </summary>
         [TestMethod]
         public void InstructionsWithAWrongConstantFail()
         {

@@ -62,6 +62,12 @@ sealed record FakeClrType
         return name is ".ctor" or ".cctor" || Regex.IsMatch(name, @"^[A-Za-z_$@`?][A-Za-z0-9_$@`?]*$") ? name : "'" + name + "'";
     }
 
+    /// <summary>
+    /// Initializes a new instance.
+    /// </summary>
+    /// <param name="signature">The type in a signature.</param>
+    /// <param name="operand">The type as an operand.</param>
+    /// <param name="owner">The type before the name of its member.</param>
     FakeClrType(string signature, string operand, string owner)
     {
         Signature = signature;
@@ -69,6 +75,9 @@ sealed record FakeClrType
         Owner = owner;
     }
 
+    /// <summary>
+    /// Initializes a new instance whose text is the same wherever ILASM writes the type.
+    /// </summary>
     FakeClrType(string text) :
         this(text, text, text)
     {
@@ -90,10 +99,19 @@ sealed record FakeClrType
     /// </summary>
     public string Owner { get; }
 
+    /// <summary>
+    /// Gets the type of one-dimensional arrays of this type.
+    /// </summary>
     public FakeClrType MakeArrayType() => new(Signature + "[]");
 
+    /// <summary>
+    /// Gets the type of managed pointers to this type.
+    /// </summary>
     public FakeClrType MakeByRefType() => new(Signature + "&");
 
+    /// <summary>
+    /// Gets the instantiation of this type, a generic one with one type parameter, with <paramref name="argument"/>.
+    /// </summary>
     public FakeClrType MakeGenericType(FakeClrType argument) => new(Signature + "<" + argument + ">");
 
     /// <inheritdoc />

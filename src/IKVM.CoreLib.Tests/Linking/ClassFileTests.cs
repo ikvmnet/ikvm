@@ -124,6 +124,10 @@ namespace IKVM.CoreLib.Tests.Linking
             isstub.Should().Be(expected);
         }
 
+        /// <summary>
+        /// A class file does not keep the decoder that it was read with, so the decoder can be collected while the
+        /// class file is in use.
+        /// </summary>
         [TestMethod]
         public void ClassFileDoesNotKeepItsDecoder()
         {
@@ -140,6 +144,10 @@ namespace IKVM.CoreLib.Tests.Linking
             }
         }
 
+        /// <summary>
+        /// A class file can be used after its decoder is disposed: its names and its version are there, it can be
+        /// linked, and it has its constants.
+        /// </summary>
         [TestMethod]
         public void ClassFileIsCompleteWithoutItsDecoder()
         {
