@@ -673,28 +673,10 @@ namespace IKVM.Runtime
                         // box primitive
                         context.Context.Boxer.EmitBox(ilgen, Ti);
                     }
-                    else if (!Ti.IsPrimitive && Aj.IsPrimitive)
+                    else if (Aj.IsPrimitive)
                     {
-                        // unbox primitive
-                        var primitive = GetUnboxedPrimitiveType(Ti);
-                        context.Context.Boxer.EmitUnbox(ilgen, primitive, false);
-                        if (primitive == context.Context.PrimitiveJavaTypeFactory.BYTE)
-                            ilgen.Emit(OpCodes.Conv_I1);
-                    }
-                    else if (Aj == context.Context.PrimitiveJavaTypeFactory.LONG)
-                    {
-                        // long is i8
-                        ilgen.Emit(OpCodes.Conv_I8);
-                    }
-                    else if (Aj == context.Context.PrimitiveJavaTypeFactory.FLOAT)
-                    {
-                        // float is r4
-                        ilgen.Emit(OpCodes.Conv_R4);
-                    }
-                    else if (Aj == context.Context.PrimitiveJavaTypeFactory.DOUBLE)
-                    {
-                        // double is r8
-                        ilgen.Emit(OpCodes.Conv_R8);
+                        // unbox or widen primitive
+                        EmitConvPrimitive(ilgen, Ti, Aj);
                     }
                     else if (Aj.IsGhost)
                     {
@@ -757,37 +739,13 @@ namespace IKVM.Runtime
 
             if (Ra != Rt)
             {
-                if (Rt.IsPrimitive)
+                if (Rt == context.Context.PrimitiveJavaTypeFactory.VOID)
                 {
-                    if (Rt == context.Context.PrimitiveJavaTypeFactory.VOID)
-                    {
-                        // already popped
-                    }
-                    else if (!Ra.IsPrimitive)
-                    {
-                        var primitive = GetUnboxedPrimitiveType(Ra);
-                        if (primitive != null)
-                        {
-                            context.Context.Boxer.EmitUnbox(ilgen, primitive, false);
-                        }
-                        else
-                        {
-                            // If Q is not a primitive wrapper, cast Q to the base Wrapper(S); for example Number for numeric types
-                            EmitConvertingUnbox(ilgen, Rt);
-                        }
-                    }
-                    else if (Rt == context.Context.PrimitiveJavaTypeFactory.LONG)
-                    {
-                        ilgen.Emit(OpCodes.Conv_I8);
-                    }
-                    else if (Rt == context.Context.PrimitiveJavaTypeFactory.FLOAT)
-                    {
-                        ilgen.Emit(OpCodes.Conv_R4);
-                    }
-                    else if (Rt == context.Context.PrimitiveJavaTypeFactory.DOUBLE)
-                    {
-                        ilgen.Emit(OpCodes.Conv_R8);
-                    }
+                    // already popped
+                }
+                else if (Rt.IsPrimitive)
+                {
+                    EmitConvPrimitive(ilgen, Ra, Rt);
                 }
                 else if (Ra.IsPrimitive)
                 {
@@ -832,6 +790,41 @@ namespace IKVM.Runtime
                 ilgen.Emit(OpCodes.Stloc, local);
                 ilgen.Emit(OpCodes.Ldloca, local);
             }
+        }
+
+        /// <summary>
+        /// Converts the value on the stack to the given primitive type. The value is of a primitive type that can be widened
+        /// to it, an object of the wrapper class of such a type, or an object that has to be cast to one first.
+        /// </summary>
+        /// <param name="ilgen"></param>
+        /// <param name="type"></param>
+        /// <param name="primitive"></param>
+        static void EmitConvPrimitive(CodeEmitter ilgen, RuntimeJavaType type, RuntimeJavaType primitive)
+        {
+            if (!type.IsPrimitive)
+            {
+                var unboxed = GetUnboxedPrimitiveType(type);
+                if (unboxed == null)
+                {
+                    // If Q is not a primitive wrapper, cast Q to the base Wrapper(S); for example Number for numeric types
+                    EmitConvertingUnbox(ilgen, primitive);
+                    return;
+                }
+
+                type.Context.Boxer.EmitUnbox(ilgen, unboxed, false);
+                unboxed.EmitConvSignatureTypeToStackType(ilgen);
+                type = unboxed;
+            }
+
+            // a type that is narrower than int is an int on the stack already
+            if (type == primitive)
+                return;
+            else if (primitive == ilgen.Context.PrimitiveJavaTypeFactory.LONG)
+                ilgen.Emit(OpCodes.Conv_I8);
+            else if (primitive == ilgen.Context.PrimitiveJavaTypeFactory.FLOAT)
+                ilgen.Emit(OpCodes.Conv_R4);
+            else if (primitive == ilgen.Context.PrimitiveJavaTypeFactory.DOUBLE)
+                ilgen.Emit(OpCodes.Conv_R8);
         }
 
         static void EmitConvertingUnbox(CodeEmitter ilgen, RuntimeJavaType tw)
