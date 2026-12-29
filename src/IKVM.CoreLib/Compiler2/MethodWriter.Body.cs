@@ -255,12 +255,14 @@ partial class MethodWriter<TContext, TCilGenerator, TJvmClassMethod, TJvmType, T
         _rangeEnd = end;
         for (var i = start; i < end;)
         {
+            // the line comes first, because what is loaded at the beginning belongs to it, and not to the handler that may stand before it
+            var offset = _code[i].Offset;
+            EmitLine(offset);
+
             // something else than the instruction before leads here
             if (i == start || IsMergePoint(i))
                 EnterInstruction(i);
 
-            var offset = _code[i].Offset;
-            EmitLine(offset);
             EmitScopes(offset);
             i += CompileNext(i);
 

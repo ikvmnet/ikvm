@@ -449,8 +449,8 @@ public class DebuggingInformationTests : CompilerTestBase
             "// line 1",
             "ldc.i4 0",
             "stloc 0",
-            "L0:",
             "// line 2",
+            "L0:",
             "{",
             "// sum is in 0",
             "ldarg 0",
@@ -467,8 +467,8 @@ public class DebuggingInformationTests : CompilerTestBase
             "add",
             "starg 0",
             "br L0",
-            "L1:",
             "// line 5",
+            "L1:",
             "ldloc 0",
             "ret",
             "}");
@@ -652,6 +652,51 @@ public class DebuggingInformationTests : CompilerTestBase
             "call Lib.two",
             "leave L0",
             "L0:",
+            "ret");
+    }
+
+    /// <summary>
+    /// A value is on the stack when the try block ends. What loads it again afterwards belongs to line 2, not to that of the handler, which stands before it.
+    /// </summary>
+    [TestMethod]
+    public void LineAfterTryBlock()
+    {
+        Settings = new() { EmitsStackTraceInfo = true };
+        Compile("(I)V", (code, method) =>
+        {
+            var start = code.DefineLabel();
+            var end = code.DefineLabel();
+            var handler = code.DefineLabel();
+
+            method.Line(1);
+            code.InvokeStatic(Method("Lib", "work", "()V"));
+            method.Line(2);
+            code.MarkLabel(start).Iload0().InvokeStatic(Method("Lib", "get", "(I)I"));
+            code.MarkLabel(end).InvokeStatic(Method("Lib", "use", "(I)V")).Return();
+            code.MarkLabel(handler);
+            method.Line(3);
+            code.InvokeStatic(Method("Lib", "close", "()V")).Athrow();
+            method.Catch(start, end, handler);
+        }).Cil.Should().Equal(
+            "// line 1",
+            "call Lib.work",
+            "try",
+            "// line 2",
+            "ldarg 0",
+            "call Lib.get",
+            "stloc 0",
+            "leave L0",
+            "fault",
+            "// line 3",
+            "call Lib.close",
+            "endfinally",
+            "end",
+            "// line 2",
+            "L0:",
+            "ldloc 0",
+            "call Lib.use",
+            "leave L1",
+            "L1:",
             "ret");
     }
 
