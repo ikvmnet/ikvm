@@ -169,7 +169,9 @@ namespace IKVM.Runtime
             if (collectible)
                 return Create(loader, DynamicClassLoader.CreateModuleBuilder(context, true), false, true);
 
-            return instance ??= Create(loader, DynamicClassLoader.CreateModuleBuilder(context, false), false, false);
+            // the others share one, even if they need it for the first time at the same moment
+            lock (this)
+                return instance ??= Create(loader, DynamicClassLoader.CreateModuleBuilder(context, false), false, false);
 #endif
         }
 
