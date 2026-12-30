@@ -119,6 +119,29 @@ namespace IKVM.Runtime
             return obj;
         }
 
+        /// <summary>
+        /// Clones an array that may be an array of a ghost interface, so that the clone is one for Java as well.
+        /// </summary>
+        /// <remarks>
+        /// For .NET an array of a ghost interface is an array of objects. Only its <see cref="GhostTag"/> says what it is for Java, and
+        /// <see cref="Array.Clone"/> doesn't copy that.
+        /// </remarks>
+        /// <param name="array"></param>
+        /// <returns></returns>
+        [HideFromJava]
+        [DebuggerStepThrough]
+        public static object clone_ghost(Array array)
+        {
+            var clone = array.Clone();
+
+            // on .NET Framework, asking for the type of the array first would take longer than looking for a tag
+            var tag = GhostTag.GetTag(array);
+            if (tag != null)
+                GhostTag.SetTag(clone, tag);
+
+            return clone;
+        }
+
         [DebuggerStepThrough]
         public static object DynamicMultianewarray(int[] lengths, global::java.lang.Class clazz)
         {

@@ -46,6 +46,12 @@ namespace IKVM.Runtime
         internal readonly MethodInfo multianewarray;
         internal readonly MethodInfo multianewarray_ghost;
         internal readonly MethodInfo anewarray_ghost;
+
+        /// <summary>
+        /// The helper that clones an array that may be an array of a ghost interface.
+        /// </summary>
+        internal readonly MethodInfo clone_ghost;
+
         internal readonly MethodInfo f2i;
         internal readonly MethodInfo d2i;
         internal readonly MethodInfo f2l;
@@ -112,6 +118,7 @@ namespace IKVM.Runtime
             multianewarray = GetHelper(typeofByteCodeHelper, "multianewarray");
             multianewarray_ghost = GetHelper(typeofByteCodeHelper, "multianewarray_ghost");
             anewarray_ghost = GetHelper(typeofByteCodeHelper, "anewarray_ghost");
+            clone_ghost = GetHelper(typeofByteCodeHelper, "clone_ghost");
             f2i = GetHelper(typeofByteCodeHelper, "f2i");
             d2i = GetHelper(typeofByteCodeHelper, "d2i");
             f2l = GetHelper(typeofByteCodeHelper, "f2l");

@@ -1463,7 +1463,8 @@ namespace IKVM.Runtime
                             break;
                         }
                     case NormalizedOpCode.CloneArray:
-                        ilGenerator.Emit(OpCodes.Callvirt, RuntimeArrayJavaType.GetCloneMethod(finish.Context));
+                        // the instruction names the method of java.lang.Object, but how an array is cloned depends on its type
+                        GetStackTypeWrapper(i, 0).GetMethod(StringConstants.CLONE, "()Ljava.lang.Object;", false).EmitCallvirt(ilGenerator);
                         break;
                     case NormalizedOpCode.Return:
                     case NormalizedOpCode.Areturn:
