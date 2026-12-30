@@ -48,7 +48,7 @@ static class UnsafeIntrinsics
 {
 
     /// <summary>
-    /// The index of the argument with the object, the array or the class.
+    /// The index of the argument with the object or the array.
     /// </summary>
     const int TargetArgument = 1;
 

@@ -85,6 +85,8 @@ namespace IKVM.Tests.Runtime
                     return sb.toString();
                 }
 
+                static CompilerIntrinsicTest[] newArray() { return new CompilerIntrinsicTest[1]; }
+
                 @SuppressWarnings("finally")
                 static String throwNewInFinally(int mode) {
                     StringBuilder sb = new StringBuilder();
@@ -164,6 +166,16 @@ namespace IKVM.Tests.Runtime
         {
             var prefix = mode == 0 ? "ab" : "bc";
             Invoke("unsafeGetObjectWithCheckcast", new[] { "x" }, mode).Should().Be(prefix + "xx");
+        }
+
+        /// <summary>
+        /// The type is the one that objects have. An array type that is made from a TypeBuilder has no objects.
+        /// </summary>
+        [TestMethod]
+        public void InstanceTypeOfArray()
+        {
+            var array = Invoke("newArray");
+            global::ikvm.runtime.Util.getInstanceTypeFromClass(global::ikvm.runtime.Util.getClassFromObject(array)).Should().BeSameAs(array.GetType());
         }
 
         [DataTestMethod]

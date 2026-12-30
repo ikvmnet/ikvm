@@ -163,6 +163,11 @@ namespace IKVM.Java.Externs.ikvm.runtime
         public static Type getInstanceTypeFromClass(global::java.lang.Class classObject)
         {
             var wrapper = RuntimeJavaType.FromClass(classObject);
+
+            // before that, the type of an array is made from the TypeBuilder of a class that is compiled at run time, and no object has such a type
+            if (wrapper.IsArray)
+                wrapper.Finish();
+
             if (wrapper.IsRemapped && wrapper.IsFinal)
                 return wrapper.TypeAsTBD;
             else
