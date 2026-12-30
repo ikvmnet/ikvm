@@ -56,8 +56,6 @@ public class TypeTests : CompilerTestBase
     public void UnusedAndChangedGhostParameters()
     {
         Compile("(ILjava/lang/CharSequence;)I", code => code.AconstNull().Astore1().Iload0().Ireturn()).Cil.Should().Equal(
-            "ldnull",
-            "pop",
             "ldarg 0",
             "ret");
     }
@@ -764,8 +762,6 @@ public class TypeTests : CompilerTestBase
             code.Aload3().InvokeVirtual(Method("java/lang/String", "length", "()I")).Pop();
             code.Return();
         }).Cil.Should().Equal(
-            "ldnull",
-            "stloc 0",
             "ldarg 0",
             "brfalse L0",
             "ldarg 0",

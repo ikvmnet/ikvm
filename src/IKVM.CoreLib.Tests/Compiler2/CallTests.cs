@@ -260,8 +260,6 @@ public class CallTests : CompilerTestBase
             "L0:",
             "ldarg 0",
             "call Subject.close",
-            "ldnull",
-            "pop",
             "ldloc 0",
             "ldc.i4 -1",
             "add",

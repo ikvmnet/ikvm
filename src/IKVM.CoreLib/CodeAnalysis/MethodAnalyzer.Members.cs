@@ -73,6 +73,13 @@ partial class MethodAnalyzer<TContext, TJvmClassMethod, TJvmType, TJvmField, TJv
     #region Methods
 
     /// <summary>
+    /// Gets whether an instruction calls a constructor. The decoder has made sure that only invokespecial does.
+    /// </summary>
+    /// <param name="instruction"></param>
+    /// <returns></returns>
+    bool InvokesConstructor(in JvmInstruction instruction) => instruction.OpCode == OpCode.InvokeSpecial && _context.GetConstantName(instruction.Method) == StringConstants.INIT;
+
+    /// <summary>
     /// Verifies the call of a method.
     /// </summary>
     /// <param name="instruction"></param>
@@ -84,8 +91,7 @@ partial class MethodAnalyzer<TContext, TJvmClassMethod, TJvmType, TJvmField, TJv
 
         CheckArguments(constant);
 
-        // the decoder has made sure that no other instruction calls a constructor
-        var isConstructor = instruction.OpCode == OpCode.InvokeSpecial && _context.GetConstantName(constant) == StringConstants.INIT;
+        var isConstructor = InvokesConstructor(instruction);
         var hasObject = instruction.OpCode != OpCode.InvokeStatic;
         if (hasObject && !isConstructor)
             CheckMethodObject(constant, instruction.OpCode);

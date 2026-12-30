@@ -86,11 +86,12 @@ partial class MethodAnalyzer<TContext, TJvmClassMethod, TJvmType, TJvmField, TJv
     /// </summary>
     /// <param name="localIndex"></param>
     /// <param name="type"></param>
-    void Store(int localIndex, in VerificationType<TJvmType> type)
+    /// <param name="isNewObject">Whether the value is an object that has just been created.</param>
+    void Store(int localIndex, in VerificationType<TJvmType> type, bool isNewObject = false)
     {
         var variable = CilVariable.None;
         if (_assignsVariables)
-            variable = _variables.AddWithValue(new(VariableOriginKind.LocalVariable, localIndex), type, previous: _locals[localIndex].Variable);
+            variable = _variables.AddWithValue(new(VariableOriginKind.LocalVariable, localIndex), type, previous: _locals[localIndex].Variable, isNewObject);
 
         SetLocal(localIndex, new(type, variable));
         _states[_index].Variable = variable;

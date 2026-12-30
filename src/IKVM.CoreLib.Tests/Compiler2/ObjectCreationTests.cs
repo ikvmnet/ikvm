@@ -367,8 +367,6 @@ public class ObjectCreationTests : CompilerTestBase
             code.InvokeSpecial(Method("java/lang/Object", "<init>", "()V")).Return();
         }).Cil.Should().Equal(
             "ldarg 0",
-            "ldnull",
-            "pop",
             "ldarg 1",
             "pop",
             "call Object..ctor",

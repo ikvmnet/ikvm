@@ -1,5 +1,6 @@
 ﻿using System.Reflection.Metadata;
 
+using IKVM.ByteCode;
 using IKVM.CoreLib.CodeAnalysis;
 using IKVM.CoreLib.Collections;
 using IKVM.CoreLib.Compiler;
@@ -10,7 +11,8 @@ namespace IKVM.CoreLib.Compiler2;
 /// <para>
 /// Local variables: each CIL variable gets its place when it is used for the first time, an argument or a local variable of .NET. Those with
 /// the same origin and type share a local variable, because they are never in use at the same time. Code that isn't optimized keeps all local
-/// variables in its stack frame, and a stack overflow ends the process.
+/// variables in its stack frame, and a stack overflow ends the process. Only a variable for a new object has one of its own
+/// (<see cref="VariableOriginKind.NewObject"/>).
 /// </para>
 /// </remarks>
 partial class MethodWriter<TContext, TCilGenerator, TJvmClassMethod, TJvmType, TJvmField, TJvmMethod, TClrType, TClrField, TClrMethod, TLabel, TLocal>
@@ -42,6 +44,44 @@ partial class MethodWriter<TContext, TCilGenerator, TJvmClassMethod, TJvmType, T
             variable = type.Kind == JvmTypeKind.Null ? _analysis.GetVariable(variable).VariableToClear : CilVariable.None;
 
         PopInto(type, variable);
+    }
+
+    /// <summary>
+    /// Gets whether an instruction pushes null only for a store that changes nothing: no instruction loads the variable, or it still has the null that
+    /// every local variable of .NET begins with. Neither of the two is written then.
+    /// </summary>
+    /// <remarks>
+    /// Java code often does this before a try block or a condition. It isn't only superfluous: the JIT only knows the exact class of what is in a local
+    /// variable if a single instruction stores into it. For a number the store has to stay, because the JIT looks for the first value of a loop counter.
+    /// </remarks>
+    /// <param name="index"></param>
+    /// <returns></returns>
+    bool IsUselessNull(int index)
+    {
+        if (!CanBeUselessNull(index))
+            return false;
+
+        var variable = _analysis[index + 1].Variable;
+        return _analysis.GetLoadCount(variable) == 0 || !HasLocal(variable);
+    }
+
+    /// <summary>
+    /// Gets whether <see cref="IsUselessNull"/> is true for an instruction, unless something has been stored in the local variable before. In contrast to
+    /// that, the answer doesn't depend on what has been written so far.
+    /// </summary>
+    /// <param name="index"></param>
+    /// <returns></returns>
+    bool CanBeUselessNull(int index)
+    {
+        var store = index + 1;
+        if (_code[index].OpCode != OpCode.AconstNull || _code[store].OpCode != OpCode.Astore || store >= _rangeEnd || IsMergePoint(store))
+            return false;
+
+        var variable = _analysis[store].Variable;
+        if (_analysis.GetLoadCount(variable) == 0)
+            return _analysis.GetVariable(variable).VariableToClear == CilVariable.None;
+
+        return _analysis.IsExecutedOnce(store) && !IsArgument(variable, out _);
     }
 
     /// <summary>
@@ -102,6 +142,17 @@ partial class MethodWriter<TContext, TCilGenerator, TJvmClassMethod, TJvmType, T
     }
 
     /// <summary>
+    /// Gets whether the local variable that a CIL variable becomes has been declared already, so that something may have been stored in it.
+    /// </summary>
+    /// <param name="variable">A variable that isn't an argument.</param>
+    /// <returns></returns>
+    bool HasLocal(CilVariable variable)
+    {
+        ref readonly var info = ref _analysis.GetVariable(variable);
+        return _localNumbers[variable.Number] != 0 || FindLocal(info.Origin, GetLocalType(info.Type)) >= 0;
+    }
+
+    /// <summary>
     /// Gets the local variable for a value of the operand stack that has to leave the evaluation stack for a while. For the same position and the
     /// same type it is always the same one.
     /// </summary>
@@ -133,12 +184,27 @@ partial class MethodWriter<TContext, TCilGenerator, TJvmClassMethod, TJvmType, T
     /// <returns></returns>
     int FindOrDeclareLocal(VariableOrigin origin, TClrType type)
     {
+        var number = FindLocal(origin, type);
+        if (number >= 0)
+            return number;
+
+        _sharedLocals.Add(new(origin, type, _il.DeclareLocal(type)));
+        return _sharedLocals.Count - 1;
+    }
+
+    /// <summary>
+    /// Finds the position of a local variable in <see cref="_sharedLocals"/>.
+    /// </summary>
+    /// <param name="origin"></param>
+    /// <param name="type"></param>
+    /// <returns>The position, or -1 if there is none yet.</returns>
+    int FindLocal(VariableOrigin origin, TClrType type)
+    {
         for (var i = 0; i < _sharedLocals.Count; i++)
             if (_sharedLocals[i].Origin == origin && _context.IsSameClrType(_sharedLocals[i].Type, type))
                 return i;
 
-        _sharedLocals.Add(new(origin, type, _il.DeclareLocal(type)));
-        return _sharedLocals.Count - 1;
+        return -1;
     }
 
     /// <summary>

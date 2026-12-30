@@ -296,6 +296,10 @@ partial class MethodWriter<TContext, TCilGenerator, TJvmClassMethod, TJvmType, T
         if (IsStackValueDropped(index))
             return 1;
 
+        // the variable has this null already, or nobody needs it
+        if (IsUselessNull(index))
+            return 2;
+
         if (BeginsPattern(_code[index].OpCode) && TryCombine(index, FindCombineEnd(index)) is > 0 and var count)
             return count;
 

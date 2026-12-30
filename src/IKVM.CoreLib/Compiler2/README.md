@@ -130,7 +130,7 @@ Values stay on the evaluation stack of .NET as they are on Java's operand stack,
 - .NET has nothing like `swap`, `dup_x1` or a `dup2` of two values. The values are popped into local variables and pushed again in the new order (`RearrangeStack`), for example for `a[i]++`.
 - Sometimes something has to be below values that are already there: a delegate below the arguments of an `invokedynamic`, or the array with the lengths for `multianewarray`. Then these values wait in local variables as well.
 
-The CIL variable of a parameter stays an argument of the .NET method, unless its value has to be converted first (see below), or the code stores something of another type in it. Every other one becomes a local variable. Variables that come from the same local variable of the Java code and have the same type share one.
+The CIL variable of a parameter stays an argument of the .NET method, unless its value has to be converted first (see below), or the code stores something of another type in it. Every other one becomes a local variable. Variables that come from the same local variable of the Java code and have the same type share one. Only a variable in which a new object is stored has one of its own: the JIT knows the exact class of what is in a local variable if a single instruction stores into it, and can then call the methods of the object directly, or do without the object. For the same reason null isn't stored in a variable that still has the null it begins with.
 
 ### The two forms of a value
 

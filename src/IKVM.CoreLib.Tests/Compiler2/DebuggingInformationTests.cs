@@ -97,12 +97,37 @@ public class DebuggingInformationTests : CompilerTestBase
             "stloc 0",
             "{",
             "// number is in 0",
-            "ldnull",
-            "stloc 1",
             "{",
             "// nothing is in 1",
             "ret",
             "}",
+            "}");
+    }
+
+    /// <summary>
+    /// A variable begins with null after a call, and the method returns. The null needn't be stored, but the method has to stay in stack traces.
+    /// </summary>
+    [TestMethod]
+    public void NullBetweenCallAndReturn()
+    {
+        Compile("()V", (code, method) =>
+        {
+            var b = code.DefineLabel();
+            var c = code.DefineLabel();
+
+            code.InvokeStatic(Method("Lib", "work", "()V"));
+            code.AconstNull().Astore0();
+            code.MarkLabel(b);
+            code.Return();
+            code.MarkLabel(c);
+            method.Name("nothing", 0, b, c);
+        }).Cil.Should().Equal(
+            "call Lib.work",
+            "{",
+            "// nothing is in 0",
+            "leave L0",
+            "L0:",
+            "ret",
             "}");
     }
 

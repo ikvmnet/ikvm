@@ -4,7 +4,7 @@
 /// Where the values in a local variable of the CIL come from.
 /// </summary>
 /// <remarks>
-/// The first three are those of a <see cref="CilVariable"/>. The writer needs the others.
+/// The first four are those of a <see cref="CilVariable"/>. The writer needs the others.
 /// </remarks>
 enum VariableOriginKind : byte
 {
@@ -18,6 +18,13 @@ enum VariableOriginKind : byte
     /// The content of a local variable of the Java code while it has a name in the source, for a debugger.
     /// </summary>
     NamedLocalVariable,
+
+    /// <summary>
+    /// The content of a local variable of the Java code in which a new object is stored. It has a local variable of its own: the JIT only knows the
+    /// exact class of what is in one if a single instruction stores into it. Then it can call the methods of the object directly, and the object
+    /// may not even need memory of its own.
+    /// </summary>
+    NewObject,
 
     /// <summary>
     /// A value on the operand stack that can't stay on the evaluation stack of .NET.

@@ -56,6 +56,11 @@ sealed class CilVariables<TContext, TJvmType>
         /// </summary>
         public CilVariable Previous;
 
+        /// <summary>
+        /// Whether one of the values is an object that has just been created.
+        /// </summary>
+        public bool HoldsNewObject;
+
     }
 
     readonly VerificationTypeSystem<TContext, TJvmType> _types;
@@ -122,11 +127,12 @@ sealed class CilVariables<TContext, TJvmType>
     /// <param name="origin"></param>
     /// <param name="valueType"></param>
     /// <param name="previous">The variable that the same local variable of the Java code was before, if there was one.</param>
+    /// <param name="isNewObject">Whether the value is an object that has just been created.</param>
     /// <returns></returns>
-    public CilVariable AddWithValue(VariableOrigin origin, VerificationType<TJvmType> valueType, CilVariable previous = default)
+    public CilVariable AddWithValue(VariableOrigin origin, VerificationType<TJvmType> valueType, CilVariable previous = default, bool isNewObject = false)
     {
         var variable = new CilVariable(_variables.Count);
-        _variables.Add(new() { Representative = variable, Origin = origin, Type = GetCertainType(valueType), Previous = previous });
+        _variables.Add(new() { Representative = variable, Origin = origin, Type = GetCertainType(valueType), Previous = previous, HoldsNewObject = isNewObject });
         return variable;
     }
 
@@ -178,6 +184,7 @@ sealed class CilVariables<TContext, TJvmType>
         ref var variable = ref Get(first);
         variable.Type = GetCommonType(variable.Type, Get(second).Type, mergedType);
         variable.LoadCount += Get(second).LoadCount;
+        variable.HoldsNewObject |= Get(second).HoldsNewObject;
         Get(second).Representative = first;
     }
 
@@ -396,7 +403,8 @@ sealed class CilVariables<TContext, TJvmType>
             var variable = new CilVariable(i);
             var representative = GetRepresentative(variable);
             ref readonly var known = ref Get(representative);
-            infos[i] = new(known.Origin, known.Type, GetArgumentIndex(representative), known.LoadCount == 0 ? FindVariableToClear(variable) : CilVariable.None);
+            var origin = known.HoldsNewObject ? new(VariableOriginKind.NewObject, representative.Number) : known.Origin;
+            infos[i] = new(origin, known.Type, GetArgumentIndex(representative), known.LoadCount == 0 ? FindVariableToClear(variable) : CilVariable.None);
         }
 
         return infos;

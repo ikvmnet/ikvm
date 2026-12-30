@@ -165,6 +165,169 @@ public class LocalVariableTests : CompilerTestBase
     }
 
     /// <summary>
+    /// Two new objects in the same local variable of the JVM don't share one of .NET. The JIT only knows the exact class of what is in a local
+    /// variable if a single instruction stores into it.
+    /// </summary>
+    [TestMethod]
+    public void NewObjectHasLocalVariableOfItsOwn()
+    {
+        Compile("()V", code =>
+        {
+            for (var i = 0; i < 2; i++)
+            {
+                code.New(Class("Subject")).Dup().InvokeSpecial(Method("Subject", "<init>", "()V")).Astore0();
+                code.Aload0().InvokeStatic(Method("Lib", "use", "(Ljava/lang/Object;)V"));
+            }
+
+            for (var i = 0; i < 2; i++)
+            {
+                code.InvokeStatic(Method("Lib", "make", "()Ljava/lang/Object;")).Astore0();
+                code.Aload0().InvokeStatic(Method("Lib", "use", "(Ljava/lang/Object;)V"));
+            }
+
+            code.Return();
+        }).Cil.Should().Equal(
+            "newobj Subject",
+            "stloc 0",
+            "ldloc 0",
+            "call Lib.use",
+            "newobj Subject",
+            "stloc 1",
+            "ldloc 1",
+            "call Lib.use",
+            "call Lib.make",
+            "stloc 2",
+            "ldloc 2",
+            "call Lib.use",
+            "call Lib.make",
+            "stloc 2",
+            "ldloc 2",
+            "call Lib.use",
+            "leave L0",
+            "L0:",
+            "ret");
+    }
+
+    /// <summary>
+    /// A variable that begins with null has it already, so that the only store is that of the object.
+    /// </summary>
+    [TestMethod]
+    public void FirstNullIsNotStored()
+    {
+        var method = Compile("(I)Ljava/lang/Object;", code =>
+        {
+            var end = code.DefineLabel();
+            code.AconstNull().Astore1();
+            code.Iload0().Ifeq(end);
+            code.New(Class("Subject")).Dup().InvokeSpecial(Method("Subject", "<init>", "()V")).Astore1();
+            code.MarkLabel(end);
+            code.Aload1().Areturn();
+        });
+
+        method.Cil.Should().Equal(
+            "ldarg 0",
+            "brfalse L0",
+            "newobj Subject",
+            "stloc 0",
+            "L0:",
+            "ldloc 0",
+            "ret");
+
+        var run = method.CreateDelegate<Func<int, object>>();
+        run(0).Should().BeNull();
+        run(1).Should().NotBeNull();
+    }
+
+    /// <summary>
+    /// The variable before shares a local variable of .NET with this one, and has left an object there, so null has to be stored.
+    /// </summary>
+    [TestMethod]
+    public void NullAfterOtherVariableIsStored()
+    {
+        var method = Compile("(I)Ljava/lang/Object;", code =>
+        {
+            var end = code.DefineLabel();
+            code.InvokeStatic(Method("Lib", "make", "()Ljava/lang/Object;")).Astore1();
+            code.Aload1().InvokeStatic(Method("Lib", "use", "(Ljava/lang/Object;)V"));
+            code.AconstNull().Astore1();
+            code.Iload0().Ifeq(end);
+            code.InvokeStatic(Method("Lib", "make", "()Ljava/lang/Object;")).Astore1();
+            code.MarkLabel(end);
+            code.Aload1().Areturn();
+        });
+
+        method.Cil.Should().Equal(
+            "call Lib.make",
+            "stloc 0",
+            "ldloc 0",
+            "call Lib.use",
+            "ldnull",
+            "stloc 0",
+            "ldarg 0",
+            "brfalse L0",
+            "call Lib.make",
+            "stloc 0",
+            "L0:",
+            "ldloc 0",
+            "ret");
+
+        var run = method.CreateDelegate<Func<int, object>>();
+        run(0).Should().BeNull();
+        run(1).Should().NotBeNull();
+    }
+
+    /// <summary>
+    /// In a loop the variable can have another value already, so null has to be stored.
+    /// </summary>
+    [TestMethod]
+    public void NullInLoopIsStored()
+    {
+        Compile("(I)Ljava/lang/Object;", code =>
+        {
+            var next = code.DefineLabel();
+            var skip = code.DefineLabel();
+            code.MarkLabel(next);
+            code.AconstNull().Astore1();
+            code.Iinc(0, -1);
+            code.Iload0().Ifne(skip);
+            code.InvokeStatic(Method("Lib", "make", "()Ljava/lang/Object;")).Astore1();
+            code.MarkLabel(skip);
+            code.Iload0().Ifgt(next);
+            code.Aload1().Areturn();
+        }).Cil.Should().Equal(
+            "L0:",
+            "ldnull",
+            "stloc 0",
+            "ldarg 0",
+            "ldc.i4 -1",
+            "add",
+            "starg 0",
+            "ldarg 0",
+            "brtrue L1",
+            "call Lib.make",
+            "stloc 0",
+            "L1:",
+            "ldarg 0",
+            "ldc.i4 0",
+            "bgt L0",
+            "ldloc 0",
+            "ret");
+    }
+
+    /// <summary>
+    /// If nothing is written for a store of null, the call before it is the last thing that is executed. The method has to stay in stack traces.
+    /// </summary>
+    [TestMethod]
+    public void CallBeforeNullThatNobodyNeeds()
+    {
+        Compile("()V", code => code.InvokeStatic(Method("Lib", "work", "()V")).AconstNull().Astore0().Return()).Cil.Should().Equal(
+            "call Lib.work",
+            "leave L0",
+            "L0:",
+            "ret");
+    }
+
+    /// <summary>
     /// A value that no instruction loads is dropped.
     /// </summary>
     [TestMethod]
@@ -352,10 +515,6 @@ public class LocalVariableTests : CompilerTestBase
             "call Lib.next",
             "stloc 0",
             "ldloc 0",
-            "ldnull",
-            "pop",
-            "ldnull",
-            "pop",
             "ret");
     }
 
@@ -376,8 +535,6 @@ public class LocalVariableTests : CompilerTestBase
             method.Frame([StackMapType.Int, "java/lang/Object"]);
             code.Aload1().Areturn();
         }).Cil.Should().Equal(
-            "ldnull",
-            "stloc 0",
             "ldarg 0",
             "brfalse L0",
             "call Lib.work",

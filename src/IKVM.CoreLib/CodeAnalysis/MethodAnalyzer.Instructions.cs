@@ -244,11 +244,12 @@ partial class MethodAnalyzer<TContext, TJvmClassMethod, TJvmType, TJvmField, TJv
     /// <param name="localIndex"></param>
     void StoreReference(int localIndex)
     {
+        var producer = Peek().Producer;
         var type = Pop();
         if (!type.IsReference && type.Kind != JvmTypeKind.ReturnAddress)
             throw CreateException($"Bad type on operand stack: expected an object, found {GetDisplayName(type)}");
 
-        Store(localIndex, type);
+        Store(localIndex, type, isNewObject: producer != OperandStackEntry<TJvmType>.UnknownProducer && InvokesConstructor(_code[producer]));
     }
 
     /// <summary>
