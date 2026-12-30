@@ -1733,7 +1733,8 @@ public abstract class ClassLoader {
 
         protected void finalize() {
             // [IKVM] Objects found together with this one can have finalizers that call the native library. The next
-            // time the garbage collector finds this object, all of them have run.
+            // time the garbage collector finds this object, all of them have run. Only the finalizer of an object that
+            // one of them has made can still come too late.
             if (loaded && !finalizing) {
                 finalizing = true;
                 cli.System.GC.ReRegisterForFinalize(this);

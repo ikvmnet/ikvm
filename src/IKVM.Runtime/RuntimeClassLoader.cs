@@ -111,7 +111,8 @@ namespace IKVM.Runtime
         /// As in HotSpot, the classes of the built-in class loaders stay for good, and the classes of any other class
         /// loader go away with it. That also covers class loaders which happen to stay, because .NET only lets an
         /// assembly refer to one that can be unloaded if it can be unloaded itself. A class loader that finds classes
-        /// of others may need such references, and the built-in ones never do.
+        /// of others may need such references. The built-in ones only do if somebody gives them another parent by
+        /// reflection, or defines an anonymous class with such a class in it. That doesn't work.
         /// </remarks>
         internal virtual bool NeedsCollectibleAssembly =>
 #if FIRST_PASS
