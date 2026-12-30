@@ -11,7 +11,6 @@ namespace IKVM.Runtime.Accessors.Java.Util
     internal sealed class PropertiesAccessor : Accessor<object>
     {
 
-        MethodAccessor<Func<object, string, object>> getProperty;
         MethodAccessor<Func<object, string, string, object>> setProperty;
 
         /// <summary>
@@ -23,14 +22,6 @@ namespace IKVM.Runtime.Accessors.Java.Util
         {
 
         }
-
-        /// <summary>
-        /// Sets the value of the 'getProperty' field.
-        /// </summary>
-        /// <param name="self"></param>
-        /// <param name="key"></param>
-        /// <returns></returns>
-        public object InvokeGetProperty(object self, string key) => GetMethod(ref getProperty, nameof(getProperty), typeof(string), typeof(string)).Invoker(self, key);
 
         /// <summary>
         /// Sets the value of the 'setProperty' field.
