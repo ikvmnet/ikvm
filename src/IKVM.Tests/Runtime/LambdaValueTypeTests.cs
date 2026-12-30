@@ -52,11 +52,15 @@ public class LambdaValueTypeTests
 
             interface DateSource { DateTime get(); }
 
-            // this one has two methods that a lambda has to implement, one of them with the value type
+            // the compiler gives this one a bridge method for Step.apply, so a lambda implements one method
 
             interface Step<T> { T apply(T value); }
 
             interface DateStep extends Step<DateTime> { DateTime apply(DateTime date); }
+
+            // this one inherits two methods that a lambda has to implement, one of them with the value type
+
+            interface DateBoth extends Step<DateTime>, DateToDate { }
 
             static final DateTime DATE = new DateTime(2026, 12, 29);
 
@@ -242,10 +246,17 @@ public class LambdaValueTypeTests
                 }
             }
 
-            public static Object bothMethods(boolean run) {
+            public static Object bridgeOfInterface(boolean run) {
                 DateStep f = date -> date.AddDays(1);
                 Step<DateTime> g = f;
                 return run ? f.apply(DATE).get_Day() + " " + g.apply(DATE).get_Day() : f;
+            }
+
+            public static Object bothMethods(boolean run) {
+                DateBoth f = date -> date.AddDays(1);
+                Step<DateTime> g = f;
+                DateToDate h = f;
+                return run ? g.apply(DATE).get_Day() + " " + h.apply(DATE).get_Day() : f;
             }
 
             // constructors and factory methods of the value type
@@ -486,6 +497,7 @@ public class LambdaValueTypeTests
     [DataRow("valueResult", "29")]
     [DataRow("valueResultOfGenericMethod", "29")]
     [DataRow("wrongValueResult", "ClassCastException")]
+    [DataRow("bridgeOfInterface", "30 30")]
     [DataRow("bothMethods", "30 30")]
     public void ReturnsValue(string name, string expected)
     {

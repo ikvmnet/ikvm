@@ -57,6 +57,15 @@ namespace IKVM.Tests.Runtime
                     Serializable get();
                 }
 
+                // a lambda has to implement two methods for this one, because it inherits them from different interfaces
+
+                interface Step<T> {
+                    T apply(T t);
+                }
+
+                interface BothTexts extends Step<CharSequence>, TextToText {
+                }
+
                 static final class Chars implements Text {
 
                     final String s;
@@ -233,6 +242,13 @@ namespace IKVM.Tests.Runtime
                     return run ? f.get() : f;
                 }
 
+                public static Object bothMethods(boolean run) {
+                    BothTexts f = cs -> cs.subSequence(1, 3);
+                    Step<CharSequence> g = f;
+                    TextToText h = f;
+                    return run ? g.apply("abc") + " " + h.apply("abc") : f;
+                }
+
                 public static Object primitiveThroughGhost(boolean run) {
                     IntUnaryOperator f = LambdaMetafactoryTest::sameSerializable;
                     return run ? f.applyAsInt(7) : f;
@@ -294,6 +310,7 @@ namespace IKVM.Tests.Runtime
         [DataRow("wrongObjectAsGhost", "ClassCastException")]
         [DataRow("primitiveAsGhost", "3")]
         [DataRow("primitiveThroughGhost", "7")]
+        [DataRow("bothMethods", "bc bc")]
         public void MethodReferenceWithGhostInterfaceArgumentOrResult(string name, string expected)
         {
             tests.Run(name).Should().Be(expected);
