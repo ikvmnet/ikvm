@@ -10,6 +10,7 @@ import java.io.Serializable;
 import java.io.StreamCorruptedException;
 import java.util.AbstractList;
 import java.util.Arrays;
+import java.util.Collections;
 import java.util.List;
 
 /**
@@ -62,6 +63,18 @@ public class ThrowableSerializationTests {
         public Throwable get(int index) {
             used = true;
             return new Exception("foreign");
+        }
+
+    }
+
+    /**
+     * A list that reports a wrong size.
+     */
+    static class NegativeList extends ForeignList {
+
+        @Override
+        public int size() {
+            return -1;
         }
 
     }
@@ -158,11 +171,27 @@ public class ThrowableSerializationTests {
         throw new AssertionError("expected a StreamCorruptedException");
     }
 
+    /**
+     * A list of the class library can get its size from another list.
+     */
+    @cli.Microsoft.VisualStudio.TestTools.UnitTesting.TestMethodAttribute.Annotation()
+    public void shouldRefuseSuppressedExceptionsWithNegativeSize() throws Throwable {
+        try {
+            copy(new Exception(), List.class, Collections.unmodifiableList(new NegativeList()));
+        } catch (StreamCorruptedException expected) {
+            assertEquals("Negative list size reported.", expected.getMessage());
+            return;
+        }
+
+        throw new AssertionError("expected a StreamCorruptedException");
+    }
+
     @cli.Microsoft.VisualStudio.TestTools.UnitTesting.TestMethodAttribute.Annotation()
     public void shouldRefuseNullAsSuppressedException() throws Throwable {
         try {
-            copy(new Exception(), List.class, Arrays.asList(new Exception(), null));
+            copy(new Exception(), List.class, Collections.singletonList(null));
         } catch (NullPointerException expected) {
+            assertEquals("Cannot suppress a null exception.", expected.getMessage());
             return;
         }
 
