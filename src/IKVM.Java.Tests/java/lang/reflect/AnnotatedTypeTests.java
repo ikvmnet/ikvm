@@ -1,5 +1,6 @@
 package ikvm.tests.java.java.lang.reflect;
 
+import java.io.IOException;
 import java.lang.annotation.*;
 import java.lang.reflect.*;
 import java.util.StringJoiner;
@@ -27,7 +28,7 @@ public class AnnotatedTypeTests {
 
         }
 
-        String method(int number, Object[] objects) {
+        String method(int number, Object[] objects) throws IOException {
             return null;
         }
 
@@ -41,7 +42,7 @@ public class AnnotatedTypeTests {
 
         }
 
-        @Mark("return") String method(@Mark("this") WithAnnotations this, int number, Object @Mark("array") [] objects) {
+        @Mark("return") String method(@Mark("this") WithAnnotations this, int number, Object @Mark("array") [] objects) throws @Mark("exception") IOException {
             return null;
         }
 
@@ -83,6 +84,7 @@ public class AnnotatedTypeTests {
         assertTypes("java.lang.String", method.getAnnotatedReturnType());
         assertTypes(c.getName(), method.getAnnotatedReceiverType());
         assertTypes("int, java.lang.Object[]", method.getAnnotatedParameterTypes());
+        assertTypes("java.io.IOException", method.getAnnotatedExceptionTypes());
     }
 
     @cli.Microsoft.VisualStudio.TestTools.UnitTesting.TestMethodAttribute.Annotation()
@@ -100,6 +102,7 @@ public class AnnotatedTypeTests {
         assertTypes("java.lang.String @return", method.getAnnotatedReturnType());
         assertTypes(c.getName() + " @this", method.getAnnotatedReceiverType());
         assertTypes("int, java.lang.Object[] @array", method.getAnnotatedParameterTypes());
+        assertTypes("java.io.IOException @exception", method.getAnnotatedExceptionTypes());
     }
 
 }
