@@ -237,6 +237,23 @@ public class MemberAccessTests : VerifierTestBase
             .Should().Throw<BytecodeVerificationException>().WithMessage("Bad type on operand stack: expected Subject, found Derived (offset 1)");
     }
 
+    /// <summary>
+    /// Such a class and its host class both have the methods of java.lang.Object, so it can call them on the objects of both.
+    /// </summary>
+    [TestMethod]
+    public void InheritedMethodOfHostClass()
+    {
+        HostClass = TypeSystem.LoadType(TestTypes.Object, "Subject", LoadMode.Link);
+        Verify("(LSubject;)I", code => code.Aload0().InvokeSpecial(Method("java/lang/Object", "hashCode", "()I")).Ireturn());
+        Verify("(LDerived;)I", code => code.Aload0().InvokeSpecial(Method("java/lang/Object", "hashCode", "()I")).Ireturn());
+
+        // the object is below the argument, which could also be one of the current class
+        Verify("(LSubject;LDerived;)Z", code => code.Aload0().Aload1().InvokeSpecial(Method("java/lang/Object", "equals", "(Ljava/lang/Object;)Z")).Ireturn());
+
+        FluentActions.Invoking(() => Verify("(LSibling;)I", code => code.Aload0().InvokeSpecial(Method("java/lang/Object", "hashCode", "()I")).Ireturn()))
+            .Should().Throw<BytecodeVerificationException>().WithMessage("Bad type on operand stack: expected Subject, found Sibling (offset 1)");
+    }
+
     #endregion
 
     #region Constructors

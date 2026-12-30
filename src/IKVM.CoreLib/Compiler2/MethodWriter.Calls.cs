@@ -48,6 +48,28 @@ partial class MethodWriter<TContext, TCilGenerator, TJvmClassMethod, TJvmType, T
     bool CreatesObject(int index) => InvokesConstructor(_code[index]) && GetReceiver(index).Type.Kind == JvmTypeKind.Uninitialized;
 
     /// <summary>
+    /// Gets whether the object that a method is called on is one of the host class, but not of the current class. The analyzer only allows that for
+    /// invokespecial, in a class from Unsafe.defineAnonymousClass.
+    /// </summary>
+    /// <param name="receiver"></param>
+    /// <returns></returns>
+    bool IsObjectOfHostClass(in OperandStackEntry<TJvmType> receiver) => receiver.Type.IsObject && _types.GetAssignability(receiver.Type, _types.CurrentClass) == Assignability.NotAssignable;
+
+    /// <summary>
+    /// Gets the method that invokespecial calls. If the constant names a superclass, that is the method which the direct superclass has. But an object of
+    /// the host class needn't be one of that superclass, and then it is the method that the constant names.
+    /// </summary>
+    /// <param name="index"></param>
+    /// <returns>Nil if there is none.</returns>
+    TJvmMethod? GetSpecialMethod(int index)
+    {
+        var constant = _code[index].Method;
+        var method = _context.GetSpecialMethod(constant);
+        var isMissing = !_context.IsNil(method) && IsObjectOfHostClass(GetReceiver(index)) && !_context.IsAssignableTo(_context.HostClass, _context.GetDeclaringType(method));
+        return isMissing ? _context.GetMethod(constant) : method;
+    }
+
+    /// <summary>
     /// Writes one of the instructions that invoke a method.
     /// </summary>
     /// <param name="index"></param>
@@ -83,7 +105,7 @@ partial class MethodWriter<TContext, TCilGenerator, TJvmClassMethod, TJvmType, T
             return;
         }
 
-        var found = isSpecial ? _context.GetSpecialMethod(constant) : _context.GetMethod(constant);
+        var found = isSpecial ? GetSpecialMethod(index) : _context.GetMethod(constant);
         if (FindMethodError(instruction, found, out var usesHostRights) is { } error)
         {
             EmitError(error);
@@ -132,6 +154,8 @@ partial class MethodWriter<TContext, TCilGenerator, TJvmClassMethod, TJvmType, T
         if (_context.IsFinalizeOrClone(method))
         {
             var type = _context.GetClass(_code[index].Method);
+
+            // .NET only lets the current class call the protected method that its own superclass has. On an object of the host class it does the same
             method = GetFinalizeOrClone(method, isSpecial || _context.IsProtectedInOtherPackage(method, type) ? _currentClass : type);
         }
 

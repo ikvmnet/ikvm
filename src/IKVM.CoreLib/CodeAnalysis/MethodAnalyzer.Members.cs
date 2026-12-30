@@ -178,7 +178,7 @@ partial class MethodAnalyzer<TContext, TJvmClassMethod, TJvmType, TJvmField, TJv
         var stackIndex = _context.GetParameterCount(constant);
         if (opCode == OpCode.InvokeSpecial)
         {
-            CheckOperand(stackIndex, _types.GetVerificationType(GetInvokeSpecialClass(type)));
+            CheckOperand(stackIndex, _types.GetVerificationType(GetInvokeSpecialClass(type, Peek(stackIndex).Type)));
             return;
         }
 
@@ -194,18 +194,22 @@ partial class MethodAnalyzer<TContext, TJvmClassMethod, TJvmType, TJvmField, TJv
     /// access rights.
     /// </summary>
     /// <param name="type">The class that the method belongs to.</param>
+    /// <param name="objectType">The type of the object.</param>
     /// <returns></returns>
-    TJvmType GetInvokeSpecialClass(TJvmType type)
+    TJvmType GetInvokeSpecialClass(TJvmType type, in VerificationType<TJvmType> objectType)
     {
-        if (CanInvokeSpecially(_currentClass, type))
-            return _currentClass;
+        var canInvoke = CanInvokeSpecially(_currentClass, type);
+        var canHostInvoke = CanInvokeSpecially(_context.HostClass, type);
+        if (!canInvoke && !canHostInvoke)
+            throw CreateException(_types.IsInterface(type)
+                ? "Bad invokespecial instruction: interface method to invoke is not in a direct superinterface."
+                : "Bad invokespecial instruction: current class isn't assignable to reference class.");
 
-        if (CanInvokeSpecially(_context.HostClass, type))
-            return _context.HostClass;
+        // both classes have the methods of java.lang.Object, for example. Then it depends on the object
+        if (canInvoke && canHostInvoke)
+            return _types.GetAssignability(objectType, _types.CurrentClass) == Assignability.NotAssignable ? _context.HostClass : _currentClass;
 
-        throw CreateException(_types.IsInterface(type)
-            ? "Bad invokespecial instruction: interface method to invoke is not in a direct superinterface."
-            : "Bad invokespecial instruction: current class isn't assignable to reference class.");
+        return canInvoke ? _currentClass : _context.HostClass;
     }
 
     /// <summary>

@@ -59,6 +59,29 @@ public class Compiler2CallSiteTests
         }
         """;
 
+    /// <summary>
+    /// The same for a method of java.lang.Object. That has to be the direct superclass, or the method handle names the class in between instead.
+    /// </summary>
+    const string CatSource = """
+        import java.lang.invoke.*;
+        import java.util.function.Supplier;
+
+        public class Cat {
+
+            @Override
+            public String toString() { return "a cat"; }
+
+            public static Object callSuper() throws Throwable {
+                MethodHandles.Lookup lookup = MethodHandles.lookup();
+                MethodType type = MethodType.methodType(String.class);
+                MethodHandle method = lookup.findSpecial(Object.class, "toString", type, Cat.class);
+                CallSite site = LambdaMetafactory.metafactory(lookup, "get", MethodType.methodType(Supplier.class, Cat.class), MethodType.methodType(Object.class), method, type);
+                return ((Supplier<?>) site.getTarget().invoke(new Cat())).get();
+            }
+
+        }
+        """;
+
     static UseCompiler2 compiler;
 
     /// <summary>
@@ -358,15 +381,93 @@ public class Compiler2CallSiteTests
     }
 
     /// <summary>
-    /// The JDK defines such a class for a lambda that a program creates with <c>LambdaMetafactory</c>.
+    /// invokespecial calls the method that the superclass of the anonymous class has, on an object of the host class as well. If the object doesn't have that
+    /// one, it is the method that the constant names. HotSpot would call the other one all the same, with an object of the wrong class.
+    /// </summary>
+    /// <param name="superclassName">The superclass of the anonymous class.</param>
+    /// <param name="expected"></param>
+    [TestMethod]
+    [DataRow("java/lang/Object", "superclass")]
+    [DataRow("SpecialHost", "host")]
+    [DataRow("SpecialSibling", "superclass")]
+    public void SuperclassOfAnonymousClassOverridesMethod(string superclassName, string expected)
+    {
+        var loader = new ByteArrayClassLoader();
+        var superclass = CreateSubclass("java/lang/Object", "SpecialSuperclass");
+        AddName(superclass, "superclass").Load(loader);
+        AddName(CreateSubclass(superclass.Name, "SpecialSibling"), "sibling").Load(loader);
+        var hostClass = AddName(CreateSubclass(superclass.Name, "SpecialHost"), "host").Load(loader);
+
+        var guest = TestClassBuilder.Extending(superclassName, "SpecialGuest");
+        guest.AddMethod("callSuper", "(LSpecialHost;)Ljava/lang/String;", 1, 1, (code, handlers) => code.Aload0().InvokeSpecial(guest.Constants.GetOrAddMethodref(superclass.Name, "name", "()Ljava/lang/String;")).Areturn());
+        Invoke(hostClass.DefineAnonymousClass(guest), "callSuper", hostClass.JavaClass.newInstance()).Should().Be(expected);
+    }
+
+    /// <summary>
+    /// On an object of its own, the anonymous class calls the method of its superclass, whether its host class has that one or not.
     /// </summary>
     [TestMethod]
-    public void LambdaForProtectedMethodOfSuperclass()
+    public void SuperclassOfAnonymousClassOverridesMethodOfOwnObject()
     {
-        var javac = new InMemoryCompiler([new InMemoryCodeUnit("other.Animal", AnimalSource), new InMemoryCodeUnit("Dog", DogSource)]);
+        var loader = new ByteArrayClassLoader();
+        var superclass = CreateSubclass("java/lang/Object", "SpecialSuperclass");
+        AddName(superclass, "superclass").Load(loader);
+        AddName(CreateSubclass(superclass.Name, "SpecialSibling"), "sibling").Load(loader);
+        var hostClass = AddName(CreateSubclass(superclass.Name, "SpecialHost"), "host").Load(loader);
+
+        var guest = CreateSubclass("SpecialSibling", "SpecialGuest");
+        guest.AddMethod(AccessFlag.Public, "callSuper", "()Ljava/lang/String;", 1, 1, (code, handlers) => code.Aload0().InvokeSpecial(guest.Constants.GetOrAddMethodref(superclass.Name, "name", "()Ljava/lang/String;")).Areturn());
+        var type = hostClass.DefineAnonymousClass(guest);
+        type.GetMethod("callSuper").Invoke(Activator.CreateInstance(type), []).Should().Be("sibling");
+    }
+
+    /// <summary>
+    /// Adds a method that returns a text.
+    /// </summary>
+    /// <param name="builder"></param>
+    /// <param name="text"></param>
+    /// <returns>The builder.</returns>
+    static TestClassBuilder AddName(TestClassBuilder builder, string text)
+    {
+        builder.AddMethod(AccessFlag.Public, "name", "()Ljava/lang/String;", 1, 1, (code, handlers) => code.Ldc(builder.Constants.GetOrAddString(text)).Areturn());
+        return builder;
+    }
+
+    /// <summary>
+    /// java.lang.Throwable has a clone and a finalize method of its own in .NET. The anonymous class can only call those of its own superclass, whether its
+    /// host class is an exception or not.
+    /// </summary>
+    /// <param name="superclassName">The superclass of the anonymous class.</param>
+    /// <param name="hostSuperclassName">The superclass of the host class.</param>
+    [TestMethod]
+    [DataRow("java/lang/Object", "java/lang/Exception")]
+    [DataRow("java/lang/Exception", "java/lang/Object")]
+    public void CloneAndFinalizeOfHostClass(string superclassName, string hostSuperclassName)
+    {
+        var hostClass = CreateSubclass(hostSuperclassName, "CloneHost").Load();
+        var guest = TestClassBuilder.Extending(superclassName, "CloneGuest");
+        guest.AddMethod("callClone", "(LCloneHost;)Ljava/lang/Object;", 1, 1, (code, handlers) => code.Aload0().InvokeSpecial(guest.Constants.GetOrAddMethodref("java/lang/Object", "clone", "()Ljava/lang/Object;")).Areturn());
+        guest.AddMethod("callFinalize", "(LCloneHost;)V", 1, 1, (code, handlers) => code.Aload0().InvokeSpecial(guest.Constants.GetOrAddMethodref("java/lang/Object", "finalize", "()V")).Return());
+
+        // the host class isn't Cloneable, so this comes from the method itself
+        var guestType = hostClass.DefineAnonymousClass(guest);
+        var o = hostClass.JavaClass.newInstance();
+        FluentActions.Invoking(() => Invoke(guestType, "callClone", o)).Should().Throw<java.lang.CloneNotSupportedException>();
+        Invoke(guestType, "callFinalize", o);
+    }
+
+    /// <summary>
+    /// The JDK defines such a class for a lambda that a program creates with <c>LambdaMetafactory</c>. The class itself doesn't have the method of the
+    /// superclass, but it has the one of java.lang.Object.
+    /// </summary>
+    [TestMethod]
+    public void LambdaForMethodOfSuperclass()
+    {
+        var javac = new InMemoryCompiler([new InMemoryCodeUnit("other.Animal", AnimalSource), new InMemoryCodeUnit("Dog", DogSource), new InMemoryCodeUnit("Cat", CatSource)]);
         javac.Compile();
 
         Invoke(global::ikvm.runtime.Util.getRuntimeTypeFromClass(javac.GetClass("Dog")), "callSuper").Should().Be("a sound");
+        Invoke(global::ikvm.runtime.Util.getRuntimeTypeFromClass(javac.GetClass("Cat")), "callSuper").Should().BeOfType<string>().Which.Should().StartWith("Cat@");
     }
 
     /// <summary>

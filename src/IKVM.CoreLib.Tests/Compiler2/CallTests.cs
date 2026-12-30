@@ -469,6 +469,30 @@ public class CallTests : CompilerTestBase
     }
 
     /// <summary>
+    /// A class from <c>Unsafe.defineAnonymousClass</c> clones an object of its host class. Which of the two methods it calls depends on the current class all the
+    /// same, because .NET doesn't let it call the protected method of a class that isn't its superclass. Both methods can clone any object.
+    /// </summary>
+    /// <param name="className"></param>
+    /// <param name="hostClassName"></param>
+    /// <param name="expected"></param>
+    [TestMethod]
+    [DataRow("Failure", "Subject", "cloneException")]
+    [DataRow("Subject", "Failure", "clone")]
+    public void CloneOfObjectOfHostClass(string className, string hostClassName, string expected)
+    {
+        ClassName = className;
+        Settings = new() { HostClass = TypeSystem.LoadType(TestTypes.Object, hostClassName, LoadMode.Link) };
+        Compile($"(L{hostClassName};)Ljava/lang/Object;", code => code.Aload0().InvokeSpecial(Method("java/lang/Object", "clone", "()Ljava/lang/Object;")).Areturn()).Cil.Should().Equal(
+            "ldarg 0",
+            "dup",
+            "ldvirtftn Object.ToString",
+            "pop",
+            $"call {expected}",
+            "nop",
+            "ret");
+    }
+
+    /// <summary>
     /// Some methods of the class library look at their caller. In .NET they get what identifies it as a last argument.
     /// </summary>
     [TestMethod]
