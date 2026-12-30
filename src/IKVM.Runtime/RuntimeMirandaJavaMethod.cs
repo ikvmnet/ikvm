@@ -176,12 +176,12 @@ namespace IKVM.Runtime
 
         protected override void CallImpl(CodeEmitter ilgen)
         {
-            ilgen.Emit(OpCodes.Call, GetMethod());
+            ilgen.Emit(OpCodes.Call, GetMethod(ilgen));
         }
 
         protected override void CallvirtImpl(CodeEmitter ilgen)
         {
-            ilgen.Emit(OpCodes.Callvirt, GetMethod());
+            ilgen.Emit(OpCodes.Callvirt, GetMethod(ilgen));
         }
 
 #endif // EMITTERS

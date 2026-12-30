@@ -48,6 +48,12 @@ namespace IKVM.Runtime
     {
 
         MethodBase method;
+
+        /// <summary>
+        /// The method as it was defined. Unlike <see cref="method"/>, this remains the builder when <see cref="ResolveMethod"/> has been called.
+        /// </summary>
+        MethodBase definedMethod;
+
         string[] declaredExceptions;
         RuntimeJavaType returnTypeWrapper;
         RuntimeJavaType[] parameterTypeWrappers;
@@ -103,7 +109,7 @@ namespace IKVM.Runtime
         {
             Profiler.Count("MethodWrapper");
 
-            this.method = method;
+            this.method = this.definedMethod = method;
             Debug.Assert(((returnType == null) == (parameterTypes == null)) || (returnType == declaringType.Context.PrimitiveJavaTypeFactory.VOID));
             this.returnTypeWrapper = returnType;
             this.parameterTypeWrappers = parameterTypes;
@@ -343,7 +349,7 @@ namespace IKVM.Runtime
 
         protected virtual void DoLinkMethod()
         {
-            method = DeclaringType.LinkMethod(this);
+            method = definedMethod = DeclaringType.LinkMethod(this);
         }
 
         [Conditional("DEBUG")]
@@ -414,6 +420,26 @@ namespace IKVM.Runtime
             AssertLinked();
             return method;
         }
+
+#if EMITTERS
+
+        /// <summary>
+        /// Gets the method that an instruction written by the given emitter has to refer to.
+        /// </summary>
+        /// <remarks>
+        /// Code in a module refers to the method as it was defined. For a finished method, .NET loads the types in the signature while the instruction is
+        /// written, and has the runtime finish the ones that nobody has used yet. That can be the very class whose code is being written, or one that
+        /// another thread is finishing. A dynamic method can only refer to the finished method.
+        /// </remarks>
+        /// <param name="ilgen">The emitter.</param>
+        /// <returns>The method.</returns>
+        internal MethodBase GetMethod(CodeEmitter ilgen)
+        {
+            AssertLinked();
+            return ilgen.IsDynamicMethod ? method : definedMethod;
+        }
+
+#endif
 
         internal string RealName
         {

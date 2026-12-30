@@ -9,20 +9,23 @@ using IKVM.ByteCode.Encoding;
 namespace IKVM.Tests.Runtime;
 
 /// <summary>
-/// A delegate type without parameters and result, and an object to create a delegate of that type from. A type of the
+/// A delegate type without result, and an object to create a delegate of that type from. A type of the
 /// kind <see cref="DelegateKind.JavaDynamic"/> is defined anew for every instance, so nothing has used it before.
 /// </summary>
 sealed class TestDelegateType
 {
 
+    readonly string signature;
     object target;
 
     /// <summary>
     /// Initializes a new instance.
     /// </summary>
     /// <param name="kind"></param>
-    public TestDelegateType(DelegateKind kind)
+    /// <param name="signature">The signature of the method, with at most one parameter. Only for the kind <see cref="DelegateKind.JavaDynamic"/>.</param>
+    public TestDelegateType(DelegateKind kind, string signature = "()V")
     {
+        this.signature = signature;
         Name = kind switch
         {
             DelegateKind.DotNet => "cli/System/Action",
@@ -80,7 +83,7 @@ sealed class TestDelegateType
     void DefineClasses()
     {
         var i = new ClassFileBuilder(49, AccessFlag.Public | AccessFlag.Interface | AccessFlag.Abstract, InterfaceName, "java/lang/Object");
-        i.AddMethod(AccessFlag.Public | AccessFlag.Abstract, "Invoke", "()V", new AttributeTableBuilder(i.Constants));
+        i.AddMethod(AccessFlag.Public | AccessFlag.Abstract, "Invoke", signature, new AttributeTableBuilder(i.Constants));
         Define(i, InterfaceName);
 
         var d = new ClassFileBuilder(49, AccessFlag.Public | AccessFlag.Final | AccessFlag.Super, Name, "cli/System/MulticastDelegate");
@@ -90,7 +93,7 @@ sealed class TestDelegateType
             .InvokeSpecial(d.Constants.GetOrAddMethodref("cli/System/MulticastDelegate", "<init>", "()V"))
             .Return();
         d.AddMethod(AccessFlag.Public, "<init>", ConstructorSignature, new AttributeTableBuilder(d.Constants).Code(1, 2, code, e => { }, null));
-        d.AddMethod(AccessFlag.Public | AccessFlag.Native, "Invoke", "()V", new AttributeTableBuilder(d.Constants));
+        d.AddMethod(AccessFlag.Public | AccessFlag.Native, "Invoke", signature, new AttributeTableBuilder(d.Constants));
         Define(d, Name);
     }
 
@@ -106,7 +109,7 @@ sealed class TestDelegateType
         var c = new TestClassBuilder("DelegateTarget", InterfaceName);
         c.AddDefaultConstructor();
         c.AddField(AccessFlag.Public, "calls", "I");
-        c.AddMethod(AccessFlag.Public, "Invoke", "()V", 3, 1, (code, handlers) =>
+        c.AddMethod(AccessFlag.Public, "Invoke", signature, 3, 3, (code, handlers) =>
         {
             var calls = c.Constants.GetOrAddFieldref("DelegateTarget", "calls", "I");
             code.Aload0().Dup().GetField(calls).Iconst1().Iadd().PutField(calls).Return();
@@ -126,7 +129,7 @@ sealed class TestDelegateType
         var d = (Delegate)o;
         d.Target.Should().BeSameAs(Target);
 
-        d.DynamicInvoke();
+        d.DynamicInvoke(new object[d.Method.GetParameters().Length]);
         Target.GetType().GetField("calls").GetValue(Target).Should().Be(1);
     }
 

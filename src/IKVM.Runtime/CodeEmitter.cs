@@ -82,7 +82,7 @@ namespace IKVM.Runtime
         /// <returns></returns>
         public CodeEmitter Create(MethodBuilder mb)
         {
-            return new CodeEmitter(context, mb.GetILGenerator(), mb.DeclaringType);
+            return new CodeEmitter(context, mb.GetILGenerator(), mb.DeclaringType, false);
         }
 
 #if IMPORTER == false
@@ -94,7 +94,7 @@ namespace IKVM.Runtime
         /// <returns></returns>
         public CodeEmitter Create(DynamicMethod dm)
         {
-            return new CodeEmitter(context, dm.GetILGenerator(), null);
+            return new CodeEmitter(context, dm.GetILGenerator(), null, true);
         }
 
 #endif
@@ -126,6 +126,7 @@ namespace IKVM.Runtime
         ISymbolDocumentWriter symbols;
         List<OpCodeWrapper> code = TakeCachedCode();
         readonly Type declaringType;
+        readonly bool isDynamicMethod;
 
         /// <summary>
         /// Takes the instruction list cached on this thread, or creates one.
@@ -333,12 +334,19 @@ namespace IKVM.Runtime
         /// <param name="context"></param>
         /// <param name="ilgen"></param>
         /// <param name="declaringType"></param>
-        public CodeEmitter(RuntimeContext context, ILGenerator ilgen, Type declaringType)
+        /// <param name="isDynamicMethod">Whether the code belongs to a dynamic method instead of a method in a module.</param>
+        public CodeEmitter(RuntimeContext context, ILGenerator ilgen, Type declaringType, bool isDynamicMethod)
         {
             this.context = context;
             this.ilgen_real = ilgen;
             this.declaringType = declaringType;
+            this.isDynamicMethod = isDynamicMethod;
         }
+
+        /// <summary>
+        /// Gets whether the code belongs to a dynamic method instead of a method in a module.
+        /// </summary>
+        public bool IsDynamicMethod => isDynamicMethod;
 
         /// <summary>
         /// Gets the <see cref="RuntimeContext"/> that hosts this code emitter.
