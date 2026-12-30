@@ -115,10 +115,10 @@ partial class MethodWriter<TContext, TCilGenerator, TJvmClassMethod, TJvmType, T
     bool IsIntrinsicResult(int index, in JvmInstruction call, TJvmType type)
     {
         var method = _context.GetMethod(call.Method);
-        if (_context.IsNil(method) || !_context.IsIntrinsic(method))
+        if (_context.IsNil(method) || !_context.IsIntrinsic(method) || GetArguments(index) is not { } arguments)
             return false;
 
-        var resultType = _context.GetIntrinsicResultType(method, GetArguments(index));
+        var resultType = _context.GetIntrinsicResultType(method, arguments);
         return !_context.IsNil(resultType) && _context.IsAssignableTo(resultType, type);
     }
 

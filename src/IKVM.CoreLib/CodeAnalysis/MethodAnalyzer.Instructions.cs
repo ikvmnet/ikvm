@@ -265,20 +265,32 @@ partial class MethodAnalyzer<TContext, TJvmClassMethod, TJvmType, TJvmField, TJv
         ConstantKind.Float => _types.Float,
         ConstantKind.Long => _types.Long,
         ConstantKind.Double => _types.Double,
+        ConstantKind.String => GetStringType((StringConstantHandle)instruction.Constant),
         ConstantKind.Dynamic => _types.ToStackType(_types.GetVerificationType(_context.GetDynamicConstantType((DynamicConstantHandle)instruction.Constant))),
         _ => _types.GetVerificationType(GetUnresolvedConstantType(instruction)),
     };
 
     /// <summary>
-    /// Gets the class of the object for a constant that still has to be resolved: a string, a class, a method handle or a method type.
+    /// Gets the type of the object for a string constant. It is an unchecked String if Unsafe.defineAnonymousClass has put another object in its place.
+    /// </summary>
+    /// <remarks>
+    /// The class file still calls that object a String, in the stack map frames, too, and the JVM accepts it as one without looking at it.
+    /// </remarks>
+    /// <param name="constant"></param>
+    /// <returns></returns>
+    VerificationType<TJvmType> GetStringType(StringConstantHandle constant)
+    {
+        var type = _types.GetVerificationType(_context.TypeOfJavaLangString);
+        return _context.IsLiveObject(constant) ? type.AsUnchecked() : type;
+    }
+
+    /// <summary>
+    /// Gets the class of the object for a constant that still has to be resolved: a class, a method handle or a method type.
     /// </summary>
     /// <param name="instruction"></param>
     /// <returns></returns>
     TJvmType GetUnresolvedConstantType(in JvmInstruction instruction) => instruction.ConstantKind switch
     {
-        // Unsafe.defineAnonymousClass can have put any object in the place of a string
-        ConstantKind.String => _context.IsLiveObject((StringConstantHandle)instruction.Constant) ? _context.TypeOfJavaLangObject : _context.TypeOfJavaLangString,
-
         ConstantKind.Class => _context.TypeOfJavaLangClass,
         ConstantKind.MethodHandle => _context.TypeOfJavaLangInvokeMethodHandle,
         ConstantKind.MethodType => _context.TypeOfJavaLangInvokeMethodType,

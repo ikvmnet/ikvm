@@ -942,8 +942,8 @@ interface IMethodWriterContext<TCilGenerator, TJvmClassMethod, TJvmType, TJvmFie
     /// <param name="il"></param>
     /// <param name="caller">The method with the call.</param>
     /// <param name="arguments">
-    /// What is known about the arguments. The object of an instance method or a constructor comes first, but where a constructor creates the
-    /// object, it isn't on the stack yet.
+    /// What is known about the arguments. The class of each object is certain, otherwise the call isn't replaced. The object of an instance method or a
+    /// constructor comes first, but where a constructor creates the object, it isn't on the stack yet.
     /// </param>
     /// <param name="isExecutedOnce">Whether the call can't be executed several times while the calling method runs.</param>
     /// <returns>Whether something has been written.</returns>

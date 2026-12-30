@@ -280,7 +280,7 @@ partial class MethodWriter<TContext, TCilGenerator, TJvmClassMethod, TJvmType, T
     /// <returns></returns>
     bool TryCompileIntrinsic(int index, TJvmMethod method)
     {
-        if (!_context.IsIntrinsic(method) || !_context.EmitIntrinsic(method, _il, _method, GetArguments(index), _analysis.IsExecutedOnce(index)))
+        if (!_context.IsIntrinsic(method) || GetArguments(index) is not { } arguments || !_context.EmitIntrinsic(method, _il, _method, arguments, _analysis.IsExecutedOnce(index)))
             return false;
 
         EmitRound(_context.GetKind(_context.GetReturnType(method)));
@@ -288,11 +288,14 @@ partial class MethodWriter<TContext, TCilGenerator, TJvmClassMethod, TJvmType, T
     }
 
     /// <summary>
-    /// Gets what is known about the arguments of a call. The object of an instance method or a constructor comes first.
+    /// Gets what is known about the arguments of the call of an intrinsic. The object of an instance method or a constructor comes first.
     /// </summary>
     /// <param name="index"></param>
-    /// <returns></returns>
-    IntrinsicArgument<TJvmType>[] GetArguments(int index)
+    /// <returns>
+    /// <c>null</c> if the class of an argument isn't certain. The code that replaces the call relies on it, and an argument for a parameter of type Object
+    /// hasn't been checked.
+    /// </returns>
+    IntrinsicArgument<TJvmType>[]? GetArguments(int index)
     {
         var parameterCount = _context.GetParameterCount(_code[index].Method);
         var arguments = new IntrinsicArgument<TJvmType>[_code[index].OpCode == OpCode.InvokeStatic ? parameterCount : parameterCount + 1];
@@ -300,7 +303,10 @@ partial class MethodWriter<TContext, TCilGenerator, TJvmClassMethod, TJvmType, T
         for (var i = 0; i < arguments.Length; i++)
         {
             var entry = entries[arguments.Length - 1 - i];
-            arguments[i] = new(entry.Type.IsObject ? _types.GetVerificationType(entry.Type.Type) : entry.Type, _analysis.GetProducer(entry));
+            if (entry.Type.IsUnchecked)
+                return null;
+
+            arguments[i] = new(entry.Type, _analysis.GetProducer(entry));
         }
 
         return arguments;

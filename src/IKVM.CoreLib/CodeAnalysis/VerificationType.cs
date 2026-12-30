@@ -20,7 +20,8 @@ readonly struct VerificationType<TJvmType>
 
     /// <summary>
     /// Whether an object may be of another class than <see cref="Type"/>, because the analyzer has only been told that it has this one. The JVM
-    /// specification treats interfaces like Object (JVMS 4.10.1.2), and a class that can't be loaded can't be compared with another one.
+    /// specification treats interfaces like Object (JVMS 4.10.1.2), a class that can't be loaded can't be compared with another one, and
+    /// Unsafe.defineAnonymousClass can put any object in the place of a string constant.
     /// </summary>
     public readonly bool IsUnchecked;
 

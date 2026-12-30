@@ -72,6 +72,47 @@ public class IntrinsicTests : CompilerTestBase
     }
 
     /// <summary>
+    /// If a class can't be loaded, nobody knows whether the array is one of boxes. So neither the call is replaced nor the cast left out.
+    /// </summary>
+    [TestMethod]
+    public void ArrayOfUncertainClass()
+    {
+        Version = ClassFormatVersion.Java8;
+        Compile("(LUnsafe;[LBox;[LLost;I)LBox;", (code, tables) =>
+        {
+            var end = code.DefineLabel();
+
+            code.Iload3().Ifeq(end);
+            code.Aload2().Astore1();
+            code.MarkLabel(end);
+            tables.Frame(["Unsafe", "[LBox;", "[LLost;", StackMapType.Int]);
+            code.Aload0().Aload1().Ldc2W(Long(8)).InvokeVirtual(Method("Unsafe", "getObject", "(Ljava/lang/Object;J)Ljava/lang/Object;")).Checkcast(Class("Box")).Areturn();
+        }).Cil.Should().ContainInConsecutiveOrder(
+            "callvirt Unsafe.getObject",
+            "castclass Box",
+            "ret");
+    }
+
+    /// <summary>
+    /// The same holds for the object that the method is called on, which is the first argument for the code that replaces the call.
+    /// </summary>
+    [TestMethod]
+    public void ObjectOfUncertainClass()
+    {
+        Version = ClassFormatVersion.Java8;
+        Compile("(LUnsafe;LLost;I)I", (code, tables) =>
+        {
+            var end = code.DefineLabel();
+
+            code.Iload2().Ifeq(end);
+            code.Aload1().Astore0();
+            code.MarkLabel(end);
+            tables.Frame(["Unsafe", "Lost", StackMapType.Int]);
+            code.Aload0().Aload1().Ldc2W(Long(8)).InvokeVirtual(Method("Unsafe", "getInt", "(Ljava/lang/Object;J)I")).Ireturn();
+        }).Cil.Should().Contain("callvirt Unsafe.getInt");
+    }
+
+    /// <summary>
     /// A cast that can also be reached without the call is still necessary.
     /// </summary>
     [TestMethod]

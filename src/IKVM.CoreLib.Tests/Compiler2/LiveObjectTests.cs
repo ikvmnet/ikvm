@@ -3,6 +3,7 @@
 using FluentAssertions;
 
 using IKVM.ByteCode;
+using IKVM.CoreLib.Tests.CodeAnalysis;
 
 using Microsoft.VisualStudio.TestTools.UnitTesting;
 
@@ -27,6 +28,94 @@ public class LiveObjectTests : CompilerTestBase
     public void LoadedByLdc()
     {
         Compile("()Ljava/lang/Object;", code => code.Ldc(String("text")).Areturn()).Cil.Should().Equal("ldstr \"TEXT\"", "nop", "ret");
+    }
+
+    /// <summary>
+    /// If the object is still needed after a branch, the stack map frame says that it is a String. The local variable has to be one for any object.
+    /// </summary>
+    [TestMethod]
+    public void StringInStackMapFrame()
+    {
+        var method = Compile("(I)Ljava/lang/Object;", (code, tables) =>
+        {
+            var end = code.DefineLabel();
+
+            code.Ldc(String("text")).Astore1();
+            code.Iload0().Ifeq(end);
+            code.InvokeStatic(Method("Lib", "work", "()V"));
+            code.MarkLabel(end);
+            tables.Frame([StackMapType.Int, "java/lang/String"]);
+            code.Aload1().Areturn();
+        });
+
+        method.Locals.Should().Equal("Object");
+        method.Cil.Should().Equal(
+            "ldstr \"TEXT\"",
+            "stloc 0",
+            "ldarg 0",
+            "brfalse L0",
+            "call Lib.work",
+            "L0:",
+            "ldloc 0",
+            "ret");
+    }
+
+    /// <summary>
+    /// The same on the operand stack. The other path brings a real string, but the cast looks at both.
+    /// </summary>
+    [TestMethod]
+    public void StringOnStackInStackMapFrame()
+    {
+        Compile("(I)Ljava/lang/String;", (code, tables) =>
+        {
+            var other = code.DefineLabel();
+            var end = code.DefineLabel();
+
+            code.Iload0().Ifeq(other);
+            code.Ldc(String("text")).Goto(end);
+            code.MarkLabel(other);
+            tables.Frame([StackMapType.Int]);
+            code.Ldc(String("other"));
+            code.MarkLabel(end);
+            tables.Frame([StackMapType.Int], "java/lang/String");
+            code.Areturn();
+        }).Cil.Should().Equal(
+            "ldarg 0",
+            "brfalse L0",
+            "ldstr \"TEXT\"",
+            "br L1",
+            "L0:",
+            "ldstr \"other\"",
+            "L1:",
+            "castclass String",
+            "ret");
+    }
+
+    /// <summary>
+    /// The JVM accepts the object wherever a String is expected. .NET would read any object as one, so a cast has to look at it.
+    /// </summary>
+    [TestMethod]
+    public void UsedAsString()
+    {
+        Compile("()V", code => code
+            .Ldc(String("text")).InvokeStatic(Method("Lib", "say", "(Ljava/lang/String;)V"))
+            .Ldc(String("text")).InvokeVirtual(Method("java/lang/Object", "toString", "()Ljava/lang/String;")).Pop()
+            .Return()).Cil.Should().StartWith([
+            "ldstr \"TEXT\"",
+            "castclass String",
+            "call Lib.say",
+            "ldstr \"TEXT\"",
+            "callvirt Object.ToString"]);
+    }
+
+    /// <summary>
+    /// What replaces the call of an intrinsic relies on the class of the arguments. So the method itself has to be called with the object.
+    /// </summary>
+    [TestMethod]
+    public void ArgumentOfIntrinsic()
+    {
+        Compile("(LUnsafe;)I", code => code
+            .Aload0().Ldc(String("text")).Ldc2W(Long(8)).InvokeVirtual(Method("Unsafe", "getInt", "(Ljava/lang/Object;J)I")).Ireturn()).Cil.Should().Contain("callvirt Unsafe.getInt");
     }
 
     /// <summary>

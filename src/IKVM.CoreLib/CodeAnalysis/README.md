@@ -108,6 +108,8 @@ If the class is compiled with debugging information, all variables that belong t
 
 A class that can't be loaded is no error here. It has a type like every other class, but it can't be compared with others. The specification also demands that an interface is treated like `Object`, so an object of any class can arrive where an interface is expected (JVMS 4.10.1.2). In both cases the analyzer accepts the value, and adds an `OperandConversion` to the instruction that needs more. Whoever compiles the instruction has to put a cast there. If the value arrives at a merge point where another type is known, that type is marked as `IsUnchecked`, and the instruction that uses it later gets the conversion.
 
+A string constant is uncertain as well if `Unsafe.defineAnonymousClass` has put another object in its place. The class file still calls it a `String`, in its stack map frames, too. HotSpot verifies the class before it replaces the constant, and never checks whether the object is a `String`. Here its type is an unchecked `String`, so that there is a cast wherever a `String` is needed.
+
 An `int` that is used as a `boolean` gets a conversion, too, because only its lowest bit counts (JVMS 6.5, `bastore`).
 
 ### New objects

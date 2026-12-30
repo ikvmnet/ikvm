@@ -215,7 +215,7 @@ There is one context for the class that is being compiled, so nobody has to say 
 
 The writer writes the code itself. Only what is special about a type, a field or a method is written by the context, into the same generator, such as the cast to a ghost interface (`EmitCheckcast`) or the call of a method that is static in .NET (`EmitCall`).
 
-In IKVM, `RuntimeMethodCompilerContext` answers everything. It is in `src/IKVM.Runtime/Compiler2`, together with the handles for types, fields and methods, and with the intrinsics: methods whose calls are replaced by other code. How handles and contexts work is in the [README of `CodeAnalysis`](../CodeAnalysis/README.md#what-it-asks).
+In IKVM, `RuntimeMethodCompilerContext` answers everything. It is in `src/IKVM.Runtime/Compiler2`, together with the handles for types, fields and methods, and with the intrinsics: methods whose calls are replaced by other code. That is only done if the class of every argument is certain. How handles and contexts work is in the [README of `CodeAnalysis`](../CodeAnalysis/README.md#what-it-asks).
 
 ## When something is wrong
 
