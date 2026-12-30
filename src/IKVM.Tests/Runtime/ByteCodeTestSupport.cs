@@ -27,6 +27,24 @@ namespace IKVM.Tests.Runtime
     class ByteArrayClassLoader : java.lang.ClassLoader
     {
 
+        /// <summary>
+        /// Initializes a new instance that asks the system class loader for other classes.
+        /// </summary>
+        public ByteArrayClassLoader()
+        {
+
+        }
+
+        /// <summary>
+        /// Initializes a new instance that asks the given class loader for other classes.
+        /// </summary>
+        /// <param name="parent">The class loader.</param>
+        public ByteArrayClassLoader(java.lang.ClassLoader parent) :
+            base(parent)
+        {
+
+        }
+
         public java.lang.Class Define(string name, byte[] bytes)
         {
             return defineClass(name, bytes, 0, bytes.Length);

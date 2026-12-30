@@ -1,5 +1,7 @@
 using FluentAssertions;
 
+using IKVM.Java.Tests.Util;
+
 using Microsoft.VisualStudio.TestTools.UnitTesting;
 
 namespace IKVM.Tests.Runtime
@@ -129,6 +131,19 @@ namespace IKVM.Tests.Runtime
                     return run ? f.apply(new Chars("hi")) : f;
                 }
 
+                @SuppressWarnings({ "rawtypes", "unchecked" })
+                public static Object unboundGhostMethodOfWrongObject(boolean run) {
+                    Function f = (Function<CharSequence, Integer>) CharSequence::length;
+                    if (!run)
+                        return f;
+
+                    try {
+                        return f.apply(42);
+                    } catch (ClassCastException e) {
+                        return "ClassCastException";
+                    }
+                }
+
                 public static Object unboundObjectMethod(boolean run) {
                     ToIntFunction<CharSequence> f = CharSequence::hashCode;
                     return run ? f.applyAsInt("x") : f;
@@ -205,6 +220,19 @@ namespace IKVM.Tests.Runtime
                     }
                 }
 
+                @SuppressWarnings({ "rawtypes", "unchecked" })
+                public static Object wrongArgumentAsGhost(boolean run) {
+                    Function f = (Function<CharSequence, String>) String::valueOf;
+                    if (!run)
+                        return f;
+
+                    try {
+                        return f.apply(42);
+                    } catch (ClassCastException e) {
+                        return "ClassCastException";
+                    }
+                }
+
                 public static Object primitiveToGhost(boolean run) {
                     IntFunction<Object> f = LambdaMetafactoryTest::sameSerializable;
                     return run ? f.apply(7) : f;
@@ -235,6 +263,13 @@ namespace IKVM.Tests.Runtime
                     } catch (ClassCastException e) {
                         return "ClassCastException";
                     }
+                }
+
+                // nothing checks the object here, because the interface method returns Object
+
+                public static Object wrongObjectAsObject(boolean run) {
+                    Supplier<String> f = LambdaMetafactoryTest::number;
+                    return run ? ((Supplier<?>) f).get() : f;
                 }
 
                 public static Object primitiveAsGhost(boolean run) {
@@ -279,6 +314,7 @@ namespace IKVM.Tests.Runtime
         [DataRow("unboundGhostMethodWithArgument", "y")]
         [DataRow("unboundGhostMethodOfClass", "5")]
         [DataRow("unboundGhostMethodOfSubinterface", "2")]
+        [DataRow("unboundGhostMethodOfWrongObject", "ClassCastException")]
         [DataRow("unboundObjectMethod", "120")]
         [DataRow("boundGhostMethod", "4")]
         [DataRow("boundGhostMethodOfSubinterface", "3")]
@@ -303,17 +339,54 @@ namespace IKVM.Tests.Runtime
         [DataRow("ghostArgumentToObject", "abc")]
         [DataRow("ghostArgumentToClass", "3")]
         [DataRow("wrongGhostArgumentToClass", "ClassCastException")]
+        [DataRow("wrongArgumentAsGhost", "ClassCastException")]
         [DataRow("primitiveToGhost", "7")]
         [DataRow("classAsGhost", "abc")]
         [DataRow("ghostAsObject", "abc")]
         [DataRow("objectAsGhost", "abc")]
         [DataRow("wrongObjectAsGhost", "ClassCastException")]
+        [DataRow("wrongObjectAsObject", "42")]
         [DataRow("primitiveAsGhost", "3")]
         [DataRow("primitiveThroughGhost", "7")]
         [DataRow("bothMethods", "bc bc")]
         public void MethodReferenceWithGhostInterfaceArgumentOrResult(string name, string expected)
         {
             tests.Run(name).Should().Be(expected);
+        }
+
+        /// <summary>
+        /// A lambda can return an object of a class that the class loader of its interface doesn't find.
+        /// </summary>
+        /// <param name="interfaces">The two interfaces with a method to implement. Their order decides which of the methods is the bridge.</param>
+        [TestMethod]
+        [DataRow("ItemSource, Source<Item>")]
+        [DataRow("Source<Item>, ItemSource")]
+        public void LambdaReturnsClassUnknownToInterface(string interfaces)
+        {
+            var compiler = new InMemoryCompiler([
+                new InMemoryCodeUnit("Source", "public interface Source<T> { T get(); }"),
+                new InMemoryCodeUnit("ItemSource", "public interface ItemSource { Item get(); }"),
+                new InMemoryCodeUnit("BothSources", $"public interface BothSources extends {interfaces} {{ }}"),
+                new InMemoryCodeUnit("Item", @"public class Item { public String toString() { return ""item""; } }"),
+                new InMemoryCodeUnit("Items", """
+                    public class Items {
+
+                        public static String get() {
+                            BothSources f = () -> new Item();
+                            return ((Source<?>) f).get() + " " + ((ItemSource) f).get();
+                        }
+
+                    }
+                    """)]);
+            compiler.Compile();
+
+            var parent = new ByteArrayClassLoader();
+            foreach (var name in new[] { "Source", "ItemSource", "BothSources" })
+                parent.Define(name, compiler.GetClassBytes(name));
+
+            var loader = new ByteArrayClassLoader(parent);
+            loader.Define("Item", compiler.GetClassBytes("Item"));
+            loader.Define("Items", compiler.GetClassBytes("Items")).getMethod("get").invoke(null).Should().Be("item item");
         }
 
     }
