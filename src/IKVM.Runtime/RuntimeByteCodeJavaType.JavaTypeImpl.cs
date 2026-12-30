@@ -1862,7 +1862,8 @@ namespace IKVM.Runtime
                     fb.SetCustomAttribute(MakeCustomAttributeBuilder(loader, annotation));
                 }
 
-                internal override void Apply(RuntimeClassLoader loader, ParameterBuilder pb, object annotation)
+                /// <inheritdoc />
+                internal override void Apply(RuntimeClassLoader loader, Module module, ParameterBuilder pb, object annotation)
                 {
                     pb.SetCustomAttribute(MakeCustomAttributeBuilder(loader, annotation));
                 }

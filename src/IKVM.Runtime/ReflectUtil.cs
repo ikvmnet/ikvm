@@ -300,14 +300,14 @@ namespace IKVM.Runtime
         /// Sets a custom attribute on a parameter, holding the lock of its module.
         /// </summary>
         /// <param name="pb">The parameter, which doesn't know its module.</param>
-        /// <param name="loader">The class loader of the class that is being compiled.</param>
+        /// <param name="module">The module of the method.</param>
         /// <param name="cab">The attribute.</param>
-        internal static void SetCustomAttribute(ParameterBuilder pb, RuntimeClassLoader loader, CustomAttributeBuilder cab)
+        internal static void SetCustomAttribute(ParameterBuilder pb, Module module, CustomAttributeBuilder cab)
         {
 #if IMPORTER || EXPORTER
             pb.SetCustomAttribute(cab);
 #else
-            lock (GetSyncRoot(loader.GetTypeWrapperFactory().ModuleBuilder))
+            lock (GetSyncRoot(module))
                 pb.SetCustomAttribute(cab);
 #endif
         }

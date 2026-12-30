@@ -1306,7 +1306,7 @@ namespace IKVM.Runtime
                         {
                             var annotation = Annotation.Load(wrapper, def);
                             if (annotation != null)
-                                annotation.Apply(wrapper.ClassLoader, parameterBuilders[j], def);
+                                annotation.Apply(wrapper.ClassLoader, mb.Module, parameterBuilders[j], def);
                         }
                     }
                 }
