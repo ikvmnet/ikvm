@@ -1272,14 +1272,22 @@ namespace IKVM.Runtime
 
         public static long ToLong(double value, ref DoubleConverter converter)
         {
+#if NETFRAMEWORK
             converter.d = value;
             return converter.l;
+#else
+            return BitConverter.DoubleToInt64Bits(value);
+#endif
         }
 
         public static double ToDouble(long value, ref DoubleConverter converter)
         {
+#if NETFRAMEWORK
             converter.l = value;
             return converter.d;
+#else
+            return BitConverter.Int64BitsToDouble(value);
+#endif
         }
 
     }
@@ -1296,14 +1304,22 @@ namespace IKVM.Runtime
 
         public static int ToInt(float value, ref FloatConverter converter)
         {
+#if NETFRAMEWORK
             converter.f = value;
             return converter.i;
+#else
+            return BitConverter.SingleToInt32Bits(value);
+#endif
         }
 
         public static float ToFloat(int value, ref FloatConverter converter)
         {
+#if NETFRAMEWORK
             converter.i = value;
             return converter.f;
+#else
+            return BitConverter.Int32BitsToSingle(value);
+#endif
         }
 
     }
