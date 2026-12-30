@@ -215,12 +215,12 @@ namespace IKVM.Tests.Runtime
         }
 
         /// <summary>
-        /// The arrays are long enough for each way to copy one.
+        /// Copies all components but the first. Two objects are copied one after the other, and 199 at once.
         /// </summary>
         /// <param name="length"></param>
         [TestMethod]
         [DataRow(3)]
-        [DataRow(100)]
+        [DataRow(200)]
         public void ArrayIsCopied(int length)
         {
             foreach (var (method, source, destination) in GetArraysToCopy(length))
@@ -232,14 +232,14 @@ namespace IKVM.Tests.Runtime
         }
 
         /// <summary>
-        /// The destination is not modified then, even if only a part of it is outside of one array.
+        /// The destination is not modified then, not even where there is a component in both arrays.
         /// </summary>
         /// <param name="from"></param>
         /// <param name="to"></param>
         /// <param name="length"></param>
         [TestMethod]
         [DataRow(0, 0, 4)]
-        [DataRow(0, 0, 41)]
+        [DataRow(0, 0, 101)]
         [DataRow(1, 0, 3)]
         [DataRow(0, 1, 3)]
         [DataRow(1, 0, int.MaxValue)]
@@ -254,6 +254,21 @@ namespace IKVM.Tests.Runtime
                 FluentActions.Invoking(() => Invoke(method, source, from, destination, to, length)).Should().Throw<global::java.lang.ArrayIndexOutOfBoundsException>(method);
                 destination.Cast<object>().Should().OnlyContain(i => i == null || Convert.ToInt32(i) == 0, method);
             }
+        }
+
+        /// <summary>
+        /// Both parts are in one array and overlap, as when an ArrayList inserts an element. No component is overwritten before it has been copied.
+        /// </summary>
+        /// <param name="length"></param>
+        [TestMethod]
+        [DataRow(4)]
+        [DataRow(200)]
+        public void OverlappingPartsOfOneArray(int length)
+        {
+            var array = Enumerable.Range(0, length).Select(i => (object)i.ToString()).ToArray();
+            var expected = array.Take(1).Concat(array.Take(length - 1)).ToArray();
+            Invoke("copyObjects", array, 0, array, 1, length - 1);
+            array.Should().Equal(expected);
         }
 
         /// <summary>

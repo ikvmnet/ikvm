@@ -563,10 +563,14 @@ namespace IKVM.Runtime
         }
 
         /// <summary>
-        /// The number of objects up to which <see cref="arraycopy"/> copies one after the other, because that is faster than to compare the types of the arrays.
+        /// The number of objects up to which <see cref="arraycopy"/> copies one after the other.
         /// </summary>
+        /// <remarks>
+        /// For a few objects that is faster than a call of Array.Copy, which has to check both arrays first. On .NET Framework, comparing the types of the arrays
+        /// takes as long as copying 30 objects, and it is wasted if they are different.
+        /// </remarks>
 #if NETFRAMEWORK
-        const int SmallCopyLength = 32;
+        const int SmallCopyLength = 100;
 #else
         const int SmallCopyLength = 4;
 #endif
@@ -585,61 +589,62 @@ namespace IKVM.Runtime
 #if FIRST_PASS
             throw new NotImplementedException();
 #else
-            if (src == dest && src is Array same)
+            if (src == dest && src is Array array)
             {
                 // this is the only way that copies overlapping parts of an array correctly
-                arraycopy_fast(same, srcStart, same, destStart, len);
+                arraycopy_fast(array, srcStart, array, destStart, len);
             }
-            else if (src == null || dest == null)
-            {
-                throw new global::java.lang.NullPointerException();
-            }
-            else if (src is object[] src1 && dest is object[] dst1)
+            else if (src is object[] srcObjects && dest is object[] destObjects)
             {
                 if (len > SmallCopyLength && src.GetType() == dest.GetType())
-                    arraycopy_fast(src1, srcStart, dst1, destStart, len);
-                else
-                    CopyOneByOne(src1, srcStart, dst1, destStart, len);
-            }
-            else if (src.GetType() != dest.GetType() && (IsPrimitiveArrayType(src.GetType()) || IsPrimitiveArrayType(dest.GetType())))
-            {
-                // we don't want to allow copying a primitive into an object array!
-                throw new global::java.lang.ArrayStoreException();
+                {
+                    arraycopy_fast(srcObjects, srcStart, destObjects, destStart, len);
+                    return;
+                }
+
+                if ((srcStart | destStart | len) < 0 || srcStart > srcObjects.Length - len || destStart > destObjects.Length - len)
+                    throw new global::java.lang.ArrayIndexOutOfBoundsException();
+
+                // The first object that doesn't fit into the destination ends the copy. We don't need to catch the ArrayTypeMismatchException, because it
+                // automatically gets converted to the Java equivalent.
+                for (var i = 0; i < len; i++)
+                    destObjects[destStart + i] = srcObjects[srcStart + i];
             }
             else
             {
-                try
-                {
-                    arraycopy_fast((Array)src, srcStart, (Array)dest, destStart, len);
-                }
-                catch (InvalidCastException)
-                {
-                    throw new global::java.lang.ArrayStoreException();
-                }
+                CopyOtherArray(src, srcStart, dest, destStart, len);
             }
 #endif
         }
 
         /// <summary>
-        /// Copies objects one after the other, up to the first one that doesn't fit into the destination.
+        /// Implements System.arraycopy for everything that isn't an array of objects, and for null.
         /// </summary>
         /// <param name="src"></param>
         /// <param name="srcStart"></param>
         /// <param name="dest"></param>
         /// <param name="destStart"></param>
         /// <param name="len"></param>
-        static void CopyOneByOne(object[] src, int srcStart, object[] dest, int destStart, int len)
+        static void CopyOtherArray(object src, int srcStart, object dest, int destStart, int len)
         {
 #if FIRST_PASS
             throw new NotImplementedException();
 #else
-            // the sums can't be greater than an uint
-            if ((srcStart | destStart | len) < 0 || (uint)srcStart + (uint)len > (uint)src.Length || (uint)destStart + (uint)len > (uint)dest.Length)
-                throw new global::java.lang.ArrayIndexOutOfBoundsException();
+            if (src == null || dest == null)
+                throw new global::java.lang.NullPointerException();
 
-            // NOTE we don't need to catch ArrayTypeMismatchException, because it automatically gets converted to the Java equivalent anyway.
-            for (; len > 0; len--)
-                dest[destStart++] = src[srcStart++];
+            // we don't want to allow copying a primitive into an object array!
+            if (src.GetType() != dest.GetType() && (IsPrimitiveArrayType(src.GetType()) || IsPrimitiveArrayType(dest.GetType())))
+                throw new global::java.lang.ArrayStoreException();
+
+            try
+            {
+                arraycopy_fast((Array)src, srcStart, (Array)dest, destStart, len);
+            }
+            catch (InvalidCastException)
+            {
+                throw new global::java.lang.ArrayStoreException();
+            }
 #endif
         }
 

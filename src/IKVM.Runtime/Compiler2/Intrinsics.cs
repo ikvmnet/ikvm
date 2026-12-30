@@ -87,7 +87,7 @@ static class Intrinsics
     }
 
     /// <summary>
-    /// Replaces System.arraycopy by a method for the type of the arrays, if both have the same one.
+    /// Replaces System.arraycopy by a method of ByteCodeHelper, if both arrays have the same type.
     /// </summary>
     /// <param name="context"></param>
     /// <returns></returns>
@@ -100,7 +100,8 @@ static class Intrinsics
         if (arrayType.IsUnloadable || !arrayType.IsArray || arrayType != context.GetArgumentType(SourceArgument))
             return false;
 
-        // Every component fits if it is a number, or if its class is final. An array type is also final, but not its components.
+        // Every component fits if it is of a primitive type or if its class is final, and IsFinal is true for both. An array type is also final, but not its
+        // components.
         // TODO once the analyzer tracks actual types (i.e. it knows that a particular reference is the result of a "new" opcode) we can use
         // the fast version if the exact destination type is known
         var componentType = arrayType.ElementTypeWrapper;
