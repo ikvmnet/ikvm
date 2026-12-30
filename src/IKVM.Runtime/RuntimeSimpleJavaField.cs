@@ -21,6 +21,7 @@
   jeroen@frijters.net
   
 */
+using System;
 using System.Diagnostics;
 using System.Runtime.CompilerServices;
 
@@ -78,6 +79,11 @@ namespace IKVM.Runtime
 #endif
 
 #if EMITTERS
+
+        /// <summary>
+        /// Gets whether the type of the field is a value type of .NET. A class that can't be loaded isn't one.
+        /// </summary>
+        bool IsValueTypeOfDotNet => FieldTypeWrapper.IsUnloadable == false && FieldTypeWrapper.IsNonPrimitiveValueType;
 
         /// <inheritdoc />
         internal override FieldAccessKind AccessKind => IsVolatile ? FieldAccessKind.VolatileInstruction : FieldAccessKind.Instruction;
@@ -226,6 +232,12 @@ namespace IKVM.Runtime
                 il.Emit(OpCodes.Call, DeclaringType.Context.ByteCodeHelperMethods.VolatileReadFloat);
             else if (FieldTypeWrapper == DeclaringType.Context.PrimitiveJavaTypeFactory.DOUBLE)
                 il.Emit(OpCodes.Call, DeclaringType.Context.ByteCodeHelperMethods.VolatileReadDouble);
+            else if (IsValueTypeOfDotNet)
+            {
+                il.Emit(OpCodes.Volatile);
+                il.Emit(OpCodes.Ldobj, FieldTypeWrapper.TypeAsTBD);
+                FieldTypeWrapper.EmitBox(il);
+            }
             else
             {
                 il.Emit(OpCodes.Volatile);
@@ -238,7 +250,10 @@ namespace IKVM.Runtime
         {
             var fi = GetField();
 
-            var value = il.DeclareLocal(FieldTypeWrapper.TypeAsLocalOrStackType);
+            if (IsValueTypeOfDotNet)
+                FieldTypeWrapper.EmitUnbox(il);
+
+            var value = il.DeclareLocal(IsValueTypeOfDotNet ? FieldTypeWrapper.TypeAsTBD : FieldTypeWrapper.TypeAsLocalOrStackType);
             il.Emit(OpCodes.Stloc, value);
 
             if (IsStatic)
@@ -271,6 +286,11 @@ namespace IKVM.Runtime
                 il.Emit(OpCodes.Call, DeclaringType.Context.ByteCodeHelperMethods.VolatileWriteFloat);
             else if (FieldTypeWrapper == DeclaringType.Context.PrimitiveJavaTypeFactory.DOUBLE)
                 il.Emit(OpCodes.Call, DeclaringType.Context.ByteCodeHelperMethods.VolatileWriteDouble);
+            else if (IsValueTypeOfDotNet)
+            {
+                il.Emit(OpCodes.Volatile);
+                il.Emit(OpCodes.Stobj, FieldTypeWrapper.TypeAsTBD);
+            }
             else
             {
                 il.Emit(OpCodes.Volatile);
@@ -278,8 +298,13 @@ namespace IKVM.Runtime
             }
         }
 
+        /// <inheritdoc />
         protected override void EmitUnsafeCompareAndSwapImpl(CodeEmitter il)
         {
+            // every load makes a new object, so none could be the expected one
+            if (IsValueTypeOfDotNet)
+                throw new NotSupportedException($"The value type {FieldTypeWrapper.Name} can't be compared and exchanged.");
+
             var fi = GetField();
 
             var update = il.AllocTempLocal(FieldTypeWrapper.TypeAsLocalOrStackType);

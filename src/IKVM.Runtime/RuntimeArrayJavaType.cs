@@ -116,7 +116,10 @@ namespace IKVM.Runtime
         {
             get
             {
-                while (arrayType == null)
+                Type current;
+
+                // when another thread finishes this type, the field is null again for a moment, so it must not be read once more for the result
+                while ((current = arrayType) == null)
                 {
                     bool prevFinished = finished;
                     Type type = MakeArrayType(ultimateElementTypeWrapper.TypeAsArrayType, this.ArrayRank);
@@ -147,7 +150,7 @@ namespace IKVM.Runtime
                     }
                 }
 
-                return arrayType;
+                return current;
             }
         }
 

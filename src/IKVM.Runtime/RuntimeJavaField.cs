@@ -229,6 +229,12 @@ namespace IKVM.Runtime
 #if EMITTERS
 
         /// <summary>
+        /// Gets whether the field holds a value type, although it is an object for Java. That is so for ghost interfaces, such as CharSequence, and for the
+        /// value types of .NET.
+        /// </summary>
+        protected bool HoldsValueType => FieldTypeWrapper.IsUnloadable == false && (FieldTypeWrapper.IsGhost || FieldTypeWrapper.IsNonPrimitiveValueType);
+
+        /// <summary>
         /// Emits the IL code to set the value of the field.
         /// </summary>
         /// <param name="il"></param>
@@ -264,7 +270,7 @@ namespace IKVM.Runtime
         }
 
         /// <summary>
-        /// Emits the IL code to implement the unsafe volatile get operation.
+        /// Emits the IL code to implement the unsafe volatile get operation. If the field isn't primitive, the result is an object.
         /// </summary>
         /// <param name="il"></param>
         internal void EmitUnsafeVolatileGet(CodeEmitter il)
@@ -274,7 +280,7 @@ namespace IKVM.Runtime
         }
 
         /// <summary>
-        /// Emits the IL code to implement the unsafe volatile get operation.
+        /// Emits the IL code to implement the unsafe volatile get operation. If the field isn't primitive, the result is an object.
         /// </summary>
         /// <remarks>
         /// A constant never changes. If a method loads the field, it does so in the way the field was declared.
@@ -283,6 +289,9 @@ namespace IKVM.Runtime
         protected virtual void EmitUnsafeVolatileGetImpl(CodeEmitter il)
         {
             EmitGetImpl(il);
+
+            if (HoldsValueType)
+                FieldTypeWrapper.EmitConvSignatureTypeToStackType(il);
         }
 
         /// <summary>
@@ -360,6 +369,9 @@ namespace IKVM.Runtime
         /// <param name="il"></param>
         protected virtual void EmitUnsafeVolatileSetImpl(CodeEmitter il)
         {
+            if (HoldsValueType)
+                FieldTypeWrapper.EmitConvStackTypeToSignatureType(il, null);
+
             EmitSetImpl(il);
         }
 
@@ -537,7 +549,9 @@ namespace IKVM.Runtime
         Delegate CreateUnsafeGetDelegate()
         {
             DeclaringType.Finish();
-            FieldTypeWrapper.Finish();
+            if (FieldTypeWrapper.IsUnloadable == false)
+                FieldTypeWrapper.Finish();
+
             ResolveField();
 
             var ft = FieldTypeWrapper.IsPrimitive ? FieldTypeWrapper.TypeAsSignatureType : typeof(object);
@@ -550,7 +564,7 @@ namespace IKVM.Runtime
             EmitUnsafeGet(il);
 
             // the field holds a value type, but the delegate returns an object
-            if (FieldTypeWrapper.IsGhost || FieldTypeWrapper.IsNonPrimitiveValueType)
+            if (HoldsValueType)
                 FieldTypeWrapper.EmitConvSignatureTypeToStackType(il);
 
             il.Emit(OpCodes.Ret);
@@ -588,7 +602,9 @@ namespace IKVM.Runtime
         Delegate CreateUnsafeSetDelegate()
         {
             DeclaringType.Finish();
-            FieldTypeWrapper.Finish();
+            if (FieldTypeWrapper.IsUnloadable == false)
+                FieldTypeWrapper.Finish();
+
             ResolveField();
 
             var ft = FieldTypeWrapper.IsPrimitive ? FieldTypeWrapper.TypeAsSignatureType : typeof(object);
@@ -601,7 +617,7 @@ namespace IKVM.Runtime
             il.Emit(OpCodes.Ldarg_1);
 
             // the field holds a value type, but the delegate is given an object
-            if (FieldTypeWrapper.IsGhost || FieldTypeWrapper.IsNonPrimitiveValueType)
+            if (HoldsValueType)
                 FieldTypeWrapper.EmitConvStackTypeToSignatureType(il, null);
 
             EmitUnsafeSet(il);
@@ -640,6 +656,9 @@ namespace IKVM.Runtime
         /// <returns></returns>
         Delegate CreateUnsafeVolatileGetDelegate()
         {
+            // a load has no local variable of the field's type, as a store has. So that type needn't be finished: .NET asks for it if it needs it
+            DeclaringType.Finish();
+
             ResolveField();
             var ft = FieldTypeWrapper.IsPrimitive ? FieldTypeWrapper.TypeAsSignatureType : typeof(object);
             var dm = new DynamicMethod($"__<UnsafeVolatileGet>__{DeclaringType.Name.Replace(".", "_")}__{Name}", ft, new[] { typeof(object) }, DeclaringType.TypeAsTBD.Module, true);
@@ -685,6 +704,10 @@ namespace IKVM.Runtime
         /// <returns></returns>
         Delegate CreateUnsafeVolatileSetDelegate()
         {
+            DeclaringType.Finish();
+            if (FieldTypeWrapper.IsUnloadable == false)
+                FieldTypeWrapper.Finish();
+
             ResolveField();
             var ft = FieldTypeWrapper.IsPrimitive ? FieldTypeWrapper.TypeAsSignatureType : typeof(object);
             var dm = DynamicMethodUtil.Create($"__<UnsafeVolatileSet>__{DeclaringType.Name.Replace(".", "_")}__{Name}", DeclaringType.TypeAsTBD, true, typeof(void), new[] { typeof(object), ft });
@@ -733,6 +756,10 @@ namespace IKVM.Runtime
         /// <returns></returns>
         Delegate CreateUnsafeCompareAndSwapDelegate()
         {
+            DeclaringType.Finish();
+            if (FieldTypeWrapper.IsUnloadable == false)
+                FieldTypeWrapper.Finish();
+
             ResolveField();
             var ft = FieldTypeWrapper.IsPrimitive ? FieldTypeWrapper.TypeAsSignatureType : typeof(object);
             var dm = DynamicMethodUtil.Create($"__<UnsafeCompareAndSwap>__{DeclaringType.Name.Replace(".", "_")}__{Name}", DeclaringType.TypeAsTBD, true, typeof(bool), new[] { typeof(object), ft, ft });
