@@ -1150,9 +1150,6 @@ java/lang/ThreadGroup/Stop.java                                                 
 java/lang/ThreadGroup/Suspend.java                                                                                      generic-all
 java/lang/ThreadLocal/ThreadLocalSupplierTest.java                                                                      generic-all
 java/lang/Throwable/ChainedExceptions.java                                                                              generic-all
-java/lang/Throwable/LegacyChainedExceptionSerialization.java                                                            generic-all
-java/lang/Throwable/StackTraceSerialization.java                                                                        generic-all
-java/lang/Throwable/SuppressedExceptions.java                                                                           generic-all
 java/lang/annotation/AnnotationType/AnnotationTypeDeadlockTest.java                                                     generic-all
 java/lang/annotation/AnnotationType/AnnotationTypeRuntimeAssumptionTest.java                                            generic-all
 java/lang/annotation/ParameterAnnotations.java                                                                          generic-all
