@@ -149,7 +149,7 @@ namespace IKVM.Runtime
             CodeEmitterLabel label = ilgen.DefineLabel();
             ilgen.Emit(OpCodes.Ldc_I4_0);
             ilgen.EmitBrtrue(label);
-            ilgen.EmitThrow("java.lang.NoSuchMethodError");
+            member.DeclaringType.Context.ClassLoaderFactory.LoadClassCritical("java.lang.NoSuchMethodError").EmitThrow(ilgen);
             ilgen.MarkLabel(label);
             if (!member.IsStatic)
             {
@@ -194,7 +194,7 @@ namespace IKVM.Runtime
             CodeEmitterLabel label = ilgen.DefineLabel();
             ilgen.Emit(OpCodes.Ldc_I4_0);
             ilgen.EmitBrtrue(label);
-            ilgen.EmitThrow("java.lang.NoSuchMethodError");
+            member.DeclaringType.Context.ClassLoaderFactory.LoadClassCritical("java.lang.NoSuchMethodError").EmitThrow(ilgen);
             ilgen.MarkLabel(label);
             ilgen.Emit(OpCodes.Pop);
             if (!member.IsStatic)

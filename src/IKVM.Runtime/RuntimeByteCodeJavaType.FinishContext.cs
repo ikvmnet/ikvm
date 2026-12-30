@@ -282,7 +282,7 @@ namespace IKVM.Runtime
                                     }
                                     context.AttributeHelper.HideFromJava(mb);
                                     CodeEmitter ilgen = context.CodeEmitterFactory.Create(mb);
-                                    ilgen.EmitThrow("java.lang.AbstractMethodError", mw.DeclaringType.Name + "." + mw.Name + mw.Signature);
+                                    context.ClassLoaderFactory.LoadClassCritical("java.lang.AbstractMethodError").EmitThrow(ilgen, mw.DeclaringType.Name + "." + mw.Name + mw.Signature);
                                     ilgen.DoEmit();
                                     wrapper.EmitLevel4Warning(HardError.AbstractMethodError, mw.DeclaringType.Name + "." + mw.Name + mw.Signature);
                                 }
@@ -351,7 +351,7 @@ namespace IKVM.Runtime
                             if (stub)
                             {
                                 var ilGenerator = context.CodeEmitterFactory.Create(mb);
-                                ilGenerator.EmitThrow("java.lang.AbstractMethodError", classFile.Name + "." + m.Name + m.Signature);
+                                context.ClassLoaderFactory.LoadClassCritical("java.lang.AbstractMethodError").EmitThrow(ilGenerator, classFile.Name + "." + m.Name + m.Signature);
                                 ilGenerator.DoEmit();
                             }
                         }
@@ -489,7 +489,7 @@ namespace IKVM.Runtime
                                     {
                                         // since NoJniStubs can only be set when we're statically compiling, it is safe to use the "compiler" trace switch
                                         wrapper.ClassLoader.Diagnostics.GenericCompilerWarning($"Native method not implemented: {classFile.Name}.{m.Name}.{m.Signature}");
-                                        ilGenerator.EmitThrow("java.lang.UnsatisfiedLinkError", "Native method not implemented (compiled with -nojni): " + classFile.Name + "." + m.Name + m.Signature);
+                                        context.ClassLoaderFactory.LoadClassCritical("java.lang.UnsatisfiedLinkError").EmitThrow(ilGenerator, "Native method not implemented (compiled with -nojni): " + classFile.Name + "." + m.Name + m.Signature);
                                     }
                                     else
                                     {
@@ -535,7 +535,6 @@ namespace IKVM.Runtime
 #endif
                             var nonleaf = false;
                             Compiler.Compile(this, host, wrapper, methods[i], classFile, m, ilGenerator, ref nonleaf);
-                            ilGenerator.CheckLabels();
                             ilGenerator.DoEmit();
                             if (nonleaf)
                                 mb.SetImplementationFlags(mb.GetMethodImplementationFlags());
@@ -584,7 +583,6 @@ namespace IKVM.Runtime
                         ilGenerator.DoEmit();
                     }
 
-                    ilGenerator.CheckLabels();
                 }
 
                 // add all interfaces that we implement (including the magic ones) and handle ghost conversions
@@ -1510,7 +1508,7 @@ namespace IKVM.Runtime
                             var mb = DefineInterfaceStubMethod(mangledName, ifmethod);
                             context.AttributeHelper.HideFromJava(mb);
                             var ilgen = context.CodeEmitterFactory.Create(mb);
-                            ilgen.EmitThrow("java.lang.LinkageError", wrapper.Name + "." + ifmethod.Name + ifmethod.Signature);
+                            context.ClassLoaderFactory.LoadClassCritical("java.lang.LinkageError").EmitThrow(ilgen, wrapper.Name + "." + ifmethod.Name + ifmethod.Signature);
                             ilgen.DoEmit();
                             typeBuilder.DefineMethodOverride(mb, (MethodInfo)ifmethod.GetMethod());
                             return;
@@ -1527,7 +1525,7 @@ namespace IKVM.Runtime
                         var mb = DefineInterfaceStubMethod(NamePrefix.Incomplete + mangledName, ifmethod);
                         context.AttributeHelper.HideFromJava(mb);
                         var ilgen = context.CodeEmitterFactory.Create(mb);
-                        ilgen.EmitThrow("java.lang.IllegalAccessError", wrapper.Name + "." + ifmethod.Name + ifmethod.Signature);
+                        context.ClassLoaderFactory.LoadClassCritical("java.lang.IllegalAccessError").EmitThrow(ilgen, wrapper.Name + "." + ifmethod.Name + ifmethod.Signature);
                         ilgen.DoEmit();
                         typeBuilder.DefineMethodOverride(mb, (MethodInfo)ifmethod.GetMethod());
                         wrapper.SetHasIncompleteInterfaceImplementation();
@@ -1553,7 +1551,7 @@ namespace IKVM.Runtime
                         var mb = DefineInterfaceStubMethod(NamePrefix.Incomplete + mangledName, ifmethod);
                         context.AttributeHelper.HideFromJava(mb);
                         var ilgen = context.CodeEmitterFactory.Create(mb);
-                        ilgen.EmitThrow("java.lang.AbstractMethodError", wrapper.Name + "." + ifmethod.Name + ifmethod.Signature);
+                        context.ClassLoaderFactory.LoadClassCritical("java.lang.AbstractMethodError").EmitThrow(ilgen, wrapper.Name + "." + ifmethod.Name + ifmethod.Signature);
                         ilgen.DoEmit();
                         typeBuilder.DefineMethodOverride(mb, (MethodInfo)ifmethod.GetMethod());
                         wrapper.SetHasIncompleteInterfaceImplementation();
@@ -2009,7 +2007,7 @@ namespace IKVM.Runtime
                     CopyGenericArguments(mb, m);
 
                 var ilgen = context.CodeEmitterFactory.Create(m);
-                ilgen.EmitThrow("java.lang.AbstractMethodError", "Method " + mb.DeclaringType.FullName + "." + mb.Name + " is unsupported by IKVM.");
+                context.ClassLoaderFactory.LoadClassCritical("java.lang.AbstractMethodError").EmitThrow(ilgen, "Method " + mb.DeclaringType.FullName + "." + mb.Name + " is unsupported by IKVM.");
                 ilgen.DoEmit();
                 typeBuilder.DefineMethodOverride(m, (MethodInfo)mb);
             }
@@ -2297,8 +2295,24 @@ namespace IKVM.Runtime
                 if (!invokespecialstubcache.TryGetValue(key, out var mi))
                 {
                     var dmh = method.GetDefineMethodHelper();
-                    var stub = dmh.DefineMethod(wrapper, typeBuilder, "__<>", MethodAttributes.PrivateScope);
-                    var ilgen = context.CodeEmitterFactory.Create(stub);
+                    MethodBuilder stub;
+                    CodeEmitter ilgen;
+
+                    if (typeBuilder.IsInterface)
+                    {
+                        // .NET Framework doesn't allow (non-virtual) instance methods in interfaces, so the stub is a static
+                        // method here, which has to check the receiver for null itself
+                        stub = dmh.DefineMethod(wrapper.ClassLoader.GetTypeWrapperFactory(), typeBuilder, "__<>", MethodAttributes.PrivateScope | MethodAttributes.Static, typeBuilder, false);
+                        ilgen = context.CodeEmitterFactory.Create(stub);
+                        ilgen.Emit(OpCodes.Ldarg_0);
+                        ilgen.EmitNullCheck();
+                    }
+                    else
+                    {
+                        stub = dmh.DefineMethod(wrapper, typeBuilder, "__<>", MethodAttributes.PrivateScope);
+                        ilgen = context.CodeEmitterFactory.Create(stub);
+                    }
+
                     ilgen.Emit(OpCodes.Ldarg_0);
                     for (int i = 1; i <= dmh.ParameterCount; i++)
                         ilgen.EmitLdarg(i);

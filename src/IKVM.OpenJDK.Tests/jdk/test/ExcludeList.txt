@@ -176,7 +176,6 @@ com/sun/management/HotSpotDiagnosticMXBean/GetDoubleVMOption.java               
 com/sun/management/HotSpotDiagnosticMXBean/GetVMOption.java                                                             generic-all
 com/sun/management/HotSpotDiagnosticMXBean/SetAllVMOptions.java                                                         generic-all
 com/sun/management/HotSpotDiagnosticMXBean/SetVMOption.java                                                             generic-all
-com/sun/management/OperatingSystemMXBean/TestTotalSwap.java                                                             generic-all
 com/sun/management/ThreadMXBean/ThreadAllocatedMemory.java                                                              generic-all
 com/sun/management/ThreadMXBean/ThreadAllocatedMemoryArray.java                                                         generic-all
 com/sun/management/ThreadMXBean/ThreadCpuTimeArray.java                                                                 generic-all
@@ -1110,12 +1109,12 @@ java/lang/Character/CheckScript.java                                            
 java/lang/Class/forName/NonJavaNames.sh                                                                                 generic-all
 java/lang/Class/forName/arrayClass/ExceedMaxDim.java                                                                    generic-all
 java/lang/Class/getEnclosingClass/EnclosingClassTest.java                                                               generic-all
-java/lang/Class/getEnclosingClass/T4992170.java                                                                         generic-all
 java/lang/ClassLoader/GetDotResource.java                                                                               generic-all
+# Thread.start() needs the lock of the system properties, which a thread of the test holds, so it can deadlock.
 java/lang/ClassLoader/deadlock/GetResource.java                                                                         generic-all
 java/lang/ClassLoader/deadlock/TestCrossDelegate.sh                                                                     generic-all
 java/lang/ClassLoader/deadlock/TestOneWayDelegate.sh                                                                    generic-all
-java/lang/ClassLoader/defineClass/DefineClassByteBuffer.java                                                            generic-all
+# The system class loader loads the class, so the test can't find a leak, but it depends on the garbage collector.
 java/lang/ClassLoader/forNameLeak/ClassForNameLeak.java                                                                 generic-all
 java/lang/IntegralPrimitiveToString.java                                                                                generic-all
 java/lang/Math/WorstCaseTests.java                                                                                      generic-all
@@ -1134,18 +1133,10 @@ java/lang/StrictMath/Log10Tests.java                                            
 java/lang/String/StringJoinTest.java                                                                                    generic-all
 java/lang/StringBuffer/TestSynchronization.java                                                                         generic-all
 java/lang/StringCoding/CheckEncodings.sh                                                                                generic-all
-java/lang/System/MacEncoding/MacJNUEncoding.sh                                                                          generic-all
+java/lang/System/MacEncoding/MacJNUEncoding.sh                                                                          macosx-all
 java/lang/System/MacEncoding/TestFileEncoding.java                                                                      generic-all
 java/lang/System/Versions.java                                                                                          generic-all
-java/lang/Thread/GenerifyStackTraces.java                                                                               generic-all
-java/lang/Thread/MainThreadTest.java                                                                                    generic-all
-java/lang/Thread/NullStackTrace.java                                                                                    generic-all
-java/lang/Thread/StopThrowable.java                                                                                     generic-all
-java/lang/Thread/ThreadStateTest.java                                                                                   generic-all
 java/lang/Thread/UncaughtExceptions.sh                                                                                  generic-all
-java/lang/ThreadGroup/Daemon.java                                                                                       generic-all
-java/lang/ThreadGroup/NullThreadName.java                                                                               generic-all
-java/lang/ThreadGroup/SetMaxPriority.java                                                                               generic-all
 java/lang/ThreadGroup/Stop.java                                                                                         generic-all
 java/lang/ThreadGroup/Suspend.java                                                                                      generic-all
 java/lang/ThreadLocal/ThreadLocalSupplierTest.java                                                                      generic-all
@@ -1157,12 +1148,9 @@ java/lang/annotation/AnnotationType/AnnotationTypeDeadlockTest.java             
 java/lang/annotation/AnnotationType/AnnotationTypeRuntimeAssumptionTest.java                                            generic-all
 java/lang/annotation/ParameterAnnotations.java                                                                          generic-all
 java/lang/annotation/RecursiveAnnotation.java                                                                           generic-all
-java/lang/annotation/TypeVariableBounds.java                                                                            generic-all
 java/lang/annotation/UnitTest.java                                                                                      generic-all
 java/lang/annotation/loaderLeak/Main.java                                                                               generic-all
 java/lang/annotation/typeAnnotations/BadCPIndex.java                                                                    generic-all
-java/lang/annotation/typeAnnotations/GetAnnotatedReceiverType.java                                                      generic-all
-java/lang/annotation/typeAnnotations/TestExecutableGetAnnotatedType.java                                                generic-all
 # The 58 java/lang/instrument entries below do not run at all: the package is
 # absent from the runtime image, so they fail to compile with
 # 'package java.lang.instrument does not exist'.
@@ -1281,7 +1269,6 @@ java/lang/invoke/lambda/T8032697.java                                           
 java/lang/invoke/lambda/T8032704.java                                                                                   generic-all
 java/lang/invoke/lambda/T8032711.java                                                                                   generic-all
 java/lang/invoke/lookup/SpecialStatic.java                                                                              generic-all
-java/lang/management/BufferPoolMXBean/Basic.java                                                                        generic-all
 java/lang/management/ClassLoadingMXBean/LoadCounts.java                                                                 generic-all
 java/lang/management/CompilationMXBean/Basic.java                                                                       generic-all
 java/lang/management/CompositeData/ThreadInfoCompositeData.java                                                         generic-all
@@ -1289,7 +1276,6 @@ java/lang/management/GarbageCollectorMXBean/GcInfoCompositeType.java            
 java/lang/management/MXBean/MXBeanBehavior.java                                                                         generic-all
 java/lang/management/ManagementFactory/MXBeanException.java                                                             generic-all
 java/lang/management/ManagementFactory/ProxyTypeMapping.java                                                            generic-all
-java/lang/management/ManagementFactory/ThreadMXBeanProxy.java                                                           generic-all
 java/lang/management/ManagementFactory/ValidateOpenTypes.java                                                           generic-all
 java/lang/management/MemoryMXBean/CollectionUsageThreshold.java                                                         generic-all
 java/lang/management/MemoryMXBean/LowMemoryTest.java                                                                    generic-all
@@ -1308,6 +1294,7 @@ java/lang/management/OperatingSystemMXBean/TestSystemLoadAvg.sh                 
 java/lang/management/RuntimeMXBean/GetSystemProperties.java                                                             generic-all
 java/lang/management/RuntimeMXBean/PropertiesTest.java                                                                  generic-all
 java/lang/management/RuntimeMXBean/TestInputArgument.sh                                                                 generic-all
+# RuntimeMXBean.getUptime() follows the system clock, which can run differently from System.nanoTime().
 java/lang/management/RuntimeMXBean/UpTime.java                                                                          generic-all
 java/lang/management/ThreadMXBean/AllThreadIds.java                                                                     generic-all
 java/lang/management/ThreadMXBean/FindDeadlocks.java                                                                    generic-all
@@ -1326,6 +1313,7 @@ java/lang/management/ThreadMXBean/ThreadLists.java                              
 java/lang/management/ThreadMXBean/ThreadMXBeanStateTest.java                                                            generic-all
 java/lang/management/ThreadMXBean/ThreadStackTrace.java                                                                 generic-all
 java/lang/management/ThreadMXBean/ThreadUserTime.java                                                                   generic-all
+# ReferenceQueue.remove(long) calculates with whole milliseconds, so it can return up to a millisecond early.
 java/lang/ref/EarlyTimeout.java                                                                                         generic-all
 java/lang/ref/FinalizeOverride.java                                                                                     generic-all
 java/lang/ref/FinalizerHistogramTest.java                                                                               generic-all
@@ -1333,16 +1321,6 @@ java/lang/ref/NullQueue.java                                                    
 java/lang/ref/OOMEInReferenceHandler.java                                                                               generic-all
 java/lang/ref/SoftReference/Pin.java                                                                                    generic-all
 java/lang/reflect/Array/ExceedMaxDim.java                                                                               generic-all
-java/lang/reflect/DefaultMethodMembers/FilterNotMostSpecific.java                                                       generic-all
-java/lang/reflect/DefaultStaticTest/DefaultStaticInvokeTest.java                                                        generic-all
-java/lang/reflect/Generics/StringsAndBounds.java                                                                        generic-all
-java/lang/reflect/Generics/TestC1.java                                                                                  generic-all
-java/lang/reflect/Generics/TestC2.java                                                                                  generic-all
-java/lang/reflect/Generics/TestParameterizedType.java                                                                   generic-all
-java/lang/reflect/Method/invoke/TestPrivateInterfaceMethodReflect.java                                                  generic-all
-java/lang/reflect/Parameter/WithoutParameters.java                                                                      generic-all
-java/lang/reflect/Proxy/ClassRestrictions.java                                                                          generic-all
-java/lang/reflect/Proxy/returnTypes/Test.java                                                                           generic-all
 java/net/Authenticator/B4933582.sh                                                                                      generic-all
 java/net/Authenticator/Deadlock.java                                                                                    generic-all
 java/net/DatagramSocket/SetDatagramSocketImplFactory/ADatagramSocket.java                                               generic-all
@@ -3491,7 +3469,6 @@ javax/sound/sampled/AudioSystem/DefaultProperties.java                          
 javax/sound/midi/MidiSystem/DefaultProperties.java                                                                      generic-all
 
 # fails as of 275, unknown reason
-java/io/Serializable/serialFilter/GlobalFilterTest.java                                                                 generic-all
 java/text/BreakIterator/BreakIteratorTest.java                                                                          generic-all
 javax/xml/crypto/dsig/LineFeedOnlyTest.java                                                                             generic-all
 

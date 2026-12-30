@@ -21,12 +21,8 @@
   jeroen@frijters.net
   
 */
-using System;
-
 #if IMPORTER
-using IKVM.Reflection;
 using IKVM.Reflection.Emit;
-using Type = IKVM.Reflection.Type;
 #else
 using System.Reflection.Emit;
 #endif
@@ -34,50 +30,27 @@ using System.Reflection.Emit;
 namespace IKVM.Runtime
 {
 
-    sealed class CodeEmitterLocal
+    /// <summary>
+    /// A local of a method that a code emitter writes. The emitter makes it as a <see cref="CodeEmitterLocal{TClrType}"/>,
+    /// which has the type.
+    /// </summary>
+    abstract class CodeEmitterLocal
 	{
 
-		private Type type;
-		private string name;
-		private LocalBuilder local;
+		/// <summary>
+		/// Gets the name of the local in the debugging symbols, or <c>null</c>.
+		/// </summary>
+		internal string Name { get; private set; }
 
-		internal CodeEmitterLocal(Type type)
-		{
-			this.type = type;
-		}
-
-		internal Type LocalType
-		{
-			get { return type; }
-		}
+		/// <summary>
+		/// Gets or sets the local of the <see cref="ILGenerator"/> that the code is written to, once it is declared there.
+		/// </summary>
+		internal LocalBuilder Builder { get; set; }
 
 		internal void SetLocalSymInfo(string name)
 		{
-			this.name = name;
+			Name = name;
 		}
-
-		internal int __LocalIndex
-		{
-			get { return local == null ? 0xFFFF : local.LocalIndex; }
-		}
-
-		internal void Emit(ILGenerator ilgen, OpCode opcode)
-        {
-            // it's a temporary local that is only allocated on-demand
-            local ??= ilgen.DeclareLocal(type);
-			ilgen.Emit(opcode, local);
-		}
-
-		internal void Declare(ILGenerator ilgen)
-		{
-			local = ilgen.DeclareLocal(type);
-
-#if NETFRAMEWORK || IMPORTER
-            if (name != null)
-				local.SetLocalSymInfo(name);
-#endif
-
-        }
 
     }
 

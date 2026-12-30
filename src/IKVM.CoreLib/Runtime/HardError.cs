@@ -25,6 +25,9 @@
 namespace IKVM.CoreLib.Runtime
 {
 
+    /// <summary>
+    /// The errors that an instruction can throw when it is executed. Their names are those of the classes in 'java.lang'.
+    /// </summary>
     internal enum HardError : short
     {
 
