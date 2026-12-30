@@ -28,10 +28,12 @@ using IKVM.CoreLib.Compiler2;
 using IKVM.CoreLib.Runtime;
 
 #if IMPORTER
+using IKVM.Reflection;
 using IKVM.Reflection.Emit;
 
 using Type = IKVM.Reflection.Type;
 #else
+using System.Reflection;
 using System.Reflection.Emit;
 #endif
 
@@ -81,7 +83,10 @@ static class UnsafeIntrinsics
         "compareAndSwapInt" => EmitCompareAndSwap(context, context.Context.Context.PrimitiveJavaTypeFactory.INT),
         "compareAndSwapLong" => EmitCompareAndSwap(context, context.Context.Context.PrimitiveJavaTypeFactory.LONG),
         "getAndSetObject" => EmitGetAndSetObject(context),
-        "getAndAddInt" => EmitGetAndAddInt(context),
+        "getAndSetInt" => EmitGetAndSetField(context, context.Context.Context.InterlockedMethods.ExchangeInt32),
+        "getAndSetLong" => EmitGetAndSetField(context, context.Context.Context.InterlockedMethods.ExchangeInt64),
+        "getAndAddInt" => EmitGetAndAddField(context, context.Context.Context.InterlockedMethods.AddInt32),
+        "getAndAddLong" => EmitGetAndAddField(context, context.Context.Context.InterlockedMethods.AddInt64),
         _ => false,
     };
 
@@ -246,6 +251,9 @@ static class UnsafeIntrinsics
             EmitPopUnsafe(context);
             il.Emit(OpCodes.Ldloc, array);
             EmitArrayIndex(context, offset);
+
+            // the array is known to be of exactly this type, so .NET needn't check it again
+            il.Emit(OpCodes.Readonly);
             il.Emit(OpCodes.Ldelema, componentType);
             if (isCompareAndSwap)
             {
@@ -258,24 +266,30 @@ static class UnsafeIntrinsics
         }
     }
 
+    #endregion
+
+    #region Arrays and fields
+
     /// <summary>
-    /// Replaces getAndSetObject, if the target is an array.
+    /// Replaces getAndSetObject.
     /// </summary>
     /// <param name="context"></param>
     /// <returns></returns>
     static bool EmitGetAndSetObject(IntrinsicContext context)
     {
-        var arrayType = context.GetArgumentType(TargetArgument);
-        if (!IsSupportedArray(arrayType) || !context.GetArgumentType(ValueArgument).IsAssignableTo(arrayType.ElementTypeWrapper))
+        var targetType = context.GetArgumentType(TargetArgument);
+        var valueType = context.GetArgumentType(ValueArgument);
+        if (IsSupportedArray(targetType) && valueType.IsAssignableTo(targetType.ElementTypeWrapper))
+        {
+            EmitComponentOperation(context, targetType, isCompareAndSwap: false);
+            return true;
+        }
+
+        if (FindField(context) is not { } field || !valueType.IsAssignableTo(field.FieldTypeWrapper))
             return false;
 
-        EmitComponentOperation(context, arrayType, isCompareAndSwap: false);
-        return true;
+        return EmitGetAndSetField(context, context.Context.Context.InterlockedMethods.ExchangeOfT.MakeGenericMethod(field.FieldTypeWrapper.TypeAsLocalOrStackType));
     }
-
-    #endregion
-
-    #region Arrays and fields
 
     /// <summary>
     /// Replaces putObject and its relatives.
@@ -466,24 +480,47 @@ static class UnsafeIntrinsics
     }
 
     /// <summary>
-    /// Replaces getAndAddInt.
+    /// Replaces getAndSetInt and its relatives, if the target is a field.
     /// </summary>
     /// <param name="context"></param>
+    /// <param name="exchange">The method of Interlocked that stores a value in a field and returns the one that was there before.</param>
     /// <returns></returns>
-    static bool EmitGetAndAddInt(IntrinsicContext context)
+    static bool EmitGetAndSetField(IntrinsicContext context, MethodInfo exchange)
     {
-        var runtime = context.Context.Context;
-        if (FindField(context) is not { } field || field.FieldTypeWrapper != runtime.PrimitiveJavaTypeFactory.INT)
+        if (FindField(context) is not { } field || field.FieldTypeWrapper.TypeAsSignatureType != exchange.ReturnType)
             return false;
 
         var il = context.Emitter;
-        var delta = il.AllocTempLocal(runtime.Types.Int32);
+        var value = il.AllocTempLocal(exchange.ReturnType);
+        il.Emit(OpCodes.Stloc, value);
+        var target = EmitStoreFieldTarget(context);
+        il.Emit(OpCodes.Ldloc, target);
+        il.Emit(OpCodes.Ldflda, field.GetField());
+        il.Emit(OpCodes.Ldloc, value);
+        il.Emit(OpCodes.Call, exchange);
+        ReleaseTempLocals(il, value, target);
+        return true;
+    }
+
+    /// <summary>
+    /// Replaces getAndAddInt and getAndAddLong, if the target is a field.
+    /// </summary>
+    /// <param name="context"></param>
+    /// <param name="add">The method of Interlocked that adds a number to a field.</param>
+    /// <returns></returns>
+    static bool EmitGetAndAddField(IntrinsicContext context, MethodInfo add)
+    {
+        if (FindField(context) is not { } field || field.FieldTypeWrapper.TypeAsSignatureType != add.ReturnType)
+            return false;
+
+        var il = context.Emitter;
+        var delta = il.AllocTempLocal(add.ReturnType);
         il.Emit(OpCodes.Stloc, delta);
         var target = EmitStoreFieldTarget(context);
         il.Emit(OpCodes.Ldloc, target);
         il.Emit(OpCodes.Ldflda, field.GetField());
         il.Emit(OpCodes.Ldloc, delta);
-        il.Emit(OpCodes.Call, runtime.InterlockedMethods.AddInt32);
+        il.Emit(OpCodes.Call, add);
 
         // that returns the new value
         il.Emit(OpCodes.Ldloc, delta);

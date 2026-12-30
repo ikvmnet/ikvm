@@ -140,6 +140,11 @@ namespace IKVM.Runtime
                 [new("sun.misc.Unsafe", "compareAndSwapInt", "(Ljava.lang.Object;JII)Z")] = Unsafe_compareAndSwapInt,
                 [new("sun.misc.Unsafe", "getAndAddInt", "(Ljava.lang.Object;JI)I")] = Unsafe_getAndAddInt,
                 [new("sun.misc.Unsafe", "compareAndSwapLong", "(Ljava.lang.Object;JJJ)Z")] = Unsafe_compareAndSwapLong,
+
+                // only for the second compiler
+                [new("sun.misc.Unsafe", "getAndAddLong", "(Ljava.lang.Object;JJ)J")] = _ => false,
+                [new("sun.misc.Unsafe", "getAndSetInt", "(Ljava.lang.Object;JI)I")] = _ => false,
+                [new("sun.misc.Unsafe", "getAndSetLong", "(Ljava.lang.Object;JJ)J")] = _ => false,
             }.ToFrozenDictionary();
 #endif
         }

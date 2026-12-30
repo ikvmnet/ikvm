@@ -40,9 +40,9 @@ static class UnsafeOffsets
 {
 
     /// <summary>
-    /// The number of instructions of the statement.
+    /// The number of instructions of the statement, without the one before that pushes the Unsafe. It can be in a static field or in a local variable.
     /// </summary>
-    const int StatementLength = 6;
+    const int StatementLength = 5;
 
     /// <summary>
     /// Gets the name of the field whose offset is in a static field.
@@ -75,7 +75,6 @@ static class UnsafeOffsets
         {
             var isStatement = code.GetRange(i, i + StatementLength) is
             [
-                { OpCode: OpCode.GetStatic } @unsafe,
                 { IsClassConstant: true } or { OpCode: OpCode.Aload },
                 { ConstantKind: ConstantKind.String },
                 { OpCode: OpCode.InvokeVirtual } getDeclaredField,
@@ -83,12 +82,11 @@ static class UnsafeOffsets
                 { OpCode: OpCode.PutStatic } store,
             ]
             && classFile.GetFieldref(store.Field) == offsetField
-            && classFile.GetFieldref(@unsafe.Field).Signature == "Lsun.misc.Unsafe;"
             && IsMethod(classFile, getDeclaredField, "java.lang.Class", "getDeclaredField", "(Ljava.lang.String;)Ljava.lang.reflect.Field;")
             && IsMethod(classFile, objectFieldOffset, "sun.misc.Unsafe", "objectFieldOffset", "(Ljava.lang.reflect.Field;)J");
 
-            if (isStatement && IsCurrentClass(context, code, i + 1))
-                return GetStringConstant(classFile, code[i + 2]);
+            if (isStatement && IsCurrentClass(context, code, i))
+                return GetStringConstant(classFile, code[i + 1]);
         }
 
         return null;

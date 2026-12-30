@@ -23,19 +23,24 @@ public class UnsafeOffsetsTests
     /// Finds the field in a class with this static initializer: <c>type = ...; offset = UNSAFE.objectFieldOffset(type.getDeclaredField("next"));</c>
     /// </summary>
     /// <param name="writeType">Writes what pushes the value of the local variable. The builder has the constants for classes.</param>
+    /// <param name="usesLocalUnsafe">Whether the Unsafe is loaded from a local variable: <c>Unsafe unsafe = UNSAFE;</c></param>
     /// <returns>Null if nothing is found.</returns>
-    static string FindFieldName(Action<CodeBuilder, TestClassBuilder> writeType)
+    static string FindFieldName(Action<CodeBuilder, TestClassBuilder> writeType, bool usesLocalUnsafe = false)
     {
         var builder = new TestClassBuilder("Node");
         var constants = builder.Constants;
         var offset = constants.GetOrAddFieldref("Node", "offset", "J");
         builder.AddField(AccessFlag.Static, "UNSAFE", "Lsun/misc/Unsafe;");
         builder.AddField(AccessFlag.Static, "offset", "J");
-        builder.AddMethod(AccessFlag.Static, "<clinit>", "()V", 3, 1, (code, _) =>
+        builder.AddMethod(AccessFlag.Static, "<clinit>", "()V", 3, 2, (code, _) =>
         {
             writeType(code, builder);
             code.Astore0();
-            code.GetStatic(constants.GetOrAddFieldref("Node", "UNSAFE", "Lsun/misc/Unsafe;")).Aload0().Ldc(constants.GetOrAddString("next"));
+            code.GetStatic(constants.GetOrAddFieldref("Node", "UNSAFE", "Lsun/misc/Unsafe;"));
+            if (usesLocalUnsafe)
+                code.Astore1().Aload1();
+
+            code.Aload0().Ldc(constants.GetOrAddString("next"));
             code.InvokeVirtual(constants.GetOrAddMethodref("java/lang/Class", "getDeclaredField", "(Ljava/lang/String;)Ljava/lang/reflect/Field;"));
             code.InvokeVirtual(constants.GetOrAddMethodref("sun/misc/Unsafe", "objectFieldOffset", "(Ljava/lang/reflect/Field;)J"));
             code.PutStatic(offset).Return();
@@ -51,6 +56,12 @@ public class UnsafeOffsetsTests
     /// </summary>
     [TestMethod]
     public void ClassLiteral() => FindFieldName((code, builder) => code.Ldc(builder.Class("Node"))).Should().Be("next");
+
+    /// <summary>
+    /// <c>sun.misc.Unsafe unsafe = UNSAFE;</c> stands before, as in java.util.concurrent.CompletableFuture.
+    /// </summary>
+    [TestMethod]
+    public void UnsafeInLocalVariable() => FindFieldName((code, builder) => code.Ldc(builder.Class("Node")), usesLocalUnsafe: true).Should().Be("next");
 
     /// <summary>
     /// <c>type = (Node)null;</c> names the class as well, but doesn't push it.
