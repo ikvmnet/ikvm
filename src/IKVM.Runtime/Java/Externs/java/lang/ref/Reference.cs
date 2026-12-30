@@ -50,6 +50,23 @@ namespace IKVM.Java.Externs.java.lang.@ref
 #endif
         }
 
+        /// <summary>
+        /// Implements the native method 'newSoftReference'.
+        /// </summary>
+        /// <param name="classOrLoader">The class or class loader that the soft reference is for.</param>
+        /// <returns>A reference that keeps it for some time after its last use, unless it is in a load context.</returns>
+        public static WeakReference newSoftReference(object classOrLoader)
+        {
+#if FIRST_PASS
+            throw new NotImplementedException();
+#else
+            var loader = classOrLoader is global::java.lang.Class c ? RuntimeJavaType.FromClass(c).ClassLoader : ((global::java.lang.ClassLoader)classOrLoader).wrapper;
+
+            // an assembly in a load context goes away when its host unloads it, and must not wait for a cache
+            return loader is RuntimeAssemblyClassLoader or RuntimeGenericClassLoader ? new WeakReference(classOrLoader) : new SoftClassReference(classOrLoader);
+#endif
+        }
+
     }
 
 }

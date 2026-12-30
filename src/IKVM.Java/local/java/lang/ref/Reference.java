@@ -70,6 +70,12 @@ public abstract class Reference<T>
      */
     private static native boolean isCollectible(Class<?> c);
 
+    /**
+     * Makes the reference to a class or a class loader for a SoftReference. It keeps the class loader and its classes
+     * for a while after they were used, because it can take long to compile them again.
+     */
+    private static native cli.System.WeakReference newSoftReference(Object classOrLoader);
+
     /* -- Referent accessor and setters -- */
 
     /**
@@ -204,12 +210,16 @@ public abstract class Reference<T>
         }
         else
         {
-            weakRef = new cli.System.WeakReference(referent, this instanceof PhantomReference);
+            boolean isPhantom = this instanceof PhantomReference;
+            weakRef = (referent instanceof Class || referent instanceof ClassLoader) && this instanceof SoftReference
+                ? newSoftReference(referent)
+                : new cli.System.WeakReference(referent, isPhantom);
             if (queue != null)
             {
                 queue.addToActiveList(this);
             }
-            if (this instanceof Cleaner)
+            // a Cleaner is a PhantomReference, so the others don't have to ask
+            if (isPhantom && this instanceof Cleaner)
             {
                 new CleanerGuard();
             }
