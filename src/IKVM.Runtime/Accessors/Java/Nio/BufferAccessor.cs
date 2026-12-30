@@ -11,8 +11,6 @@
 
         FieldAccessor<object, long> address;
         FieldAccessor<object, int> capacity;
-        FieldAccessor<object, int> position;
-        FieldAccessor<object, int> limit;
 
         /// <summary>
         /// Initializes a new instance.
@@ -33,16 +31,6 @@
         /// Gets the value of the 'address' field.
         /// </summary>
         public int GetCapacity(object self) => GetField(ref capacity, nameof(capacity)).GetValue(self);
-
-        /// <summary>
-        /// Gets the value of the 'address' field.
-        /// </summary>
-        public int GetPosition(object self) => GetField(ref position, nameof(position)).GetValue(self);
-
-        /// <summary>
-        /// Gets the value of the 'address' field.
-        /// </summary>
-        public int GetLimit(object self) => GetField(ref limit, nameof(limit)).GetValue(self);
 
     }
 

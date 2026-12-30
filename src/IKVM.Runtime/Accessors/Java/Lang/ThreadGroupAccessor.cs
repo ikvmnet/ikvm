@@ -16,7 +16,6 @@ namespace IKVM.Runtime.Accessors.Java.Lang
         Type javaLangThread;
 
         MethodAccessor<Func<object, object, string, object>> init1;
-        MethodAccessor<Func<object, string, object>> init2;
         MethodAccessor<Func<object>> init3;
         MethodAccessor<Func<object, object[], int, bool, int>> enumerate;
         MethodAccessor<Action<object, object, object>> uncaughtException;
@@ -42,12 +41,6 @@ namespace IKVM.Runtime.Accessors.Java.Lang
         /// </summary>
         /// <returns></returns>
         public object Init(object unused, object parent, string name) => GetConstructor(ref init1, JavaLangVoid, JavaLangThreadGroup, typeof(string)).Invoker(unused, parent, name);
-
-        /// <summary>
-        /// Invokes the constructor.
-        /// </summary>
-        /// <returns></returns>
-        public object Init(object parent, string name) => GetConstructor(ref init2, JavaLangThreadGroup, typeof(string)).Invoker(parent, name);
 
         /// <summary>
         /// Invokes the constructor.

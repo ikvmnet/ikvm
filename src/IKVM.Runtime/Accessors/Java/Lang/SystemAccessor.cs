@@ -11,17 +11,12 @@ namespace IKVM.Runtime.Accessors.Java.Lang
     internal sealed class SystemAccessor : Accessor<object>
     {
 
-        Type ikvmInternalCallerID;
-        Type javaLangSecurityManager;
-
         FieldAccessor<object> _in;
         FieldAccessor<object> _out;
         FieldAccessor<object> _err;
         MethodAccessor<Action> initializeSystemClass;
         MethodAccessor<Func<string, string>> getProperty;
         MethodAccessor<Func<string, string, string>> setProperty;
-        MethodAccessor<Func<object>> getSecurityManager;
-        MethodAccessor<Action<string, object>> loadLibrary;
 
         /// <summary>
         /// Initializes a new instance.
@@ -32,10 +27,6 @@ namespace IKVM.Runtime.Accessors.Java.Lang
         {
 
         }
-
-        Type IkvmInternalCallerID => Resolve(ref ikvmInternalCallerID, "ikvm.internal.CallerID");
-
-        Type JavaLangSecurityManager => Resolve(ref javaLangSecurityManager, "java.lang.SecurityManager");
 
         /// <summary>
         /// Sets the value of the 'in' field.
@@ -78,19 +69,6 @@ namespace IKVM.Runtime.Accessors.Java.Lang
         /// <param name="value"></param>
         /// <returns></returns>
         public string InvokeSetProperty(string key, string value) => GetMethod(ref setProperty, nameof(setProperty), typeof(string), typeof(string), typeof(string)).Invoker(key, value);
-
-        /// <summary>
-        /// Invokes the 'getSecurityManager' method.
-        /// </summary>
-        /// <returns></returns>
-        public object InvokeGetSecurityManager() => GetMethod(ref getSecurityManager, nameof(getSecurityManager), JavaLangSecurityManager).Invoker();
-
-        /// <summary>
-        /// Invokes the 'loadLibrary' method.
-        /// </summary>
-        /// <param name="libname"></param>
-        /// <param name="callerID"></param>
-        public void InvokeLoadLibrary(string libname, object callerID) => GetMethod(ref loadLibrary, nameof(loadLibrary), typeof(void), typeof(string), IkvmInternalCallerID).Invoker(libname, callerID);
 
     }
 

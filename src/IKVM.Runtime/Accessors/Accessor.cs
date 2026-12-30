@@ -102,22 +102,6 @@ namespace IKVM.Runtime.Accessors
         /// <returns></returns>
         protected FieldAccessor<TObject, TField> GetField<TField>(ref FieldAccessor<TObject, TField> accessor, string name) => accessor ?? FieldAccessor<TObject, TField>.LazyGet(ref accessor, Type, name);
 
-        /// <summary>
-        /// Initializes a property accessor.
-        /// </summary>  
-        /// <param name="accessor"></param>
-        /// <param name="name"></param>
-        /// <returns></returns>
-        protected PropertyAccessor<TField> GetProperty<TField>(ref PropertyAccessor<TField> accessor, string name) => accessor ?? PropertyAccessor<TField>.LazyGet(ref accessor, Type, name);
-
-        /// <summary>
-        /// Initializes a property accessor.
-        /// </summary>
-        /// <param name="accessor"></param>
-        /// <param name="name"></param>
-        /// <returns></returns>
-        protected PropertyAccessor<TObject, TField> GetProperty<TField>(ref PropertyAccessor<TObject, TField> accessor, string name) => accessor ?? PropertyAccessor<TObject, TField>.LazyGet(ref accessor, Type, name);
-
         // GetConstructor and GetMethod have overloads for up to four parameter types, so that a call that finds its accessor
         // already initialized doesn't allocate the params array. Their arguments are still evaluated on every call, so they
         // must be cheap: constants, typeof, or a type resolved through Resolve(ref Type, string).
