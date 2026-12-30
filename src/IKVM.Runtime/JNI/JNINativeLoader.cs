@@ -142,42 +142,43 @@ namespace IKVM.Runtime.JNI
         /// <summary>
         /// Initiates an unload of the given native library for the specified class loader.
         /// </summary>
-        /// <param name="handle"></param>
-        /// <param name="loader"></param>
+        /// <param name="handle">The native library.</param>
+        /// <param name="fromClass">The class that has loaded it.</param>
         public static void UnloadLibrary(long handle, RuntimeJavaType fromClass)
         {
             var p = (nint)handle;
 
-            lock (SyncRoot)
+            JVM.Context.Diagnostics.GenericJniInfo($"Unloading library: handle = 0x{handle:X}, class = {fromClass}");
+
+            try
             {
-                JVM.Context.Diagnostics.GenericJniInfo($"Unloading library: handle = 0x{handle:X}, class = {fromClass}");
-
-                try
+                var onunload = LibJvm.Instance.JVM_FindLibraryEntry(p, NativeLibrary.MangleExportName("JNI_OnUnload", sizeof(nint) + sizeof(nint)));
+                if (onunload != 0)
                 {
-                    var onunload = LibJvm.Instance.JVM_FindLibraryEntry(p, NativeLibrary.MangleExportName("JNI_OnUnload", sizeof(nint) + sizeof(nint)));
-                    if (onunload != 0)
-                    {
-                        JVM.Context.Diagnostics.GenericJniInfo($"Calling JNI_OnUnload on: handle = 0x{handle:X}");
+                    JVM.Context.Diagnostics.GenericJniInfo($"Calling JNI_OnUnload on: handle = 0x{handle:X}");
 
-                        var f = new JNIFrame();
-                        var w = f.Enter(ikvm.@internal.CallerID.create(fromClass.ClassObject, fromClass.ClassObject.getClassLoader()));
-                        try
-                        {
-                            Marshal.GetDelegateForFunctionPointer<JNI_OnUnloadFunc>(onunload)(JavaVM.pJavaVM, null);
-                        }
-                        finally
-                        {
-                            f.Leave();
-                        }
+                    // the finalizer thread calls this, and the function can wait for threads that need the lock to call a native method
+                    var f = new JNIFrame();
+                    var w = f.Enter(ikvm.@internal.CallerID.create(fromClass.ClassObject, fromClass.ClassObject.getClassLoader()));
+                    try
+                    {
+                        Marshal.GetDelegateForFunctionPointer<JNI_OnUnloadFunc>(onunload)(JavaVM.pJavaVM, null);
+                    }
+                    finally
+                    {
+                        f.Leave();
                     }
                 }
-                catch (EntryPointNotFoundException)
+            }
+            catch (EntryPointNotFoundException)
+            {
+                // JNI_OnUnload entry point doesn't exist and isn't required
+            }
+            finally
+            {
+                // remove record of native library, even if JNI_OnUnload has thrown a Java exception
+                lock (SyncRoot)
                 {
-                    // JNI_OnUnload entry point doesn't exist and isn't required
-                }
-                finally
-                {
-                    // remove record of native library, even if JNI_OnUnload has thrown a Java exception
                     loaded.Remove(p);
                     fromClass.ClassLoader.UnregisterNativeLibrary(p);
                     LibJvm.Instance.JVM_UnloadLibrary(p);
