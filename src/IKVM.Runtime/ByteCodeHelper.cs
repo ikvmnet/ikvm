@@ -56,6 +56,10 @@ namespace IKVM.Runtime
 
         static ObjectAccessor ObjectAccessor => JVM.Internal.BaseAccessors.Get(ref objectAccessor);
 
+        static ClassLoaderAccessor classLoaderAccessor;
+
+        static ClassLoaderAccessor ClassLoaderAccessor => JVM.Internal.BaseAccessors.Get(ref classLoaderAccessor);
+
 #endif
 
 #if EXPORTER == false
@@ -204,11 +208,7 @@ namespace IKVM.Runtime
                 var wrapper = RuntimeClassLoader.FromCallerID(callerId).LoadClassByName(clazz);
                 var loader = callerId.getCallerClassLoader();
                 if (loader != null)
-                {
-                    ClassLoaderAccessor cla = null;
-                    JVM.Internal.BaseAccessors.Get(ref cla);
-                    cla.InvokeCheckPackageAccess(loader, wrapper.ClassObject, callerId.getCallerClass().pd);
-                }
+                    ClassLoaderAccessor.InvokeCheckPackageAccess(loader, wrapper.ClassObject, callerId.getCallerClass().pd);
 
                 if (!wrapper.IsAccessibleFrom(context))
                     throw new global::java.lang.IllegalAccessError("Try to access class " + wrapper.Name + " from class " + context.Name);

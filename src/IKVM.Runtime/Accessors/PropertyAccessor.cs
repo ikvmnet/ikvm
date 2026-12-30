@@ -42,7 +42,7 @@ namespace IKVM.Runtime.Accessors
         /// <summary>
         /// Gets the property being accessed.
         /// </summary>
-        protected PropertyInfo Property => AccessorUtil.LazyGet(ref property, () => type.GetProperty(name, BindingFlags.Public | BindingFlags.NonPublic | BindingFlags.Instance | BindingFlags.Static)) ?? throw new InvalidOperationException();
+        protected PropertyInfo Property => AccessorUtil.LazyGet(ref property, this, static self => self.type.GetProperty(self.name, BindingFlags.Public | BindingFlags.NonPublic | BindingFlags.Instance | BindingFlags.Static)) ?? throw new InvalidOperationException();
 
     }
 
@@ -63,7 +63,7 @@ namespace IKVM.Runtime.Accessors
         /// <returns></returns>
         public static PropertyAccessor<TProperty> LazyGet(ref PropertyAccessor<TProperty> location, Type type, string name)
         {
-            return AccessorUtil.LazyGet(ref location, () => new PropertyAccessor<TProperty>(type, name));
+            return AccessorUtil.LazyGet(ref location, (Type: type, Name: name), static s => new PropertyAccessor<TProperty>(s.Type, s.Name));
         }
 
         Func<TProperty> getter;
@@ -83,12 +83,12 @@ namespace IKVM.Runtime.Accessors
         /// <summary>
         /// Gets the getter for the property.
         /// </summary>
-        Func<TProperty> Getter => AccessorUtil.LazyGet(ref getter, MakeGetter);
+        Func<TProperty> Getter => AccessorUtil.LazyGet(ref getter, this, static self => self.MakeGetter());
 
         /// <summary>
         /// Gets the setter for the property.
         /// </summary>
-        Action<TProperty> Setter => AccessorUtil.LazyGet(ref setter, MakeSetter);
+        Action<TProperty> Setter => AccessorUtil.LazyGet(ref setter, this, static self => self.MakeSetter());
 
         /// <summary>
         /// Creates a new getter.
@@ -164,7 +164,7 @@ namespace IKVM.Runtime.Accessors
         /// <returns></returns>
         public static PropertyAccessor<TObject, TProperty> LazyGet(ref PropertyAccessor<TObject, TProperty> location, Type type, string name)
         {
-            return AccessorUtil.LazyGet(ref location, () => new PropertyAccessor<TObject, TProperty>(type, name));
+            return AccessorUtil.LazyGet(ref location, (Type: type, Name: name), static s => new PropertyAccessor<TObject, TProperty>(s.Type, s.Name));
         }
 
         Func<TObject, TProperty> getter;
@@ -184,12 +184,12 @@ namespace IKVM.Runtime.Accessors
         /// <summary>
         /// Gets the getter for the property.
         /// </summary>
-        Func<TObject, TProperty> Getter => AccessorUtil.LazyGet(ref getter, MakeGetter);
+        Func<TObject, TProperty> Getter => AccessorUtil.LazyGet(ref getter, this, static self => self.MakeGetter());
 
         /// <summary>
         /// Gets the setter for the property.
         /// </summary>
-        Action<TObject, TProperty> Setter => AccessorUtil.LazyGet(ref setter, MakeSetter);
+        Action<TObject, TProperty> Setter => AccessorUtil.LazyGet(ref setter, this, static self => self.MakeSetter());
 
         /// <summary>
         /// Creates a new getter.

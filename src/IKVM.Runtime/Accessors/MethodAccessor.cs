@@ -57,7 +57,7 @@ namespace IKVM.Runtime.Accessors
         /// <summary>
         /// Gets the method being accessed.
         /// </summary>
-        protected MethodBase Method => AccessorUtil.LazyGet(ref method, FindMethod) ?? throw new InternalException($"Could not locate method {Name}.");
+        protected MethodBase Method => AccessorUtil.LazyGet(ref method, this, static self => self.FindMethod()) ?? throw new InternalException($"Could not locate method {Name}.");
 
         /// <summary>
         /// Finds the appropriate method.
@@ -81,7 +81,7 @@ namespace IKVM.Runtime.Accessors
 
         public static MethodAccessor<TDelegate> LazyGet(ref MethodAccessor<TDelegate> location, Type type, string name, Type returnType, params Type[] parameterTypes)
         {
-            return AccessorUtil.LazyGet(ref location, () => new MethodAccessor<TDelegate>(type, name, returnType, parameterTypes));
+            return AccessorUtil.LazyGet(ref location, (Type: type, Name: name, ReturnType: returnType, ParameterTypes: parameterTypes), static s => new MethodAccessor<TDelegate>(s.Type, s.Name, s.ReturnType, s.ParameterTypes));
         }
 
         TDelegate invoker;
@@ -102,7 +102,7 @@ namespace IKVM.Runtime.Accessors
         /// <summary>
         /// Gets the setter for the field.
         /// </summary>
-        public TDelegate Invoker => AccessorUtil.LazyGet(ref invoker, MakeInvoker);
+        public TDelegate Invoker => AccessorUtil.LazyGet(ref invoker, this, static self => self.MakeInvoker());
 
         /// <summary>
         /// Creates a new invoker.
