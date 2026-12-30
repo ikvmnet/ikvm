@@ -58,7 +58,9 @@ namespace IKVM.Runtime
                 RuntimeJavaType tclass = classFile.GetConstantPoolClassType(code[i - 3].Arg1);
                 RuntimeJavaType vclass = classFile.GetConstantPoolClassType(code[i - 2].Arg1);
                 string fieldName = classFile.GetConstantPoolConstantString(code[i - 1].Arg1);
-                if (tclass == wrapper && !vclass.IsUnloadable && !vclass.IsPrimitive && !vclass.IsNonPrimitiveValueType)
+
+                // Interlocked can't exchange the value type that a field of a ghost interface holds, so the updater of the class library is used for it
+                if (tclass == wrapper && !vclass.IsUnloadable && !vclass.IsPrimitive && !vclass.IsNonPrimitiveValueType && !vclass.IsGhost)
                 {
                     RuntimeJavaField field = wrapper.GetFieldWrapper(fieldName, vclass.SignatureName);
                     if (field != null && !field.IsStatic && field.IsVolatile && field.DeclaringType == wrapper && field.FieldTypeWrapper == vclass)
