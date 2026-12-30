@@ -680,7 +680,7 @@ namespace IKVM.Runtime
 
                 clinitMethod = typeBuilder.DefineMethod("__<clinit>", attribs, null, null);
                 clinitMethod.GetILGenerator().Emit(OpCodes.Ret);
-                clinitMethod.SetImplementationFlags(clinitMethod.GetMethodImplementationFlags());
+                ReflectUtil.SetImplementationFlags(clinitMethod, clinitMethod.GetMethodImplementationFlags());
             }
 
             private static bool HasStructLayoutAttributeAnnotation(ClassFile c)
@@ -1120,7 +1120,7 @@ namespace IKVM.Runtime
                 {
                     attribs |= FieldAttributes.Literal;
                     field = DefineField(realFieldName, fw.FieldTypeWrapper, attribs, false);
-                    field.SetConstant(fld.ConstantValue);
+                    ReflectUtil.SetConstant(field, fld.ConstantValue);
                 }
                 else
                 {
@@ -1153,7 +1153,7 @@ namespace IKVM.Runtime
                 if (fld.IsTransient)
                 {
                     var transientAttrib = new CustomAttributeBuilder(wrapper.Context.Resolver.ResolveCoreType(typeof(NonSerializedAttribute).FullName).GetConstructor([]), Array.Empty<object>());
-                    field.SetCustomAttribute(transientAttrib);
+                    ReflectUtil.SetCustomAttribute(field, transientAttrib);
                 }
 #if IMPORTER
                 {
@@ -2881,11 +2881,11 @@ namespace IKVM.Runtime
 
                 // method is a synchronized method
                 if ((methods[index].Modifiers & (Modifiers.Synchronized | Modifiers.Static)) == Modifiers.Synchronized)
-                    mb.SetImplementationFlags(mb.GetMethodImplementationFlags() | MethodImplAttributes.Synchronized);
+                    ReflectUtil.SetImplementationFlags(mb, mb.GetMethodImplementationFlags() | MethodImplAttributes.Synchronized);
 
                 // java method specifies to force inline, the best we can do is set aggressive inlining
                 if (classFile.Methods[index].IsForceInline)
-                    mb.SetImplementationFlags(mb.GetMethodImplementationFlags() | MethodImplAttributes.AggressiveInlining);
+                    ReflectUtil.SetImplementationFlags(mb, mb.GetMethodImplementationFlags() | MethodImplAttributes.AggressiveInlining);
 
                 if (classFile.Methods[index].IsLambdaFormCompiled || classFile.Methods[index].IsLambdaFormHidden)
                 {

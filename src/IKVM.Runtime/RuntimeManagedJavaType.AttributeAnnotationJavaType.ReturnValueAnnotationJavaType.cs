@@ -122,7 +122,7 @@ namespace IKVM.Runtime
                         {
                             if ("value".Equals(arr[i]))
                             {
-                                pb ??= mb.DefineParameter(0, ParameterAttributes.None, null);
+                                pb ??= ReflectUtil.DefineParameter(mb, 0, ParameterAttributes.None, null);
 
                                 var value = (object[])arr[i + 1];
                                 if (value[0].Equals(AnnotationDefaultAttribute.TAG_ANNOTATION))

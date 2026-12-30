@@ -112,11 +112,11 @@ namespace IKVM.Runtime
             pb = tb.DefineProperty(this.Name, PropertyAttributes.None, this.FieldTypeWrapper.TypeAsSignatureType, Type.EmptyTypes);
             if (getter != null)
             {
-                pb.SetGetMethod((MethodBuilder)getter.GetMethod());
+                ReflectUtil.SetGetMethod(pb, (MethodBuilder)getter.GetMethod());
             }
             if (setter != null)
             {
-                pb.SetSetMethod((MethodBuilder)setter.GetMethod());
+                ReflectUtil.SetSetMethod(pb, (MethodBuilder)setter.GetMethod());
             }
 #if IMPORTER
             DeclaringType.Context.AttributeHelper.SetModifiers(pb, this.Modifiers, this.IsInternal);

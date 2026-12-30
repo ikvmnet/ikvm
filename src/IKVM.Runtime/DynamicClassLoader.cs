@@ -235,10 +235,10 @@ namespace IKVM.Runtime
                     parameterTypes = new Type[genericParameters.Length - 1];
                     Array.Copy(genericParameters, parameterTypes, parameterTypes.Length);
                 }
-                tb.DefineMethod(ConstructorInfo.ConstructorName, MethodAttributes.Public | MethodAttributes.SpecialName | MethodAttributes.RTSpecialName, context.Types.Void, new Type[] { context.Types.Object, context.Types.IntPtr })
-                    .SetImplementationFlags(MethodImplAttributes.Runtime);
+                MethodBuilder cb = tb.DefineMethod(ConstructorInfo.ConstructorName, MethodAttributes.Public | MethodAttributes.SpecialName | MethodAttributes.RTSpecialName, context.Types.Void, new Type[] { context.Types.Object, context.Types.IntPtr });
+                ReflectUtil.SetImplementationFlags(cb, MethodImplAttributes.Runtime);
                 MethodBuilder mb = tb.DefineMethod("Invoke", MethodAttributes.Public | MethodAttributes.NewSlot | MethodAttributes.Virtual, returnVoid ? context.Types.Void : genericParameters[genericParameters.Length - 1], parameterTypes);
-                mb.SetImplementationFlags(MethodImplAttributes.Runtime);
+                ReflectUtil.SetImplementationFlags(mb, MethodImplAttributes.Runtime);
                 type = tb.CreateType();
                 delegates[index] = type;
                 return type;
