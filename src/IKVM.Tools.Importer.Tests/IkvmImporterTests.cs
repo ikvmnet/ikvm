@@ -271,8 +271,8 @@ namespace IKVM.Tools.Importer.Tests
         }
 
         /// <summary>
-        /// Interfaces with a default method. Hidden and Quiet aren't public, so every interface that extends one of them has a copy of its method for classes
-        /// in other assemblies.
+        /// Interfaces with a default method, and classes that have inherited it. Hidden and Quiet aren't public, so every interface that extends one of them
+        /// has a copy of its method for classes in other assemblies.
         /// </summary>
         static readonly InMemoryCodeUnit[] GreeterLibrary =
         [
@@ -284,16 +284,21 @@ namespace IKVM.Tools.Importer.Tests
             new("library.Both", "package library; public interface Both extends Hidden, Polite { }"),
             new("library.Quiet", "package library; interface Quiet extends Hidden { default String greet() { return \"psst\"; } }"),
             new("library.Whisper", "package library; public interface Whisper extends Quiet, First { }"),
+            new("library.Speaker", "package library; public interface Speaker { }"),
+            new("library.GreeterBase", "package library; public class GreeterBase implements Greeter { }"),
+            new("library.FirstBase", "package library; public class FirstBase implements First { }"),
+            new("library.HiddenBase", "package library; class HiddenBase implements Greeter { }"),
+            new("library.VisibleBase", "package library; public class VisibleBase extends HiddenBase { }"),
         ];
 
         /// <summary>
         /// Path of the assembly that <see cref="GreeterLibrary"/> was imported into.
         /// </summary>
-        static readonly Lazy<Task<string>> greeterAssembly = new(ImportGreeterLibraryAsync);
+        static readonly Lazy<Task<string>> greeterAssembly = new(() => ImportGreeterLibraryAsync());
 
         /// <summary>
-        /// A class inherits the most specific default method of its interfaces, in whatever order it names them. If an interface that isn't public declares
-        /// the method, a copy is called.
+        /// A class inherits the most specific default method of its interfaces, in whatever order it names them, and also if its superclass in another
+        /// assembly has inherited a less specific one. If an interface that isn't public declares the method, a copy is called.
         /// </summary>
         /// <param name="host"></param>
         /// <param name="expected">The interface whose method is called.</param>
@@ -306,6 +311,10 @@ namespace IKVM.Tools.Importer.Tests
         [DataRow("class Host implements Whisper", "library.Whisper")]
         [DataRow("class Host extends Parent implements Greeter", "library.First")]
         [DataRow("class Host extends Parent implements Polite", "library.Polite")]
+        [DataRow("class Host extends GreeterBase implements First", "library.First")]
+        [DataRow("class Host extends GreeterBase implements First, Polite", "library.Polite")]
+        [DataRow("class Host extends GreeterBase implements Polite, First", "library.Polite")]
+        [DataRow("class Host extends VisibleBase implements Polite", "library.Polite")]
         public async Task ClassInheritsMostSpecificDefaultMethod(string host, string expected)
         {
             var greet = await ImportGreetAsync(host, await greeterAssembly.Value);
@@ -314,6 +323,31 @@ namespace IKVM.Tools.Importer.Tests
 
             // a call through the superclass only finds the method if it overrides the one that the superclass has inherited
             greet.Value.Attributes.HasFlag(System.Reflection.MethodAttributes.NewSlot).Should().Be(!host.Contains("extends"));
+        }
+
+        /// <summary>
+        /// A class needs no method of its own if its superclass has inherited the most specific one already.
+        /// </summary>
+        /// <param name="host"></param>
+        [TestMethod]
+        [DataRow("class Host extends FirstBase implements Greeter")]
+        [DataRow("class Host extends FirstBase implements First, Second")]
+        public async Task ClassKeepsDefaultMethodOfSuperclass(string host)
+        {
+            var greet = await ImportGreetAsync(host, await greeterAssembly.Value);
+            greet.Should().BeNull();
+        }
+
+        /// <summary>
+        /// If only one of two unrelated methods that a class inherits has code, that one is called (JVMS 5.4.3.3). javac refuses such a class, but an
+        /// interface can get another method after the class was compiled.
+        /// </summary>
+        [TestMethod]
+        public async Task AbstractMethodDoesNotReplaceDefaultMethodOfSuperclass()
+        {
+            var library = await ImportGreeterLibraryAsync(new InMemoryCodeUnit("library.Speaker", "package library; public interface Speaker { String greet(); }"));
+            var greet = await ImportGreetAsync("class Host extends GreeterBase implements Speaker", library);
+            greet.Should().BeNull();
         }
 
         [TestMethod]
@@ -744,13 +778,15 @@ namespace IKVM.Tools.Importer.Tests
         /// <summary>
         /// Imports <see cref="GreeterLibrary"/>. Returns the path of the assembly.
         /// </summary>
+        /// <param name="changes">Classes that replace those of the same name.</param>
         /// <returns></returns>
-        static async Task<string> ImportGreeterLibraryAsync()
+        static async Task<string> ImportGreeterLibraryAsync(params InMemoryCodeUnit[] changes)
         {
-            var c = new InMemoryCompiler(GreeterLibrary);
+            var library = GreeterLibrary.Where(i => changes.All(j => j.Name != i.Name)).Concat(changes).ToArray();
+            var c = new InMemoryCompiler(library);
             c.Compile();
 
-            var j = WriteJar(GreeterLibrary.ToDictionary(i => i.Name.Replace('.', '/') + ".class", i => c.GetClassBytes(i.Name)));
+            var j = WriteJar(library.ToDictionary(i => i.Name.Replace('.', '/') + ".class", i => c.GetClassBytes(i.Name)));
             var (ret, _) = await ImportWithDiagnosticsAsync(j);
             ret.Should().Be(0);
             return Path.ChangeExtension(j, ".dll");

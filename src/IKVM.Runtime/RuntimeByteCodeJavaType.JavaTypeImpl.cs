@@ -831,13 +831,30 @@ namespace IKVM.Runtime
                     }
                     else
                     {
-                        return lookup.BaseTypeWrapper.GetMethod(name, sig, true);
+                        return GetSuperclassMethod(lookup.BaseTypeWrapper, name, sig);
                     }
                 }
                 else
                 {
-                    return lookup.GetMethod(name, sig, true);
+                    return GetSuperclassMethod(lookup, name, sig);
                 }
+            }
+
+            /// <summary>
+            /// Gets the method that a superclass declares or inherits. In an assembly, a public class has access stubs for the methods of a superclass
+            /// that isn't public. For such a stub, the method behind it is returned.
+            /// </summary>
+            /// <param name="superclass"></param>
+            /// <param name="name"></param>
+            /// <param name="sig"></param>
+            /// <returns></returns>
+            static RuntimeJavaMethod GetSuperclassMethod(RuntimeJavaType superclass, string name, string sig)
+            {
+                var method = superclass.GetMethod(name, sig, true);
+                while (method != null && method.IsAccessStub)
+                    method = method.DeclaringType.BaseTypeWrapper.GetMethod(name, sig, true);
+
+                return method;
             }
 
             void AddMirandaMethods(List<RuntimeJavaMethod> methods, List<RuntimeJavaMethod[]> baseMethods, RuntimeJavaType tw)
@@ -868,10 +885,24 @@ namespace IKVM.Runtime
                                     break;
                                 }
 
-                                if (mw is RuntimeMirandaJavaMethod inherited && mw.DeclaringType != wrapper)
+                                if (mw.IsMirandaMethod && mw.DeclaringType != wrapper)
                                 {
-                                    // start from the interface method the base class resolved, which may be a more specific default method
-                                    var miranda = inherited.Error == null ? inherited.CreateForSubclass(wrapper).Update(ifmethod) : RuntimeMirandaJavaMethod.Create(wrapper, ifmethod);
+                                    RuntimeMirandaJavaMethod miranda;
+                                    if (mw is RuntimeMirandaJavaMethod inherited)
+                                    {
+                                        // start from the interface method the base class resolved, which may be a more specific default method
+                                        miranda = inherited.Error == null ? inherited.CreateForSubclass(wrapper).Update(ifmethod) : RuntimeMirandaJavaMethod.Create(wrapper, ifmethod);
+                                    }
+                                    else
+                                    {
+                                        // An assembly doesn't say which interface method the miranda method of a base class stands for. The base class has
+                                        // chosen among its own interfaces, so only the default method that another interface declares can replace it.
+                                        if (ifmethod.IsAbstract || ifmethod.IsMirandaMethod || mw.DeclaringType.ImplementsInterface(ifmethod.DeclaringType))
+                                            break;
+
+                                        miranda = RuntimeMirandaJavaMethod.Create(wrapper, ifmethod);
+                                    }
+
                                     methods.Add(miranda);
                                     baseMethods.Add([miranda.BaseMethod]);
                                     break;
@@ -2400,7 +2431,7 @@ namespace IKVM.Runtime
                             RuntimeJavaMethod baseMiranda = null;
                             bool baseMirandaOverrideStub = false;
 
-                            if (wrapper.BaseTypeWrapper == null || (baseMiranda = wrapper.BaseTypeWrapper.GetMethod(mw.Name, mw.Signature, true)) == null || !baseMiranda.IsMirandaMethod)
+                            if (wrapper.BaseTypeWrapper == null || (baseMiranda = GetSuperclassMethod(wrapper.BaseTypeWrapper, mw.Name, mw.Signature)) == null || !baseMiranda.IsMirandaMethod)
                             {
                                 // we're not overriding a miranda method in a base class, so can we set the newslot flag
                                 attr |= MethodAttributes.NewSlot;
