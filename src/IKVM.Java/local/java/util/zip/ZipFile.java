@@ -269,6 +269,8 @@ public class ZipFile implements ZipConstants, Closeable
                 inp.skip(ZIP64_ENDSIZ - 4);
                 centralSize = inp.readLeLong();
                 centralOffset = inp.readLeLong();
+                if (centralSize < 0 || centralOffset < 0)
+                  throw new ZipException("Zip64 END values exceed supported size");
                 pos = zip64end;
               }
           }

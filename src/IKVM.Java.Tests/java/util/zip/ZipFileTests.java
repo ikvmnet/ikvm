@@ -424,4 +424,33 @@ public class ZipFileTests {
         }
     }
 
+    /**
+     * The offset of the central directory decides where the entries are, so one that can't be right has to be refused.
+     * It is a signed number here, but not in the file.
+     */
+    @cli.Microsoft.VisualStudio.TestTools.UnitTesting.TestMethodAttribute.Annotation()
+    public void shouldRefuseZip64DirectoryOffsetThatIsTooLarge() throws Throwable {
+        File file = createStoredZip(new byte[10], "entry");
+        try {
+            byte[] bytes = Files.readAllBytes(file.toPath());
+            int end = bytes.length - ZipFile.ENDHDR - COMMENT.length();
+            ByteBuffer zipped = ByteBuffer.allocate(bytes.length + 76).order(ByteOrder.LITTLE_ENDIAN);
+            zipped.put(bytes, 0, end);
+            // The ZIP64 END record and its locator, in front of the END record.
+            ByteBuffer old = ByteBuffer.wrap(bytes).order(ByteOrder.LITTLE_ENDIAN);
+            zipped.putInt(0x06064b50).putLong(44).putInt(0).putInt(0).putInt(0).putLong(1).putLong(1);
+            zipped.putLong(old.getInt(end + ZipFile.ENDSIZ)).putLong(-1);
+            zipped.putInt(0x07064b50).putInt(0).putLong(end).putInt(1);
+            zipped.put(bytes, end, bytes.length - end);
+            zipped.putInt(end + 76 + ZipFile.ENDOFF, -1);
+            Files.write(file.toPath(), zipped.array());
+            try (ZipFile zip = new ZipFile(file)) {
+                throw new AssertionError("expected a ZipException");
+            } catch (ZipException expected) {
+            }
+        } finally {
+            file.delete();
+        }
+    }
+
 }
