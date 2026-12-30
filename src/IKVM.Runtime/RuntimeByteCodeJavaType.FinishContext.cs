@@ -231,8 +231,29 @@ namespace IKVM.Runtime
                 return tb;
             }
 
+            /// <summary>
+            /// Lets the class use the members in its constant pool, whatever assemblies the types in their signatures are in.
+            /// </summary>
+            void ReferenceSignatures()
+            {
+                var factory = wrapper.ClassLoader.GetTypeWrapperFactory();
+                if (factory.IsCollectible == false)
+                    return;
+
+                for (int slot = 1; slot < classFile.Constants.SlotCount; slot++)
+                {
+                    factory.ReferenceSignature(classFile.SafeGetFieldref((ushort)slot)?.GetField());
+
+                    var method = classFile.SafeGetMethodref(slot);
+                    factory.ReferenceSignature(method?.GetMethod());
+                    factory.ReferenceSignature(method?.GetMethodForInvokespecial());
+                }
+            }
+
             internal Type FinishImpl()
             {
+                ReferenceSignatures();
+
                 var methods = wrapper.GetMethods();
                 var fields = wrapper.GetFields();
 #if IMPORTER

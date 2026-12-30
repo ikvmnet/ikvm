@@ -598,9 +598,10 @@ namespace IKVM.Runtime
 #if FIRST_PASS
                 return false;
 #else
-                // a custom class loader can find classes of other class loaders, except for the one that only adds the class path
+                // a custom class loader can find classes that others have loaded at run time, except for the ones of IKVM, which
+                // only add the class path or the classes of compiled assemblies
                 var type = GetCustomClassLoaderType();
-                return type != null && type != typeof(ikvm.runtime.ClassPathAssemblyClassLoader);
+                return type != null && type != typeof(ikvm.runtime.ClassPathAssemblyClassLoader) && type != typeof(ikvm.runtime.AppDomainAssemblyClassLoader);
 #endif
             }
         }

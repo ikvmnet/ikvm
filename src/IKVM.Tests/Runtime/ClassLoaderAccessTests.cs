@@ -1,7 +1,10 @@
 using System;
+using System.Reflection;
+using System.Reflection.Emit;
 
 using FluentAssertions;
 
+using IKVM.Attributes;
 using IKVM.Java.Tests.Util;
 
 using Microsoft.VisualStudio.TestTools.UnitTesting;
@@ -240,6 +243,188 @@ namespace IKVM.Tests.Runtime
             var child = new CompiledClassLoader(parent, compilerWithMissingInSystemClassLoader.Value, "q.");
             child.loadClass("q.Child").getSuperclass().getClassLoader().Should().BeSameAs(parent);
             child.loadClass("q.User").getMethod(name).invoke(null).Should().Be(java.lang.Boolean.TRUE);
+        }
+
+        /// <summary>
+        /// An interface with methods that have the class Value of another package in their signatures.
+        /// </summary>
+        const string InterfaceSource = """
+            package b;
+
+            import a.Value;
+
+            public interface Interface {
+
+                Value get();
+
+                String put(Value v);
+
+                default String defaultMethod(Value v) { return "default " + v; }
+
+            }
+            """;
+
+        /// <summary>
+        /// A class with every kind of member that can have the class Value in its signature.
+        /// </summary>
+        const string MemberSource = """
+            package b;
+
+            import a.*;
+
+            public class Member implements Interface {
+
+                public static Value staticField = new Value();
+
+                public Value field = new Value();
+
+                public Member() { }
+
+                public Member(Value v) { field = v; }
+
+                public static Value make() { return new Value(); }
+
+                public static String take(Value v) { return "took " + v; }
+
+                public static Value[] makeArray() { return new Value[] { new Value() }; }
+
+                public static String takeArray(Value[] a) { return "took " + a[0]; }
+
+                public Value get() { return field; }
+
+                public String put(Value v) { return "put " + v; }
+
+                public Missing missing(Missing m) { return m; }
+
+            }
+            """;
+
+        /// <summary>
+        /// A class of a third package that inherits these members, and calls some of them with super.
+        /// </summary>
+        const string SubclassSource = """
+            package c;
+
+            public class Subclass extends b.Member {
+
+                Subclass() { super(null); }
+
+                String callSuper() { return super.put(super.get()); }
+
+            }
+            """;
+
+        /// <summary>
+        /// Compiles a class that evaluates an expression and doesn't name the class Value, and the classes it can use.
+        /// </summary>
+        /// <param name="package">The package of the class.</param>
+        /// <param name="expression">The Java expression, which can use the classes of the package b.</param>
+        /// <returns>The compiled classes. The class is called User, and its method 'use' returns the value as text.</returns>
+        static InMemoryCompiler CompileUser(string package, string expression)
+        {
+            var c = new InMemoryCompiler([
+                new InMemoryCodeUnit("a.Value", "package a; public class Value { public String toString() { return \"value\"; } }"),
+                new InMemoryCodeUnit("a.Missing", "package a; public class Missing { }"),
+                new InMemoryCodeUnit("b.Interface", InterfaceSource),
+                new InMemoryCodeUnit("b.Member", MemberSource),
+                new InMemoryCodeUnit("c.Subclass", SubclassSource),
+                new InMemoryCodeUnit("c.Getter", "package c; public interface Getter { a.Value get(); }"),
+                new InMemoryCodeUnit("c.Implementation", "package c; public class Implementation extends b.Member implements Getter { }"),
+                new InMemoryCodeUnit("c.Override", "package c; public class Override extends b.Member { public a.Missing missing(a.Missing m) { return m; } }"),
+                new InMemoryCodeUnit(package + ".User", $"package {package}; import b.*; public class User {{ public static String use() {{ return \"\" + ({expression}); }} }}"),
+            ]);
+
+            c.Compile();
+            return c;
+        }
+
+        /// <summary>
+        /// A class can use a member whose signature has a class of a third class loader, although it never names that class.
+        /// </summary>
+        /// <param name="expression">What the class does with the member.</param>
+        /// <param name="expected">The value of the expression as text.</param>
+        [TestMethod]
+        [DataRow("Member.take(Member.make())", "took value")]
+        [DataRow("Member.take(null)", "took null")]
+        [DataRow("Member.takeArray(Member.makeArray())", "took value")]
+        [DataRow("Member.staticField", "value")]
+        [DataRow("new Member().field = Member.staticField", "value")]
+        [DataRow("new Member(null).field", "null")]
+        [DataRow("new Member().put(new Member().get())", "put value")]
+        [DataRow("((Interface)new Member()).put(null)", "put null")]
+        [DataRow("((Interface)new Member()).defaultMethod(null)", "default null")]
+        [DataRow("((java.util.function.Supplier<?>)Member::make).get()", "value")]
+        [DataRow("new Subclass() != null", "true")]
+        [DataRow("new Subclass().put(null)", "put null")]
+        [DataRow("new Subclass().callSuper()", "put null")]
+        public void CanUseMemberWithTypeOfThirdClassLoaderInSignature(string expression, string expected)
+        {
+            var loader = CompiledClassLoader.CreateChain(CompileUser("c", expression), "a.Value", "b.", "c.");
+            loader.loadClass("c.User").getMethod("use").invoke(null).Should().Be(expected);
+        }
+
+        /// <summary>
+        /// Finds the classes of its parent, except for those of one package.
+        /// </summary>
+        class HidingClassLoader(java.lang.ClassLoader parent, string prefix) : java.lang.ClassLoader(parent)
+        {
+
+            /// <inheritdoc />
+            protected override java.lang.Class loadClass(string name, bool resolve)
+            {
+                if (name.StartsWith(prefix, StringComparison.Ordinal))
+                    throw new java.lang.ClassNotFoundException(name);
+
+                return base.loadClass(name, resolve);
+            }
+
+        }
+
+        /// <summary>
+        /// A class can use such a member even if its own class loader doesn't find the class in the signature.
+        /// </summary>
+        /// <param name="expression">What the class does with the member.</param>
+        /// <param name="expected">The value of the expression as text.</param>
+        [TestMethod]
+        [DataRow("Member.take(null)", "took null")]
+        [DataRow("Member.staticField", "value")]
+        [DataRow("((Getter)new Implementation()).get()", "value")]
+        public void CanUseMemberWithTypeInSignatureThatIsNotVisible(string expression, string expected)
+        {
+            var c = CompileUser("c", expression);
+            var parent = new HidingClassLoader(CompiledClassLoader.CreateChain(c, "a.Value", "b."), "a.");
+            new CompiledClassLoader(parent, c, "c.").loadClass("c.User").getMethod("use").invoke(null).Should().Be(expected);
+        }
+
+        /// <summary>
+        /// A class can use a method with a class that doesn't exist if the method overrides one of a third class loader.
+        /// </summary>
+        [TestMethod]
+        public void CanUseOverrideWithMissingTypeInSignature()
+        {
+            var loader = CompiledClassLoader.CreateChain(CompileUser("d", "new c.Override().missing(null)"), "a.Value", "b.", "c.", "d.");
+            loader.loadClass("d.User").getMethod("use").invoke(null).Should().Be("null");
+        }
+
+        /// <summary>
+        /// A class that stays can use the run-time classes of a compiled library with one of IKVM's class loaders.
+        /// </summary>
+        /// <param name="classLoader">The class loader that the library asks for with an attribute.</param>
+        [TestMethod]
+        [DataRow(typeof(ikvm.runtime.AppDomainAssemblyClassLoader))]
+        [DataRow(typeof(ikvm.runtime.ClassPathAssemblyClassLoader))]
+        public void CanUseRunTimeClassOfCompiledLibrary(Type classLoader)
+        {
+            var c = new InMemoryCompiler([new InMemoryCodeUnit("library.Base", "package library; public class Base { }")]);
+            c.Compile();
+
+            var attribute = new CustomAttributeBuilder(typeof(CustomAssemblyClassLoaderAttribute).GetConstructor([typeof(Type)]), [classLoader]);
+            var library = AssemblyBuilder.DefineDynamicAssembly(new AssemblyName(classLoader.Name), AssemblyBuilderAccess.Run, [attribute]);
+            var type = CompiledClassLoader.Define(ikvm.runtime.AssemblyClassLoader.getAssemblyClassLoader(library), c, "library.Base").newInstance().GetType();
+
+            // .NET doesn't let an assembly that stays refer to a class that can be unloaded
+            var module = AssemblyBuilder.DefineDynamicAssembly(new AssemblyName("application"), AssemblyBuilderAccess.Run).DefineDynamicModule("application");
+            module.DefineType("Subclass", TypeAttributes.Public, type).CreateType().BaseType.Should().Be(type);
         }
 
     }

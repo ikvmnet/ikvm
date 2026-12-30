@@ -72,6 +72,11 @@ namespace IKVM.Runtime
         readonly bool isCollectible;
         readonly ConcurrentDictionary<string, RuntimeJavaType> dynamicTypes;
 
+        /// <summary>
+        /// Full names of the assemblies that <see cref="ReferenceSignature"/> has referred to.
+        /// </summary>
+        readonly ConcurrentDictionary<string, bool> signatureAssemblies = new();
+
 #if IMPORTER
         TypeBuilder proxiesContainer;
         List<TypeBuilder> proxies;
@@ -283,6 +288,72 @@ namespace IKVM.Runtime
         }
 
         internal override bool IsCollectible => isCollectible;
+
+        /// <inheritdoc />
+        /// <remarks>
+        /// Reflection.Emit copies the signature of such a member, which has the types only as names of types and assemblies.
+        /// The CLR doesn't find a dynamic assembly by its name. It only knows those that Reflection.Emit has referred to for
+        /// a type itself, and nothing does that if the classes pass on a value without naming its class. Classes that stay do
+        /// without this. They share one assembly, except for those that are added to a compiled assembly at run time.
+        /// </remarks>
+        internal override void ReferenceSignature(RuntimeJavaMember member)
+        {
+            if (isCollectible == false)
+                return;
+
+            if (member is RuntimeJavaField field)
+            {
+                ReferenceAssembly(field.FieldTypeWrapper);
+            }
+            else if (member is RuntimeJavaMethod method)
+            {
+                ReferenceAssembly(method.ReturnType);
+                foreach (var type in method.GetParameters())
+                    ReferenceAssembly(type);
+
+                // code that creates a delegate also uses the method of the interface that its constructor takes
+                if (method.IsConstructor && method.DeclaringType.BaseTypeWrapper?.TypeAsTBD == context.Types.MulticastDelegate)
+                {
+                    var invoke = method.GetParameters()[0].GetMethods()[0];
+                    invoke.Link();
+                    ReferenceSignature(invoke);
+                }
+            }
+        }
+
+        /// <summary>
+        /// Refers to the assembly of a type in a signature.
+        /// </summary>
+        /// <param name="javaType">The type.</param>
+        void ReferenceAssembly(RuntimeJavaType javaType)
+        {
+            // a class that wasn't found is only in the signature as a custom modifier
+            var type = javaType is RuntimeUnloadableJavaType unloadable ? unloadable.CustomModifier : javaType.TypeAsSignatureType;
+            if (type != null)
+                ReferenceAssembly(type);
+        }
+
+        /// <summary>
+        /// Refers to the assembly of a .NET type and to those of its type arguments, unless that has been done before.
+        /// </summary>
+        /// <param name="type">The type.</param>
+        void ReferenceAssembly(Type type)
+        {
+            while (type.HasElementType)
+                type = type.GetElementType();
+
+            if (type.IsGenericType)
+                foreach (var argument in type.GetGenericArguments())
+                    ReferenceAssembly(argument);
+
+            var name = type.Assembly.FullName;
+            if (signatureAssemblies.ContainsKey(name))
+                return;
+
+            // the name is added last, because other threads that find it rely on the reference
+            SignatureHelper.GetLocalVarSigHelper(moduleBuilder).AddArgument(type);
+            signatureAssemblies.TryAdd(name, true);
+        }
 
         internal void FinishAll()
         {

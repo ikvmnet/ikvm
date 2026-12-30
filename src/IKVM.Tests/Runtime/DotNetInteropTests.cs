@@ -171,6 +171,62 @@ namespace IKVM.Tests.Runtime
 #endif
         }
 
+        /// <summary>
+        /// A class of a third class loader can also be the type argument of a generic type in the signature of a member.
+        /// </summary>
+        [TestMethod]
+        public void CanUseMemberWithListOfThirdClassLoader()
+        {
+            const string list = "List$$00601_$$$_La__Value_$$$$_";
+
+            var c = new InMemoryCompiler([
+                new("cli.System.Collections.Generic." + list, $"package cli.System.Collections.Generic; public class {list} {{ }}"),
+                new("a.Value", "package a; public class Value { }"),
+                new("b.Member", $"package b; import cli.System.Collections.Generic.*; public class Member {{ public static {list} values = new {list}(); }}"),
+                new("c.User", "package c; public class User { public static Object use() { return b.Member.values; } }"),
+            ]);
+            c.Compile();
+
+            // a class loader only finds the name of a generic type if it knows the parts of the name already
+            var members = CompiledClassLoader.CreateChain(c, "a.", "b.");
+            var users = new CompiledClassLoader(members, c, "c.");
+            foreach (var loader in new[] { members, users })
+                foreach (var name in new[] { "a.Value", "cli.System.Collections.Generic.List$$00601" })
+                    java.lang.Class.forName(name, false, loader);
+
+            users.loadClass("c.User").getMethod("use").invoke(null).Should().BeAssignableTo<System.Collections.IList>();
+        }
+
+        /// <summary>
+        /// A delegate type can be written in Java, and have an argument of a third class loader.
+        /// </summary>
+        [TestMethod]
+        public void CanCreateDelegateWithArgumentOfThirdClassLoader()
+        {
+            var c = new InMemoryCompiler([
+                new("cli.System.MulticastDelegate", "package cli.System; public abstract class MulticastDelegate { }"),
+                new("a.Value", "package a; public class Value { }"),
+                new("b.Handler", """
+                    package b;
+
+                    public final class Handler extends cli.System.MulticastDelegate {
+
+                        public interface Method { void Invoke(a.Value v); }
+
+                        public Handler(Method m) { }
+
+                        public native void Invoke(a.Value v);
+
+                    }
+                    """),
+                new("b.Target", "package b; public class Target implements Handler.Method { public void Invoke(a.Value v) { } }"),
+                new("c.User", "package c; import b.*; public class User { public static Object use() { return new Handler(new Target()); } }"),
+            ]);
+            c.Compile();
+
+            CompiledClassLoader.CreateChain(c, "a.", "b.", "c.").loadClass("c.User").getMethod("use").invoke(null).Should().BeAssignableTo<System.Delegate>();
+        }
+
     }
 
 }

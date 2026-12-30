@@ -541,9 +541,15 @@ namespace IKVM.Runtime
             }
 
             if (target != null)
+            {
                 ilgen.Emit(OpCodes.Callvirt, target);
+            }
             else
+            {
+                // an inherited method can have other types in its signature than the method of the interface
+                ClassLoader.GetTypeWrapperFactory().ReferenceSignature(targetMethod);
                 targetMethod.EmitCallvirt(ilgen);
+            }
 
             ConvertStubArg(targetMethod.ReturnType, baseMethod.ReturnType, ilgen);
             ilgen.Emit(OpCodes.Ret);
