@@ -30,6 +30,7 @@ import java.lang.reflect.Array;
 import java.lang.reflect.GenericSignatureFormatError;
 import java.lang.reflect.InvocationHandler;
 import java.lang.reflect.Method;
+import java.lang.reflect.Modifier;
 import java.lang.reflect.Proxy;
 import java.util.Arrays;
 import java.util.Iterator;
@@ -583,19 +584,22 @@ public abstract class AnnotationAttributeBase
      */
     private static Object getMemberValue(Object annotation, Method member)
     {
-        if (annotation instanceof AnnotationAttributeBase)
-        {
-            return ((AnnotationAttributeBase)annotation).getValue(member.getName());
-        }
         try
         {
+            if (annotation instanceof AnnotationAttributeBase)
+            {
+                return ((AnnotationAttributeBase)annotation).getValue(member.getName());
+            }
             if (Proxy.isProxyClass(annotation.getClass()))
             {
                 // the method of the proxy itself fails if the type of the member isn't public, as it does in the JDK
                 return Proxy.getInvocationHandler(annotation).invoke(annotation, member, null);
             }
             // the annotation type doesn't have to be public
-            member.setAccessible(true);
+            if (! Modifier.isPublic(member.getDeclaringClass().getModifiers()))
+            {
+                member.setAccessible(true);
+            }
             return member.invoke(annotation);
         }
         catch (Throwable t)

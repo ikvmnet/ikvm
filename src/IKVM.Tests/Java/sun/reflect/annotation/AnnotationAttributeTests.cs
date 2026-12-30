@@ -6,6 +6,7 @@ using System.Threading.Tasks;
 
 using FluentAssertions;
 
+using IKVM.Attributes;
 using IKVM.Java.Tests.Util;
 using IKVM.Tests.Util;
 
@@ -182,6 +183,28 @@ public class AnnotationAttributeTests
         attribute.Equals(attribute).Should().BeTrue();
         attribute.Equals(Activator.CreateInstance(GetTestClass("EntryAttribute"), true)).Should().BeFalse();
         attribute.Equals(Activator.CreateInstance(GetTestClass("EntryAttribute"), "1")).Should().BeFalse();
+    }
+
+    /// <summary>
+    /// The value of an attribute can be one that can't be read any more, for example an enum constant that is gone. Such an
+    /// attribute doesn't equal another one. The comparison doesn't fail, no matter which of the two is asked.
+    /// </summary>
+    [TestMethod]
+    public void DoesNotEqualAttributeWithUnreadableValue()
+    {
+        const string Prefix = "Likvm/tests/java/sun/reflect/annotation/AnnotationAttributeTestClasses$";
+
+        // an attribute decodes its values when it is asked for one the first time, so each comparison takes a new one
+        Attribute CreateUnreadable() => (Attribute)GetTestClass("WithHiddenTypeAttribute").GetConstructor([typeof(object[])]).Invoke([new object[]
+        {
+            AnnotationDefaultAttribute.TAG_ANNOTATION, Prefix + "WithHiddenType;",
+            "value", new object[] { AnnotationDefaultAttribute.TAG_ENUM, Prefix + "Color;", "BLUE" },
+        }]);
+
+        var attribute = GetAttribute("WithHiddenType", "First");
+        attribute.Equals(CreateUnreadable()).Should().BeFalse();
+        CreateUnreadable().Equals(attribute).Should().BeFalse();
+        CreateUnreadable().Equals(CreateUnreadable()).Should().BeFalse();
     }
 
     /// <summary>
