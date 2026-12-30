@@ -23,7 +23,6 @@
 */
 
 using System;
-using System.Buffers;
 using System.Collections.Generic;
 
 using IKVM.ByteCode;
@@ -48,7 +47,7 @@ namespace IKVM.CoreLib.Linking
         /// </summary>
         internal static TypeAnnotationTable ReadTypeAnnotations(IKVM.ByteCode.Decoding.Attribute attribute)
         {
-            var copy = new IKVM.ByteCode.Decoding.Attribute(attribute.Name, new ReadOnlySequence<byte>(attribute.Data.ToArray()));
+            var copy = new IKVM.ByteCode.Decoding.Attribute(attribute.Name, attribute.Data.ToArray());
             return ((RuntimeVisibleTypeAnnotationsAttribute)copy).TypeAnnotations;
         }
 
@@ -401,7 +400,7 @@ namespace IKVM.CoreLib.Linking
         {
             // the data of a UTF-8 constant starts with its length, in two bytes
             foreach (var handle in reader.Constants)
-                if (handle.Kind == ConstantKind.Utf8 && reader.Constants[handle].Data.First.Span.Slice(2).SequenceEqual("IKVM.NET.Assembly"u8))
+                if (handle.Kind == ConstantKind.Utf8 && reader.Constants[handle].Data.Span.Slice(2).SequenceEqual("IKVM.NET.Assembly"u8))
                     return true;
 
             return false;
