@@ -551,6 +551,10 @@ namespace IKVM.Tests.JNI
             FluentActions.Invoking(() => Invoke("newObjectOf", type.DelegateClass, type.ConstructorSignature, null)).Should().Throw<java.lang.NullPointerException>();
         }
 
+        /// <summary>
+        /// AllocObject creates an object without calling a constructor. A delegate can't be used like that, so it
+        /// throws an InstantiationException that names the class.
+        /// </summary>
         [DataTestMethod]
         [DataRow(DelegateKind.DotNet)]
         [DataRow(DelegateKind.JavaCompiled)]

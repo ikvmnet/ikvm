@@ -55,7 +55,13 @@ namespace IKVM.Reflection.Emit
         MethodImplAttributes _implFlags;
 
         List<ParameterBuilder> _parameters;
-        ILGenerator? _ilGenerator; // released when the method is baked
+
+        /// <summary>
+        /// The generator of the method's IL, or <see langword="null"/> if the method has none. Released when the method
+        /// is baked.
+        /// </summary>
+        ILGenerator? _ilGenerator;
+
         BakedSymbols? _symbols;
         GenericTypeParameterBuilder[] _gtpb;
         MethodSignature _methodSignature;
@@ -65,7 +71,11 @@ namespace IKVM.Reflection.Emit
         StringHandle _nameIndex;
         BlobHandle _signature;
         int _rva = -1;
-        bool _baked; // whether Bake has taken the body from the generator
+
+        /// <summary>
+        /// Whether <see cref="Bake"/> has taken the body from the generator.
+        /// </summary>
+        bool _baked;
 
         // the IL for the method
         byte[] _body;
@@ -953,8 +963,19 @@ namespace IKVM.Reflection.Emit
         sealed class BakedSymbols
         {
 
+            /// <summary>
+            /// The scopes, and the local variables that they declare.
+            /// </summary>
             internal readonly ScopeTree ScopeTree;
+
+            /// <summary>
+            /// The line numbers of the IL.
+            /// </summary>
             internal readonly LineNumberInfo LineNumberInfo;
+
+            /// <summary>
+            /// The length of the IL.
+            /// </summary>
             internal readonly int ILLength;
 
             /// <summary>

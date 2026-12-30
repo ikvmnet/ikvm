@@ -11,7 +11,13 @@ namespace IKVM.Reflection.Emit
     sealed class LocalSymInfo
     {
 
-        // kept until the module is written; nearly every scope that declares a local declares exactly one
+        /// <summary>
+        /// The local variables recorded so far.
+        /// </summary>
+        /// <remarks>
+        /// They are kept until the module is written. Nearly every scope that declares a local declares exactly one, so
+        /// the list starts with room for one.
+        /// </remarks>
         readonly List<(string Name, int Slot, int StartOffset, int EndOffset)> _locals = new(1);
 
         /// <summary>

@@ -93,6 +93,11 @@ namespace IKVM.Runtime
 
 #if !IMPORTER && !FIRST_PASS && !EXPORTER
 
+            /// <summary>
+            /// Creates a delegate that calls the method of the nested interface on the given object.
+            /// </summary>
+            /// <param name="args">The constructor's only argument, which implements the nested interface.</param>
+            /// <returns>The new delegate.</returns>
             [HideFromJava]
             internal override object CreateInstance(object[] args)
             {
