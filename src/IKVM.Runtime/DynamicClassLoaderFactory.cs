@@ -24,6 +24,7 @@
 using System;
 using System.Runtime.CompilerServices;
 using System.Collections.Concurrent;
+using System.Collections.Generic;
 
 using IKVM.CoreLib.Exceptions;
 
@@ -45,6 +46,15 @@ namespace IKVM.Runtime
         readonly RuntimeContext context;
         internal readonly ConcurrentDictionary<string, RuntimeJavaType> dynamicTypes = new();
         DynamicClassLoader instance;
+
+#if IMPORTER
+
+        /// <summary>
+        /// The types in <see cref="dynamicTypes"/>, in the order in which they were defined.
+        /// </summary>
+        internal readonly List<RuntimeByteCodeJavaType> definedTypes = new();
+
+#endif
 
         /// <summary>
         /// Initializes a new instance.
