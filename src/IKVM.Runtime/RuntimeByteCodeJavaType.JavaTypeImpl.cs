@@ -2961,10 +2961,13 @@ namespace IKVM.Runtime
                 return null;
             }
 
+            /// <summary>
+            /// Gets the annotations of the class.
+            /// </summary>
+            /// <returns>The annotations as the class file has them, or <c>null</c> if there are none.</returns>
             internal override object[] GetDeclaredAnnotations()
             {
-                Debug.Fail("Unreachable code");
-                return null;
+                return classFile.Annotations;
             }
 
             internal override object GetMethodDefaultValue(int index)
@@ -2991,10 +2994,14 @@ namespace IKVM.Runtime
                 return null;
             }
 
+            /// <summary>
+            /// Gets the annotations of a field.
+            /// </summary>
+            /// <param name="index">The position of the field in the class file.</param>
+            /// <returns>The annotations as the class file has them, or <c>null</c> if there are none.</returns>
             internal override object[] GetFieldAnnotations(int index)
             {
-                Debug.Fail("Unreachable code");
-                return null;
+                return classFile.Fields[index].Annotations;
             }
 
             internal override MethodInfo GetFinalizeMethod()
