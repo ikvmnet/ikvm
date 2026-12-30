@@ -25,6 +25,7 @@ using System;
 using System.Reflection;
 using System.Runtime.Serialization;
 using System.Security;
+using System.Threading;
 
 using IKVM.CoreLib.Exceptions;
 using IKVM.Runtime;
@@ -1381,6 +1382,9 @@ namespace IKVM.Java.Externs.sun.reflect
                     }
                     numInvocations++;
                     fw.SetValue(obj, fw.FieldTypeWrapper.GhostWrap(value));
+
+                    if (fw.IsVolatile)
+                        Thread.MemoryBarrier();
                 }
 
                 private Exception GetUnsupportedRemappedFieldException(object obj)

@@ -1,4 +1,6 @@
-﻿using FluentAssertions;
+﻿using System.Linq;
+
+using FluentAssertions;
 
 using IKVM.ByteCode;
 
@@ -7,7 +9,8 @@ using Microsoft.VisualStudio.TestTools.UnitTesting;
 namespace IKVM.CoreLib.Tests.Compiler2;
 
 /// <summary>
-/// Volatile fields. A volatile store needs a memory barrier before the next volatile load (JLS 17.4).
+/// Volatile fields. A memory barrier has to stand between a volatile store and the next volatile load (JLS 17.4). It stands after the store, because there are
+/// more loads.
 /// </summary>
 [TestClass]
 public class VolatileFieldTests : CompilerTestBase
@@ -21,13 +24,41 @@ public class VolatileFieldTests : CompilerTestBase
     {
         Compile(AccessFlag.Public, "m", "(I)V", (code, _) => code
             .Aload0().Iload1().PutField(Field("Subject", "volatileA", "I"))
-            .Iload1().PutStatic(Field("Box", "volatileB", "I"))
+            .Iload1().PutStatic(Field("Subject", "volatileC", "I"))
             .Return()).Cil.Should().Equal(
             "ldarg 0",
             "ldarg 1",
             "volatile",
             "stfld Subject.volatileA",
             "ldarg 1",
+            "volatile",
+            "stsfld Subject.volatileC",
+            "call Thread.MemoryBarrier",
+            "ret");
+    }
+
+    /// <summary>
+    /// The second store may throw an exception, or run a static initializer. Then the first one needs its own barrier.
+    /// </summary>
+    [TestMethod]
+    public void SecondStoreCanThrow()
+    {
+        Compile(AccessFlag.Public, "m", "(LSubject;I)V", (code, _) => code
+            .Aload0().Iload2().PutField(Field("Subject", "volatileA", "I"))
+            .Aload1().Iload2().PutField(Field("Subject", "volatileB", "I"))
+            .Iload2().PutStatic(Field("Box", "volatileB", "I"))
+            .Return()).Cil.Should().Equal(
+            "ldarg 0",
+            "ldarg 2",
+            "volatile",
+            "stfld Subject.volatileA",
+            "call Thread.MemoryBarrier",
+            "ldarg 1",
+            "ldarg 2",
+            "volatile",
+            "stfld Subject.volatileB",
+            "call Thread.MemoryBarrier",
+            "ldarg 2",
             "volatile",
             "stsfld Box.volatileB",
             "call Thread.MemoryBarrier",
@@ -54,18 +85,16 @@ public class VolatileFieldTests : CompilerTestBase
     }
 
     /// <summary>
-    /// It stands after the object.
+    /// A load needs none.
     /// </summary>
     [TestMethod]
-    public void BarrierBeforeLoad()
+    public void NoBarrierForLoads()
     {
         Compile(AccessFlag.Public, "m", "(I)I", (code, _) => code
             .Aload0().GetField(Field("Subject", "volatileA", "I")).GetStatic(Field("Box", "volatileB", "I")).Iadd().Ireturn()).Cil.Should().Equal(
             "ldarg 0",
-            "call Thread.MemoryBarrier",
             "volatile",
             "ldfld Subject.volatileA",
-            "call Thread.MemoryBarrier",
             "volatile",
             "ldsfld Box.volatileB",
             "add",
@@ -73,7 +102,7 @@ public class VolatileFieldTests : CompilerTestBase
     }
 
     /// <summary>
-    /// Ordinary accesses may be executed before a volatile store, so its barrier waits for the volatile load.
+    /// Ordinary accesses don't change anything.
     /// </summary>
     [TestMethod]
     public void OrdinaryAccessBetweenStoreAndLoad()
@@ -86,6 +115,7 @@ public class VolatileFieldTests : CompilerTestBase
             "ldarg 1",
             "volatile",
             "stfld Subject.volatileA",
+            "call Thread.MemoryBarrier",
             "ldarg 0",
             "ldarg 0",
             "ldfld Subject.count",
@@ -93,14 +123,13 @@ public class VolatileFieldTests : CompilerTestBase
             "add",
             "stfld Subject.count",
             "ldarg 0",
-            "call Thread.MemoryBarrier",
             "volatile",
             "ldfld Subject.volatileB",
             "ret");
     }
 
     /// <summary>
-    /// The barrier before the load is enough at a merge point, too.
+    /// The path without a store needs no barrier.
     /// </summary>
     [TestMethod]
     public void MergePointBetweenStoreAndLoad()
@@ -121,22 +150,22 @@ public class VolatileFieldTests : CompilerTestBase
             "ldarg 1",
             "volatile",
             "stfld Subject.volatileA",
+            "call Thread.MemoryBarrier",
             "L0:",
             "ldarg 0",
             "ldarg 1",
             "stfld Subject.count",
             "ldarg 0",
-            "call Thread.MemoryBarrier",
             "volatile",
             "ldfld Subject.volatileB",
             "ret");
     }
 
     /// <summary>
-    /// One memory barrier between the two is enough.
+    /// There is one memory barrier between the two.
     /// </summary>
     [TestMethod]
-    public void StoreAndLoadShareBarrier()
+    public void BarrierBetweenStoreAndLoad()
     {
         Compile(AccessFlag.Public, "m", "(I)I", (code, _) => code
             .Aload0().Iload1().PutField(Field("Subject", "volatileA", "I"))
@@ -145,8 +174,8 @@ public class VolatileFieldTests : CompilerTestBase
             "ldarg 1",
             "volatile",
             "stfld Subject.volatileA",
-            "ldarg 0",
             "call Thread.MemoryBarrier",
+            "ldarg 0",
             "volatile",
             "ldfld Subject.volatileB",
             "ret");
@@ -202,7 +231,7 @@ public class VolatileFieldTests : CompilerTestBase
     }
 
     /// <summary>
-    /// The barrier of the load is enough for a store in one of the paths.
+    /// Only the paths with a store need a barrier.
     /// </summary>
     [TestMethod]
     public void StoreInOnePathAndLoadAfterMergePoint()
@@ -229,8 +258,8 @@ public class VolatileFieldTests : CompilerTestBase
             "ldarg 1",
             "volatile",
             "stsfld Box.volatileA",
-            "L0:",
             "call Thread.MemoryBarrier",
+            "L0:",
             "volatile",
             "ldsfld Box.volatileB",
             "ldarg 1",
@@ -242,8 +271,8 @@ public class VolatileFieldTests : CompilerTestBase
             "L1:",
             "volatile",
             "stsfld Box.volatileA",
-            "ldarg 0",
             "call Thread.MemoryBarrier",
+            "ldarg 0",
             "volatile",
             "ldfld Subject.volatileB",
             "pop",
@@ -253,7 +282,8 @@ public class VolatileFieldTests : CompilerTestBase
     }
 
     /// <summary>
-    /// All volatile stores without a volatile load between them share the last barrier.
+    /// All volatile stores up to the next volatile load share the last barrier. The store in the array can throw an exception, and the handler may load
+    /// a volatile field.
     /// </summary>
     [TestMethod]
     public void LastBarrierIsEnough()
@@ -262,47 +292,38 @@ public class VolatileFieldTests : CompilerTestBase
         {
             var a = code.DefineLabel();
 
-            code.Iload2().PutStatic(Field("Box", "volatileA", "I"));
-            code.Aload1().Iconst0().Iload2().Iastore();
-            code.GetStatic(Field("Subject", "total", "I")).Pop();
             code.Iload2().Ifeq(a);
-            code.Iload2().PutStatic(Field("Box", "volatileB", "I"));
+            code.Aload0().Iload2().PutField(Field("Subject", "volatileB", "I"));
             code.MarkLabel(a);
-            code.Iload2().PutStatic(Field("Box", "volatileA", "I"));
+            code.Iload2().PutStatic(Field("Subject", "volatileC", "I"));
             code.Aload1().Iconst1().Iload2().Iastore();
-            code.Iload2().PutStatic(Field("Box", "volatileB", "I"));
-            code.Iload2().PutStatic(Field("Box", "volatileA", "I"));
+            code.Aload0().Iload2().PutField(Field("Subject", "volatileB", "I"));
+            code.Aload0().Iconst1().PutField(Field("Subject", "volatileA", "I"));
             code.Return();
         }).Cil.Should().Equal(
             "ldarg 2",
-            "volatile",
-            "stsfld Box.volatileA",
-            "call Thread.MemoryBarrier",
-            "ldarg 1",
-            "ldc.i4 0",
-            "ldarg 2",
-            "stelem.i4",
-            "ldsfld Subject.total",
-            "pop",
-            "ldarg 2",
             "brfalse L0",
+            "ldarg 0",
             "ldarg 2",
             "volatile",
-            "stsfld Box.volatileB",
+            "stfld Subject.volatileB",
             "L0:",
             "ldarg 2",
             "volatile",
-            "stsfld Box.volatileA",
+            "stsfld Subject.volatileC",
+            "call Thread.MemoryBarrier",
             "ldarg 1",
             "ldc.i4 1",
             "ldarg 2",
             "stelem.i4",
+            "ldarg 0",
             "ldarg 2",
             "volatile",
-            "stsfld Box.volatileB",
-            "ldarg 2",
+            "stfld Subject.volatileB",
+            "ldarg 0",
+            "ldc.i4 1",
             "volatile",
-            "stsfld Box.volatileA",
+            "stfld Subject.volatileA",
             "call Thread.MemoryBarrier",
             "ret");
     }
@@ -437,22 +458,18 @@ public class VolatileFieldTests : CompilerTestBase
     [TestMethod]
     public void ThreeStoresShareBarrier()
     {
-        Compile("()V", code => code
-            .Iconst1().PutStatic(Field("Box", "volatileA", "I"))
-            .Iconst2().Dup().PutStatic(Field("Box", "volatileB", "I"))
-            .PutStatic(Field("Box", "volatileC", "I"))
-            .Return()).Cil.Should().Equal(
-            "ldc.i4 1",
+        Compile(AccessFlag.Public, "m", "()V", (code, _) => code
+            .Aload0().Iconst1().PutField(Field("Subject", "volatileA", "I"))
+            .Aload0().Iconst2().DupX1().PutField(Field("Subject", "volatileB", "I"))
+            .PutStatic(Field("Subject", "volatileC", "I"))
+            .Return()).Cil.Where(i => i == "volatile" || i.StartsWith("st") || i.StartsWith("call")).Should().Equal(
             "volatile",
-            "stsfld Box.volatileA",
-            "ldc.i4 2",
-            "dup",
+            "stfld Subject.volatileA",
             "volatile",
-            "stsfld Box.volatileB",
+            "stfld Subject.volatileB",
             "volatile",
-            "stsfld Box.volatileC",
-            "call Thread.MemoryBarrier",
-            "ret");
+            "stsfld Subject.volatileC",
+            "call Thread.MemoryBarrier");
     }
 
     /// <summary>

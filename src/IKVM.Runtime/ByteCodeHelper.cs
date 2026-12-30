@@ -848,336 +848,112 @@ namespace IKVM.Runtime
         /// </summary>
         /// <param name="location"></param>
         /// <returns></returns>
-        public static bool VolatileRead(ref bool location)
-        {
-#if FIRST_PASS || IMPORTER || EXPORTER
-            throw new NotImplementedException();
-#else
-            try
-            {
-                return Volatile.Read(ref location);
-            }
-            catch (SEHException e)
-            {
-                throw new global::java.lang.InternalError(e);
-            }
-#endif
-        }
+        public static bool VolatileRead(ref bool location) => Volatile.Read(ref location);
 
         /// <summary>
         /// Implements a volatile write against a reference to a bool. In Java, a volatile operation is atomic.
         /// </summary>
         /// <param name="location"></param>
         /// <param name="value"></param>
-        public static void VolatileWrite(ref bool location, bool value)
-        {
-#if FIRST_PASS || IMPORTER || EXPORTER
-            throw new NotImplementedException();
-#else
-            try
-            {
-                Volatile.Write(ref location, value);
-            }
-            catch (SEHException e)
-            {
-                throw new global::java.lang.InternalError(e);
-            }
-#endif
-        }
+        public static void VolatileWrite(ref bool location, bool value) => Volatile.Write(ref location, value);
 
         /// <summary>
         /// Implements a volatile read against a reference to a byte. In Java, a volatile operation is atomic.
         /// </summary>
         /// <param name="location"></param>
         /// <returns></returns>
-        public static byte VolatileRead(ref byte location)
-        {
-#if FIRST_PASS || IMPORTER || EXPORTER
-            throw new NotImplementedException();
-#else
-            try
-            {
-                return Volatile.Read(ref location);
-            }
-            catch (SEHException e)
-            {
-                throw new global::java.lang.InternalError(e);
-            }
-#endif
-        }
+        public static byte VolatileRead(ref byte location) => Volatile.Read(ref location);
 
         /// <summary>
         /// Implements a volatile write against a reference to a byte. In Java, a volatile operation is atomic.
         /// </summary>
         /// <param name="location"></param>
         /// <param name="value"></param>
-        public static void VolatileWrite(ref byte location, byte value)
-        {
-#if FIRST_PASS || IMPORTER || EXPORTER
-            throw new NotImplementedException();
-#else
-            try
-            {
-                Volatile.Write(ref location, value);
-            }
-            catch (SEHException e)
-            {
-                throw new global::java.lang.InternalError(e);
-            }
-#endif
-        }
+        public static void VolatileWrite(ref byte location, byte value) => Volatile.Write(ref location, value);
 
         /// <summary>
         /// Implements a volatile read against a reference to a char. In Java, a volatile operation is atomic.
         /// </summary>
         /// <param name="location"></param>
         /// <returns></returns>
-        public static char VolatileRead(ref char location)
-        {
-#if FIRST_PASS || IMPORTER || EXPORTER
-            throw new NotImplementedException();
-#else
-            try
-            {
-                return (char)Volatile.Read(ref Unsafe.As<char, short>(ref location));
-            }
-            catch (SEHException e)
-            {
-                throw new global::java.lang.InternalError(e);
-            }
-#endif
-        }
+        public static char VolatileRead(ref char location) => (char)Volatile.Read(ref Unsafe.As<char, short>(ref location));
 
         /// <summary>
         /// Implements a volatile write against a reference to a char. In Java, a volatile operation is atomic.
         /// </summary>
         /// <param name="location"></param>
         /// <param name="value"></param>
-        public static void VolatileWrite(ref char location, char value)
-        {
-#if FIRST_PASS || IMPORTER || EXPORTER
-            throw new NotImplementedException();
-#else
-            try
-            {
-                Volatile.Write(ref Unsafe.As<char, short>(ref location), (short)value);
-            }
-            catch (SEHException e)
-            {
-                throw new global::java.lang.InternalError(e);
-            }
-#endif
-        }
+        public static void VolatileWrite(ref char location, char value) => Volatile.Write(ref Unsafe.As<char, short>(ref location), (short)value);
 
         /// <summary>
         /// Implements a volatile read against a reference to a short. In Java, a volatile operation is atomic.
         /// </summary>
         /// <param name="location"></param>
         /// <returns></returns>
-        public static short VolatileRead(ref short location)
-        {
-#if FIRST_PASS || IMPORTER || EXPORTER
-            throw new NotImplementedException();
-#else
-            try
-            {
-                return Volatile.Read(ref location);
-            }
-            catch (SEHException e)
-            {
-                throw new global::java.lang.InternalError(e);
-            }
-#endif
-        }
+        public static short VolatileRead(ref short location) => Volatile.Read(ref location);
 
         /// <summary>
         /// Implements a volatile write against a reference to a short. In Java, a volatile operation is atomic.
         /// </summary>
         /// <param name="location"></param>
         /// <param name="value"></param>
-        public static void VolatileWrite(ref short location, short value)
-        {
-#if FIRST_PASS || IMPORTER || EXPORTER
-            throw new NotImplementedException();
-#else
-            try
-            {
-                Volatile.Write(ref location, value);
-            }
-            catch (SEHException e)
-            {
-                throw new global::java.lang.InternalError(e);
-            }
-#endif
-        }
+        public static void VolatileWrite(ref short location, short value) => Volatile.Write(ref location, value);
 
         /// <summary>
         /// Implements a volatile read against a reference to a int. In Java, a volatile operation is atomic.
         /// </summary>
         /// <param name="location"></param>
         /// <returns></returns>
-        public static int VolatileRead(ref int location)
-        {
-#if FIRST_PASS || IMPORTER || EXPORTER
-            throw new NotImplementedException();
-#else
-            try
-            {
-                return Volatile.Read(ref location);
-            }
-            catch (SEHException e)
-            {
-                throw new global::java.lang.InternalError(e);
-            }
-#endif
-        }
+        public static int VolatileRead(ref int location) => Volatile.Read(ref location);
 
         /// <summary>
         /// Implements a volatile write against a reference to a int. In Java, a volatile operation is atomic.
         /// </summary>
         /// <param name="location"></param>
         /// <param name="value"></param>
-        public static void VolatileWrite(ref int location, int value)
-        {
-#if FIRST_PASS || IMPORTER || EXPORTER
-            throw new NotImplementedException();
-#else
-            try
-            {
-                Volatile.Write(ref location, value);
-            }
-            catch (SEHException e)
-            {
-                throw new global::java.lang.InternalError(e);
-            }
-#endif
-        }
+        public static void VolatileWrite(ref int location, int value) => Volatile.Write(ref location, value);
 
         /// <summary>
         /// Implements a volatile read against a reference to a long. In Java, a volatile operation is atomic.
         /// </summary>
         /// <param name="location"></param>
         /// <returns></returns>
-        public static long VolatileRead(ref long location)
-        {
-#if FIRST_PASS || IMPORTER || EXPORTER
-            throw new NotImplementedException();
-#else
-            try
-            {
-                return Interlocked.CompareExchange(ref location, 0, 0);
-            }
-            catch (SEHException e)
-            {
-                throw new global::java.lang.InternalError(e);
-            }
-#endif
-        }
+        public static long VolatileRead(ref long location) => Volatile.Read(ref location);
 
         /// <summary>
         /// Implements a volatile write against a reference to a long. In Java, a volatile operation is atomic.
         /// </summary>
         /// <param name="location"></param>
         /// <param name="value"></param>
-        public static void VolatileWrite(ref long location, long value)
-        {
-#if FIRST_PASS || IMPORTER || EXPORTER
-            throw new NotImplementedException();
-#else
-            try
-            {
-                Interlocked.Exchange(ref location, value);
-            }
-            catch (SEHException e)
-            {
-                throw new global::java.lang.InternalError(e);
-            }
-#endif
-        }
+        public static void VolatileWrite(ref long location, long value) => Interlocked.Exchange(ref location, value);
 
         /// <summary>
         /// Implements a volatile read against a reference to a float. In Java, a volatile operation is atomic.
         /// </summary>
         /// <param name="location"></param>
         /// <returns></returns>
-        public static float VolatileRead(ref float location)
-        {
-#if FIRST_PASS || IMPORTER || EXPORTER
-            throw new NotImplementedException();
-#else
-            try
-            {
-                return Volatile.Read(ref location);
-            }
-            catch (SEHException e)
-            {
-                throw new global::java.lang.InternalError(e);
-            }
-#endif
-        }
+        public static float VolatileRead(ref float location) => Volatile.Read(ref location);
 
         /// <summary>
         /// Implements a volatile write against a reference to a float. In Java, a volatile operation is atomic.
         /// </summary>
         /// <param name="location"></param>
         /// <param name="value"></param>
-        public static void VolatileWrite(ref float location, float value)
-        {
-#if FIRST_PASS || IMPORTER || EXPORTER
-            throw new NotImplementedException();
-#else
-            try
-            {
-                Volatile.Write(ref location, value);
-            }
-            catch (SEHException e)
-            {
-                throw new global::java.lang.InternalError(e);
-            }
-#endif
-        }
+        public static void VolatileWrite(ref float location, float value) => Volatile.Write(ref location, value);
 
         /// <summary>
         /// Implements a volatile read against a reference to a double. In Java, a volatile operation is atomic.
         /// </summary>
         /// <param name="location"></param>
         /// <returns></returns>
-        public static double VolatileRead(ref double location)
-        {
-#if FIRST_PASS || IMPORTER || EXPORTER
-            throw new NotImplementedException();
-#else
-            try
-            {
-                return Interlocked.CompareExchange(ref location, 0, 0);
-            }
-            catch (SEHException e)
-            {
-                throw new global::java.lang.InternalError(e);
-            }
-#endif
-        }
+        public static double VolatileRead(ref double location) => Volatile.Read(ref location);
 
         /// <summary>
         /// Implements a volatile write against a reference to a double. In Java, a volatile operation is atomic.
         /// </summary>
         /// <param name="location"></param>
         /// <param name="value"></param>
-        public static void VolatileWrite(ref double location, double value)
-        {
-#if FIRST_PASS || IMPORTER || EXPORTER
-            throw new NotImplementedException();
-#else
-            try
-            {
-                Interlocked.Exchange(ref location, value);
-            }
-            catch (SEHException e)
-            {
-                throw new global::java.lang.InternalError(e);
-            }
-#endif
-        }
+        public static void VolatileWrite(ref double location, double value) => Interlocked.Exchange(ref location, value);
 
         /// <summary>
         /// Implements the compare and swap operation against a reference to an object.
@@ -1186,21 +962,7 @@ namespace IKVM.Runtime
         /// <param name="expected"></param>
         /// <param name="value"></param>
         /// <returns></returns>
-        public static bool CompareAndSwap(ref object location, object expected, object value)
-        {
-#if FIRST_PASS || IMPORTER || EXPORTER
-            throw new NotImplementedException();
-#else
-            try
-            {
-                return Interlocked.CompareExchange(ref location, value, expected) == expected;
-            }
-            catch (SEHException e)
-            {
-                throw new global::java.lang.InternalError(e);
-            }
-#endif
-        }
+        public static bool CompareAndSwap(ref object location, object expected, object value) => Interlocked.CompareExchange(ref location, value, expected) == expected;
 
         /// <summary>
         /// Implements the compare and swap operation against a reference to an int.
@@ -1209,21 +971,7 @@ namespace IKVM.Runtime
         /// <param name="expected"></param>
         /// <param name="value"></param>
         /// <returns></returns>
-        public static bool CompareAndSwap(ref int location, int expected, int value)
-        {
-#if FIRST_PASS || IMPORTER || EXPORTER
-            throw new NotImplementedException();
-#else
-            try
-            {
-                return Interlocked.CompareExchange(ref location, value, expected) == expected;
-            }
-            catch (SEHException e)
-            {
-                throw new global::java.lang.InternalError(e);
-            }
-#endif
-        }
+        public static bool CompareAndSwap(ref int location, int expected, int value) => Interlocked.CompareExchange(ref location, value, expected) == expected;
 
         /// <summary>
         /// Implements a compare and swap operation against a reference to a long.
@@ -1232,21 +980,7 @@ namespace IKVM.Runtime
         /// <param name="expected"></param>
         /// <param name="value"></param>
         /// <returns></returns>
-        public static bool CompareAndSwap(ref long location, long expected, long value)
-        {
-#if FIRST_PASS || IMPORTER || EXPORTER
-            throw new NotImplementedException();
-#else
-            try
-            {
-                return Interlocked.CompareExchange(ref location, value, expected) == expected;
-            }
-            catch (SEHException e)
-            {
-                throw new global::java.lang.InternalError(e);
-            }
-#endif
-        }
+        public static bool CompareAndSwap(ref long location, long expected, long value) => Interlocked.CompareExchange(ref location, value, expected) == expected;
 
         /// <summary>
         /// Implements a compare and swap operation against a reference to a double.
@@ -1255,21 +989,7 @@ namespace IKVM.Runtime
         /// <param name="expected"></param>
         /// <param name="value"></param>
         /// <returns></returns>
-        public static bool CompareAndSwap(ref double location, double expected, double value)
-        {
-#if FIRST_PASS || IMPORTER || EXPORTER
-            throw new NotImplementedException();
-#else
-            try
-            {
-                return Interlocked.CompareExchange(ref location, value, expected) == expected;
-            }
-            catch (SEHException)
-            {
-                throw new global::java.lang.InternalError();
-            }
-#endif
-        }
+        public static bool CompareAndSwap(ref double location, double expected, double value) => Interlocked.CompareExchange(ref location, value, expected) == expected;
 
 #if EXPORTER == false
 

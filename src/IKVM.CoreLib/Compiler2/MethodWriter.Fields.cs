@@ -39,8 +39,8 @@ partial class MethodWriter<TContext, TCilGenerator, TJvmClassMethod, TJvmType, T
 
         EmitConversionToSignature(_il, type);
 
-        // if another access to a volatile field follows, a single memory barrier is enough
-        if (_context.GetFieldAccessKind(field) == FieldAccessKind.VolatileInstruction && IsVolatileAccessNext(index))
+        // if another volatile store follows, the memory barrier after that one is enough
+        if (_context.GetFieldAccessKind(field) == FieldAccessKind.VolatileInstruction && IsVolatileStoreNext(index))
             _context.EmitSetWithoutBarrier(field, _il);
         else
             _context.EmitSet(field, _il);
@@ -61,33 +61,32 @@ partial class MethodWriter<TContext, TCilGenerator, TJvmClassMethod, TJvmType, T
     }
 
     /// <summary>
-    /// Gets whether the next thing that other threads can see is another access to a volatile field.
+    /// Gets whether the next instruction that does more than to move values is another store into a volatile field. Nothing can load one before, not even
+    /// an exception handler, because nothing up to there can throw.
     /// </summary>
     /// <param name="index"></param>
     /// <returns></returns>
-    bool IsVolatileAccessNext(int index)
+    bool IsVolatileStoreNext(int index)
     {
         var block = _layout.Blocks.GetBlock(index);
         for (var i = index + 1; i < _code.Count && _analysis[i].IsReachable && _layout.Blocks.GetBlock(i) == block; i++)
-        {
-            ref readonly var instruction = ref _code[i];
-            if (instruction.AccessesField)
-            {
-                var field = GetDirectField(instruction.Field);
-                if (_context.IsNil(field))
-                    return false;
-
-                var kind = _context.GetFieldAccessKind(field);
-                if (kind != FieldAccessKind.Instruction)
-                    return kind == FieldAccessKind.VolatileInstruction;
-            }
-            else if (!instruction.AffectsOnlyFrame && !instruction.AccessesArray)
-            {
-                return false;
-            }
-        }
+            if (!_code[i].AffectsOnlyFrame)
+                return _code[i].StoresField && IsVolatileAccessThatCannotThrow(i);
 
         return false;
+    }
+
+    /// <summary>
+    /// Gets whether an instruction that accesses a field does so with an instruction for a volatile field and can't throw.
+    /// </summary>
+    /// <param name="index"></param>
+    /// <returns></returns>
+    bool IsVolatileAccessThatCannotThrow(int index)
+    {
+        if (CanThrow(index) || _analysis[index].ConversionCount > 0)
+            return false;
+
+        return _context.GetFieldAccessKind(GetDirectField(_code[index].Field)) == FieldAccessKind.VolatileInstruction;
     }
 
 }

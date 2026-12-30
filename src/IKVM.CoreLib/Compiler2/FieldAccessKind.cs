@@ -13,7 +13,7 @@ internal enum FieldAccessKind
     Instruction,
 
     /// <summary>
-    /// With an instruction for a volatile field. There is a memory barrier before a load and after a store.
+    /// With an instruction for a volatile field. There is a memory barrier after a store.
     /// </summary>
     VolatileInstruction,
 

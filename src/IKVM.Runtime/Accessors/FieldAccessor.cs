@@ -2,6 +2,7 @@
 using System.Linq;
 using System.Reflection;
 using System.Reflection.Emit;
+using System.Runtime.CompilerServices;
 using System.Threading;
 
 namespace IKVM.Runtime.Accessors
@@ -45,6 +46,26 @@ namespace IKVM.Runtime.Accessors
         /// Gets the field being accessed.
         /// </summary>
         protected FieldInfo Field => AccessorUtil.LazyGet(ref _field, () => _type.GetField(_name, BindingFlags.Public | BindingFlags.NonPublic | BindingFlags.Instance | BindingFlags.Static)) ?? throw new InvalidOperationException();
+
+        /// <summary>
+        /// Emits the load or the store of the field. The other operands are on the stack.
+        /// </summary>
+        /// <remarks>
+        /// As in compiled Java code, there is a memory barrier after the store into a volatile field.
+        /// </remarks>
+        /// <param name="il"></param>
+        /// <param name="opcode"></param>
+        protected void EmitAccess(CodeEmitter il, OpCode opcode)
+        {
+            var isVolatile = Field.GetRequiredCustomModifiers().Contains(typeof(IsVolatile));
+            if (isVolatile)
+                il.Emit(OpCodes.Volatile);
+
+            il.Emit(opcode, Field);
+
+            if (isVolatile && (opcode == OpCodes.Stfld || opcode == OpCodes.Stsfld))
+                il.EmitMemoryBarrier();
+        }
 
     }
 
@@ -104,7 +125,7 @@ namespace IKVM.Runtime.Accessors
             var dm = DynamicMethodUtil.Create($"__<FieldAccessorGet>__{Type.Name.Replace(".", "_")}__{Field.Name}", Type, false, typeof(TField), Array.Empty<Type>());
             var il = JVM.Context.CodeEmitterFactory.Create(dm);
 
-            il.Emit(OpCodes.Ldsfld, Field);
+            EmitAccess(il, OpCodes.Ldsfld);
             il.Emit(OpCodes.Ret);
             il.DoEmit();
 
@@ -126,7 +147,7 @@ namespace IKVM.Runtime.Accessors
             var il = JVM.Context.CodeEmitterFactory.Create(dm);
 
             il.Emit(OpCodes.Ldarg_0);
-            il.Emit(OpCodes.Stsfld, Field);
+            EmitAccess(il, OpCodes.Stsfld);
             il.Emit(OpCodes.Ret);
             il.DoEmit();
 
@@ -235,7 +256,7 @@ namespace IKVM.Runtime.Accessors
 
             il.Emit(OpCodes.Ldarg_0);
             il.Emit(OpCodes.Castclass, Type);
-            il.Emit(OpCodes.Ldfld, Field);
+            EmitAccess(il, OpCodes.Ldfld);
             il.Emit(OpCodes.Ret);
             il.DoEmit();
 
@@ -258,7 +279,7 @@ namespace IKVM.Runtime.Accessors
             il.Emit(OpCodes.Ldarg_0);
             il.Emit(OpCodes.Castclass, Type);
             il.Emit(OpCodes.Ldarg_1);
-            il.Emit(OpCodes.Stfld, Field);
+            EmitAccess(il, OpCodes.Stfld);
             il.Emit(OpCodes.Ret);
             il.DoEmit();
 

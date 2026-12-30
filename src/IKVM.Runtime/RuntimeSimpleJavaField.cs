@@ -90,12 +90,9 @@ namespace IKVM.Runtime
             if (IsStatic == false && DeclaringType.IsNonPrimitiveValueType)
                 il.Emit(OpCodes.Unbox, DeclaringType.TypeAsLocalOrStackType);
 
-            // conduct load operation with volatile tag if field is volatile
+            // a volatile load needs no memory barrier, because there is one after every volatile store (JLS 17.4)
             if (IsVolatile)
-            {
-                il.EmitMemoryBarrier();
                 il.Emit(OpCodes.Volatile);
-            }
 
             if (IsStatic)
                 il.Emit(OpCodes.Ldsfld, fi);
@@ -231,7 +228,6 @@ namespace IKVM.Runtime
                 il.Emit(OpCodes.Call, DeclaringType.Context.ByteCodeHelperMethods.VolatileReadDouble);
             else
             {
-                il.EmitMemoryBarrier();
                 il.Emit(OpCodes.Volatile);
                 FieldTypeWrapper.EmitLdind(il);
             }
@@ -279,7 +275,6 @@ namespace IKVM.Runtime
             {
                 il.Emit(OpCodes.Volatile);
                 FieldTypeWrapper.EmitStind(il);
-                il.EmitMemoryBarrier();
             }
         }
 

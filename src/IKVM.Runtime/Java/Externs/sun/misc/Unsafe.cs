@@ -182,6 +182,7 @@ namespace IKVM.Java.Externs.sun.misc
                     throw new global::java.lang.IllegalArgumentException();
 
                 f.UnsafeSetValue<T>(null, value);
+                return;
             }
 
             f.UnsafeSetValue<T>(o, value);
@@ -1754,6 +1755,7 @@ namespace IKVM.Java.Externs.sun.misc
                     throw new global::java.lang.IllegalArgumentException();
 
                 f.UnsafeVolatileSet<T>(null, value);
+                return;
             }
 
             f.UnsafeVolatileSet<T>(o, value);
@@ -1881,7 +1883,7 @@ namespace IKVM.Java.Externs.sun.misc
             {
                 return o switch
                 {
-                    RuntimeJavaType w => GetField<object>(null, offset),
+                    RuntimeJavaType w => GetFieldVolatile<object>(null, offset),
                     object[] array when array.GetType() == typeof(object[]) => Volatile.Read(ref array[offset / IntPtr.Size]),
                     object[] array => GetArrayObjectVolatile(array, offset),
                     object obj => GetFieldVolatile<object>(obj, offset),
@@ -1904,34 +1906,8 @@ namespace IKVM.Java.Externs.sun.misc
         /// <param name="x"></param>
         public static void putObjectVolatile(object self, object o, long offset, object x)
         {
-#if FIRST_PASS
-            throw new NotImplementedException();
-#else
-            try
-            {
-                switch (o)
-                {
-                    case RuntimeJavaType w:
-                        PutField(w, offset, x);
-                        break;
-                    case object[] array when array.GetType() == typeof(object[]):
-                        Volatile.Write(ref array[offset / IntPtr.Size], x);
-                        break;
-                    case object[] array:
-                        PutArrayObjectVolatile(array, offset, x);
-                        break;
-                    case object obj:
-                        PutFieldVolatile(o, offset, x);
-                        break;
-                    default:
-                        throw new global::java.lang.IllegalArgumentException();
-                }
-            }
-            catch (Exception e) when (e is not global::java.lang.Throwable)
-            {
-                throw new global::java.lang.InternalError(e);
-            }
-#endif
+            putOrderedObject(self, o, offset, x);
+            Thread.MemoryBarrier();
         }
 
         /// <summary>
@@ -1970,34 +1946,10 @@ namespace IKVM.Java.Externs.sun.misc
         /// <param name="o"></param>
         /// <param name="offset"></param>
         /// <param name="x"></param>
-        public static unsafe void putIntVolatile(object self, object o, long offset, int x)
+        public static void putIntVolatile(object self, object o, long offset, int x)
         {
-#if FIRST_PASS
-            throw new NotImplementedException();
-#else
-            try
-            {
-                switch (o)
-                {
-                    case null:
-                        Volatile.Write(ref System.Runtime.CompilerServices.Unsafe.AsRef<int>((void*)(IntPtr)offset), x);
-                        break;
-                    case RuntimeJavaType w:
-                        PutFieldVolatile(w, offset, x);
-                        break;
-                    case Array array:
-                        WriteInt32Volatile(array, offset, x);
-                        break;
-                    default:
-                        PutFieldVolatile(o, offset, x);
-                        break;
-                }
-            }
-            catch (Exception e) when (e is not global::java.lang.Throwable)
-            {
-                throw new global::java.lang.InternalError(e);
-            }
-#endif
+            putOrderedInt(self, o, offset, x);
+            Thread.MemoryBarrier();
         }
 
         /// <summary>
@@ -2063,6 +2015,8 @@ namespace IKVM.Java.Externs.sun.misc
             {
                 throw new global::java.lang.InternalError(e);
             }
+
+            Thread.MemoryBarrier();
 #endif
         }
 
@@ -2129,6 +2083,8 @@ namespace IKVM.Java.Externs.sun.misc
             {
                 throw new global::java.lang.InternalError(e);
             }
+
+            Thread.MemoryBarrier();
 #endif
         }
 
@@ -2193,6 +2149,8 @@ namespace IKVM.Java.Externs.sun.misc
             {
                 throw new global::java.lang.InternalError(e);
             }
+
+            Thread.MemoryBarrier();
 #endif
         }
 
@@ -2257,6 +2215,8 @@ namespace IKVM.Java.Externs.sun.misc
             {
                 throw new global::java.lang.InternalError(e);
             }
+
+            Thread.MemoryBarrier();
 #endif
         }
 
@@ -2304,7 +2264,7 @@ namespace IKVM.Java.Externs.sun.misc
                 switch (o)
                 {
                     case null:
-                        Volatile.Write(ref System.Runtime.CompilerServices.Unsafe.AsRef<long>((void*)(IntPtr)offset), x);
+                        Interlocked.Exchange(ref System.Runtime.CompilerServices.Unsafe.AsRef<long>((void*)(IntPtr)offset), x);
                         break;
                     case RuntimeJavaType w:
                         PutFieldVolatile(w, offset, x);
@@ -2386,6 +2346,8 @@ namespace IKVM.Java.Externs.sun.misc
             {
                 throw new global::java.lang.InternalError(e);
             }
+
+            Thread.MemoryBarrier();
 #endif
         }
 
@@ -2434,7 +2396,7 @@ namespace IKVM.Java.Externs.sun.misc
                 switch (o)
                 {
                     case null:
-                        Volatile.Write(ref System.Runtime.CompilerServices.Unsafe.AsRef<double>((void*)(IntPtr)offset), x);
+                        Interlocked.Exchange(ref System.Runtime.CompilerServices.Unsafe.AsRef<double>((void*)(IntPtr)offset), x);
                         break;
                     case RuntimeJavaType w:
                         PutFieldVolatile(w, offset, x);
@@ -2454,16 +2416,89 @@ namespace IKVM.Java.Externs.sun.misc
 #endif
         }
 
+        /// <summary>
+        /// Implementation of 'putOrderedObject'. No store before it can come later, as with 'putObjectVolatile', but a load after it can come first.
+        /// </summary>
+        /// <param name="self"></param>
+        /// <param name="o"></param>
+        /// <param name="offset"></param>
+        /// <param name="x"></param>
         public static void putOrderedObject(object self, object o, long offset, object x)
         {
-            putObjectVolatile(self, o, offset, x);
+#if FIRST_PASS
+            throw new NotImplementedException();
+#else
+            try
+            {
+                switch (o)
+                {
+                    case RuntimeJavaType w:
+                        PutFieldVolatile(w, offset, x);
+                        break;
+                    case object[] array when array.GetType() == typeof(object[]):
+                        Volatile.Write(ref array[offset / IntPtr.Size], x);
+                        break;
+                    case object[] array:
+                        PutArrayObjectVolatile(array, offset, x);
+                        break;
+                    case object obj:
+                        PutFieldVolatile(o, offset, x);
+                        break;
+                    default:
+                        throw new global::java.lang.IllegalArgumentException();
+                }
+            }
+            catch (Exception e) when (e is not global::java.lang.Throwable)
+            {
+                throw new global::java.lang.InternalError(e);
+            }
+#endif
         }
 
-        public static void putOrderedInt(object self, object o, long offset, int x)
+        /// <summary>
+        /// Implementation of 'putOrderedInt'. No store before it can come later, as with 'putIntVolatile', but a load after it can come first.
+        /// </summary>
+        /// <param name="self"></param>
+        /// <param name="o"></param>
+        /// <param name="offset"></param>
+        /// <param name="x"></param>
+        public static unsafe void putOrderedInt(object self, object o, long offset, int x)
         {
-            putIntVolatile(self, o, offset, x);
+#if FIRST_PASS
+            throw new NotImplementedException();
+#else
+            try
+            {
+                switch (o)
+                {
+                    case null:
+                        Volatile.Write(ref System.Runtime.CompilerServices.Unsafe.AsRef<int>((void*)(IntPtr)offset), x);
+                        break;
+                    case RuntimeJavaType w:
+                        PutFieldVolatile(w, offset, x);
+                        break;
+                    case Array array:
+                        WriteInt32Volatile(array, offset, x);
+                        break;
+                    default:
+                        PutFieldVolatile(o, offset, x);
+                        break;
+                }
+            }
+            catch (Exception e) when (e is not global::java.lang.Throwable)
+            {
+                throw new global::java.lang.InternalError(e);
+            }
+#endif
         }
 
+        /// <summary>
+        /// Implementation of 'putOrderedLong'.
+        /// </summary>
+        /// <param name="self"></param>
+        /// <param name="o"></param>
+        /// <param name="offset"></param>
+        /// <param name="x"></param>
         public static void putOrderedLong(object self, object o, long offset, long x)
         {
             putLongVolatile(self, o, offset, x);

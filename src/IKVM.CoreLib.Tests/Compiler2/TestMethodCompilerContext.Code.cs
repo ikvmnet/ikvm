@@ -199,7 +199,6 @@ sealed partial class TestMethodCompilerContext
                 EmitCall(il, nameof(RuntimeMethods.getVolatileLong));
                 return;
             case FieldAccessKind.VolatileInstruction:
-                EmitMemoryBarrier(il);
                 il.Emit(ILOpCode.Volatile);
                 break;
         }

@@ -339,7 +339,7 @@ namespace IKVM.Runtime
         }
 
         /// <summary>
-        /// Emits the IL code to implement the unsafe volatile set operation.
+        /// Emits the IL code to implement the unsafe volatile set operation. The caller adds the memory barrier after it, if there has to be one.
         /// </summary>
         /// <param name="il"></param>
         internal void EmitUnsafeVolatileSet(CodeEmitter il)
@@ -349,7 +349,7 @@ namespace IKVM.Runtime
         }
 
         /// <summary>
-        /// Emits the IL code to implement the unsafe volatile set operation.
+        /// Emits the IL code to implement the unsafe volatile set operation. The caller adds the memory barrier after it, if there has to be one.
         /// </summary>
         /// <param name="il"></param>
         protected virtual void EmitUnsafeVolatileSetImpl(CodeEmitter il)

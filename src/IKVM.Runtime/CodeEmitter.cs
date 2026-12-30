@@ -756,36 +756,74 @@ namespace IKVM.Runtime
             }
         }
 
-        private void RemoveRedundantMemoryBarriers()
+        /// <summary>
+        /// Removes the memory barrier after a volatile store, if a volatile store in the same object follows at once, as in a constructor. The barrier after that
+        /// one is enough for both: nothing before it can throw an exception, so no volatile load can come first.
+        /// </summary>
+        void RemoveRedundantMemoryBarriers()
         {
-            int lastMemoryBarrier = -1;
+            int lastBarrier = -1;
+            short lastArgument = -1;
             for (int i = 0; i < code.Count; i++)
             {
-                switch (code[i].pseudo)
+                if (code[i].pseudo != CodeType.MemoryBarrier)
+                    continue;
+
+                var isStoreInArgument = MatchVolatileStore(i, out var start, out var argument);
+                if (isStoreInArgument && lastBarrier != -1 && lastArgument == argument && GetPrevious(start) == lastBarrier)
                 {
-                    case CodeType.MemoryBarrier:
-                        if (lastMemoryBarrier != -1)
-                        {
-                            code.RemoveAt(lastMemoryBarrier);
-                            i--;
-                        }
-                        lastMemoryBarrier = i;
-                        break;
-                    case CodeType.OpCode:
-                        if (code[i].opcode == OpCodes.Volatile)
-                        {
-                            if (code[i + 1].opcode != OpCodes.Stfld && code[i + 1].opcode != OpCodes.Stsfld)
-                            {
-                                lastMemoryBarrier = -1;
-                            }
-                        }
-                        else if (code[i].opcode.FlowControl != FlowControl.Next)
-                        {
-                            lastMemoryBarrier = -1;
-                        }
-                        break;
+                    code.RemoveAt(lastBarrier);
+                    i--;
                 }
+
+                lastBarrier = isStoreInArgument ? i : -1;
+                lastArgument = argument;
             }
+        }
+
+        /// <summary>
+        /// Gets whether the instructions before a memory barrier store a constant, an argument or a local variable in a volatile field of an object that is an
+        /// argument.
+        /// </summary>
+        /// <param name="barrier">The index of the memory barrier.</param>
+        /// <param name="start">The index of the first of these instructions.</param>
+        /// <param name="argument">The argument with the object.</param>
+        /// <returns></returns>
+        bool MatchVolatileStore(int barrier, out int start, out short argument)
+        {
+            var store = GetPrevious(barrier);
+            var prefix = GetPrevious(store);
+            var value = GetPrevious(prefix);
+            start = GetPrevious(value);
+            argument = -1;
+            return start >= 0 && code[store].opcode == OpCodes.Stfld && code[prefix].opcode == OpCodes.Volatile && IsLoadOfValue(code[value]) && MatchLdarg(code[start], out argument);
+        }
+
+        /// <summary>
+        /// Gets the index of the entry before another one, without those that only mark a line. It is negative if there is none.
+        /// </summary>
+        /// <param name="index"></param>
+        /// <returns></returns>
+        int GetPrevious(int index)
+        {
+            do
+                index--;
+            while (index >= 0 && code[index].pseudo is CodeType.LineNumber or CodeType.SequencePoint);
+
+            return index;
+        }
+
+        /// <summary>
+        /// Gets whether an entry pushes a constant, an argument or a local variable.
+        /// </summary>
+        /// <param name="entry"></param>
+        /// <returns></returns>
+        static bool IsLoadOfValue(OpCodeWrapper entry)
+        {
+            return entry.pseudo == CodeType.OpCode
+                && entry.opcode.StackBehaviourPop == StackBehaviour.Pop0
+                && entry.opcode.StackBehaviourPush != StackBehaviour.Push0
+                && entry.opcode.OperandType is not (OperandType.InlineField or OperandType.InlineMethod or OperandType.InlineTok or OperandType.InlineType);
         }
 
         private static bool MatchLdarg(OpCodeWrapper opc, out short arg)
