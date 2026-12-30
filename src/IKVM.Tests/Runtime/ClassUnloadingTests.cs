@@ -172,6 +172,84 @@ namespace IKVM.Tests.Runtime
             Unloading.ShouldGoAway(references.ToArray());
         }
 
+        /// <summary>
+        /// A class whose objects call a method handle in their finalizers, at a place that has called it before.
+        /// </summary>
+        static readonly Lazy<InMemoryCompiler> finalizedCompiler = new(() =>
+        {
+            var c = new InMemoryCompiler([new InMemoryCodeUnit("Finalized", """
+                import java.lang.invoke.*;
+                import java.util.Collection;
+
+                public class Finalized {
+
+                    static final MethodHandle NAME;
+
+                    static {
+                        try {
+                            NAME = MethodHandles.lookup().findVirtual(Finalized.class, "name", MethodType.methodType(String.class));
+                        } catch (ReflectiveOperationException e) {
+                            throw new Error(e);
+                        }
+                    }
+
+                    final Collection<Object> names;
+
+                    public Finalized(Collection<Object> names) throws Throwable {
+                        this.names = names;
+                        invoke();
+                    }
+
+                    String name() { return "finalized"; }
+
+                    String invoke() throws Throwable { return (String) NAME.invoke(this); }
+
+                    @Override
+                    protected void finalize() {
+                        try {
+                            names.add(invoke());
+                        } catch (Throwable e) {
+                            names.add(e.toString());
+                        }
+                    }
+
+                }
+                """)]);
+
+            c.Compile();
+            return c;
+        });
+
+        /// <summary>
+        /// Makes objects with such a finalizer in a class loader of their own.
+        /// </summary>
+        /// <param name="names">Gets what the finalizers find.</param>
+        /// <returns>A reference to the class loader.</returns>
+        [MethodImpl(MethodImplOptions.NoInlining)]
+        static WeakReference MakeFinalized(java.util.Collection names)
+        {
+            var loader = new CompiledClassLoader(java.lang.ClassLoader.getSystemClassLoader(), finalizedCompiler.Value);
+            var constructor = loader.loadClass("Finalized").getConstructor(typeof(java.util.Collection));
+            for (int n = 0; n < 5; n++)
+                constructor.newInstance(names);
+
+            return Unloading.Track(loader);
+        }
+
+        /// <summary>
+        /// Everything in a class loader is finalized together, also what a call of <c>MethodHandle.invoke</c> remembers. The
+        /// finalizers of its objects can come after that.
+        /// </summary>
+        [TestMethod]
+        public void FinalizersCanInvokeMethodHandlesDuringTheUnload()
+        {
+            var names = java.util.Collections.synchronizedList(new java.util.ArrayList());
+            for (int n = 0; n < 5; n++)
+                Unloading.ShouldGoAway(MakeFinalized(names));
+
+            names.toArray().Should().HaveCount(25).And.AllBeEquivalentTo("finalized");
+        }
+
 #if NETFRAMEWORK
 
         /// <summary>

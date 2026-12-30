@@ -1640,19 +1640,48 @@ namespace IKVM.Runtime
                 return false;
 
             if (first.TryGetTarget(out var entry) == false || entry.Type != type)
-                if (entries.TryGetValue(type, out entry) == false)
+            {
+                try
+                {
+                    if (entries.TryGetValue(type, out entry) == false)
+                        return false;
+                }
+                catch (Exception e) when (IsFinalized(e))
+                {
                     return false;
+                }
+            }
 
             del = isVarArg ? entry.VarArg : entry.FixedArg;
             return del != null;
         }
+
+        /// <summary>
+        /// Gets whether the table of weak entries can't be used any more, because it was finalized.
+        /// </summary>
+        /// <remarks>
+        /// The table goes away together with the class that has the call site. The finalizers of the objects of that class can run after
+        /// that of the table, and still call the method handle. They do without the table then.
+        /// </remarks>
+        /// <param name="e">What the table has thrown. .NET doesn't say more than that.</param>
+        /// <returns>Whether that is what a finalized table throws.</returns>
+        static bool IsFinalized(Exception e) => e is NullReferenceException or InvalidOperationException;
 
         internal void SetWeak(global::java.lang.invoke.MethodType type, bool isVarArg, T del)
         {
             if (weakEntries == null)
                 Interlocked.CompareExchange(ref weakEntries, new(), null);
 
-            var entry = weakEntries.GetValue(type, static type => new WeakEntry(type));
+            WeakEntry entry;
+            try
+            {
+                entry = weakEntries.GetValue(type, static type => new WeakEntry(type));
+            }
+            catch (Exception e) when (IsFinalized(e))
+            {
+                return;
+            }
+
             if (isVarArg)
                 entry.VarArg = del;
             else
