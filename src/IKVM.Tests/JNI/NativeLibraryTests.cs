@@ -84,6 +84,8 @@ namespace IKVM.Tests.JNI
         [TestMethod]
         public void IsFreedAfterTheFinalizersOfItsClassLoader()
         {
+            Unloading.SkipIfNotSupported();
+
             var compiler = new InMemoryCompiler([new InMemoryCodeUnit("ikvm.tests.jni.JniTests", Source)]);
             compiler.Compile();
 

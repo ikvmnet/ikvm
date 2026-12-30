@@ -362,7 +362,8 @@ public class ClassUnloadingTests
     {
         try
         {
-            Object o = "s";
+            // not a string literal: .NET 8 to 10 can leave out the check when they optimize a cast of one
+            Object o = new Object();
             return ((Sample)o).id;
         }
         catch (ClassCastException e)

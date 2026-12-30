@@ -178,11 +178,15 @@ namespace IKVM.Runtime
         /// <summary>
         /// Gets whether .NET lets us make assemblies that can be unloaded.
         /// </summary>
+        /// <remarks>
+        /// Up to .NET 9, the process can crash when several of them go away together and one refers to another only through a
+        /// third one (dotnet/runtime#116953). A class loader whose parent has a parent of its own is enough for that.
+        /// </remarks>
         static bool CanUnloadAssemblies =>
 #if NETFRAMEWORK
             AppDomain.CurrentDomain.IsFullyTrusted;
 #else
-            true;
+            Environment.Version.Major >= 10;
 #endif
 
         DynamicClassLoader Create(RuntimeClassLoader loader, ModuleBuilder moduleBuilder, bool hasInternalAccess, bool isCollectible)

@@ -345,6 +345,7 @@ namespace IKVM.Runtime
         {
 #if NET && !IMPORTER && !EXPORTER
             // up to .NET 9, the CLR can crash when it unloads an assembly that owns a dynamic method together with one it refers to
+            // (dotnet/runtime#116953); we don't unload classes there, but a host can do it with assemblies of its own
             if (type != null && type.IsCollectible)
                 return false;
 #endif

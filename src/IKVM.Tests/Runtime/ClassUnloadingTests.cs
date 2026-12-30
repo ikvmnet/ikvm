@@ -1,4 +1,5 @@
 using System;
+using System.Collections.Generic;
 using System.IO;
 using System.Runtime.CompilerServices;
 
@@ -96,6 +97,64 @@ namespace IKVM.Tests.Runtime
             Unloading.ShouldGoAway(Use(name, expected));
         }
 
+        /// <summary>
+        /// A class in each of three packages that only knows the one before. The other classes are only there to be loaded first.
+        /// </summary>
+        static readonly Lazy<InMemoryCompiler> chainCompiler = new(() =>
+        {
+            var c = new InMemoryCompiler([
+                new("library.First", "package library; public class First { }"),
+                new("library.Library", "package library; public class Library { public String toString() { return \"library\"; } }"),
+                new("application.First", "package application; public class First { }"),
+                new("application.Application", "package application; public class Application extends library.Library { public String toString() { return \"application \" + super.toString(); } }"),
+                new("page.First", "package page; public class First { }"),
+                new("page.Page", "package page; public class Page extends application.Application { public String toString() { return \"page \" + super.toString(); } }"),
+            ]);
+
+            c.Compile();
+            return c;
+        });
+
+        /// <summary>
+        /// Uses three class loaders of which each only knows its parent.
+        /// </summary>
+        /// <param name="packages">The order in which the class loaders get their assemblies.</param>
+        /// <returns>References to the class loaders.</returns>
+        [MethodImpl(MethodImplOptions.NoInlining)]
+        static WeakReference[] UseChain(string[] packages)
+        {
+            var library = new CompiledClassLoader(java.lang.ClassLoader.getSystemClassLoader(), chainCompiler.Value, "library.");
+            var application = new CompiledClassLoader(library, chainCompiler.Value, "application.");
+            var page = new CompiledClassLoader(application, chainCompiler.Value, "page.");
+            foreach (var package in packages)
+                page.loadClass(package + ".First");
+
+            page.loadClass("page.Page").newInstance().ToString().Should().Be("page application library");
+            return [Unloading.Track(library), Unloading.Track(application), Unloading.Track(page)];
+        }
+
+        /// <summary>
+        /// Up to .NET 9 this can end the process if the classes are unloaded, but only if the finalizers of the assemblies run
+        /// in certain orders. The test uses all of them.
+        /// </summary>
+        [TestMethod]
+        public void ClassLoadersThatUseEachOtherGoAwayTogether()
+        {
+            const string l = "library", a = "application", p = "page";
+
+            var references = new List<WeakReference>();
+            for (int n = 0; n < 3; n++)
+            {
+                foreach (var packages in new string[][] { [l, a, p], [l, p, a], [a, l, p], [a, p, l], [p, l, a], [p, a, l] })
+                {
+                    references.AddRange(UseChain(packages));
+                    Unloading.Collect();
+                }
+            }
+
+            Unloading.ShouldGoAway(references.ToArray());
+        }
+
 #if NET
 
         /// <summary>
@@ -108,7 +167,7 @@ namespace IKVM.Tests.Runtime
             c.Compile();
 
             // asks the type of an object, because a type that isn't finished always says that it is collectible
-            new CompiledClassLoader(java.lang.ClassLoader.getSystemClassLoader(), c).loadClass("Ordinary").newInstance().GetType().IsCollectible.Should().BeTrue();
+            new CompiledClassLoader(java.lang.ClassLoader.getSystemClassLoader(), c).loadClass("Ordinary").newInstance().GetType().IsCollectible.Should().Be(Unloading.IsSupported);
             CompiledClassLoader.DefineInSystemClassLoader(c, "Ordinary").newInstance().GetType().IsCollectible.Should().BeFalse();
         }
 

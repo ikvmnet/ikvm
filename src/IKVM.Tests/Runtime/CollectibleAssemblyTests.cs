@@ -365,6 +365,8 @@ namespace IKVM.Tests.Runtime
         [TestMethod]
         public void AssemblyCanBeUnloadedAfterItsInterfaceWasImplementedByProxy()
         {
+            Unloading.SkipIfNotSupported();
+
             ShouldBeUnloaded(UseAndUnload(type =>
             {
                 var t = type.Assembly.GetType(typeof(InterfaceSample).FullName, true);
@@ -381,6 +383,8 @@ namespace IKVM.Tests.Runtime
         [TestMethod]
         public void AssemblyCanBeUnloadedAfterItsClassLoaderHadProxy()
         {
+            Unloading.SkipIfNotSupported();
+
             ShouldBeUnloaded(UseAndUnload(type =>
             {
                 var h = new SampleInvocationHandler();
@@ -527,6 +531,8 @@ namespace IKVM.Tests.Runtime
         [TestMethod]
         public void FinalizersCanUseProxiesWhileTheAssemblyIsUnloaded()
         {
+            Unloading.SkipIfNotSupported();
+
             new Action(() => new JavaThreadUser())();
             Collect();
 
