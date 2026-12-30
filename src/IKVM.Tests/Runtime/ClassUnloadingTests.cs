@@ -62,10 +62,6 @@ namespace IKVM.Tests.Runtime
         [TestMethod]
         [DataRow("load", "loaded")]
         [DataRow("statics", "2")]
-#if NET
-        // on .NET Framework the thread keeps the value, and with it the class, as in HotSpot
-        [DataRow("threadLocal", "7")]
-#endif
         [DataRow("inner", "29")]
         [DataRow("generics", "7 java.lang.Comparable<" + ClassName + "$Sample>")]
         [DataRow("enums", "{RED=1, GREEN=2}[RED, GREEN]")]
@@ -95,6 +91,26 @@ namespace IKVM.Tests.Runtime
         public void ClassesGoAwayWithTheirClassLoader(string name, string expected)
         {
             Unloading.ShouldGoAway(Use(name, expected));
+        }
+
+        /// <summary>
+        /// As in HotSpot, a thread keeps its values of a static thread local, and with them the class loader of their class.
+        /// </summary>
+        [TestMethod]
+        public void ClassesOfThreadLocalValuesStayUntilTheThreadEnds()
+        {
+            var references = Array.Empty<WeakReference>();
+            var executor = java.util.concurrent.Executors.newSingleThreadExecutor();
+            executor.submit(ikvm.runtime.Delegates.toRunnable(() => references = Use("threadLocal", "7"))).get();
+
+            for (int n = 0; n < 5; n++)
+                Unloading.Collect();
+
+            references.Should().HaveCount(2).And.AllSatisfy(r => r.IsAlive.Should().BeTrue());
+
+            executor.shutdown();
+            executor.awaitTermination(1, java.util.concurrent.TimeUnit.MINUTES).Should().BeTrue();
+            Unloading.ShouldGoAway(references);
         }
 
         /// <summary>

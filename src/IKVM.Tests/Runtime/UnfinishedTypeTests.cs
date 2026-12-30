@@ -272,8 +272,11 @@ public class UnfinishedTypeTests
 
         var names = GetNestedTypeNames(loader.loadClass($"{ClassName}$HelperUser"));
 
-        foreach (var prefix in new[] { "__<tls>_", "__<ARFU>_", "__<>Anon", "__<>IndyCS", "__<>InvokeCache", "__<>MTC", "__<CallerID>" })
+        foreach (var prefix in new[] { "__<ARFU>_", "__<>Anon", "__<>IndyCS", "__<>InvokeCache", "__<>MTC", "__<CallerID>" })
             names.Should().Contain(name => name.StartsWith(prefix, StringComparison.Ordinal));
+
+        // a class that can be unloaded keeps its thread locals as they are
+        names.Any(name => name.StartsWith("__<tls>_", StringComparison.Ordinal)).Should().Be(Unloading.IsSupported == false);
 
         names.Should().OnlyHaveUniqueItems();
     }

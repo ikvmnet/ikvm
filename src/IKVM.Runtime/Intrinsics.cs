@@ -436,8 +436,9 @@ namespace IKVM.Runtime
         /// <returns></returns>
         bool ThreadLocal_new(EmitIntrinsicContext eic)
         {
-#if NETFRAMEWORK && !IMPORTER && !EXPORTER
-            // .NET Framework doesn't support thread static fields in an assembly that can be unloaded
+#if !IMPORTER && !EXPORTER
+            // .NET Framework doesn't support thread static fields in an assembly that can be unloaded, and with .NET 10.0.0
+            // to 10.0.15 and 11.0.0 a thread that outlives the assembly can overwrite the fields of others (dotnet/runtime#135441)
             if (eic.Caller.DeclaringType.IsCollectible)
                 return false;
 #endif
