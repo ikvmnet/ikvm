@@ -88,35 +88,11 @@ namespace IKVM.CoreLib.Linking
                 // rely on those invariants.
                 if (ClassFile.TypeSystem.IsImporter == false && ClassFile.MajorVersion < 49 && (ClassFile.Options & ClassFileParseOptions.RelaxedClassNameValidation) == 0)
                 {
-                    var prev = _name[0];
-                    if (char.IsLetter(prev) || prev == '$' || prev == '_' || prev == '[' || prev == '/')
-                    {
-                        int skip = 1;
-                        int end = _name.Length;
-                        if (prev == '[')
-                        {
-                            if (!ClassFile<TJvmLinkerSystem, TJvmType, TJvmMember, TJvmField, TJvmMethod>.IsValidFieldDescriptor(_name))
-                                throw new ClassFormatException("Invalid class name \"{0}\"", _name);
+                    if (IsValidPre49Name() == false)
+                        throw new ClassFormatException("Invalid class name \"{0}\"", _name);
 
-                            while (_name[skip] == '[')
-                                skip++;
-
-                            if (_name.EndsWith(";"))
-                                end--;
-                        }
-
-                        for (int i = skip; i < end; i++)
-                        {
-                            var c = _name[i];
-                            if (!char.IsLetterOrDigit(c) && c != '$' && c != '_' && (c != '/' || prev == '/'))
-                                throw new ClassFormatException("Invalid class name \"{0}\"", _name);
-
-                            prev = c;
-                        }
-
-                        _name = string.Intern(_name.Replace('/', '.'));
-                        return;
-                    }
+                    _name = string.Intern(_name.Replace('/', '.'));
+                    return;
                 }
                 else
                 {
@@ -148,6 +124,27 @@ namespace IKVM.CoreLib.Linking
             }
 
             throw new ClassFormatException("Invalid class name \"{0}\"", _name);
+        }
+
+        /// <summary>
+        /// Gets whether the name is valid in a pre-49 class file. The name of an array type has that of the class of its components in it, if they aren't primitive.
+        /// </summary>
+        /// <returns></returns>
+        bool IsValidPre49Name()
+        {
+            var name = _name.AsSpan();
+            if (name[0] == '[')
+            {
+                if (!ClassFile<TJvmLinkerSystem, TJvmType, TJvmMember, TJvmField, TJvmMethod>.IsValidFieldDescriptor(name))
+                    return false;
+
+                if (name[name.Length - 1] != ';')
+                    return true;
+
+                name = name.Slice(name.IndexOf('L') + 1, name.Length - name.IndexOf('L') - 2);
+            }
+
+            return ClassFile<TJvmLinkerSystem, TJvmType, TJvmMember, TJvmField, TJvmMethod>.IsValidPre49ClassName(name);
         }
 
         /// <inheritdoc />

@@ -61,6 +61,20 @@ namespace IKVM.CoreLib.Tests.Linking
         [DataRow("", 48)]
         [DataRow("", 52)]
         [DataRow("1a", 48)]
+        [DataRow("a-b", 48)]
+        [DataRow("a//b", 48)]
+        [DataRow("\u0301x", 48)]
+        [DataRow("a\u0001", 48)]
+        [DataRow("[L1a;", 48)]
+        [DataRow("[[L1a;", 48)]
+        [DataRow("[L1La;", 48)]
+        [DataRow("[La", 48)]
+        [DataRow("a\u007f", 48)]
+        [DataRow("a\u00b2", 48)]
+        [DataRow("a\u20dd", 48)]
+        [DataRow("a\u2212", 48)]
+        [DataRow("a\u00a0", 48)]
+        [DataRow("a\ue000", 48)]
         public void ShouldRefuseClassConstantWithInvalidName(string name, int version)
         {
             FluentActions.Invoking(() => ReadWithClassConstant(name, version)).Should().Throw<ClassFormatException>().WithMessage($"ClassNameTest (Invalid class name \"{name}\")");
@@ -69,6 +83,26 @@ namespace IKVM.CoreLib.Tests.Linking
         [TestMethod]
         [DataRow("a", 48)]
         [DataRow("1a", 49)]
+        [DataRow("p/1a", 48)]
+        [DataRow("\u20acPrice", 48)]
+        [DataRow("p/\u20acPrice", 48)]
+        [DataRow("\u203fTie", 48)]
+        [DataRow("\u2167Eight", 48)]
+        [DataRow("x\u0301y", 48)]
+        [DataRow("a\u0085", 48)]
+        [DataRow("\ud835\udc00", 48)]
+        [DataRow("[L\u20ac;", 48)]
+        [DataRow("[I", 48)]
+        [DataRow("/a", 48)]
+        [DataRow("a/", 48)]
+        [DataRow("/", 48)]
+        [DataRow("\u4e2d\u6587", 48)]
+        [DataRow("\u01c5", 48)]
+        [DataRow("\u02b0", 48)]
+        [DataRow("a\u0903", 48)]
+        [DataRow("a\u200d", 48)]
+        [DataRow("a\0", 48)]
+        [DataRow("[[Lp/La;", 48)]
         public void ShouldAcceptClassConstantWithValidName(string name, int version)
         {
             FluentActions.Invoking(() => ReadWithClassConstant(name, version)).Should().NotThrow();
@@ -82,6 +116,26 @@ namespace IKVM.CoreLib.Tests.Linking
             builder.Serialize(buffer);
 
             new ClassFile(new TestJvmTypeSystem(false), IKVM.ByteCode.Decoding.ClassFile.Read(buffer.ToArray()), "ClassNameTest", ClassFileParseOptions.None, []);
+        }
+
+        /// <summary>
+        /// Up to version 48, the name of a field or a method has to be an identifier of Java.
+        /// </summary>
+        /// <param name="name"></param>
+        /// <param name="version"></param>
+        /// <param name="isValid"></param>
+        [TestMethod]
+        [DataRow("\u20acPrice", 48, true)]
+        [DataRow("x\u0301y", 48, true)]
+        [DataRow("\u0301x", 48, false)]
+        [DataRow("1a", 48, false)]
+        [DataRow("1a", 49, true)]
+        [DataRow("p/a", 48, false)]
+        public void NameOfFieldOrMethod(string name, int version, bool isValid)
+        {
+            var format = new ClassFormatVersion((ushort)version, 0);
+            ClassFile.IsValidFieldName(name, format).Should().Be(isValid);
+            ClassFile.IsValidMethodName(name, format).Should().Be(isValid);
         }
 
         [TestMethod]

@@ -25,6 +25,7 @@
 using System;
 using System.Buffers;
 using System.Collections.Generic;
+using System.Globalization;
 
 using IKVM.ByteCode;
 using IKVM.ByteCode.Decoding;
@@ -180,14 +181,7 @@ namespace IKVM.CoreLib.Linking
             if (name is null)
                 throw new ArgumentNullException(nameof(name));
 
-            if (!char.IsLetter(name[0]) && "$_".Contains(name[0]) == false)
-                return false;
-
-            for (int i = 1; i < name.Length; i++)
-                if (!char.IsLetterOrDigit(name[i]) && "$_".Contains(name[i]) == false)
-                    return false;
-
-            return true;
+            return IsValidPre49Identifier(name.AsSpan());
         }
 
         /// <summary>
@@ -195,17 +189,78 @@ namespace IKVM.CoreLib.Linking
         /// </summary>
         /// <param name="name"></param>
         /// <returns></returns>
-        public static bool IsValidPre49Identifier(ReadOnlySpan<char> name)
+        public static bool IsValidPre49Identifier(ReadOnlySpan<char> name) => IsValidPre49Name(name, false);
+
+        /// <summary>
+        /// Returns <c>true</c> if the given string is a valid name of a class for pre-49 class files. Slashes can separate the identifiers in it.
+        /// </summary>
+        /// <param name="name"></param>
+        /// <returns></returns>
+        public static bool IsValidPre49ClassName(ReadOnlySpan<char> name) => IsValidPre49Name(name, true);
+
+        /// <summary>
+        /// Returns <c>true</c> if the given string consists of the characters of Java identifiers.
+        /// </summary>
+        /// <remarks>
+        /// These are HotSpot's rules. Only the first character of the whole name can't be a digit, so there can be one behind a slash.
+        /// </remarks>
+        /// <param name="name"></param>
+        /// <param name="isSlashAllowed"></param>
+        /// <returns></returns>
+        static bool IsValidPre49Name(ReadOnlySpan<char> name, bool isSlashAllowed)
         {
-            if (!char.IsLetter(name[0]) && "$_".Contains(name[0]) == false)
-                return false;
+            for (int i = 0; i < name.Length; i++)
+            {
+                if (name[i] == '/' && isSlashAllowed)
+                {
+                    if (i > 0 && name[i - 1] == '/')
+                        return false;
 
-            for (int i = 1; i < name.Length; i++)
-                if (!char.IsLetterOrDigit(name[i]) && "$_".Contains(name[i]) == false)
+                    continue;
+                }
+
+                var isFirst = i == 0;
+                var category = CharUnicodeInfo.GetUnicodeCategory(name[i]);
+                if (category == UnicodeCategory.Surrogate && i + 1 < name.Length && char.IsSurrogatePair(name[i], name[i + 1]))
+                    category = CharUnicodeInfo.GetUnicodeCategory(name.Slice(i++, 2).ToString(), 0);
+
+                if (IsJavaIdentifierStart(category) == false && (isFirst || IsOnlyJavaIdentifierPart(name[i], category) == false))
                     return false;
+            }
 
-            return true;
+            return name.Length > 0;
         }
+
+        /// <summary>
+        /// Returns <c>true</c> if an identifier can begin with a character of the given category, as java.lang.Character.isJavaIdentifierStart says.
+        /// </summary>
+        /// <param name="category"></param>
+        /// <returns></returns>
+        static bool IsJavaIdentifierStart(UnicodeCategory category) => category
+            is UnicodeCategory.UppercaseLetter
+            or UnicodeCategory.LowercaseLetter
+            or UnicodeCategory.TitlecaseLetter
+            or UnicodeCategory.ModifierLetter
+            or UnicodeCategory.OtherLetter
+            or UnicodeCategory.LetterNumber
+            or UnicodeCategory.CurrencySymbol
+            or UnicodeCategory.ConnectorPunctuation;
+
+        /// <summary>
+        /// Returns <c>true</c> if an identifier can have a character anywhere but at its start, as java.lang.Character.isJavaIdentifierPart says.
+        /// </summary>
+        /// <remarks>
+        /// HotSpot doesn't ask that method about ASCII characters, so the control characters among them aren't allowed. It does ask about a zero, because a class
+        /// file doesn't contain it as an ASCII character, but as two bytes.
+        /// </remarks>
+        /// <param name="c"></param>
+        /// <param name="category"></param>
+        /// <returns></returns>
+        static bool IsOnlyJavaIdentifierPart(char c, UnicodeCategory category) => category
+            is UnicodeCategory.DecimalDigitNumber
+            or UnicodeCategory.SpacingCombiningMark
+            or UnicodeCategory.NonSpacingMark
+            or UnicodeCategory.Format || category == UnicodeCategory.Control && c is '\0' or >= '\x80';
 
         /// <summary>
         /// Returns <c>true</c> if the specified descriptor is a valid field descriptor.
