@@ -52,9 +52,20 @@ namespace IKVM.Runtime
             this.type = type;
         }
 
+        /// <summary>
+        /// Gets whether the type is one that <see cref="LambdaMetafactory"/> has made.
+        /// </summary>
+        /// <remarks>
+        /// In a dynamic assembly, only IKVM gives such a name to a type. .NET isn't asked for the attribute of its module, because
+        /// .NET 10 can overlook it while other threads make array types of the types in that module.
+        /// </remarks>
+        /// <param name="context"></param>
+        /// <param name="type"></param>
+        /// <returns></returns>
         internal static bool IsAnonymous(RuntimeContext context, Type type)
         {
-            return type.IsSpecialName && type.Name.StartsWith(NestedTypeName.IntrinsifiedAnonymousClass, StringComparison.Ordinal) && context.AttributeHelper.IsJavaModule(type.Module);
+            return type.IsSpecialName && type.Name.StartsWith(NestedTypeName.IntrinsifiedAnonymousClass, StringComparison.Ordinal)
+                && (ReflectUtil.IsDynamicAssembly(type.Assembly) || context.AttributeHelper.IsJavaModule(type.Module));
         }
 
         private static string GetName(RuntimeContext context, Type type)

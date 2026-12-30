@@ -264,11 +264,15 @@ namespace IKVM.Runtime
         /// <returns>The Java type, or <c>null</c> if the runtime hasn't compiled this type.</returns>
         internal RuntimeJavaType FindJavaType(Type type)
         {
-            if (type.Assembly.IsDynamic == false || type.IsNested || context.AttributeHelper.IsJavaModule(type.Module) == false)
+            if (type.Assembly.IsDynamic == false || type.IsNested)
                 return null;
 
-            // an assembly that can be unloaded has names of its own
-            var names = collectibleClassLoaders.TryGetValue(type.Assembly.ManifestModule.Assembly, out var loader) ? loader.DynamicTypes : dynamicTypes;
+            // An assembly that can be unloaded has names of its own. It is known to be ours, so .NET isn't asked for the attribute of its module, which .NET 10 can
+            // overlook, see RuntimeAnonymousJavaType.IsAnonymous.
+            if (collectibleClassLoaders.TryGetValue(type.Assembly.ManifestModule.Assembly, out var loader) == false && context.AttributeHelper.IsJavaModule(type.Module) == false)
+                return null;
+
+            var names = loader?.DynamicTypes ?? dynamicTypes;
             names.TryGetValue(TypeNameUtil.Unescape(type.FullName), out var javaType);
             return javaType;
         }

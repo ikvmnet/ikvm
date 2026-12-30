@@ -1,5 +1,7 @@
+using System.Linq;
 using System.Reflection;
 using System.Reflection.Emit;
+using System.Threading;
 
 using FluentAssertions;
 
@@ -46,6 +48,49 @@ public class JavaTypeLookupTests
 
         JVM.Context.DynamicClassLoaderFactory.FindJavaType(module.DefineType(name).CreateType()).Should().BeNull();
         JVM.Context.DynamicClassLoaderFactory.FindJavaType(typeof(string)).Should().BeNull();
+    }
+
+    /// <summary>
+    /// The classes of each class loader can be in a module of their own. .NET 10 can give a wrong answer about the attributes of a module while other threads make array
+    /// types of its types. The runtime would take a class of Java for one of .NET then.
+    /// </summary>
+    [TestMethod]
+    public void FindsTypeWhileOtherThreadsMakeArrayTypes()
+    {
+        const int count = 60;
+
+        var compiler = new InMemoryCompiler(Enumerable.Range(0, count).Select(number => new InMemoryCodeUnit(ClassName + number, $"public class {ClassName}{number} {{ }}")).ToArray());
+        compiler.Compile();
+
+        // where classes stay, all class loaders share one module, and .NET doesn't make the mistake
+        var rounds = Unloading.IsSupported ? 50 : 5;
+        for (int n = 0; n < rounds; n++)
+        {
+            var loader = new CompiledClassLoader(java.lang.ClassLoader.getSystemClassLoader(), compiler);
+            var types = Enumerable.Range(0, count).Select(number => global::ikvm.runtime.Util.getRuntimeTypeFromClass(loader.loadClass(ClassName + number))).ToArray();
+            var found = new RuntimeJavaType[count];
+
+            // each of the first four threads looks for some of the types, the others make array types of all
+            using var start = new Barrier(8);
+            var threads = Enumerable.Range(0, 8).Select(number => new Thread(() =>
+            {
+                start.SignalAndWait();
+                for (int i = 0; i < count; i++)
+                {
+                    if (number >= 4)
+                        types[i].MakeArrayType();
+                    else if (i % 4 == number)
+                        found[i] = JVM.Context.DynamicClassLoaderFactory.FindJavaType(types[i]);
+                }
+            })).ToArray();
+
+            foreach (var thread in threads)
+                thread.Start();
+            foreach (var thread in threads)
+                thread.Join();
+
+            found.Should().NotContainNulls();
+        }
     }
 
 }
