@@ -72,10 +72,30 @@ public class AnnotationAttributeTestClasses {
 
     }
 
+    // annotation types with more than one member, also within an annotation
+
+    @Retention(RetentionPolicy.RUNTIME)
+    public @interface Pair {
+
+        String first() default "default";
+
+        String second() default "default";
+
+    }
+
+    @Retention(RetentionPolicy.RUNTIME)
+    public @interface WithPair {
+
+        Pair value() default @Pair;
+
+    }
+
     @Plain
     @WithLambda
     @NotPublic
     @WithHiddenType
+    @Pair
+    @WithPair
     @Entry("1")
     @Entry("2")
     public static class First {
@@ -86,6 +106,8 @@ public class AnnotationAttributeTestClasses {
     @WithLambda("default")
     @NotPublic("default")
     @WithHiddenType(Color.RED)
+    @Pair(first = "default", second = "default")
+    @WithPair(@Pair(first = "default", second = "default"))
     @Entry("1")
     @Entry("2")
     public static class Same {
@@ -106,6 +128,18 @@ public class AnnotationAttributeTestClasses {
     @Entry("2")
     @Entry("3")
     public static class MoreEntries {
+
+    }
+
+    @Pair(first = "other")
+    @WithPair(@Pair(first = "other"))
+    public static class OtherFirst {
+
+    }
+
+    @Pair(second = "other")
+    @WithPair(@Pair(second = "other"))
+    public static class OtherSecond {
 
     }
 

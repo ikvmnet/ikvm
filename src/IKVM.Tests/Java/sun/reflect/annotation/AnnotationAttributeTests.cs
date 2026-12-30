@@ -143,6 +143,22 @@ public class AnnotationAttributeTests
     }
 
     /// <summary>
+    /// One member with another value makes a difference, no matter which, and also if it is one of an annotation within the
+    /// annotation.
+    /// </summary>
+    /// <param name="annotationType"></param>
+    [TestMethod]
+    [DataRow("Pair")]
+    [DataRow("WithPair")]
+    public void ComparesEveryMember(string annotationType)
+    {
+        var attribute = GetAttribute(annotationType, "First");
+        attribute.Equals(GetAttribute(annotationType, "Same")).Should().BeTrue();
+        attribute.Equals(GetAttribute(annotationType, "OtherFirst")).Should().BeFalse();
+        attribute.Equals(GetAttribute(annotationType, "OtherSecond")).Should().BeFalse();
+    }
+
+    /// <summary>
     /// Attributes with arrays of a different length aren't equal, even if one starts with the values of the other.
     /// </summary>
     [TestMethod]
