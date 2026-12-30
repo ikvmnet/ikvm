@@ -5,3 +5,6 @@ java/rmi/server/RMISocketFactory/useSocketFactory/unicast/TCPEndpointReadBug.jav
 # The test keeps its stub only in a local that is dead once it is assigned. A GC in the 20 seconds that the test waits
 # then collects the stub, which ends the lease, and the test fails with "remote object unreferenced".
 java/rmi/dgc/retryDirtyCalls/RetryDirtyCalls.java                                                                       windows-all
+# Reading the stack of another thread suspends it on .NET Framework, which can hang the process when that thread is just
+# starting or ending.
+java/lang/Thread/NullStackTrace.java                                                                                    windows-all
