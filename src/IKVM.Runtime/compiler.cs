@@ -531,14 +531,14 @@ namespace IKVM.Runtime
                 clazz.SetHasVerifyError();
                 // because in Java the method is only verified if it is actually called,
                 // we generate code here to throw the VerificationError
-                ilGenerator.EmitThrow("java.lang.VerifyError", x.Message);
+                finish.Context.ClassLoaderFactory.LoadClassCritical("java.lang.VerifyError").EmitThrow(ilGenerator, x.Message);
                 return;
             }
             catch (ClassFormatException x)
             {
                 classLoader.Diagnostics.EmittedClassFormatError(classFile.Name + "." + m.Name + m.Signature, x.Message);
                 clazz.SetHasClassFormatError();
-                ilGenerator.EmitThrow("java.lang.ClassFormatError", x.Message);
+                finish.Context.ClassLoaderFactory.LoadClassCritical("java.lang.ClassFormatError").EmitThrow(ilGenerator, x.Message);
                 return;
             }
 
@@ -1920,16 +1920,16 @@ namespace IKVM.Runtime
                         ilGenerator.EmitBgt(block.GetLabel(instr.TargetIndex));
                         break;
                     case NormalizedOpCode.Ifle:
-                        ilGenerator.Emit_if_le_lt_ge_gt(CodeEmitter.Comparison.LessOrEqual, block.GetLabel(instr.TargetIndex));
+                        ilGenerator.Emit_if_le_lt_ge_gt(CodeEmitterComparison.LessOrEqual, block.GetLabel(instr.TargetIndex));
                         break;
                     case NormalizedOpCode.Iflt:
-                        ilGenerator.Emit_if_le_lt_ge_gt(CodeEmitter.Comparison.LessThan, block.GetLabel(instr.TargetIndex));
+                        ilGenerator.Emit_if_le_lt_ge_gt(CodeEmitterComparison.LessThan, block.GetLabel(instr.TargetIndex));
                         break;
                     case NormalizedOpCode.Ifge:
-                        ilGenerator.Emit_if_le_lt_ge_gt(CodeEmitter.Comparison.GreaterOrEqual, block.GetLabel(instr.TargetIndex));
+                        ilGenerator.Emit_if_le_lt_ge_gt(CodeEmitterComparison.GreaterOrEqual, block.GetLabel(instr.TargetIndex));
                         break;
                     case NormalizedOpCode.Ifgt:
-                        ilGenerator.Emit_if_le_lt_ge_gt(CodeEmitter.Comparison.GreaterThan, block.GetLabel(instr.TargetIndex));
+                        ilGenerator.Emit_if_le_lt_ge_gt(CodeEmitterComparison.GreaterThan, block.GetLabel(instr.TargetIndex));
                         break;
                     case NormalizedOpCode.Ifne:
                     case NormalizedOpCode.IfNonNull:
@@ -2422,56 +2422,23 @@ namespace IKVM.Runtime
                         break;
                     case NormalizedOpCode.StaticError:
                         {
-                            bool wrapIncompatibleClassChangeError = false;
-                            RuntimeJavaType exceptionType;
-                            switch (instr.HardError)
+                            var message = harderrors[instr.HardErrorMessageId];
+                            if (instr.HardError == HardError.IllegalAccessException)
                             {
-                                case HardError.AbstractMethodError:
-                                    exceptionType = finish.Context.ClassLoaderFactory.LoadClassCritical("java.lang.AbstractMethodError");
-                                    break;
-                                case HardError.IllegalAccessError:
-                                    exceptionType = finish.Context.ClassLoaderFactory.LoadClassCritical("java.lang.IllegalAccessError");
-                                    break;
-                                case HardError.IncompatibleClassChangeError:
-                                    exceptionType = finish.Context.ClassLoaderFactory.LoadClassCritical("java.lang.IncompatibleClassChangeError");
-                                    break;
-                                case HardError.InstantiationError:
-                                    exceptionType = finish.Context.ClassLoaderFactory.LoadClassCritical("java.lang.InstantiationError");
-                                    break;
-                                case HardError.LinkageError:
-                                    exceptionType = finish.Context.ClassLoaderFactory.LoadClassCritical("java.lang.LinkageError");
-                                    break;
-                                case HardError.NoClassDefFoundError:
-                                    exceptionType = finish.Context.ClassLoaderFactory.LoadClassCritical("java.lang.NoClassDefFoundError");
-                                    break;
-                                case HardError.NoSuchFieldError:
-                                    exceptionType = finish.Context.ClassLoaderFactory.LoadClassCritical("java.lang.NoSuchFieldError");
-                                    break;
-                                case HardError.NoSuchMethodError:
-                                    exceptionType = finish.Context.ClassLoaderFactory.LoadClassCritical("java.lang.NoSuchMethodError");
-                                    break;
-                                case HardError.IllegalAccessException:
-                                    exceptionType = finish.Context.ClassLoaderFactory.LoadClassCritical("java.lang.IllegalAccessException");
-                                    wrapIncompatibleClassChangeError = true;
-                                    break;
-                                default:
-                                    throw new InvalidOperationException();
-                            }
-                            if (wrapIncompatibleClassChangeError)
-                            {
+                                // thrown as the cause of an IncompatibleClassChangeError
                                 finish.Context.ClassLoaderFactory.LoadClassCritical("java.lang.IncompatibleClassChangeError").GetMethod("<init>", "()V", false).EmitNewobj(ilGenerator);
+                                ilGenerator.Emit(OpCodes.Ldstr, message);
+                                var method = finish.Context.ClassLoaderFactory.LoadClassCritical("java.lang.IllegalAccessException").GetMethod("<init>", "(Ljava.lang.String;)V", false);
+                                method.Link();
+                                method.EmitNewobj(ilGenerator);
+                                finish.Context.JavaBase.TypeOfjavaLangThrowable.GetMethod("initCause", "(Ljava.lang.Throwable;)Ljava.lang.Throwable;", false).EmitCallvirt(ilGenerator);
+                                ilGenerator.Emit(OpCodes.Throw);
+                            }
+                            else
+                            {
+                                finish.Context.ClassLoaderFactory.LoadClassCritical("java.lang." + instr.HardError).EmitThrow(ilGenerator, message);
                             }
 
-                            var message = harderrors[instr.HardErrorMessageId];
-                            ilGenerator.Emit(OpCodes.Ldstr, message);
-                            RuntimeJavaMethod method = exceptionType.GetMethod("<init>", "(Ljava.lang.String;)V", false);
-                            method.Link();
-                            method.EmitNewobj(ilGenerator);
-                            if (wrapIncompatibleClassChangeError)
-                            {
-                                finish.Context.JavaBase.TypeOfjavaLangThrowable.GetMethod("initCause", "(Ljava.lang.Throwable;)Ljava.lang.Throwable;", false).EmitCallvirt(ilGenerator);
-                            }
-                            ilGenerator.Emit(OpCodes.Throw);
                             break;
                         }
                     default:
@@ -2727,7 +2694,7 @@ namespace IKVM.Runtime
                 var bsm = compiler.classFile.GetBootstrapMethod(cpi.BootstrapMethod);
                 if (3 + bsm.Arguments.Count > 255)
                 {
-                    ilgen.EmitThrow("java.lang.BootstrapMethodError", "too many bootstrap method arguments");
+                    compiler.finish.Context.ClassLoaderFactory.LoadClassCritical("java.lang.BootstrapMethodError").EmitThrow(ilgen, "too many bootstrap method arguments");
                     return false;
                 }
 
@@ -2749,7 +2716,7 @@ namespace IKVM.Runtime
                         ilgen.Emit(OpCodes.Pop);
                         ilgen.EmitLdc_I4(1);
                         ilgen.Emit(OpCodes.Stloc, ok);
-                        ilgen.EmitThrow("java.lang.invoke.WrongMethodTypeException");
+                        compiler.finish.Context.ClassLoaderFactory.LoadClassCritical("java.lang.invoke.WrongMethodTypeException").EmitThrow(ilgen);
                         return false;
                 }
 
@@ -2766,7 +2733,7 @@ namespace IKVM.Runtime
                     {
                         ilgen.EmitLdc_I4(1);
                         ilgen.Emit(OpCodes.Stloc, ok);
-                        ilgen.EmitThrow("java.lang.invoke.WrongMethodTypeException");
+                        compiler.finish.Context.ClassLoaderFactory.LoadClassCritical("java.lang.invoke.WrongMethodTypeException").EmitThrow(ilgen);
                         return false;
                     }
                 }
@@ -2784,7 +2751,7 @@ namespace IKVM.Runtime
                 {
                     ilgen.EmitLdc_I4(1);
                     ilgen.Emit(OpCodes.Stloc, ok);
-                    ilgen.EmitThrow("java.lang.invoke.WrongMethodTypeException");
+                    compiler.finish.Context.ClassLoaderFactory.LoadClassCritical("java.lang.invoke.WrongMethodTypeException").EmitThrow(ilgen);
                     return false;
                 }
                 else
@@ -3107,7 +3074,7 @@ namespace IKVM.Runtime
                         var tw = GetStackTypeWrapper(instructionIndex, args.Length - 1 - i);
                         if (tw.IsUnloadable || (args[i].IsInterfaceOrInterfaceArray && NeedsInterfaceDownCast(tw, args[i])))
                         {
-                            ilGenerator.EmitAssertType(args[i].TypeAsTBD);
+                            args[i].EmitAssertType(ilGenerator);
                             Profiler.Count("InterfaceDownCast");
                         }
                     }
@@ -3121,7 +3088,7 @@ namespace IKVM.Runtime
                 if (instanceMethod && args[0].IsUnloadable && !declaringType.IsUnloadable)
                 {
                     if (declaringType.IsInterface)
-                        ilGenerator.EmitAssertType(declaringType.TypeAsTBD);
+                        declaringType.EmitAssertType(ilGenerator);
                     else if (declaringType.IsNonPrimitiveValueType)
                         ilGenerator.Emit(OpCodes.Unbox, declaringType.TypeAsTBD);
                     else

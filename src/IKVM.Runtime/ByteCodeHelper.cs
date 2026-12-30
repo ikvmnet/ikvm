@@ -443,7 +443,7 @@ namespace IKVM.Runtime
 
                 var dm = new System.Reflection.Emit.DynamicMethod("Invoke", invoke.ReturnType, parameterTypes);
                 var ilgen = JVM.Context.CodeEmitterFactory.Create(dm);
-                ilgen.EmitThrow(mw == null || mw.IsStatic ? "java.lang.AbstractMethodError" : "java.lang.IllegalAccessError", tw.Name + ".Invoke" + sig);
+                JVM.Context.ClassLoaderFactory.LoadClassCritical(mw == null || mw.IsStatic ? "java.lang.AbstractMethodError" : "java.lang.IllegalAccessError").EmitThrow(ilgen, tw.Name + ".Invoke" + sig);
                 ilgen.DoEmit();
                 return dm.CreateDelegate(delegateType, obj);
 #endif

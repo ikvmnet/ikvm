@@ -2425,7 +2425,7 @@ namespace IKVM.Runtime
                             {
                                 var message = mmw.Error ?? (wrapper.Name + "." + methods[index].Name + methods[index].Signature);
                                 var ilgen = wrapper.Context.CodeEmitterFactory.Create(mb);
-                                ilgen.EmitThrow(mmw.IsConflictError ? "java.lang.IncompatibleClassChangeError" : "java.lang.AbstractMethodError", message);
+                                wrapper.Context.ClassLoaderFactory.LoadClassCritical(mmw.IsConflictError ? "java.lang.IncompatibleClassChangeError" : "java.lang.AbstractMethodError").EmitThrow(ilgen, message);
                                 ilgen.DoEmit();
                                 wrapper.EmitLevel4Warning(mmw.IsConflictError ? HardError.IncompatibleClassChangeError : HardError.AbstractMethodError, message);
                             }
