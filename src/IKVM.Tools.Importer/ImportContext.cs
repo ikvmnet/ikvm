@@ -56,17 +56,21 @@ namespace IKVM.Tools.Importer
         class CompilerOptionsDiagnosticHandler : FormattedDiagnosticHandler
         {
 
+            readonly IServiceProvider _services;
             readonly ImportState _options;
+            StaticCompiler _compiler;
 
             /// <summary>
             /// Initializes a new instance.
             /// </summary>
+            /// <param name="services"></param>
             /// <param name="options"></param>
             /// <param name="spec"></param>
             /// <param name="formatters"></param>
-            public CompilerOptionsDiagnosticHandler(ImportState options, string spec, DiagnosticFormatterProvider formatters) :
+            public CompilerOptionsDiagnosticHandler(IServiceProvider services, ImportState options, string spec, DiagnosticFormatterProvider formatters) :
                 base(spec, formatters)
             {
+                _services = services ?? throw new ArgumentNullException(nameof(services));
                 _options = options ?? throw new ArgumentNullException(nameof(options));
             }
 
@@ -96,7 +100,19 @@ namespace IKVM.Tools.Importer
 
                 _options.suppressWarnings.Add(key);
 
-                base.Report(@event);
+                // -warnaserror, alone or with a list of warnings, reports those warnings as errors
+                var diagnostic = @event.Diagnostic;
+                if (diagnostic.Level == DiagnosticLevel.Warning && (_options.warnaserror || _options.errorWarnings.Contains(diagnostic.Id.ToString())))
+                    diagnostic = diagnostic with { Level = DiagnosticLevel.Error };
+
+                // any error that is reported fails the compilation, whether or not the code that reported it goes on
+                if (diagnostic.Level is DiagnosticLevel.Error or DiagnosticLevel.Fatal)
+                {
+                    _compiler ??= _services.GetRequiredService<StaticCompiler>();
+                    Interlocked.Increment(ref _compiler.errorCount);
+                }
+
+                base.Report(ReferenceEquals(diagnostic, @event.Diagnostic) ? @event : diagnostic.Event(@event.Args, @event.Exception, @event.Location));
             }
 
         }
@@ -575,7 +591,6 @@ namespace IKVM.Tools.Importer
                 foreach (var diagnostic in options.NoWarn)
                     compilerOptions.suppressWarnings.Add(diagnostic.Id.ToString());
 
-            // TODO handle specific diagnostic IDs
             if (options.WarnAsError != null)
             {
                 if (options.WarnAsError.Length == 0)

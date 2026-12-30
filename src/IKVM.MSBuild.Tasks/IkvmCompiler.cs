@@ -315,26 +315,10 @@ namespace IKVM.MSBuild.Tasks
             options.RemoveAssertions = RemoveAssertions;
             options.StrictFinalFieldSemantics = StrictFinalFieldSemantics;
 
-            if (NoWarn != null)
-            {
-                foreach (var i in NoWarn.Split([';', ',']))
-                {
-                    options.NoWarn ??= [];
-                    options.NoWarn.Add(i);
-                }
-            }
+            options.NoWarn = SplitWarnings(NoWarn);
 
-            if (TreatWarningsAsErrors)
-                options.WarningsAsErrors = [];
-
-            if (WarningsAsErrors != null)
-            {
-                foreach (var i in WarningsAsErrors.Split([';', ',']))
-                {
-                    options.WarningsAsErrors ??= [];
-                    options.WarningsAsErrors.Add(i);
-                }
-            }
+            // an empty list stands for all warnings, so the ones that the project lists don't matter then
+            options.WarningsAsErrors = TreatWarningsAsErrors ? [] : SplitWarnings(WarningsAsErrors);
 
             options.Main = Main;
             options.SrcPath = SrcPath;
@@ -386,6 +370,17 @@ namespace IKVM.MSBuild.Tasks
 
             // kick off the launcher with the configured options
             return await new IkvmImporterLauncher(ToolPath, writer).ExecuteAsync(options, cancellationToken) == 0;
+        }
+
+        /// <summary>
+        /// Splits a list of warnings, which can have spaces and line breaks between its entries.
+        /// </summary>
+        /// <param name="value"></param>
+        /// <returns>The entries, or <c>null</c> if there are none.</returns>
+        static string[] SplitWarnings(string value)
+        {
+            var warnings = value?.Split([';', ',', ' ', '\t', '\r', '\n'], StringSplitOptions.RemoveEmptyEntries);
+            return warnings?.Length > 0 ? warnings : null;
         }
 
         /// <summary>

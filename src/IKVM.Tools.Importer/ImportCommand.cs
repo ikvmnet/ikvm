@@ -5,6 +5,7 @@ using System.Collections.Generic;
 using System.CommandLine;
 using System.CommandLine.Parsing;
 using System.IO;
+using System.Linq;
 
 using IKVM.CoreLib.Diagnostics;
 
@@ -14,7 +15,7 @@ namespace IKVM.Tools.Importer
     class ImportCommand : RootCommand
     {
 
-        readonly static char[] LIST_SEPARATOR = [';', ','];
+        readonly static char[] LIST_SEPARATOR = [';', ',', ' ', '\t', '\r', '\n'];
 
         /// <summary>
         /// Initializes a new instance.
@@ -207,8 +208,11 @@ namespace IKVM.Tools.Importer
 
             Add(WarnAsErrorOption = new Option<Diagnostic[]>(
                 aliases: ["-warnaserror"],
-                description: "Report all warnings as errors.",
-                parseArgument: ParseDiagnosticArray));
+                description: "Report all warnings as errors, or only the specified warnings.",
+                parseArgument: ParseOptionalDiagnosticArray)
+            {
+                Arity = ArgumentArity.ZeroOrMore
+            });
 
             if (root)
                 Add(RuntimeOption = new Option<FileInfo?>(
@@ -318,6 +322,41 @@ namespace IKVM.Tools.Importer
             }
 
             return l.ToArray();
+        }
+
+        /// <summary>
+        /// Parses an option that can be given alone or with a list of diagnostics.
+        /// </summary>
+        /// <param name="result"></param>
+        /// <returns></returns>
+        Diagnostic[] ParseOptionalDiagnosticArray(ArgumentResult result)
+        {
+            // the parser makes the token after the option its value, even if it is meant as an input file
+            if (result.Tokens.FirstOrDefault(i => IsInputFile(i.Value)) is { } file)
+            {
+                result.ErrorMessage = $"Option '-warnaserror' expects a list of diagnostic IDs, not '{file.Value}'. To report all warnings as errors, don't put the option right before an input file.";
+                return [];
+            }
+
+            return ParseDiagnosticArray(result);
+        }
+
+        /// <summary>
+        /// Returns whether the value names an input file, and so can't be a list of diagnostic IDs.
+        /// </summary>
+        /// <remarks>
+        /// Only '.class', '.jar' and '.zip' files can be compiled. Anything else counts as a list, because MSBuild also passes
+        /// what a project lists for other tools, such as "NU1605", or "nullable" for the C# compiler. Entries that aren't IDs
+        /// of IKVM are ignored.
+        /// </remarks>
+        /// <param name="value"></param>
+        /// <returns></returns>
+        static bool IsInputFile(string value)
+        {
+            return value.EndsWith(".class", StringComparison.OrdinalIgnoreCase)
+                || value.EndsWith(".jar", StringComparison.OrdinalIgnoreCase)
+                || value.EndsWith(".zip", StringComparison.OrdinalIgnoreCase)
+                || value.IndexOfAny(['*', '?']) >= 0;
         }
 
         /// <summary>
