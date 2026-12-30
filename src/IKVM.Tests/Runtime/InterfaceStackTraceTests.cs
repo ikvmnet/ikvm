@@ -38,6 +38,14 @@ public class InterfaceStackTraceTests
                 static void inStatic() {
                     throw new IllegalStateException();
                 }
+
+                default void inLambda() {
+                    Runnable r = () -> {
+                        this.hashCode();
+                        throw new IllegalStateException();
+                    };
+                    r.run();
+                }
             }
 
             public static class Implementation implements Visible {
@@ -47,7 +55,8 @@ public class InterfaceStackTraceTests
         """;
 
     /// <summary>
-    /// The method that throws is the first element of the stack trace, with the line that throws.
+    /// The method that throws is the first element of the stack trace, with its Java name and the line that throws. A
+    /// lambda that uses <c>this</c> is a private instance method of the interface.
     /// </summary>
     /// <param name="name"></param>
     /// <param name="expected">What HotSpot 8 shows for the same source.</param>
@@ -56,6 +65,7 @@ public class InterfaceStackTraceTests
     [DataRow("afterAnotherLine", "Lines$Visible.afterAnotherLine(Lines.java:16)")]
     [DataRow("inHidden", "Lines$Hidden.inHidden(Lines.java:5)")]
     [DataRow("inStatic", "Lines$Visible.inStatic(Lines.java:20)")]
+    [DataRow("inLambda", "Lines$Visible.lambda$inLambda$0(Lines.java:26)")]
     public void ShowsLineNumber(string name, string expected)
     {
         var compiler = new InMemoryCompiler([new InMemoryCodeUnit("Lines", Source)]);

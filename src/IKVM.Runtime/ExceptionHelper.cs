@@ -349,6 +349,10 @@ namespace IKVM.Runtime
             {
                 return mb.Name.Substring(NamePrefix.Bridge.Length);
             }
+            else if (mb.Name.StartsWith(NamePrefix.PrivateInterfaceInstanceMethod, StringComparison.Ordinal))
+            {
+                return mb.Name.Substring(NamePrefix.PrivateInterfaceInstanceMethod.Length);
+            }
             else if (mb.IsSpecialName)
             {
                 return UnicodeUtil.UnescapeInvalidSurrogates(mb.Name);
