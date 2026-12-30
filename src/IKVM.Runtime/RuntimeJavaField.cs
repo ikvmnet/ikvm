@@ -276,10 +276,13 @@ namespace IKVM.Runtime
         /// <summary>
         /// Emits the IL code to implement the unsafe volatile get operation.
         /// </summary>
+        /// <remarks>
+        /// A constant never changes. If a method loads the field, it does so in the way the field was declared.
+        /// </remarks>
         /// <param name="il"></param>
         protected virtual void EmitUnsafeVolatileGetImpl(CodeEmitter il)
         {
-            throw new NotSupportedException();
+            EmitGetImpl(il);
         }
 
         /// <summary>
@@ -351,10 +354,13 @@ namespace IKVM.Runtime
         /// <summary>
         /// Emits the IL code to implement the unsafe volatile set operation. The caller adds the memory barrier after it, if there has to be one.
         /// </summary>
+        /// <remarks>
+        /// If a method stores in the field, it does so in the way the field was declared.
+        /// </remarks>
         /// <param name="il"></param>
         protected virtual void EmitUnsafeVolatileSetImpl(CodeEmitter il)
         {
-            throw new NotSupportedException();
+            EmitSetImpl(il);
         }
 
         /// <summary>

@@ -28,6 +28,29 @@ namespace IKVM.Tests.Java.sun.misc
             u = (Unsafe)f.get(null);
         }
 
+        /// <summary>
+        /// Two constants, which have no address.
+        /// </summary>
+        class ConstantTestObject
+        {
+
+            public const string stringField = "TEST";
+            public const int intField = 5;
+
+        }
+
+        /// <summary>
+        /// A constant can be loaded like every other static field.
+        /// </summary>
+        [TestMethod]
+        public void CanGetConstantVolatile()
+        {
+            var s = ((Class)typeof(ConstantTestObject)).getField("stringField");
+            u.getObjectVolatile(u.staticFieldBase(s), u.staticFieldOffset(s)).Should().Be("TEST");
+            var i = ((Class)typeof(ConstantTestObject)).getField("intField");
+            u.getIntVolatile(u.staticFieldBase(i), u.staticFieldOffset(i)).Should().Be(5);
+        }
+
         class TestObject
         {
 
