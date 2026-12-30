@@ -1825,6 +1825,40 @@ namespace IKVM.Runtime
             }
         }
 
+        /// <summary>
+        /// Puts a nop after every conditional branch that leads to the next instruction, if two or more exception blocks begin there.
+        /// </summary>
+        /// <remarks>
+        /// The JIT of .NET 9 to 11 can't compile such a branch and ends the process. The nop stands in front of the label, so nothing changes for other branches
+        /// that lead there.
+        /// </remarks>
+        void SeparateBranchesFromExceptionBlocks()
+        {
+            // most methods have no exception blocks
+            if (exceptionStack == null)
+                return;
+
+            for (int i = 0; i < code.Count; i++)
+            {
+                if (code[i].opcode.FlowControl != FlowControl.Cond_Branch)
+                    continue;
+
+                // look at everything up to the next instruction
+                bool leadsToNext = false;
+                int blocks = 0;
+                for (int j = i + 1; j < code.Count && code[j].pseudo != CodeType.OpCode; j++)
+                {
+                    if (code[j].pseudo == CodeType.Label && code[j].MatchLabel(code[i]))
+                        leadsToNext = true;
+                    else if (code[j].pseudo == CodeType.BeginExceptionBlock)
+                        blocks++;
+                }
+
+                if (leadsToNext && blocks > 1)
+                    code.Insert(++i, new OpCodeWrapper(OpCodes.Nop, null));
+            }
+        }
+
         private static bool MatchLdarg(OpCodeWrapper opc, out short arg)
         {
             if (opc.opcode == OpCodes.Ldarg)
@@ -2059,6 +2093,7 @@ namespace IKVM.Runtime
             OptimizePatterns();
             CLRv4_x64_JIT_Workaround();
             RemoveRedundantMemoryBarriers();
+            SeparateBranchesFromExceptionBlocks();
 
             if (false)
             {

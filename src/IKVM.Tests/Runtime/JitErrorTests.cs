@@ -73,6 +73,46 @@ public class JitErrorTests
 
             static boolean areEqualLongs(long a, long b) { return a == b; }
 
+            static void fail(int x) {
+                if (x == 1) throw new IllegalStateException();
+                if (x == 2) throw new IllegalArgumentException();
+            }
+
+            static int emptyIf(int x) {
+                if (x > 0) ;
+                try { fail(x); } catch (IllegalStateException e) { return 1; } catch (IllegalArgumentException e) { return 2; }
+                return 3;
+            }
+
+            static int whileWithBreak(int x) {
+                while (x > 0) break;
+                try { fail(x); } catch (IllegalStateException e) { return 1; } catch (IllegalArgumentException e) { return 2; }
+                return 3;
+            }
+
+            static int emptyIfBeforeFinally(int x) {
+                int result = 3;
+                if (x > 0) { } else { }
+                try { fail(x); } catch (IllegalStateException e) { result = 1; } catch (IllegalArgumentException e) { result = 2; } finally { result += 10; }
+                return result;
+            }
+
+            // the loop begins at the try blocks
+            static int emptyIfBeforeLoop(int x) {
+                int result = 0;
+                if (x > 0) ;
+                do {
+                    try { fail(x); result++; } catch (IllegalStateException e) { result += 10; } catch (IllegalArgumentException e) { result += 100; }
+                } while (--x >= 0);
+                return result;
+            }
+
+            static int emptyIfBeforeOneTry(int x) {
+                if (x > 0) ;
+                try { fail(x); } catch (IllegalStateException e) { return 1; }
+                return 3;
+            }
+
         }
         """;
 
@@ -143,6 +183,38 @@ public class JitErrorTests
     public void ComparisonIsReturnedWithoutBranch(string name)
     {
         GetInstructions(name).Should().Be("ldarg.0 ldarg.1 ceq ret");
+    }
+
+    /// <summary>
+    /// Nothing depends on a condition, so its branch leads to the next instruction, and two try blocks begin there. The JIT of .NET 9 to 11 ends the process then,
+    /// unless a <c>nop</c> stands between the branch and its target. The JIT of the other versions compiles both, so this looks at the instructions, too.
+    /// </summary>
+    /// <param name="name"></param>
+    /// <param name="argument"></param>
+    /// <param name="expected"></param>
+    [TestMethod]
+    [DataRow("emptyIf", 0, 3)]
+    [DataRow("emptyIf", 1, 1)]
+    [DataRow("emptyIf", 2, 2)]
+    [DataRow("whileWithBreak", 0, 3)]
+    [DataRow("whileWithBreak", 2, 2)]
+    [DataRow("emptyIfBeforeFinally", 0, 13)]
+    [DataRow("emptyIfBeforeFinally", 1, 11)]
+    [DataRow("emptyIfBeforeLoop", 0, 1)]
+    [DataRow("emptyIfBeforeLoop", 2, 111)]
+    public void NopStandsBetweenConditionAndTryBlocks(string name, int argument, int expected)
+    {
+        GetMethod(name).Invoke(null, [argument]).Should().Be(expected);
+        GetInstructions(name).Should().Contain(" ble nop ");
+    }
+
+    /// <summary>
+    /// The <c>nop</c> isn't needed if only one try block begins there.
+    /// </summary>
+    [TestMethod]
+    public void NoNopStandsBeforeOneTryBlock()
+    {
+        GetInstructions("emptyIfBeforeOneTry").Should().StartWith("ldarg.0 ldc.i4.0 ble ").And.NotContain("nop");
     }
 
 }
