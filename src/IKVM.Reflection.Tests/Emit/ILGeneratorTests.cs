@@ -244,6 +244,38 @@ namespace IKVM.Reflection.Tests.Emit
         }
 
         /// <summary>
+        /// Checks that every branch instruction gets its own short form.
+        /// </summary>
+        [Fact]
+        public void ShortensEveryBranchInstruction()
+        {
+            // IKVM.Reflection only has the long forms of most of them
+            (OpCode Long, System.Reflection.Emit.OpCode Short)[] branches =
+            [
+                (OpCodes.Br, System.Reflection.Emit.OpCodes.Br_S), (OpCodes.Leave, System.Reflection.Emit.OpCodes.Leave_S),
+                (OpCodes.Brfalse, System.Reflection.Emit.OpCodes.Brfalse_S), (OpCodes.Brtrue, System.Reflection.Emit.OpCodes.Brtrue_S),
+                (OpCodes.Beq, System.Reflection.Emit.OpCodes.Beq_S), (OpCodes.Bne_Un, System.Reflection.Emit.OpCodes.Bne_Un_S),
+                (OpCodes.Bge, System.Reflection.Emit.OpCodes.Bge_S), (OpCodes.Bge_Un, System.Reflection.Emit.OpCodes.Bge_Un_S),
+                (OpCodes.Bgt, System.Reflection.Emit.OpCodes.Bgt_S), (OpCodes.Bgt_Un, System.Reflection.Emit.OpCodes.Bgt_Un_S),
+                (OpCodes.Ble, System.Reflection.Emit.OpCodes.Ble_S), (OpCodes.Ble_Un, System.Reflection.Emit.OpCodes.Ble_Un_S),
+                (OpCodes.Blt, System.Reflection.Emit.OpCodes.Blt_S), (OpCodes.Blt_Un, System.Reflection.Emit.OpCodes.Blt_Un_S),
+            ];
+
+            using var u = TestUniverse.Create(Fixture.HostTargetFramework);
+
+            var il = u.DefineAssembly().DefineDynamicModule("Test", "Test.dll", false).DefineType("Type").DefineMethod("Exec", MethodAttributes.Static, null, null).GetILGenerator();
+            foreach (var branch in branches)
+            {
+                var next = il.DefineLabel();
+                il.Emit(branch.Long, next);
+                il.MarkLabel(next);
+            }
+
+            il.ShortenBranches();
+            il.BakeByteArray().Should().Equal(branches.SelectMany(i => new byte[] { (byte)i.Short.Value, 0 }));
+        }
+
+        /// <summary>
         /// Checks that everything that has an offset moves when branches before it get the short form: the targets of
         /// branches and of a switch, exception blocks, tokens, sequence points and scopes.
         /// </summary>

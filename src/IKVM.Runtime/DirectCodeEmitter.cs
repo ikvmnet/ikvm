@@ -45,6 +45,11 @@ sealed class DirectCodeEmitter : CodeEmitter
     /// </summary>
     int _recordedLine = -1;
 
+    /// <summary>
+    /// The first line that has been set, or -1 if there was none. A debugger can only step into a method if its first instruction has a line.
+    /// </summary>
+    int _firstLine = -1;
+
 #if IMPORTER
 
     /// <summary>
@@ -156,6 +161,11 @@ sealed class DirectCodeEmitter : CodeEmitter
                 new ILGeneratorSink(_il, Symbols).MarkSequencePoint(_line);
 
             _recordedLine = _line;
+        }
+        else if (_firstLine > 0 && _line <= 0 && _il.ILOffset == 0)
+        {
+            // the class file has no line for the first instruction, so a debugger shows the next one
+            new ILGeneratorSink(_il, Symbols).MarkSequencePoint(_firstLine);
         }
     }
 
@@ -450,8 +460,15 @@ sealed class DirectCodeEmitter : CodeEmitter
     public override void SetLineNumber(int line)
     {
         _line = line;
+        if (_firstLine == -1)
+            _firstLine = line;
+
         if (line > 0 && Symbols != null && !_isOptimized)
+        {
+            // an entry that repeats the line before it gets a sequence point of its own, too, such as the body of a loop that is on one line
+            _recordedLine = -1;
             Emit(OpCodes.Nop);
+        }
     }
 
 #if NETFRAMEWORK || IMPORTER

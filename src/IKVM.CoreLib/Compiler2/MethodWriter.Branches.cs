@@ -105,8 +105,8 @@ partial class MethodWriter<TContext, TCilGenerator, TJvmClassMethod, TJvmType, T
         MarkInstruction(index);
         _markedInstruction = null;
 
-        // The line comes after the label. With symbols it is an instruction of its own, at which a debugger can stop, and a branch must not skip that. But
-        // it comes before the values, which would have the line of the handler before them otherwise.
+        // The line comes after the label. In code for debugging it is an instruction of its own, at which a debugger can stop, and a branch must not skip
+        // that. But it comes before the values, which would have the line of the handler before them otherwise.
         EmitSymbols(_code[index].Offset);
 
         if (_analysis[index].MergePointNumber != MergePoint.None)

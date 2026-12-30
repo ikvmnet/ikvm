@@ -620,6 +620,74 @@ namespace IKVM.Tools.Importer.Tests
         }
 
         /// <summary>
+        /// Java's stack traces and a debugger find the same line for an instruction. The branches before it have become shorter meanwhile.
+        /// </summary>
+        /// <param name="options"></param>
+        [TestMethod]
+        [DataRow(new string[0])]
+        [DataRow(new[] { "-optimize" })]
+        public async Task LineNumberTableHasTheLinesOfTheSymbols(string[] options)
+        {
+            var j = CompileInitializedClass("""
+                static int f(int x) {
+                    for (int i = 0; i < x; i++)
+                        if (i % 3 == 1)
+                            x -= y();
+                    return x;
+                }
+                static int y() { return 1; }
+                """);
+            var (ret, _) = await ImportWithDiagnosticsAsync(j, ["-compiler2", "-debug:portable", .. options]);
+            ret.Should().Be(0);
+
+            using var pe = new PEReader(File.OpenRead(Path.ChangeExtension(j, ".dll")));
+            var md = pe.GetMetadataReader();
+            var method = md.MethodDefinitions.Single(i => md.GetString(md.GetMethodDefinition(i).Name) == "f");
+
+            // the value of the only attribute with an array: two bytes, the length of the array, and the array
+            var value = md.GetMethodDefinition(method).GetCustomAttributes().Select(i => md.GetBlobReader(md.GetCustomAttribute(i).Value)).Single(i => i.Length > 8);
+            value.ReadUInt16();
+
+            // ikvmc has a copy of this class, too, so the C# compiler can't tell which one is meant
+            var type = Type.GetType("IKVM.Attributes.LineNumberTableAttribute, IKVM.Runtime", true);
+            var table = Activator.CreateInstance(type, [value.ReadBytes(value.ReadInt32())]);
+
+            using var provider = MetadataReaderProvider.FromPortablePdbStream(File.OpenRead(Path.ChangeExtension(j, ".pdb")));
+            var points = provider.GetMetadataReader().GetMethodDebugInformation(method).GetSequencePoints().ToList();
+            points.Select(i => i.StartLine).Should().Equal(2, 3, 4, 2, 5);
+            points.Select(i => (int)type.GetMethod("GetLineNumber").Invoke(table, [i.Offset])).Should().Equal(points.Select(i => i.StartLine));
+        }
+
+        /// <summary>
+        /// The class file has no line for the beginning of the method, as kotlinc writes it. Visual Studio can only step into a method if its first instruction
+        /// has one, in optimized code, too.
+        /// </summary>
+        /// <param name="options"></param>
+        [TestMethod]
+        [DataRow(new string[0])]
+        [DataRow(new[] { "-optimize" })]
+        public async Task FirstInstructionHasLine(string[] options)
+        {
+            var builder = new ClassFileBuilder(new ClassFormatVersion(49, 0), AccessFlag.Public | AccessFlag.Super, "test/FirstLine", "java/lang/Object");
+            var code = new IKVM.ByteCode.Buffers.BlobBuilder();
+            new CodeBuilder(code).Iload0().Istore0().Iload0().Ireturn();
+            builder.AddMethod(AccessFlag.Static, "f", "(I)I", new AttributeTableBuilder(builder.Constants).Code(1, 1, code, e => { }, new AttributeTableBuilder(builder.Constants).LineNumberTable(e => e.LineNumber(2, 10))));
+            builder.Attributes.SourceFile("FirstLine.kt");
+
+            var buffer = new IKVM.ByteCode.Buffers.BlobBuilder();
+            builder.Serialize(buffer);
+            var j = WriteJar(new() { ["test/FirstLine.class"] = buffer.ToArray() });
+            var (ret, _) = await ImportWithDiagnosticsAsync(j, ["-compiler2", "-debug:portable", .. options]);
+            ret.Should().Be(0);
+
+            using var provider = MetadataReaderProvider.FromPortablePdbStream(File.OpenRead(Path.ChangeExtension(j, ".pdb")));
+            var pdb = provider.GetMetadataReader();
+            var points = pdb.MethodDebugInformation.SelectMany(i => pdb.GetMethodDebugInformation(i).GetSequencePoints()).ToList();
+            points.Select(i => i.StartLine).Should().Equal(10, 10);
+            points[0].Offset.Should().Be(0);
+        }
+
+        /// <summary>
         /// Builds an empty public class with the given class file major version.
         /// </summary>
         /// <param name="major"></param>
