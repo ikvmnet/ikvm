@@ -100,22 +100,12 @@ static class Intrinsics
         if (arrayType.IsUnloadable || !arrayType.IsArray || arrayType != context.GetArgumentType(SourceArgument))
             return false;
 
-        // the second character of the name, after the bracket, says what the components are
+        // Every component fits if it is a number, or if its class is final. An array type is also final, but not its components.
+        // TODO once the analyzer tracks actual types (i.e. it knows that a particular reference is the result of a "new" opcode) we can use
+        // the fast version if the exact destination type is known
+        var componentType = arrayType.ElementTypeWrapper;
         var helpers = context.Context.Context.ByteCodeHelperMethods;
-        context.Emitter.Emit(OpCodes.Call, arrayType.Name[1] switch
-        {
-            'J' or 'D' => helpers.arraycopy_primitive_8,
-            'I' or 'F' => helpers.arraycopy_primitive_4,
-            'S' or 'C' => helpers.arraycopy_primitive_2,
-            'B' or 'Z' => helpers.arraycopy_primitive_1,
-
-            // If the class of the components is final, every component fits. An array type is also final, but not its components.
-            // TODO once the analyzer tracks actual types (i.e. it knows that a particular reference is the result of a "new" opcode) we can use
-            // the fast version if the exact destination type is known
-            _ when !arrayType.ElementTypeWrapper.IsArray && arrayType.ElementTypeWrapper.IsFinal => helpers.arraycopy_fast,
-            _ => helpers.arraycopy,
-        });
-
+        context.Emitter.Emit(OpCodes.Call, componentType.IsFinal && !componentType.IsArray ? helpers.arraycopy_fast : helpers.arraycopy);
         return true;
     }
 

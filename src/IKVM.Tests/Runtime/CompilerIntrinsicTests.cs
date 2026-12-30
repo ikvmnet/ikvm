@@ -1,4 +1,5 @@
 using System;
+using System.Linq;
 using System.Reflection;
 
 using FluentAssertions;
@@ -86,6 +87,18 @@ namespace IKVM.Tests.Runtime
                 }
 
                 static CompilerIntrinsicTest[] newArray() { return new CompilerIntrinsicTest[1]; }
+
+                static void copyInts(int[] a, int i, int[] b, int j, int n) { System.arraycopy(a, i, b, j, n); }
+                static void copyBytes(byte[] a, int i, byte[] b, int j, int n) { System.arraycopy(a, i, b, j, n); }
+                static void copyLongs(long[] a, int i, long[] b, int j, int n) { System.arraycopy(a, i, b, j, n); }
+                static void copyStrings(String[] a, int i, String[] b, int j, int n) { System.arraycopy(a, i, b, j, n); }
+                static void copyObjects(Object[] a, int i, Object[] b, int j, int n) { System.arraycopy(a, i, b, j, n); }
+                static void copyAnything(Object a, int i, Object b, int j, int n) { System.arraycopy(a, i, b, j, n); }
+
+                static String copyWhatFits(Object a, Object[] b) {
+                    try { System.arraycopy(a, 0, b, 0, 3); } catch (ArrayStoreException e) { return java.util.Arrays.toString(b); }
+                    return "everything";
+                }
 
                 @SuppressWarnings("finally")
                 static String throwNewInFinally(int mode) {
@@ -176,6 +189,82 @@ namespace IKVM.Tests.Runtime
         {
             var array = Invoke("newArray");
             global::ikvm.runtime.Util.getInstanceTypeFromClass(global::ikvm.runtime.Util.getClassFromObject(array)).Should().BeSameAs(array.GetType());
+        }
+
+        /// <summary>
+        /// Gets two arrays for each method that copies one: the first is filled, and the second has as many components.
+        /// </summary>
+        /// <param name="length"></param>
+        /// <returns></returns>
+        static (string Method, Array Source, Array Destination)[] GetArraysToCopy(int length)
+        {
+            var numbers = Enumerable.Range(1, length);
+            var strings = numbers.Select(i => i.ToString()).ToArray();
+            return
+            [
+                ("copyInts", numbers.ToArray(), new int[length]),
+                ("copyBytes", numbers.Select(i => (byte)i).ToArray(), new byte[length]),
+                ("copyLongs", numbers.Select(i => (long)i).ToArray(), new long[length]),
+                ("copyStrings", strings, new string[length]),
+                ("copyObjects", strings, new string[length]),
+                ("copyObjects", strings, new object[length]),
+                ("copyObjects", strings.ToArray<object>(), new string[length]),
+                ("copyAnything", numbers.ToArray(), new int[length]),
+                ("copyAnything", strings, new object[length]),
+            ];
+        }
+
+        /// <summary>
+        /// The arrays are long enough for each way to copy one.
+        /// </summary>
+        /// <param name="length"></param>
+        [TestMethod]
+        [DataRow(3)]
+        [DataRow(100)]
+        public void ArrayIsCopied(int length)
+        {
+            foreach (var (method, source, destination) in GetArraysToCopy(length))
+            {
+                Invoke(method, source, 1, destination, 0, length - 1);
+                destination.Cast<object>().Should().Equal(source.Cast<object>().Skip(1).Append(destination.GetValue(length - 1)), method);
+                destination.GetValue(length - 1).Should().Be(destination is int[] or byte[] or long[] ? 0 : null, method);
+            }
+        }
+
+        /// <summary>
+        /// The destination is not modified then, even if only a part of it is outside of one array.
+        /// </summary>
+        /// <param name="from"></param>
+        /// <param name="to"></param>
+        /// <param name="length"></param>
+        [TestMethod]
+        [DataRow(0, 0, 4)]
+        [DataRow(0, 0, 41)]
+        [DataRow(1, 0, 3)]
+        [DataRow(0, 1, 3)]
+        [DataRow(1, 0, int.MaxValue)]
+        [DataRow(-1, 0, 1)]
+        [DataRow(0, -1, 0)]
+        [DataRow(4, 0, 0)]
+        [DataRow(0, 0, -1)]
+        public void NothingIsCopiedIfPartIsOutsideOfArray(int from, int to, int length)
+        {
+            foreach (var (method, source, destination) in GetArraysToCopy(3))
+            {
+                FluentActions.Invoking(() => Invoke(method, source, from, destination, to, length)).Should().Throw<global::java.lang.ArrayIndexOutOfBoundsException>(method);
+                destination.Cast<object>().Should().OnlyContain(i => i == null || Convert.ToInt32(i) == 0, method);
+            }
+        }
+
+        /// <summary>
+        /// Java copies up to the first component that doesn't fit.
+        /// </summary>
+        [TestMethod]
+        public void ComponentThatDoesNotFit()
+        {
+            Invoke("copyWhatFits", new object[] { "a", new java.lang.Object(), "c" }, new string[3]).Should().Be("[a, null, null]");
+            Invoke("copyWhatFits", new[] { "a", "b", "c" }, new object[3]).Should().Be("everything");
+            Invoke("copyWhatFits", new int[3], new object[3]).Should().Be("[null, null, null]");
         }
 
         [DataTestMethod]

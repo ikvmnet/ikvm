@@ -562,74 +562,84 @@ namespace IKVM.Runtime
             return IKVM.Java.Externs.ikvm.runtime.Util.getClassFromTypeHandle(typeHandle);
         }
 
+        /// <summary>
+        /// The number of objects up to which <see cref="arraycopy"/> copies one after the other, because that is faster than to compare the types of the arrays.
+        /// </summary>
+#if NETFRAMEWORK
+        const int SmallCopyLength = 32;
+#else
+        const int SmallCopyLength = 4;
+#endif
+
+        /// <summary>
+        /// Implements System.arraycopy. If a part of it would be outside of an array, nothing is copied.
+        /// </summary>
+        /// <param name="src"></param>
+        /// <param name="srcStart"></param>
+        /// <param name="dest"></param>
+        /// <param name="destStart"></param>
+        /// <param name="len"></param>
         [DebuggerStepThrough]
         public static void arraycopy(object src, int srcStart, object dest, int destStart, int len)
         {
 #if FIRST_PASS
             throw new NotImplementedException();
 #else
-            // If the two arrays are the same, we can use the fast path, but we're also required to do so,
-            // to get the required memmove semantics.
-            if (src == dest)
+            if (src == dest && src is Array same)
+            {
+                // this is the only way that copies overlapping parts of an array correctly
+                arraycopy_fast(same, srcStart, same, destStart, len);
+            }
+            else if (src == null || dest == null)
+            {
+                throw new global::java.lang.NullPointerException();
+            }
+            else if (src is object[] src1 && dest is object[] dst1)
+            {
+                if (len > SmallCopyLength && src.GetType() == dest.GetType())
+                    arraycopy_fast(src1, srcStart, dst1, destStart, len);
+                else
+                    CopyOneByOne(src1, srcStart, dst1, destStart, len);
+            }
+            else if (src.GetType() != dest.GetType() && (IsPrimitiveArrayType(src.GetType()) || IsPrimitiveArrayType(dest.GetType())))
+            {
+                // we don't want to allow copying a primitive into an object array!
+                throw new global::java.lang.ArrayStoreException();
+            }
+            else
             {
                 try
                 {
                     arraycopy_fast((Array)src, srcStart, (Array)dest, destStart, len);
-                    return;
                 }
                 catch (InvalidCastException)
                 {
                     throw new global::java.lang.ArrayStoreException();
                 }
             }
-            else if (src == null || dest == null)
-            {
-                throw new global::java.lang.NullPointerException();
-            }
-            else if (len < 0)
-            {
-                throw new global::java.lang.ArrayIndexOutOfBoundsException();
-            }
-            else
-            {
-                if (src is object[] src1 && dest is object[] dst1)
-                {
-                    // for small copies, don't bother comparing the types as this is relatively expensive
-                    if (len > 100 && src.GetType() == dest.GetType())
-                    {
-                        arraycopy_fast(src1, srcStart, dst1, destStart, len);
-                        return;
-                    }
-                    else
-                    {
-                        for (; len > 0; len--)
-                        {
-                            // NOTE we don't need to catch ArrayTypeMismatchException & IndexOutOfRangeException, because
-                            // they automatically get converted to the Java equivalents anyway.
-                            dst1[destStart++] = src1[srcStart++];
-                        }
+#endif
+        }
 
-                        return;
-                    }
-                }
-                else if (src.GetType() != dest.GetType() && (IsPrimitiveArrayType(src.GetType()) || IsPrimitiveArrayType(dest.GetType())))
-                {
-                    // we don't want to allow copying a primitive into an object array!
-                    throw new global::java.lang.ArrayStoreException();
-                }
-                else
-                {
-                    try
-                    {
-                        arraycopy_fast((Array)src, srcStart, (Array)dest, destStart, len);
-                        return;
-                    }
-                    catch (InvalidCastException)
-                    {
-                        throw new global::java.lang.ArrayStoreException();
-                    }
-                }
-            }
+        /// <summary>
+        /// Copies objects one after the other, up to the first one that doesn't fit into the destination.
+        /// </summary>
+        /// <param name="src"></param>
+        /// <param name="srcStart"></param>
+        /// <param name="dest"></param>
+        /// <param name="destStart"></param>
+        /// <param name="len"></param>
+        static void CopyOneByOne(object[] src, int srcStart, object[] dest, int destStart, int len)
+        {
+#if FIRST_PASS
+            throw new NotImplementedException();
+#else
+            // the sums can't be greater than an uint
+            if ((srcStart | destStart | len) < 0 || (uint)srcStart + (uint)len > (uint)src.Length || (uint)destStart + (uint)len > (uint)dest.Length)
+                throw new global::java.lang.ArrayIndexOutOfBoundsException();
+
+            // NOTE we don't need to catch ArrayTypeMismatchException, because it automatically gets converted to the Java equivalent anyway.
+            for (; len > 0; len--)
+                dest[destStart++] = src[srcStart++];
 #endif
         }
 
@@ -642,6 +652,14 @@ namespace IKVM.Runtime
 #endif
         }
 
+        /// <summary>
+        /// Implements System.arraycopy for two arrays of the same type.
+        /// </summary>
+        /// <param name="src"></param>
+        /// <param name="srcStart"></param>
+        /// <param name="dest"></param>
+        /// <param name="destStart"></param>
+        /// <param name="len"></param>
         [DebuggerStepThrough]
         public static void arraycopy_fast(Array src, int srcStart, Array dest, int destStart, int len)
         {
@@ -663,118 +681,49 @@ namespace IKVM.Runtime
 #endif
         }
 
+        /// <summary>
+        /// Implements System.arraycopy for two arrays of long or double.
+        /// </summary>
+        /// <param name="src"></param>
+        /// <param name="srcStart"></param>
+        /// <param name="dest"></param>
+        /// <param name="destStart"></param>
+        /// <param name="len"></param>
         [DebuggerStepThrough]
-        public static void arraycopy_primitive_8(Array src, int srcStart, Array dest, int destStart, int len)
-        {
-#if FIRST_PASS
-            throw new NotImplementedException();
-#else
-            try
-            {
-                checked
-                {
-                    Buffer.BlockCopy(src, srcStart * 8, dest, destStart * 8, len * 8);
-                    return;
-                }
-            }
-            catch (ArgumentNullException)
-            {
-                throw new global::java.lang.NullPointerException();
-            }
-            catch (OverflowException)
-            {
-                throw new global::java.lang.ArrayIndexOutOfBoundsException();
-            }
-            catch (ArgumentException)
-            {
-                throw new global::java.lang.ArrayIndexOutOfBoundsException();
-            }
-#endif
-        }
+        public static void arraycopy_primitive_8(Array src, int srcStart, Array dest, int destStart, int len) => arraycopy_fast(src, srcStart, dest, destStart, len);
 
+        /// <summary>
+        /// Implements System.arraycopy for two arrays of int or float.
+        /// </summary>
+        /// <param name="src"></param>
+        /// <param name="srcStart"></param>
+        /// <param name="dest"></param>
+        /// <param name="destStart"></param>
+        /// <param name="len"></param>
         [DebuggerStepThrough]
-        public static void arraycopy_primitive_4(Array src, int srcStart, Array dest, int destStart, int len)
-        {
-#if FIRST_PASS
-            throw new NotImplementedException();
-#else
-            try
-            {
-                checked
-                {
-                    Buffer.BlockCopy(src, srcStart * 4, dest, destStart * 4, len * 4);
-                    return;
-                }
-            }
-            catch (ArgumentNullException)
-            {
-                throw new global::java.lang.NullPointerException();
-            }
-            catch (OverflowException)
-            {
-                throw new global::java.lang.ArrayIndexOutOfBoundsException();
-            }
-            catch (ArgumentException)
-            {
-                throw new global::java.lang.ArrayIndexOutOfBoundsException();
-            }
-#endif
-        }
+        public static void arraycopy_primitive_4(Array src, int srcStart, Array dest, int destStart, int len) => arraycopy_fast(src, srcStart, dest, destStart, len);
 
+        /// <summary>
+        /// Implements System.arraycopy for two arrays of short or char.
+        /// </summary>
+        /// <param name="src"></param>
+        /// <param name="srcStart"></param>
+        /// <param name="dest"></param>
+        /// <param name="destStart"></param>
+        /// <param name="len"></param>
         [DebuggerStepThrough]
-        public static void arraycopy_primitive_2(Array src, int srcStart, Array dest, int destStart, int len)
-        {
-#if FIRST_PASS
-            throw new NotImplementedException();
-#else
-            try
-            {
-                checked
-                {
-                    Buffer.BlockCopy(src, srcStart * 2, dest, destStart * 2, len * 2);
-                    return;
-                }
-            }
-            catch (ArgumentNullException)
-            {
-                throw new global::java.lang.NullPointerException();
-            }
-            catch (OverflowException)
-            {
-                throw new global::java.lang.ArrayIndexOutOfBoundsException();
-            }
-            catch (ArgumentException)
-            {
-                throw new global::java.lang.ArrayIndexOutOfBoundsException();
-            }
-#endif
-        }
+        public static void arraycopy_primitive_2(Array src, int srcStart, Array dest, int destStart, int len) => arraycopy_fast(src, srcStart, dest, destStart, len);
 
+        /// <summary>
+        /// Implements System.arraycopy for two arrays of byte or boolean.
+        /// </summary>
+        /// <param name="src"></param>
+        /// <param name="srcStart"></param>
+        /// <param name="dest"></param>
+        /// <param name="destStart"></param>
+        /// <param name="len"></param>
         [DebuggerStepThrough]
-        public static void arraycopy_primitive_1(Array src, int srcStart, Array dest, int destStart, int len)
-        {
-#if FIRST_PASS
-            throw new NotImplementedException();
-#else
-            try
-            {
-                Buffer.BlockCopy(src, srcStart, dest, destStart, len);
-                return;
-            }
-            catch (ArgumentNullException)
-            {
-                throw new global::java.lang.NullPointerException();
-            }
-            catch (OverflowException)
-            {
-                throw new global::java.lang.ArrayIndexOutOfBoundsException();
-            }
-            catch (ArgumentException)
-            {
-                throw new global::java.lang.ArrayIndexOutOfBoundsException();
-            }
-#endif
-        }
+        public static void arraycopy_primitive_1(Array src, int srcStart, Array dest, int destStart, int len) => arraycopy_fast(src, srcStart, dest, destStart, len);
 
         [HideFromJava]
         public static void VerboseCastFailure(RuntimeTypeHandle typeHandle, object obj)
