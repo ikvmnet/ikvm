@@ -1303,7 +1303,6 @@ java/lang/management/MemoryMXBean/MemoryTestAllGC.sh                            
 java/lang/management/MemoryMXBean/Pending.java                                                                          generic-all
 java/lang/management/MemoryMXBean/PendingAllGC.sh                                                                       generic-all
 java/lang/management/MemoryMXBean/ResetPeakMemoryUsage.java                                                             generic-all
-java/lang/management/OperatingSystemMXBean/PlatformMXBeanTest.java                                                      generic-all
 java/lang/management/OperatingSystemMXBean/TestSystemLoadAvg.sh                                                         generic-all
 java/lang/management/RuntimeMXBean/GetSystemProperties.java                                                             generic-all
 java/lang/management/RuntimeMXBean/PropertiesTest.java                                                                  generic-all
