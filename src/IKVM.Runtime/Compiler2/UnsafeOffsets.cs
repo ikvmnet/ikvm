@@ -83,6 +83,8 @@ static class UnsafeOffsets
                 return null;
 
             name = GetStringConstant(classFile, code[start + 1]);
+            if (name == null)
+                return null;
         }
 
         return name;
@@ -107,7 +109,27 @@ static class UnsafeOffsets
             ]
             && IsMethod(context.ClassFile, getDeclaredField, "java.lang.Class", "getDeclaredField", "(Ljava.lang.String;)Ljava.lang.reflect.Field;")
             && IsMethod(context.ClassFile, objectFieldOffset, "sun.misc.Unsafe", "objectFieldOffset", "(Ljava.lang.reflect.Field;)J")
+            && !HasIncomingBranch(code, start + 1, start + StatementLength)
             && IsCurrentClass(context, code, start);
+    }
+
+    /// <summary>
+    /// Gets whether a branch or an exception leads to any of the instructions in a range.
+    /// </summary>
+    /// <remarks>
+    /// Then the values on the stack can come from elsewhere: <c>UNSAFE.objectFieldOffset((isOld ? OldNode.class : Node.class).getDeclaredField("next"))</c>
+    /// </remarks>
+    /// <param name="code"></param>
+    /// <param name="start"></param>
+    /// <param name="end"></param>
+    /// <returns></returns>
+    static bool HasIncomingBranch(JvmCode code, int start, int end)
+    {
+        for (var i = start; i < end; i++)
+            if (code.GetIncomingBranchCount(i) > 0)
+                return true;
+
+        return false;
     }
 
     /// <summary>
@@ -138,8 +160,8 @@ static class UnsafeOffsets
         if (code[index].OpCode == OpCode.Ldc)
             return IsCurrentClass(context, code[index]);
 
-        // what the local variable has got last
-        for (var i = index - 1; i > 0; i--)
+        // what the local variable has got last, if nothing leads from elsewhere to the code after that
+        for (var i = index; i > 0 && code.GetIncomingBranchCount(i) == 0; i--)
             if (code[i].OpCode == OpCode.Astore && code[i].LocalIndex == code[index].LocalIndex)
                 return IsCurrentClass(context, code[i - 1]);
 

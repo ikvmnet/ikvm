@@ -186,9 +186,10 @@ namespace IKVM.Tests.Runtime
         }
 
         /// <param name="options">What to parse in addition to what the runtime does.</param>
-        public LoadedClass Load(ClassFileParseOptions options = ClassFileParseOptions.None)
+        /// <param name="replacements">What takes the place of constants, by their index. Only the analyzer sees it.</param>
+        public LoadedClass Load(ClassFileParseOptions options = ClassFileParseOptions.None, object[] replacements = null)
         {
-            return LoadedClass.Load(new ByteArrayClassLoader(), Name, ToArray(), options);
+            return LoadedClass.Load(new ByteArrayClassLoader(), Name, ToArray(), options, replacements);
         }
 
         /// <summary>
@@ -213,12 +214,21 @@ namespace IKVM.Tests.Runtime
             return Load(new ByteArrayClassLoader(), name, bytes);
         }
 
-        public static LoadedClass Load(ByteArrayClassLoader loader, string name, byte[] bytes, ClassFileParseOptions options = ClassFileParseOptions.None)
+        /// <summary>
+        /// Defines a class, and parses the class file once more for the analyzer.
+        /// </summary>
+        /// <param name="loader"></param>
+        /// <param name="name"></param>
+        /// <param name="bytes"></param>
+        /// <param name="options">What to parse in addition to what the runtime does.</param>
+        /// <param name="replacements">What takes the place of constants for the analyzer, by their index, or <c>null</c> if all of them stay.</param>
+        /// <returns></returns>
+        public static LoadedClass Load(ByteArrayClassLoader loader, string name, byte[] bytes, ClassFileParseOptions options = ClassFileParseOptions.None, object[] replacements = null)
         {
             var javaClass = loader.Define(name, bytes);
             var type = RuntimeJavaType.FromClass(javaClass);
             using var decoder = IKVM.ByteCode.Decoding.ClassFile.Read(bytes);
-            var classFile = new ClassFile(JVM.Context.TypeSystem, decoder, name, type.ClassLoader.ClassFileParseOptions | options, []);
+            var classFile = new ClassFile(JVM.Context.TypeSystem, decoder, name, type.ClassLoader.ClassFileParseOptions | options, replacements ?? []);
             classFile.Link(type, LoadMode.Link);
             return new LoadedClass(javaClass, type, classFile);
         }

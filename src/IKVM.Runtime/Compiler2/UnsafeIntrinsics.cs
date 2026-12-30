@@ -534,7 +534,7 @@ static class UnsafeIntrinsics
     /// </summary>
     /// <remarks>
     /// It is a field of the class that contains the call. The class has the offset in a static field, and its static initializer says to which
-    /// field that belongs. No other code can change it, because the static field is final. This is only done in the class library.
+    /// field that belongs. The static field is final, so no Java compiler lets other code change it. This is only done in the class library.
     /// </remarks>
     /// <param name="context"></param>
     /// <returns>Null if it isn't clear.</returns>
