@@ -280,6 +280,10 @@ public class ZipFile implements ZipConstants, Closeable
     if (centralOffset > pos - centralSize)
       throw new ZipException("invalid END header (bad central directory offset)");
 
+    // The offsets in the central directory count from the start of the zip data. That isn't the
+    // start of the file if something was put in front of it, such as a script that runs the jar.
+    long start = pos - centralSize - centralOffset;
+
     entries = new LinkedHashMap<String, ZipEntry> (count+count/2);
     inp.seek(pos - centralSize);
     
@@ -316,6 +320,7 @@ public class ZipFile implements ZipConstants, Closeable
             entry.setExtra0(extra, false);
             readZip64ExtraField(entry, extra);
           }
+        entry.offset += start;
         if (commentLen > 0)
           {
             entry.comment = inp.readString(commentLen, (flags & EFS) != 0);
