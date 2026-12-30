@@ -268,7 +268,7 @@ namespace IKVM.Runtime
 
 #if NETFRAMEWORK
                     if (tw.IsCollectible)
-                        return collectibleTypeToTypeWrapper.GetValue(type, _ => tw);
+                        return GetOrAddCollectible(type, tw);
 #endif
 
                     lock (typeToTypeWrapper)
@@ -297,7 +297,7 @@ namespace IKVM.Runtime
 
 #if NETFRAMEWORK && !IMPORTER && !EXPORTER
             if (wrapper != null && wrapper.IsCollectible)
-                return collectibleTypeToTypeWrapper.GetValue(type, _ => wrapper);
+                return GetOrAddCollectible(type, wrapper);
 #endif
 
             lock (globalTypeToTypeWrapper)
@@ -318,6 +318,36 @@ namespace IKVM.Runtime
 
             return wrapper;
         }
+
+#if NETFRAMEWORK && !IMPORTER && !EXPORTER
+
+        /// <summary>
+        /// Remembers the <see cref="RuntimeJavaType"/> of a type that can be unloaded, unless there is one already.
+        /// </summary>
+        /// <remarks>
+        /// This isn't part of <see cref="GetJavaTypeFromType"/>, because then every call of that method would allocate an object for the
+        /// lambda, even if it finds the type in the first table.
+        /// </remarks>
+        /// <param name="type">The type.</param>
+        /// <param name="wrapper">Its <see cref="RuntimeJavaType"/>.</param>
+        /// <returns>The one that is remembered, which another thread can have added.</returns>
+        RuntimeJavaType GetOrAddCollectible(Type type, RuntimeJavaType wrapper)
+        {
+            RuntimeJavaType existing;
+
+            try
+            {
+                // critical code in the finally block, because a thread that is aborted while it changes the table makes it unusable
+            }
+            finally
+            {
+                existing = collectibleTypeToTypeWrapper.GetValue(type, _ => wrapper);
+            }
+
+            return existing;
+        }
+
+#endif
 
         internal RuntimeClassLoader GetGenericClassLoader(RuntimeJavaType wrapper)
         {
@@ -480,7 +510,15 @@ namespace IKVM.Runtime
 #if NETFRAMEWORK && !IMPORTER && !EXPORTER
             if (wrapper.IsCollectible)
             {
-                collectibleTypeToTypeWrapper.Add(type, wrapper);
+                try
+                {
+                    // critical code in the finally block, because a thread that is aborted while it changes the table makes it unusable
+                }
+                finally
+                {
+                    collectibleTypeToTypeWrapper.Add(type, wrapper);
+                }
+
                 return;
             }
 #endif

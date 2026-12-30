@@ -279,6 +279,43 @@ namespace IKVM.Tests.Runtime
 
 #endif
 
+        /// <summary>
+        /// Gets how many bytes this thread has allocated so far.
+        /// </summary>
+        /// <returns>The number of bytes.</returns>
+        static long GetAllocatedBytes()
+        {
+#if NET
+            return GC.GetAllocatedBytesForCurrentThread();
+#else
+            // .NET Framework 4.8 has the method as well, but the reference assemblies don't
+            return (long)typeof(GC).GetMethod("GetAllocatedBytesForCurrentThread").Invoke(null, null);
+#endif
+        }
+
+        /// <summary>
+        /// Many small operations look for the class of an object, so that must not produce garbage.
+        /// </summary>
+        /// <param name="unloadable">Whether the class can be unloaded.</param>
+        [TestMethod]
+        [DataRow(false)]
+        [DataRow(true)]
+        public void LookingForClassOfObjectDoesNotAllocate(bool unloadable)
+        {
+            var c = new InMemoryCompiler([new InMemoryCodeUnit("Plain", "public class Plain { }")]);
+            c.Compile();
+
+            var o = unloadable ? new CompiledClassLoader(java.lang.ClassLoader.getSystemClassLoader(), c).loadClass("Plain").newInstance() : new java.util.ArrayList();
+            ikvm.runtime.Util.getClassFromObject(o).Should().NotBeNull();
+            GetAllocatedBytes();
+
+            var before = GetAllocatedBytes();
+            for (int n = 0; n < 1000; n++)
+                ikvm.runtime.Util.getClassFromObject(o);
+
+            (GetAllocatedBytes() - before).Should().BeLessThan(1000);
+        }
+
 #if NET
 
         /// <summary>
