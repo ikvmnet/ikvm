@@ -1749,7 +1749,7 @@ namespace IKVM.Runtime
                         if (o.methods[i].IsVirtual)
                         {
                             var mb = o.methods[i].GetDefineMethodHelper().DefineMethod(o.wrapper, attributeTypeBuilder, o.methods[i].Name, MethodAttributes.Private | MethodAttributes.Virtual | MethodAttributes.Final | MethodAttributes.NewSlot);
-                            attributeTypeBuilder.DefineMethodOverride(mb, (MethodInfo)o.methods[i].GetMethod());
+                            ReflectUtil.DefineMethodOverride(attributeTypeBuilder, mb, (MethodInfo)o.methods[i].GetMethod());
                             ilgen = context.CodeEmitterFactory.Create(mb);
                             ilgen.Emit(OpCodes.Ldarg_0);
                             ilgen.Emit(OpCodes.Ldstr, o.methods[i].Name);
@@ -2787,7 +2787,7 @@ namespace IKVM.Runtime
                             }
                             else if (subsequent || methods[index].IsExplicitOverride || baseMethod.RealName != name)
                             {
-                                typeBuilder.DefineMethodOverride(mb, (MethodInfo)baseMethod.GetMethod());
+                                ReflectUtil.DefineMethodOverride(typeBuilder, mb, (MethodInfo)baseMethod.GetMethod());
                             }
 
                             // the non-primary base methods always need an explicit method override
@@ -2810,7 +2810,7 @@ namespace IKVM.Runtime
 
                         finalizeMethod = typeBuilder.DefineMethod(finalizeName, attr, CallingConventions.Standard, wrapper.Context.Types.Void, Type.EmptyTypes);
                         if (finalizeName != baseFinalize.Name)
-                            typeBuilder.DefineMethodOverride(finalizeMethod, baseFinalize);
+                            ReflectUtil.DefineMethodOverride(typeBuilder, finalizeMethod, baseFinalize);
 
                         wrapper.Context.AttributeHelper.HideFromJava(finalizeMethod);
 

@@ -22,6 +22,7 @@
   
 */
 using System;
+using System.Collections.Generic;
 using System.Runtime.CompilerServices;
 
 #if IMPORTER || EXPORTER
@@ -203,8 +204,52 @@ namespace IKVM.Runtime
             // only one thread writes to the module
             return module;
 #else
-            return syncRoots.GetValue(module, static m => m.GetType().GetProperty("SyncRoot", BindingFlags.Instance | BindingFlags.NonPublic)?.GetValue(m) ?? new object());
+            // the module of finished types has no lock of its own, but its assembly has the one that the builder uses
+            return syncRoots.GetValue(module, static m =>
+            {
+                var owner = m is ModuleBuilder ? (object)m : m.Assembly;
+                return owner.GetType().GetProperty("SyncRoot", BindingFlags.Instance | BindingFlags.NonPublic)?.GetValue(owner) ?? new object();
+            });
 #endif
+        }
+
+        /// <summary>
+        /// Creates a type, holding the lock for those who need several modules.
+        /// </summary>
+        /// <remarks>
+        /// .NET can ask the runtime to finish other types meanwhile, which can be in other modules, see <see cref="ModuleLock"/>.
+        /// </remarks>
+        /// <param name="tb">The type.</param>
+        /// <returns>The finished type.</returns>
+        internal static Type CreateType(TypeBuilder tb)
+        {
+#if IMPORTER || EXPORTER
+            return tb.CreateType();
+#else
+            lock (ModuleLock.Several)
+                return tb.CreateType();
+#endif
+        }
+
+        /// <summary>
+        /// Lets a method override another one, holding the locks of the modules of both.
+        /// </summary>
+        /// <param name="tb">The type.</param>
+        /// <param name="body">The method of the type.</param>
+        /// <param name="declaration">The method that it overrides, which can be in another module.</param>
+        internal static void DefineMethodOverride(TypeBuilder tb, MethodInfo body, MethodInfo declaration)
+        {
+#if !IMPORTER && !EXPORTER
+            List<object> locks = null;
+            ModuleLock.Add(ref locks, tb.Module, declaration);
+            if (locks != null)
+            {
+                ModuleLock.Hold(locks, () => tb.DefineMethodOverride(body, declaration));
+                return;
+            }
+#endif
+
+            tb.DefineMethodOverride(body, declaration);
         }
 
         /// <summary>

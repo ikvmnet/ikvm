@@ -607,7 +607,7 @@ namespace IKVM.Runtime
         {
             var mb = interfaceMethod.GetDefineMethodHelper().DefineMethod(context.TypeWrapper, tb, interfaceMethod.Name, MethodAttributes.Public | MethodAttributes.Virtual | MethodAttributes.NewSlot | MethodAttributes.Final);
             if (interfaceMethod.Name != interfaceMethod.RealName)
-                tb.DefineMethodOverride(mb, (MethodInfo)interfaceMethod.GetMethod());
+                ReflectUtil.DefineMethodOverride(tb, mb, (MethodInfo)interfaceMethod.GetMethod());
 
             context.Context.AttributeHelper.HideFromJava(mb);
 
@@ -886,7 +886,7 @@ namespace IKVM.Runtime
                 {
                     var mb = mw.GetDefineMethodHelper().DefineMethod(factory, tb, mw.Name, attr);
                     if (mw.Name != mw.RealName)
-                        tb.DefineMethodOverride(mb, (MethodInfo)mw.GetMethod());
+                        ReflectUtil.DefineMethodOverride(tb, mb, (MethodInfo)mw.GetMethod());
 
                     context.EmitCallDefaultInterfaceMethod(mb, mw);
                 }
@@ -894,7 +894,7 @@ namespace IKVM.Runtime
                 {
                     var mb = mw.GetDefineMethodHelper().DefineMethod(factory, tb, mw.Name, attr);
                     if (mw.Name != mw.RealName)
-                        tb.DefineMethodOverride(mb, (MethodInfo)mw.GetMethod());
+                        ReflectUtil.DefineMethodOverride(tb, mb, (MethodInfo)mw.GetMethod());
 
                     var ilgen = context.Context.CodeEmitterFactory.Create(mb);
                     for (int i = 0, count = mw.GetParameters().Length; i <= count; i++)

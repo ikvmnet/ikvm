@@ -288,6 +288,8 @@ namespace IKVM.Runtime
                 ReflectUtil.SetImplementationFlags(cb, MethodImplAttributes.Runtime);
                 MethodBuilder mb = tb.DefineMethod("Invoke", MethodAttributes.Public | MethodAttributes.NewSlot | MethodAttributes.Virtual, returnVoid ? context.Types.Void : genericParameters[genericParameters.Length - 1], parameterTypes);
                 ReflectUtil.SetImplementationFlags(mb, MethodImplAttributes.Runtime);
+
+                // .NET needs no other type of ours for this one. ReflectUtil.CreateType would take a lock whose owner can be waiting for this object.
                 type = tb.CreateType();
                 delegates[index] = type;
                 return type;

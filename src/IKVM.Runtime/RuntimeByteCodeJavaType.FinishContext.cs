@@ -326,7 +326,7 @@ namespace IKVM.Runtime
                                     MethodBuilder mb = mw.GetDefineMethodHelper().DefineMethod(wrapper, typeBuilder, name, attr);
                                     if (needRename)
                                     {
-                                        typeBuilder.DefineMethodOverride(mb, mi);
+                                        ReflectUtil.DefineMethodOverride(typeBuilder, mb, mi);
                                     }
                                     context.AttributeHelper.HideFromJava(mb);
                                     CodeEmitter ilgen = context.CodeEmitterFactory.Create(mb);
@@ -756,7 +756,7 @@ namespace IKVM.Runtime
 
                 try
                 {
-                    type = typeBuilder.CreateType();
+                    type = ReflectUtil.CreateType(typeBuilder);
 #if IMPORTER
                     if (nestedTypeBuilders != null)
                     {
@@ -1135,7 +1135,7 @@ namespace IKVM.Runtime
                     targets.Add(methods[i], target);
                 }
 
-                var module = tb.CreateType().Module.ModuleHandle;
+                var module = ReflectUtil.CreateType(tb).Module.ModuleHandle;
                 var addresses = new Dictionary<RuntimeJavaMethod, IntPtr>();
                 foreach (var target in targets)
                     addresses.Add(target.Key, module.ResolveMethodHandle(target.Value.GetToken().Token).GetFunctionPointer());
@@ -1223,7 +1223,7 @@ namespace IKVM.Runtime
 
                 try
                 {
-                    return pinvokeStructures[structure] = tb.CreateType();
+                    return pinvokeStructures[structure] = ReflectUtil.CreateType(tb);
                 }
                 catch (TypeLoadException)
                 {
@@ -1778,7 +1778,7 @@ namespace IKVM.Runtime
                             var ilgen = context.CodeEmitterFactory.Create(mb);
                             context.ClassLoaderFactory.LoadClassCritical("java.lang.LinkageError").EmitThrow(ilgen, wrapper.Name + "." + ifmethod.Name + ifmethod.Signature);
                             ilgen.DoEmit();
-                            typeBuilder.DefineMethodOverride(mb, (MethodInfo)ifmethod.GetMethod());
+                            ReflectUtil.DefineMethodOverride(typeBuilder, mb, (MethodInfo)ifmethod.GetMethod());
                             return;
                         }
                     }
@@ -1795,7 +1795,7 @@ namespace IKVM.Runtime
                         var ilgen = context.CodeEmitterFactory.Create(mb);
                         context.ClassLoaderFactory.LoadClassCritical("java.lang.IllegalAccessError").EmitThrow(ilgen, wrapper.Name + "." + ifmethod.Name + ifmethod.Signature);
                         ilgen.DoEmit();
-                        typeBuilder.DefineMethodOverride(mb, (MethodInfo)ifmethod.GetMethod());
+                        ReflectUtil.DefineMethodOverride(typeBuilder, mb, (MethodInfo)ifmethod.GetMethod());
                         wrapper.SetHasIncompleteInterfaceImplementation();
                     }
                     else if (mce.GetMethod() == null || mce.RealName != ifmethod.RealName || mce.IsInternal || !ReflectUtil.IsSameAssembly(mce.DeclaringType.TypeAsTBD, typeBuilder) || CheckRequireOverrideStub(mce, ifmethod))
@@ -1807,7 +1807,7 @@ namespace IKVM.Runtime
                     }
                     else if (baseClassInterface && mce.DeclaringType == wrapper)
                     {
-                        typeBuilder.DefineMethodOverride((MethodInfo)mce.GetMethod(), (MethodInfo)ifmethod.GetMethod());
+                        ReflectUtil.DefineMethodOverride(typeBuilder, (MethodInfo)mce.GetMethod(), (MethodInfo)ifmethod.GetMethod());
                     }
                 }
                 else
@@ -1821,7 +1821,7 @@ namespace IKVM.Runtime
                         var ilgen = context.CodeEmitterFactory.Create(mb);
                         context.ClassLoaderFactory.LoadClassCritical("java.lang.AbstractMethodError").EmitThrow(ilgen, wrapper.Name + "." + ifmethod.Name + ifmethod.Signature);
                         ilgen.DoEmit();
-                        typeBuilder.DefineMethodOverride(mb, (MethodInfo)ifmethod.GetMethod());
+                        ReflectUtil.DefineMethodOverride(typeBuilder, mb, (MethodInfo)ifmethod.GetMethod());
                         wrapper.SetHasIncompleteInterfaceImplementation();
                         wrapper.EmitLevel4Warning(HardError.AbstractMethodError, wrapper.Name + "." + ifmethod.Name + ifmethod.Signature);
                     }
@@ -2200,7 +2200,7 @@ namespace IKVM.Runtime
                                         // FXBUG we're using the same method name as the C# compiler here because both the .NET and Mono implementations of Xml serialization depend on this method name
                                         var mb = typeBuilder.DefineMethod("System.Collections.IEnumerable.GetEnumerator", MethodAttributes.Private | MethodAttributes.Virtual | MethodAttributes.NewSlot | MethodAttributes.Final | MethodAttributes.SpecialName, context.Resolver.ResolveCoreType(typeof(System.Collections.IEnumerator).FullName), Type.EmptyTypes);
                                         context.AttributeHelper.HideFromJava(mb);
-                                        typeBuilder.DefineMethodOverride(mb, context.Resolver.ResolveCoreType(typeof(System.Collections.IEnumerable).FullName).GetMethod("GetEnumerator"));
+                                        ReflectUtil.DefineMethodOverride(typeBuilder, mb, context.Resolver.ResolveCoreType(typeof(System.Collections.IEnumerable).FullName).GetMethod("GetEnumerator"));
                                         var ilgen = context.CodeEmitterFactory.Create(mb);
                                         ilgen.Emit(OpCodes.Ldarg_0);
                                         var mw = enumeratorType.GetMethod("<init>", "(Ljava.lang.Iterable;)V", false);
@@ -2277,7 +2277,7 @@ namespace IKVM.Runtime
                 var ilgen = context.CodeEmitterFactory.Create(m);
                 context.ClassLoaderFactory.LoadClassCritical("java.lang.AbstractMethodError").EmitThrow(ilgen, "Method " + mb.DeclaringType.FullName + "." + mb.Name + " is unsupported by IKVM.");
                 ilgen.DoEmit();
-                typeBuilder.DefineMethodOverride(m, (MethodInfo)mb);
+                ReflectUtil.DefineMethodOverride(typeBuilder, m, (MethodInfo)mb);
             }
 
             void CopyGenericArguments(MethodBase mi, MethodBuilder mb)
