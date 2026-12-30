@@ -221,7 +221,7 @@ namespace IKVM.Runtime
                     throw new VerifyException("Class " + f.Name + " extends " + type.Name + ", which .NET Framework doesn't support for the classes of a class loader that can be unloaded");
 
             foreach (var field in f.Fields)
-                if (field.Annotations != null)
+                if (field.IsStatic && field.Annotations != null)
                     foreach (object[] annotation in field.Annotations)
                         if (annotation[1] is "Lcli/System/ThreadStaticAttribute$Annotation;" or "Lcli/System/ContextStaticAttribute$Annotation;")
                             throw new VerifyException("Field " + f.Name + "." + field.Name + " is static per thread or context, which .NET Framework doesn't support for the classes of a class loader that can be unloaded");

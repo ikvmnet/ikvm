@@ -149,6 +149,26 @@ namespace IKVM.Tests.Runtime
 #endif
         }
 
+        /// <summary>
+        /// .NET ignores the attribute on a field that isn't static, and so does IKVM.
+        /// </summary>
+        [TestMethod]
+        public void CanHaveInstanceFieldWithThreadStaticAttribute()
+        {
+            var c = Load("InstanceField", """
+                public class InstanceField {
+
+                    @cli.System.ThreadStaticAttribute.Annotation
+                    int value = 5;
+
+                    public static Object use() { return new InstanceField().value; }
+
+                }
+                """);
+
+            c.getMethod("use").invoke(null).Should().Be(java.lang.Integer.valueOf(5));
+        }
+
         [TestMethod]
         public void CanExtendContextBoundObject()
         {
