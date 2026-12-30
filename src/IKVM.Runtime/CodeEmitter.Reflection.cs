@@ -46,6 +46,7 @@ sealed class CodeEmitter : CodeEmitter<Type, FieldInfo, MethodBase>
     readonly RuntimeContext _context;
     readonly ILGenerator _il;
     readonly bool _isDynamicMethod;
+    readonly object _syncRoot;
     ISymbolDocumentWriter _symbols;
 
     /// <summary>
@@ -54,11 +55,13 @@ sealed class CodeEmitter : CodeEmitter<Type, FieldInfo, MethodBase>
     /// <param name="context"></param>
     /// <param name="il">The generator that <see cref="DoEmit()"/> writes to.</param>
     /// <param name="isDynamicMethod">Whether the code belongs to a dynamic method instead of a method in a module.</param>
-    public CodeEmitter(RuntimeContext context, ILGenerator il, bool isDynamicMethod)
+    /// <param name="syncRoot">The lock of the module that the method belongs to, see <see cref="ReflectUtil.GetSyncRoot"/>.</param>
+    public CodeEmitter(RuntimeContext context, ILGenerator il, bool isDynamicMethod, object syncRoot)
     {
         _context = context;
         _il = il;
         _isDynamicMethod = isDynamicMethod;
+        _syncRoot = syncRoot;
     }
 
     /// <summary>
@@ -107,8 +110,13 @@ sealed class CodeEmitter : CodeEmitter<Type, FieldInfo, MethodBase>
     /// </summary>
     internal void DoEmit()
     {
+        Optimize();
+
         var sink = new ILGeneratorSink(_il, _symbols);
-        DoEmit(ref sink);
+
+        // the members that the code refers to are added to the module, for some of them without a lock of .NET
+        lock (_syncRoot)
+            Replay(ref sink);
     }
 
     /// <summary>

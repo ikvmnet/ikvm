@@ -238,13 +238,13 @@ namespace IKVM.Runtime
 
             // we're not implementing the interfaces recursively (because we don't care about .NET Compact anymore),
             // but should we decide to do that, we'd need to somehow communicate to AnonymousTypeWrapper what the 'real' interface is
-            tb.AddInterfaceImplementation(interfaceType.TypeAsBaseType);
+            ReflectUtil.AddInterfaceImplementation(tb, interfaceType.TypeAsBaseType);
             if (serializable && Array.IndexOf(markers, context.Context.JavaBase.TypeOfJavaIoSerializable) == -1)
-                tb.AddInterfaceImplementation(context.Context.JavaBase.TypeOfJavaIoSerializable.TypeAsBaseType);
+                ReflectUtil.AddInterfaceImplementation(tb, context.Context.JavaBase.TypeOfJavaIoSerializable.TypeAsBaseType);
 
             // implement marker interfaces
             foreach (var marker in markers)
-                tb.AddInterfaceImplementation(marker.TypeAsBaseType);
+                ReflectUtil.AddInterfaceImplementation(tb, marker.TypeAsBaseType);
 
             getInstance = CreateConstructorAndDispatch(context, cpi, tb, methods, implParameters, samMethodType, implMethod, instantiatedMethodType, serializable);
             AddDefaultInterfaceMethods(context, methodList, tb);

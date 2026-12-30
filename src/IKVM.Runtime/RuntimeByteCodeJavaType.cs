@@ -619,7 +619,7 @@ namespace IKVM.Runtime
                         name += clash;
                     }
                 }
-                parameterBuilders[i] = mb.DefineParameter(i + 1, ParameterAttributes.None, name);
+                parameterBuilders[i] = ReflectUtil.DefineParameter(mb, i + 1, ParameterAttributes.None, name);
             }
             return parameterBuilders;
         }

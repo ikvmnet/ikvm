@@ -506,38 +506,38 @@ namespace IKVM.Runtime
 
         internal void HideFromReflection(MethodBuilder mb)
         {
-            mb.SetCustomAttribute(HideFromReflectionBuilder);
+            ReflectUtil.SetCustomAttribute(mb, HideFromReflectionBuilder);
         }
 
         internal void HideFromReflection(FieldBuilder fb)
         {
-            fb.SetCustomAttribute(HideFromReflectionBuilder);
+            ReflectUtil.SetCustomAttribute(fb, HideFromReflectionBuilder);
         }
 
         internal void HideFromReflection(PropertyBuilder pb)
         {
-            pb.SetCustomAttribute(HideFromReflectionBuilder);
+            ReflectUtil.SetCustomAttribute(pb, HideFromReflectionBuilder);
         }
 
         internal void HideFromJava(TypeBuilder typeBuilder)
         {
-            typeBuilder.SetCustomAttribute(HideFromJavaAttributeBuilder);
+            ReflectUtil.SetCustomAttribute(typeBuilder, HideFromJavaAttributeBuilder);
         }
 
         internal void HideFromJava(MethodBuilder mb)
         {
-            mb.SetCustomAttribute(HideFromJavaAttributeBuilder);
+            ReflectUtil.SetCustomAttribute(mb, HideFromJavaAttributeBuilder);
         }
 
         internal void HideFromJava(MethodBuilder mb, HideFromJavaFlags flags)
         {
             CustomAttributeBuilder cab = new CustomAttributeBuilder(TypeOfHideFromJavaAttribute.GetConstructor(new Type[] { TypeOfHideFromJavaFlags }), new object[] { flags });
-            mb.SetCustomAttribute(cab);
+            ReflectUtil.SetCustomAttribute(mb, cab);
         }
 
         internal void HideFromJava(FieldBuilder fb)
         {
-            fb.SetCustomAttribute(HideFromJavaAttributeBuilder);
+            ReflectUtil.SetCustomAttribute(fb, HideFromJavaAttributeBuilder);
         }
 
 #if IMPORTER
