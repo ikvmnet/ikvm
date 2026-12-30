@@ -2098,7 +2098,7 @@ namespace IKVM.Runtime
             /// </summary>
             /// <param name="mb"></param>
             /// <returns></returns>
-            CodeEmitter CreateMethodEmitter(MethodBuilder mb) => UsesCompiler2 ? context.CodeEmitterFactory.CreateDirect(mb) : context.CodeEmitterFactory.Create(mb);
+            CodeEmitter CreateMethodEmitter(MethodBuilder mb) => UsesCompiler2 ? context.CodeEmitterFactory.CreateDirect(mb, wrapper.ClassLoader.EnableOptimizations) : context.CodeEmitterFactory.Create(mb);
 
             static bool IsCompatibleArgList(RuntimeJavaType[] caller, RuntimeJavaType[] callee)
             {

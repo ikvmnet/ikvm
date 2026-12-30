@@ -92,10 +92,11 @@ class CodeEmitterFactory
     /// Creates a new instance that doesn't buffer the code.
     /// </summary>
     /// <param name="mb"></param>
+    /// <param name="isOptimized">Whether the JIT may optimize the code.</param>
     /// <returns></returns>
-    public CodeEmitter CreateDirect(MethodBuilder mb)
+    public CodeEmitter CreateDirect(MethodBuilder mb, bool isOptimized)
     {
-        return new DirectCodeEmitter(_context, mb.GetILGenerator());
+        return new DirectCodeEmitter(_context, mb.GetILGenerator(), isOptimized);
     }
 
 #if IMPORTER == false

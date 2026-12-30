@@ -27,6 +27,12 @@ sealed class DirectCodeEmitter : CodeEmitter
     readonly ILGenerator _il;
 
     /// <summary>
+    /// Whether the JIT may optimize the code. In other code each line has a nop of its own, at which a debugger can stop. In optimized code that would only do
+    /// harm, because the JIT counts the bytes of a method when it decides whether to inline it.
+    /// </summary>
+    readonly bool _isOptimized;
+
+    /// <summary>
     /// The line of the source that the next instruction comes from, or -1 if it is unknown.
     /// </summary>
     int _line = -1;
@@ -61,10 +67,12 @@ sealed class DirectCodeEmitter : CodeEmitter
     /// </summary>
     /// <param name="context"></param>
     /// <param name="il"></param>
-    public DirectCodeEmitter(RuntimeContext context, ILGenerator il) :
+    /// <param name="isOptimized">Whether the JIT may optimize the code.</param>
+    public DirectCodeEmitter(RuntimeContext context, ILGenerator il, bool isOptimized) :
         base(context, il, buffers: false)
     {
         _il = il;
+        _isOptimized = isOptimized;
     }
 
     /// <summary>
@@ -115,14 +123,17 @@ sealed class DirectCodeEmitter : CodeEmitter
     /// </summary>
     void BeginInstruction()
     {
+        WriteBox();
+
         // an unknown line is recorded, too, or else the instruction would get that of the one before it
         if (_line != _recordedLine)
         {
             AddLineNumber(_il.ILOffset, _line);
+            if (_line > 0)
+                new ILGeneratorSink(_il, Symbols).MarkSequencePoint(_line);
+
             _recordedLine = _line;
         }
-
-        WriteBox();
     }
 
     /// <summary>
@@ -416,18 +427,8 @@ sealed class DirectCodeEmitter : CodeEmitter
     public override void SetLineNumber(int line)
     {
         _line = line;
-        if (line > 0 && Symbols != null)
-            MarkSequencePoint(line);
-    }
-
-    /// <inheritdoc />
-    protected override void MarkSequencePoint(int line)
-    {
-        WriteBox();
-        new ILGeneratorSink(_il, Symbols).MarkSequencePoint(line);
-
-        // there is always an instruction that belongs to the sequence point
-        _il.Emit(OpCodes.Nop);
+        if (line > 0 && Symbols != null && !_isOptimized)
+            Emit(OpCodes.Nop);
     }
 
 #if NETFRAMEWORK || IMPORTER

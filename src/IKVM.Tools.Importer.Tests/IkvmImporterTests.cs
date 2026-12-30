@@ -518,6 +518,7 @@ namespace IKVM.Tools.Importer.Tests
         [TestMethod]
         [DataRow(new string[0])]
         [DataRow(new[] { "-compiler2" })]
+        [DataRow(new[] { "-compiler2", "-optimize" })]
         public async Task SymbolsShowVariablesThatAreInScope(string[] options)
         {
             // The comments name the variables that are in scope where the code of the line starts. With the first compiler, the scope of the exception
@@ -585,6 +586,37 @@ namespace IKVM.Tools.Importer.Tests
             }
 
             stops.Should().BeGreaterThan(20);
+        }
+
+        /// <summary>
+        /// In code for debugging each line begins with a nop, at which a debugger can stop. Optimized code has none, but the same lines.
+        /// </summary>
+        /// <param name="options"></param>
+        /// <param name="nops">The number of nops.</param>
+        [TestMethod]
+        [DataRow(new string[0], 3)]
+        [DataRow(new[] { "-optimize" }, 0)]
+        public async Task OnlyCodeForDebuggingHasNops(string[] options, int nops)
+        {
+            var j = CompileInitializedClass("""
+                static int f(int x, int y) {
+                    y++;
+                    y *= x;
+                    return y;
+                }
+                """);
+            var (ret, _) = await ImportWithDiagnosticsAsync(j, ["-compiler2", "-debug:portable", .. options]);
+            ret.Should().Be(0);
+
+            using var pe = new PEReader(File.OpenRead(Path.ChangeExtension(j, ".dll")));
+            var md = pe.GetMetadataReader();
+            var method = md.MethodDefinitions.Single(i => md.GetString(md.GetMethodDefinition(i).Name) == "f");
+
+            // 0 is the opcode of nop, and none of the operands here has such a byte
+            pe.GetMethodBody(md.GetMethodDefinition(method).RelativeVirtualAddress).GetILBytes().Count(i => i == 0).Should().Be(nops);
+
+            using var provider = MetadataReaderProvider.FromPortablePdbStream(File.OpenRead(Path.ChangeExtension(j, ".pdb")));
+            provider.GetMetadataReader().GetMethodDebugInformation(method).GetSequencePoints().Select(i => i.StartLine).Should().Equal(2, 3, 4);
         }
 
         /// <summary>

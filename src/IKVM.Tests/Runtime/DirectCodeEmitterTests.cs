@@ -30,7 +30,7 @@ public class DirectCodeEmitterTests
     {
         var assembly = AssemblyBuilder.DefineDynamicAssembly(new AssemblyName(nameof(DirectCodeEmitterTests)), AssemblyBuilderAccess.Run);
         var type = assembly.DefineDynamicModule(nameof(DirectCodeEmitterTests)).DefineType("Written", TypeAttributes.Public);
-        var il = JVM.Context.CodeEmitterFactory.CreateDirect(type.DefineMethod("m", MethodAttributes.Public | MethodAttributes.Static, returnType, [parameterType]));
+        var il = JVM.Context.CodeEmitterFactory.CreateDirect(type.DefineMethod("m", MethodAttributes.Public | MethodAttributes.Static, returnType, [parameterType]), isOptimized: true);
         write(il);
         il.DoEmit();
         return type.CreateType().GetMethod("m");
