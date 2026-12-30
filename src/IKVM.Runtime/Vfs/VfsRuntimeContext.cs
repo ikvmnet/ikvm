@@ -67,7 +67,8 @@ namespace IKVM.Runtime.Vfs
             try
             {
 #if NETFRAMEWORK
-                return AppDomain.CurrentDomain.GetAssemblies().FirstOrDefault(i => IsMatch(i.GetName(), name)) ?? Assembly.Load(name);
+                // a dynamic assembly has no directory, and there can be one for each class loader
+                return AppDomain.CurrentDomain.GetAssemblies().FirstOrDefault(i => i.IsDynamic == false && IsMatch(i.GetName(), name)) ?? Assembly.Load(name);
 #else
                 return LoadContext.LoadFromAssemblyName(name);
 #endif
@@ -78,17 +79,17 @@ namespace IKVM.Runtime.Vfs
             }
         }
 
-        /// <summary>
-        /// Gets the assembly names known to the runtime.
-        /// </summary>
-        /// <returns></returns>
-        public override IEnumerable<AssemblyName> GetAssemblyNames()
+        /// <inheritdoc />
+        public override Assembly GetAssembly(Guid mvid)
         {
 #if NETFRAMEWORK
-            return AppDomain.CurrentDomain.GetAssemblies().Select(i => i.GetName()).Distinct();
+            var assemblies = AppDomain.CurrentDomain.GetAssemblies();
 #else
-            return LoadContext.Assemblies.Select(i => i.GetName());
+            var assemblies = LoadContext.Assemblies;
 #endif
+
+            // a dynamic assembly has no directory, and there can be one for each class loader
+            return assemblies.FirstOrDefault(i => i.IsDynamic == false && i.ManifestModule.ModuleVersionId == mvid);
         }
 
 #if NETFRAMEWORK == false
@@ -97,6 +98,13 @@ namespace IKVM.Runtime.Vfs
         /// Gets the load context that IKVM is in.
         /// </summary>
         static AssemblyLoadContext LoadContext => AssemblyLoadContext.GetLoadContext(typeof(VfsRuntimeContext).Assembly);
+
+        /// <inheritdoc />
+        /// <remarks>
+        /// A load context only has one assembly of each name. But a handler of the application can give it one of another load context, and that of a newer one
+        /// after a plugin was loaded again.
+        /// </remarks>
+        public override bool IsFixed(Assembly assembly) => AssemblyLoadContext.GetLoadContext(assembly) == LoadContext;
 
         /// <summary>
         /// Gets the context that provides the given assembly to the VFS. Each load context other than the one that IKVM is in has a context of its own, because
