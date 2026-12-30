@@ -58,13 +58,40 @@ namespace IKVM.Runtime.Accessors
         protected void EmitAccess(CodeEmitter il, OpCode opcode)
         {
             var isVolatile = Field.GetRequiredCustomModifiers().Contains(typeof(IsVolatile));
+            var isStore = opcode == OpCodes.Stfld || opcode == OpCodes.Stsfld;
+            if (isVolatile && Field.FieldType == typeof(long))
+            {
+                EmitVolatileInt64Access(il, isStore);
+                return;
+            }
+
             if (isVolatile)
                 il.Emit(OpCodes.Volatile);
 
             il.Emit(opcode, Field);
 
-            if (isVolatile && (opcode == OpCodes.Stfld || opcode == OpCodes.Stsfld))
+            if (isVolatile && isStore)
                 il.EmitMemoryBarrier();
+        }
+
+        /// <summary>
+        /// Emits the load or the store of a volatile field of type long. A 32-bit process would do that in two halves otherwise, which Java doesn't allow
+        /// (JLS 17.7).
+        /// </summary>
+        /// <param name="il"></param>
+        /// <param name="isStore"></param>
+        void EmitVolatileInt64Access(CodeEmitter il, bool isStore)
+        {
+            var value = isStore ? il.DeclareLocal(typeof(long)) : null;
+            if (isStore)
+                il.Emit(OpCodes.Stloc, value);
+
+            il.Emit(Field.IsStatic ? OpCodes.Ldsflda : OpCodes.Ldflda, Field);
+            if (isStore)
+                il.Emit(OpCodes.Ldloc, value);
+
+            var helpers = JVM.Context.ByteCodeHelperMethods;
+            il.Emit(OpCodes.Call, isStore ? helpers.VolatileWriteLong : helpers.VolatileReadLong);
         }
 
     }

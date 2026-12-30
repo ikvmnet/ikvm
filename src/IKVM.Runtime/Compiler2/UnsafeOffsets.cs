@@ -49,8 +49,8 @@ static class UnsafeOffsets
     /// </summary>
     /// <param name="context">The class.</param>
     /// <param name="offsetField"></param>
-    /// <returns>Null if there is no such statement.</returns>
-    public static string FindFieldName(RuntimeByteCodeJavaType.FinishContext context, ConstantPoolItemFieldref offsetField)
+    /// <returns>Null if there is no such statement, or more than one that stores in the field.</returns>
+    public static string FindFieldName(RuntimeByteCodeJavaType.FinishContext context, RuntimeJavaField offsetField)
     {
         foreach (var method in context.ClassFile.Methods)
             if (method.IsClassInitializer && !method.CodeBytes.IsEmpty)
@@ -65,31 +65,49 @@ static class UnsafeOffsets
     /// <param name="context"></param>
     /// <param name="initializer">The static initializer.</param>
     /// <param name="offsetField"></param>
-    /// <returns>Null if there is no such statement.</returns>
-    static string FindFieldName(RuntimeByteCodeJavaType.FinishContext context, Method initializer, ConstantPoolItemFieldref offsetField)
+    /// <returns>Null if there is no such statement, or more than one that stores in the field.</returns>
+    static string FindFieldName(RuntimeByteCodeJavaType.FinishContext context, Method initializer, RuntimeJavaField offsetField)
     {
         var classFile = context.ClassFile;
         var decoder = new BytecodeDecoder<RuntimeMethodCompilerContext, RuntimeJvmClassMethod>(new(context));
         var code = decoder.Decode(new(initializer, null));
-        for (var i = 0; i + StatementLength <= code.Count; i++)
+        string name = null;
+        for (var i = 0; i < code.Count; i++)
         {
-            var isStatement = code.GetRange(i, i + StatementLength) is
+            if (code[i].OpCode != OpCode.PutStatic || classFile.GetFieldref(code[i].Field).GetField() != offsetField)
+                continue;
+
+            // if several instructions store in the field, only the running code knows which one was the last
+            var start = i + 1 - StatementLength;
+            if (name != null || start < 0 || !IsStatement(context, code, start))
+                return null;
+
+            name = GetStringConstant(classFile, code[start + 1]);
+        }
+
+        return name;
+    }
+
+    /// <summary>
+    /// Gets whether the instructions are the statement, up to the one that stores the offset.
+    /// </summary>
+    /// <param name="context"></param>
+    /// <param name="code"></param>
+    /// <param name="start">The index of the instruction after the one that pushes the Unsafe.</param>
+    /// <returns></returns>
+    static bool IsStatement(RuntimeByteCodeJavaType.FinishContext context, JvmCode code, int start)
+    {
+        return code.GetRange(start, start + StatementLength) is
             [
                 { IsClassConstant: true } or { OpCode: OpCode.Aload },
                 { ConstantKind: ConstantKind.String },
                 { OpCode: OpCode.InvokeVirtual } getDeclaredField,
                 { OpCode: OpCode.InvokeVirtual } objectFieldOffset,
-                { OpCode: OpCode.PutStatic } store,
+                { OpCode: OpCode.PutStatic },
             ]
-            && classFile.GetFieldref(store.Field) == offsetField
-            && IsMethod(classFile, getDeclaredField, "java.lang.Class", "getDeclaredField", "(Ljava.lang.String;)Ljava.lang.reflect.Field;")
-            && IsMethod(classFile, objectFieldOffset, "sun.misc.Unsafe", "objectFieldOffset", "(Ljava.lang.reflect.Field;)J");
-
-            if (isStatement && IsCurrentClass(context, code, i))
-                return GetStringConstant(classFile, code[i + 1]);
-        }
-
-        return null;
+            && IsMethod(context.ClassFile, getDeclaredField, "java.lang.Class", "getDeclaredField", "(Ljava.lang.String;)Ljava.lang.reflect.Field;")
+            && IsMethod(context.ClassFile, objectFieldOffset, "sun.misc.Unsafe", "objectFieldOffset", "(Ljava.lang.reflect.Field;)J")
+            && IsCurrentClass(context, code, start);
     }
 
     /// <summary>

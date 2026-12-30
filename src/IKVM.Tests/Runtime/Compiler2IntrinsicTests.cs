@@ -56,8 +56,57 @@ public class Compiler2IntrinsicTests : CompilerIntrinsicTests
         }
         """;
 
+    /// <summary>
+    /// A class that the bootstrap class loader defines, because the calls of the Unsafe are only replaced in the class library.
+    /// </summary>
+    const string AtomicSource = """
+        import sun.misc.Unsafe;
+
+        public class AtomicOperationsTest {
+
+            static final Unsafe UNSAFE;
+            static final long INT, LONG, OBJECT;
+            static long moved;
+
+            static {
+                try {
+                    java.lang.reflect.Field field = Unsafe.class.getDeclaredField("theUnsafe");
+                    field.setAccessible(true);
+                    UNSAFE = (Unsafe) field.get(null);
+                    INT = UNSAFE.objectFieldOffset(AtomicOperationsTest.class.getDeclaredField("i"));
+                    LONG = UNSAFE.objectFieldOffset(AtomicOperationsTest.class.getDeclaredField("l"));
+                    OBJECT = UNSAFE.objectFieldOffset(AtomicOperationsTest.class.getDeclaredField("s"));
+                    moved = UNSAFE.objectFieldOffset(AtomicOperationsTest.class.getDeclaredField("i"));
+                    moved = UNSAFE.objectFieldOffset(AtomicOperationsTest.class.getDeclaredField("j"));
+                } catch (Exception e) {
+                    throw new Error(e);
+                }
+            }
+
+            volatile int i, j;
+            volatile long l;
+            volatile String s = "a";
+
+            public static String run() {
+                AtomicOperationsTest o = new AtomicOperationsTest();
+                return UNSAFE.getAndAddInt(o, INT, 5) + " " + o.i + ", "
+                    + UNSAFE.getAndSetInt(o, INT, -7) + " " + o.i + ", "
+                    + UNSAFE.getAndAddLong(o, LONG, 1L << 40) + " " + o.l + ", "
+                    + UNSAFE.getAndSetLong(o, LONG, -9) + " " + o.l + ", "
+                    + UNSAFE.getAndSetObject(o, OBJECT, "b") + " " + o.s;
+            }
+
+            public static String runWithMovedOffset() {
+                AtomicOperationsTest o = new AtomicOperationsTest();
+                return UNSAFE.getAndSetInt(o, moved, 1) + " " + o.i + " " + o.j;
+            }
+
+        }
+        """;
+
     static UseCompiler2 compiler;
     static System.Type type;
+    static global::java.lang.Class atomicClass;
 
     /// <summary>
     /// Turns the second compiler on before the classes of the tests are loaded.
@@ -72,6 +121,13 @@ public class Compiler2IntrinsicTests : CompilerIntrinsicTests
         var javac = new InMemoryCompiler([new InMemoryCodeUnit("CompilerIntrinsicTest2", Source2)]);
         javac.Compile();
         type = LoadedClass.Load("CompilerIntrinsicTest2", javac.GetClassBytes("CompilerIntrinsicTest2")).GetRuntimeType();
+
+        javac = new InMemoryCompiler([new InMemoryCodeUnit("AtomicOperationsTest", AtomicSource)]);
+        javac.Compile();
+        var bytes = javac.GetClassBytes("AtomicOperationsTest");
+        var field = ((global::java.lang.Class)typeof(global::sun.misc.Unsafe)).getDeclaredField("theUnsafe");
+        field.setAccessible(true);
+        atomicClass = ((global::sun.misc.Unsafe)field.get(null)).defineClass("AtomicOperationsTest", bytes, 0, bytes.Length, null, null);
     }
 
     /// <summary>
@@ -105,6 +161,24 @@ public class Compiler2IntrinsicTests : CompilerIntrinsicTests
         var method = GetMethod("useUnsafeOften");
         method.Invoke(null, []).Should().Be("true f");
         method.GetMethodBody().LocalVariables.Count.Should().BeLessThan(16);
+    }
+
+    /// <summary>
+    /// The operations return what was in the field before.
+    /// </summary>
+    [TestMethod]
+    public void FieldsAreChangedAtomically()
+    {
+        atomicClass.getMethod("run").invoke(null).Should().Be("0 5, 5 -7, 0 1099511627776, 1099511627776 -9, a b");
+    }
+
+    /// <summary>
+    /// A static field gets the offset of one field first, and then that of another one.
+    /// </summary>
+    [TestMethod]
+    public void OffsetThatIsStoredTwice()
+    {
+        atomicClass.getMethod("runWithMovedOffset").invoke(null).Should().Be("0 0 1");
     }
 
     /// <summary>
