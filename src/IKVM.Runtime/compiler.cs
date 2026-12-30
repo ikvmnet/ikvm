@@ -1904,7 +1904,7 @@ namespace IKVM.Runtime
                         ilGenerator.EmitBeq(block.GetLabel(instr.TargetIndex));
                         break;
                     case NormalizedOpCode.IfIcmpne:
-                        ilGenerator.EmitBne_Un(block.GetLabel(instr.TargetIndex));
+                        ilGenerator.EmitBne(block.GetLabel(instr.TargetIndex));
                         break;
                     case NormalizedOpCode.IfIcmple:
                         ilGenerator.EmitBle(block.GetLabel(instr.TargetIndex));
@@ -2362,7 +2362,7 @@ namespace IKVM.Runtime
                             ilGenerator.Emit(OpCodes.Dup);
                             ilGenerator.EmitLdc_I4(instr.GetSwitchValue(j));
                             CodeEmitterLabel label = ilGenerator.DefineLabel();
-                            ilGenerator.EmitBne_Un(label);
+                            ilGenerator.EmitBne(label);
                             ilGenerator.Emit(OpCodes.Pop);
                             ilGenerator.EmitBr(block.GetLabel(instr.GetSwitchTargetIndex(j)));
                             ilGenerator.MarkLabel(label);

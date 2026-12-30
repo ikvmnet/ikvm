@@ -50,6 +50,7 @@ namespace IKVM.Runtime
         MethodInfo monitorEnter;
         MethodInfo monitorExit;
         MethodInfo memoryBarrier;
+        bool? isNetFramework;
 
         /// <summary>
         /// Initializes a new instance.
@@ -72,6 +73,11 @@ namespace IKVM.Runtime
         public MethodInfo MonitorExitMethod => monitorExit ??= context.Resolver.ResolveCoreType(typeof(System.Threading.Monitor).FullName).GetMethod("Exit", BindingFlags.Public | BindingFlags.Static, null, [context.Types.Object], null);
 
         public MethodInfo MemoryBarrierMethod => memoryBarrier ??= context.Resolver.ResolveCoreType(typeof(System.Threading.Thread).FullName).GetMethod("MemoryBarrier", []);
+
+        /// <summary>
+        /// Gets whether the code is compiled for .NET Framework, and not for .NET.
+        /// </summary>
+        public bool IsNetFramework => isNetFramework ??= context.Types.Object.Assembly.GetName().Name == "mscorlib";
 
         public bool ExperimentalOptimizations = JVM.SafeGetEnvironmentVariable("IKVM_EXPERIMENTAL_OPTIMIZATIONS") != null;
 
@@ -827,6 +833,12 @@ namespace IKVM.Runtime
                         code[i] = new OpCodeWrapper(OpCodes.Ceq, null);
                         code.RemoveRange(i + 1, 5);
                     }
+                    else if (code[i].opcode == OpCodes.Brfalse && code[i - 1].opcode == OpCodes.Ceq)
+                    {
+                        // ints and longs are compared with ceq already (see EmitBne), so everything after it goes
+                        code.RemoveRange(i, 6);
+                        i--;
+                    }
                     else if (code[i].opcode == OpCodes.Beq)
                     {
                         code[i + 0] = new OpCodeWrapper(OpCodes.Ceq, null);
@@ -898,7 +910,14 @@ namespace IKVM.Runtime
 
         void PatchCompare(int index, OpCode ble, OpCode blt, OpCode bge, OpCode bgt)
         {
-            if (code[index + 11].opcode == OpCodes.Brtrue)
+            if (code[index + 11].opcode == OpCodes.Brtrue && code[index].Local.LocalType == context.Types.Int64 && !context.CodeEmitterFactory.IsNetFramework)
+            {
+                // the same instructions as in EmitBne
+                code[index] = new OpCodeWrapper(OpCodes.Ceq, null);
+                code[index + 1] = new OpCodeWrapper(OpCodes.Brfalse, code[index + 11].Label);
+                code.RemoveRange(index + 2, 10);
+            }
+            else if (code[index + 11].opcode == OpCodes.Brtrue)
             {
                 code[index] = new OpCodeWrapper(OpCodes.Bne_Un, code[index + 11].Label);
                 code.RemoveRange(index + 1, 11);
@@ -2351,6 +2370,27 @@ namespace IKVM.Runtime
         internal void EmitBeq(CodeEmitterLabel label)
         {
             EmitOpCode(OpCodes.Beq, label);
+        }
+
+        /// <summary>
+        /// Emits a branch that is taken if two ints or longs are different.
+        /// </summary>
+        /// <remarks>
+        /// CIL has no <c>bne</c>, only <c>bne.un</c>, and after that the JIT of .NET 8 and 9 takes the numbers for unsigned: if <c>x &gt; 0</c> follows
+        /// <c>x != 0</c>, it makes one comparison of the two, and every negative number is greater than 0. That doesn't happen after <c>ceq</c>. The JIT of
+        /// .NET Framework makes no mistake, and it doesn't inline some small methods any more if they get longer. So the code for it stays as short as possible.
+        /// </remarks>
+        /// <param name="label"></param>
+        internal void EmitBne(CodeEmitterLabel label)
+        {
+            if (context.CodeEmitterFactory.IsNetFramework)
+            {
+                EmitBne_Un(label);
+                return;
+            }
+
+            EmitOpCode(OpCodes.Ceq, null);
+            EmitOpCode(OpCodes.Brfalse, label);
         }
 
         internal void EmitBne_Un(CodeEmitterLabel label)
