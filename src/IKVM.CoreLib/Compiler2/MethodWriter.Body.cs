@@ -259,9 +259,8 @@ partial class MethodWriter<TContext, TCilGenerator, TJvmClassMethod, TJvmType, T
             if (i == start || IsMergePoint(i))
                 EnterInstruction(i);
             else
-                EmitLine(_code[i].Offset);
+                EmitSymbols(_code[i].Offset);
 
-            EmitScopes(_code[i].Offset);
             i += CompileNext(i);
 
             // what comes next is entered like the target of a branch, so the values on the stack have to be where it expects them
@@ -354,7 +353,6 @@ partial class MethodWriter<TContext, TCilGenerator, TJvmClassMethod, TJvmType, T
     void EndFaultHandler(int index)
     {
         EnterInstruction(index);
-        EmitScopes(_code[index].Offset);
         KeepThisAlive(index);
         _il.Emit(ILOpCode.Endfinally);
         _omittedExceptionCount = 0;
@@ -419,6 +417,17 @@ partial class MethodWriter<TContext, TCilGenerator, TJvmClassMethod, TJvmType, T
 
         if (_lines.Line != -1)
             _il.SetLineNumber(_lines.Line);
+    }
+
+    /// <summary>
+    /// Writes which variables are in scope at an instruction, and which line it belongs to. The line comes last: a debugger stops there, and shows the
+    /// variables that are in scope at that place.
+    /// </summary>
+    /// <param name="offset">The bytecode offset of the instruction.</param>
+    void EmitSymbols(BytecodeOffset offset)
+    {
+        EmitScopes(offset);
+        EmitLine(offset);
     }
 
     /// <summary>

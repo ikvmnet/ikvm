@@ -514,10 +514,14 @@ namespace IKVM.Tools.Importer.Tests
         /// <summary>
         /// Where a debugger can stop, the Portable PDB shows the variables that are in scope there, and no others.
         /// </summary>
+        /// <param name="options"></param>
         [TestMethod]
-        public async Task SymbolsShowVariablesThatAreInScope()
+        [DataRow(new string[0])]
+        [DataRow(new[] { "-compiler2" })]
+        public async Task SymbolsShowVariablesThatAreInScope(string[] options)
         {
-            // the comments name the variables that are in scope where the code of the line starts
+            // The comments name the variables that are in scope where the code of the line starts. With the first compiler, the scope of the exception
+            // already begins where it is stored in its variable.
             var source = """
                 package test;
 
@@ -528,7 +532,7 @@ namespace IKVM.Tools.Importer.Tests
                         Integer value;
                         try {
                             value = Integer.valueOf(s);
-                        } catch (NumberFormatException e) { // e
+                        } catch (NumberFormatException e) { // (e)
                             value = null; // e
                             System.err.println(e); // e value
                         } // value
@@ -554,7 +558,7 @@ namespace IKVM.Tools.Importer.Tests
             var c = new InMemoryCompiler([new InMemoryCodeUnit("test.Variables", source)]);
             c.Compile();
             var j = WriteJar(new() { ["test/Variables.class"] = c.GetClassBytes("test.Variables") });
-            var (ret, _) = await ImportWithDiagnosticsAsync(j, "-debug:portable");
+            var (ret, _) = await ImportWithDiagnosticsAsync(j, ["-debug:portable", .. options]);
             ret.Should().Be(0);
 
             using var provider = MetadataReaderProvider.FromPortablePdbStream(File.OpenRead(Path.ChangeExtension(j, ".pdb")));
@@ -574,6 +578,7 @@ namespace IKVM.Tools.Importer.Tests
 
                     var line = lines[point.StartLine - 1];
                     var inScope = line.Contains("//") ? line.Substring(line.IndexOf("//") + 2).Trim() : "";
+                    inScope = options.Contains("-compiler2") ? inScope.Replace("(e)", "") : inScope.Trim('(', ')');
                     string.Join(" ", shown).Should().Be(inScope, "that is in scope at offset {0}, line {1}: {2}", point.Offset, point.StartLine, line.Trim());
                     stops++;
                 }

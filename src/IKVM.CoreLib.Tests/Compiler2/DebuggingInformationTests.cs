@@ -440,7 +440,7 @@ public class DebuggingInformationTests : CompilerTestBase
     }
 
     /// <summary>
-    /// The lines of a loop.
+    /// The lines of a loop. The scope of a variable begins before the first line that it is in scope for, so that a debugger which stops there shows it.
     /// </summary>
     [TestMethod]
     public void LinesInLoop()
@@ -474,9 +474,9 @@ public class DebuggingInformationTests : CompilerTestBase
             "ldc.i4 0",
             "stloc 0",
             "L0:",
-            "// line 2",
             "{",
             "// sum is in 0",
+            "// line 2",
             "ldarg 0",
             "ldc.i4 0",
             "ble L1",

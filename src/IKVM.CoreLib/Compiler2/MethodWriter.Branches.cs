@@ -96,8 +96,8 @@ partial class MethodWriter<TContext, TCilGenerator, TJvmClassMethod, TJvmType, T
     #region Falling through
 
     /// <summary>
-    /// Goes on at a merge point, or after the border of a try block: writes the label and the line, and loads the values of the stack that have been
-    /// stored in variables.
+    /// Goes on at a merge point, or after the border of a try block: writes the label, the scopes and the line, and loads the values of the stack that
+    /// have been stored in variables.
     /// </summary>
     /// <param name="index"></param>
     void EnterInstruction(int index)
@@ -107,7 +107,7 @@ partial class MethodWriter<TContext, TCilGenerator, TJvmClassMethod, TJvmType, T
 
         // The line comes after the label. With symbols it is an instruction of its own, at which a debugger can stop, and a branch must not skip that. But
         // it comes before the values, which would have the line of the handler before them otherwise.
-        EmitLine(_code[index].Offset);
+        EmitSymbols(_code[index].Offset);
 
         if (_analysis[index].MergePointNumber != MergePoint.None)
         {
