@@ -314,7 +314,10 @@ namespace IKVM.Runtime.Util.Java.Lang.Invoke
             // [IKVM] handle the type system hole that is caused by arrays being both derived from cli.System.Array and directly from java.lang.Object
             if (cls != context.JavaBase.TypeOfCliSystemObject.ClassObject)
             {
-                RuntimeJavaType.FromClass(cls).EmitCheckcast(ilgen);
+                // a dynamic method can only refer to a finished type. An array type has to be finished even if the class of its elements is
+                var type = RuntimeJavaType.FromClass(cls);
+                type.Finish();
+                type.EmitCheckcast(ilgen);
             }
         }
 
