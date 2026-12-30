@@ -20,9 +20,9 @@ enum VariableOriginKind : byte
     NamedLocalVariable,
 
     /// <summary>
-    /// The content of a local variable of the Java code in which a new object is stored. It has a local variable of its own: the JIT only knows the
-    /// exact class of what is in one if a single instruction stores into it. Then it can call the methods of the object directly, and the object
-    /// may not even need memory of its own.
+    /// The content of a local variable of the Java code whose only value, except for null, is a new object. It has a local variable of its own: the JIT
+    /// only knows the exact class of what is in one if a single instruction stores into it. Then it can call the methods of the object directly, and the
+    /// object may not even need memory of its own.
     /// </summary>
     NewObject,
 

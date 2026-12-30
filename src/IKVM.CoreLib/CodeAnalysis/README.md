@@ -100,6 +100,8 @@ Java compilers use one local variable for things that have nothing to do with ea
 
 A value on the operand stack at a merge point gets a CIL variable as well, for the places where .NET needs an empty stack.
 
+The analyzer also notes which variables get nothing but a new object, or null (`VariableOriginKind.NewObject`). They have a local variable of their own in .NET, see [The two stacks](../Compiler2/README.md#the-two-stacks).
+
 If the class is compiled with debugging information, all variables that belong to the same variable of the source become one, and it gets the name (`MethodAnalyzer.LocalVariableNames.cs`).
 
 ### Types that aren't certain

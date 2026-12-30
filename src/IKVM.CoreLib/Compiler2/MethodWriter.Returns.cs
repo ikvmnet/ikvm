@@ -198,7 +198,7 @@ partial class MethodWriter<TContext, TCilGenerator, TJvmClassMethod, TJvmType, T
         if (instruction.OpCode == OpCode.Nop || instruction.OpCode == OpCode.Goto && isBranchToNext)
             return true;
 
-        // usually neither is anything written for these two. If it was, preventing what can't happen does no harm
+        // Usually nothing is written for these two either. If it is, the call isn't the last instruction, and the leave that prevents a tail call does no harm.
         if (CanBeUselessNull(index) || index > 0 && CanBeUselessNull(index - 1))
             return true;
 

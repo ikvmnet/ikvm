@@ -63,8 +63,8 @@ partial class MethodWriter<TContext, TCilGenerator, TJvmClassMethod, TJvmType, T
         // The generator leaves every block with a branch to the place after it. That is never reached, but there has to be an instruction.
         var needsBranchTarget = !_hasReturnLabel && (LocksClass || _layout.Items[_layout.Items.Length - 1].Kind == LayoutItemKind.TryEnd);
 
-        // The generators of .NET 8 and of ikvmc compute the size of the stack from what is pushed, and forget the exception that a catch handler
-        // only drops. With ldnull they count one value.
+        // The generators of .NET and of ikvmc compute the size of the stack from what is pushed, and forget the exception that a catch handler only
+        // drops. With ldnull they count one value.
         var needsStackSize = _dropsUnmappedException && !PushesValue();
 
         if (needsBranchTarget || needsStackSize)
@@ -100,7 +100,11 @@ partial class MethodWriter<TContext, TCilGenerator, TJvmClassMethod, TJvmType, T
         if (_code[index].LoadsLocal)
             return _analysis.GetOutgoingStack(index).Top.Type.IsOnEvaluationStack;
 
-        return _code[index].OpCode is OpCode.AconstNull or OpCode.Ldc or OpCode.GetStatic;
+        // a null that is only stored may not be written at all (IsUselessNull)
+        if (_code[index].OpCode == OpCode.AconstNull)
+            return _code[index + 1].OpCode != OpCode.Astore;
+
+        return _code[index].OpCode is OpCode.Ldc or OpCode.GetStatic;
     }
 
     #region Arguments

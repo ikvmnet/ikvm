@@ -249,7 +249,9 @@ partial class MethodAnalyzer<TContext, TJvmClassMethod, TJvmType, TJvmField, TJv
         if (!type.IsReference && type.Kind != JvmTypeKind.ReturnAddress)
             throw CreateException($"Bad type on operand stack: expected an object, found {GetDisplayName(type)}");
 
-        Store(localIndex, type, isNewObject: producer != OperandStackEntry<TJvmType>.UnknownProducer && InvokesConstructor(_code[producer]));
+        // .NET creates a string by calling a method, and the JIT knows its class anyway
+        var isNewObject = producer != OperandStackEntry<TJvmType>.UnknownProducer && InvokesConstructor(_code[producer]) && !_context.IsSameType(type.Type, _context.TypeOfJavaLangString);
+        Store(localIndex, type, isNewObject);
     }
 
     /// <summary>

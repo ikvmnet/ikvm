@@ -57,11 +57,20 @@ sealed class CilVariables<TContext, TJvmType>
         public CilVariable Previous;
 
         /// <summary>
-        /// Whether one of the values is an object that has just been created.
+        /// Whether the only value that isn't null is an object that has just been created.
         /// </summary>
         public bool HoldsNewObject;
 
     }
+
+    /// <summary>
+    /// How many variables of a method may have a local variable of their own because of a new object.
+    /// </summary>
+    /// <remarks>
+    /// The JIT of .NET 10 keeps such an object in the stack frame, and clears the whole frame whenever the method is called, even if a switch then only executes a
+    /// small part of the method. With more than 2,000 local variables it doesn't optimize the method at all, and .NET allows 65,535.
+    /// </remarks>
+    const int MaxNewObjectCount = 50;
 
     readonly VerificationTypeSystem<TContext, TJvmType> _types;
     readonly ArrayBuilder<Variable> _variables = new();
@@ -182,9 +191,9 @@ sealed class CilVariables<TContext, TJvmType>
             (first, second) = (second, first);
 
         ref var variable = ref Get(first);
+        variable.HoldsNewObject = Get(second).Type.Kind == JvmTypeKind.Null ? variable.HoldsNewObject : variable.Type.Kind == JvmTypeKind.Null && Get(second).HoldsNewObject;
         variable.Type = GetCommonType(variable.Type, Get(second).Type, mergedType);
         variable.LoadCount += Get(second).LoadCount;
-        variable.HoldsNewObject |= Get(second).HoldsNewObject;
         Get(second).Representative = first;
     }
 
@@ -398,11 +407,17 @@ sealed class CilVariables<TContext, TJvmType>
     public CilVariableInfo<TJvmType>[] ToArray()
     {
         var infos = new CilVariableInfo<TJvmType>[_variables.Count];
+        var newObjectCount = 0;
         for (var i = 1; i < infos.Length; i++)
         {
             var variable = new CilVariable(i);
             var representative = GetRepresentative(variable);
-            ref readonly var known = ref Get(representative);
+            ref var known = ref Get(representative);
+
+            // the representative comes first, because it has the lowest number
+            if (known.HoldsNewObject && representative == variable && ++newObjectCount > MaxNewObjectCount)
+                known.HoldsNewObject = false;
+
             var origin = known.HoldsNewObject ? new(VariableOriginKind.NewObject, representative.Number) : known.Origin;
             infos[i] = new(origin, known.Type, GetArgumentIndex(representative), known.LoadCount == 0 ? FindVariableToClear(variable) : CilVariable.None);
         }

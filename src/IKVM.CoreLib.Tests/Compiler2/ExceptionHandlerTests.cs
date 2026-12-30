@@ -846,4 +846,29 @@ public class ExceptionHandlerTests : CompilerTestBase
         method.Invoking(m => m.CreateDelegate<Action>()()).Should().NotThrow();
     }
 
+    /// <summary>
+    /// The null is the only value that the Java code pushes, but it isn't written, because nobody needs it. So nothing else gives the stack a size.
+    /// </summary>
+    [TestMethod]
+    public void DroppedExceptionAfterNullThatNobodyNeeds()
+    {
+        var method = Compile("()V", (code, tables) =>
+        {
+            var start = code.DefineLabel();
+            var end = code.DefineLabel();
+            var handler = code.DefineLabel();
+            var next = code.DefineLabel();
+
+            code.AconstNull().Astore0();
+            code.MarkLabel(start).InvokeStatic(Method("Lib", "fail", "()V"));
+            code.MarkLabel(end).Goto(next);
+            code.MarkLabel(handler).Astore1();
+            code.MarkLabel(next).Return();
+            tables.Catch(start, end, handler, "Failure");
+        });
+
+        method.Cil.Should().ContainInOrder("catch Failure", "pop", "ret", "ldnull", "throw");
+        method.Invoking(m => m.CreateDelegate<Action>()()).Should().NotThrow();
+    }
+
 }

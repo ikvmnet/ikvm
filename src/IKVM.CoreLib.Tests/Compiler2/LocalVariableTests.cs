@@ -735,4 +735,111 @@ public class LocalVariableTests : CompilerTestBase
         method.CreateDelegate<Func<long, int, int>>()(40, 2).Should().Be(42);
     }
 
+    /// <summary>
+    /// If something else is stored in the variable as well, the JIT doesn't know the class of the object, so the variable shares its local variable with others.
+    /// Code that isn't optimized would keep each of the objects alive otherwise.
+    /// </summary>
+    [TestMethod]
+    public void VariableWithOtherValueThanNewObjectIsShared()
+    {
+        Compile("()V", code =>
+        {
+            for (var i = 0; i < 2; i++)
+            {
+                var end = code.DefineLabel();
+                code.InvokeStatic(Method("Lib", "make", "()Ljava/lang/Object;")).Astore0();
+                code.Aload0().IfNonNull(end);
+                code.New(Class("java/lang/Object")).Dup().InvokeSpecial(Method("java/lang/Object", "<init>", "()V")).Astore0();
+                code.MarkLabel(end);
+                code.Aload0().InvokeStatic(Method("Lib", "use", "(Ljava/lang/Object;)V"));
+            }
+
+            code.Return();
+        }).Locals.Should().HaveCount(1);
+    }
+
+    /// <summary>
+    /// Only the first new objects of a method get a local variable of their own. With many of them, the JIT needs a large stack frame, and gives up in the end.
+    /// </summary>
+    [TestMethod]
+    public void ManyNewObjectsShareLocalVariable()
+    {
+        Compile("()V", code =>
+        {
+            for (var i = 0; i < 200; i++)
+            {
+                code.New(Class("Subject")).Dup().InvokeSpecial(Method("Subject", "<init>", "()V")).Astore0();
+                code.Aload0().InvokeStatic(Method("Lib", "use", "(Ljava/lang/Object;)V"));
+            }
+
+            code.Return();
+        }).Locals.Should().HaveCount(51);
+    }
+
+    /// <summary>
+    /// <c>{ Subject a = null; if (b) a = new Subject(); use(a); } { Subject c = null; ... }</c>. Null and the new object are values of one variable, which has a local
+    /// variable of its own then.
+    /// </summary>
+    [TestMethod]
+    public void NullOrNewObjectHasLocalVariableOfItsOwn()
+    {
+        Compile("(I)V", code =>
+        {
+            for (var i = 0; i < 2; i++)
+            {
+                var end = code.DefineLabel();
+                code.AconstNull().Astore1();
+                code.Iload0().Ifeq(end);
+                code.New(Class("Subject")).Dup().InvokeSpecial(Method("Subject", "<init>", "()V")).Astore1();
+                code.MarkLabel(end);
+                code.Aload1().InvokeStatic(Method("Lib", "use", "(Ljava/lang/Object;)V"));
+            }
+
+            code.Return();
+        }).Cil.Should().Equal(
+            "ldarg 0",
+            "brfalse L0",
+            "newobj Subject",
+            "stloc 0",
+            "L0:",
+            "ldloc 0",
+            "call Lib.use",
+            "ldnull",
+            "stloc 1",
+            "ldarg 0",
+            "brfalse L1",
+            "newobj Subject",
+            "stloc 1",
+            "L1:",
+            "ldloc 1",
+            "call Lib.use",
+            "leave L2",
+            "L2:",
+            "ret");
+    }
+
+    /// <summary>
+    /// <c>Object unused = i != 0 ? make() : null;</c> The other path leads to the store with an object, so the store has to be there.
+    /// </summary>
+    [TestMethod]
+    public void NullOfOneOfTwoPathsThatNobodyNeeds()
+    {
+        var method = Compile("(I)I", code =>
+        {
+            var isNull = code.DefineLabel();
+            var store = code.DefineLabel();
+            code.Iload0().Ifeq(isNull);
+            code.InvokeStatic(Method("Lib", "make", "()Ljava/lang/Object;")).Goto(store);
+            code.MarkLabel(isNull);
+            code.AconstNull();
+            code.MarkLabel(store);
+            code.Astore1();
+            code.Iload0().Ireturn();
+        });
+
+        var run = method.CreateDelegate<Func<int, int>>();
+        run(0).Should().Be(0);
+        run(1).Should().Be(1);
+    }
+
 }

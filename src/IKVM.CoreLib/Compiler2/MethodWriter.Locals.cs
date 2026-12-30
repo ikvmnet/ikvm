@@ -11,8 +11,8 @@ namespace IKVM.CoreLib.Compiler2;
 /// <para>
 /// Local variables: each CIL variable gets its place when it is used for the first time, an argument or a local variable of .NET. Those with
 /// the same origin and type share a local variable, because they are never in use at the same time. Code that isn't optimized keeps all local
-/// variables in its stack frame, and a stack overflow ends the process. Only a variable for a new object has one of its own
-/// (<see cref="VariableOriginKind.NewObject"/>).
+/// variables in its stack frame, and a stack overflow ends the process. Only a variable that has a name for a debugger, or one whose only value
+/// is a new object, has one of its own (<see cref="VariableOriginKind.NamedLocalVariable"/>, <see cref="VariableOriginKind.NewObject"/>).
 /// </para>
 /// </remarks>
 partial class MethodWriter<TContext, TCilGenerator, TJvmClassMethod, TJvmType, TJvmField, TJvmMethod, TClrType, TClrField, TClrMethod, TLabel, TLocal>
@@ -48,7 +48,7 @@ partial class MethodWriter<TContext, TCilGenerator, TJvmClassMethod, TJvmType, T
 
     /// <summary>
     /// Gets whether an instruction pushes null only for a store that changes nothing: no instruction loads the variable, or it still has the null that
-    /// every local variable of .NET begins with. Neither of the two is written then.
+    /// every local variable of .NET begins with. That is only known before the first merge point. Neither of the two instructions is written then.
     /// </summary>
     /// <remarks>
     /// Java code often does this before a try block or a condition. It isn't only superfluous: the JIT only knows the exact class of what is in a local
@@ -149,7 +149,7 @@ partial class MethodWriter<TContext, TCilGenerator, TJvmClassMethod, TJvmType, T
     bool HasLocal(CilVariable variable)
     {
         ref readonly var info = ref _analysis.GetVariable(variable);
-        return _localNumbers[variable.Number] != 0 || FindLocal(info.Origin, GetLocalType(info.Type)) >= 0;
+        return FindLocal(info.Origin, GetLocalType(info.Type)) >= 0;
     }
 
     /// <summary>
