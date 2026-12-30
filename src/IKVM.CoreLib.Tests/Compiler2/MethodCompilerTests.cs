@@ -71,7 +71,7 @@ public class MethodCompilerTests : CompilerTestBase
 
     /// <summary>
     /// Whatever goes wrong in a method leaves nothing for the next one: an instruction in a try block, one in an exception handler, and one
-    /// after a volatile store, whose memory barrier hasn't been written yet.
+    /// after a store in a volatile field.
     /// </summary>
     [TestMethod]
     public void ErrorsLeaveNothing()

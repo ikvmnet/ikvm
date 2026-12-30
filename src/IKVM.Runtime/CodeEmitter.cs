@@ -1317,7 +1317,7 @@ namespace IKVM.Runtime
         /// <summary>
         /// Marks a sequence point for a source line, for the debugging symbols.
         /// </summary>
-        protected virtual void MarkSequencePoint(int line)
+        protected void MarkSequencePoint(int line)
         {
             EmitPseudoOpCode(CodeType.SequencePoint, line);
         }

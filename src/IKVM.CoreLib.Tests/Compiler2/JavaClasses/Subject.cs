@@ -44,6 +44,11 @@ public class Subject
     public volatile int volatileB;
 
     /// <summary>
+    /// A volatile field for an interface.
+    /// </summary>
+    public volatile Shape? volatileShape;
+
+    /// <summary>
     /// A volatile static field.
     /// </summary>
     public static volatile int volatileC;

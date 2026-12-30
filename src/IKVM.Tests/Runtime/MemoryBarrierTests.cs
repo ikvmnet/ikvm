@@ -92,7 +92,7 @@ public class MemoryBarrierTests
     }
 
     /// <summary>
-    /// Only the last store of one object and the first one of the next stay apart.
+    /// The barrier between the stores in two objects stays, because the second object may be null.
     /// </summary>
     [TestMethod]
     public void EveryObjectNeedsBarrier()

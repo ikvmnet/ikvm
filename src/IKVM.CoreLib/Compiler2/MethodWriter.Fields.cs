@@ -68,12 +68,12 @@ partial class MethodWriter<TContext, TCilGenerator, TJvmClassMethod, TJvmType, T
     /// <returns></returns>
     bool IsVolatileStoreNext(int index)
     {
-        var block = _layout.Blocks.GetBlock(index);
-        for (var i = index + 1; i < _code.Count && _analysis[i].IsReachable && _layout.Blocks.GetBlock(i) == block; i++)
-            if (!_code[i].AffectsOnlyFrame)
-                return _code[i].StoresField && IsVolatileAccessThatCannotThrow(i);
+        // each of the instructions that are skipped goes on with the next one
+        do
+            index++;
+        while (_code[index].AffectsOnlyFrame);
 
-        return false;
+        return _code[index].StoresField && IsVolatileAccessThatCannotThrow(index);
     }
 
     /// <summary>

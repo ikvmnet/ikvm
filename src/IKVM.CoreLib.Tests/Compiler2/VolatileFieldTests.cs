@@ -182,7 +182,7 @@ public class VolatileFieldTests : CompilerTestBase
     }
 
     /// <summary>
-    /// An ordinary store doesn't need a barrier before it.
+    /// The barrier stands directly after the volatile store, although only an ordinary one follows.
     /// </summary>
     [TestMethod]
     public void OrdinaryStoreAfterStore()
@@ -386,7 +386,7 @@ public class VolatileFieldTests : CompilerTestBase
     }
 
     /// <summary>
-    /// The path that branches has its own store.
+    /// Only the path with the store needs a barrier.
     /// </summary>
     [TestMethod]
     public void BranchAfterStore()
@@ -453,7 +453,7 @@ public class VolatileFieldTests : CompilerTestBase
     }
 
     /// <summary>
-    /// <c>a = b = c = 1</c>
+    /// <c>a = 1; c = b = 2;</c>
     /// </summary>
     [TestMethod]
     public void ThreeStoresShareBarrier()
@@ -493,6 +493,30 @@ public class VolatileFieldTests : CompilerTestBase
             "nop",
             "ret");
         method.Warnings.Should().Equal("NoSuchFieldError: Box.missing");
+    }
+
+    /// <summary>
+    /// Any object may arrive at the second store (JVMS 4.10.1.2), so the CIL casts it. That can throw an exception, and the first store needs its own barrier.
+    /// </summary>
+    [TestMethod]
+    public void ValueOfSecondStoreCanThrow()
+    {
+        Compile(AccessFlag.Public, "m", "(ILjava/lang/Object;)V", (code, _) => code
+            .Aload0().Iload1().PutField(Field("Subject", "volatileA", "I"))
+            .Aload0().Aload2().PutField(Field("Subject", "volatileShape", "LShape;"))
+            .Return()).Cil.Should().Equal(
+            "ldarg 0",
+            "ldarg 1",
+            "volatile",
+            "stfld Subject.volatileA",
+            "call Thread.MemoryBarrier",
+            "ldarg 0",
+            "ldarg 2",
+            "call AssertType<Shape>",
+            "volatile",
+            "stfld Subject.volatileShape",
+            "call Thread.MemoryBarrier",
+            "ret");
     }
 
 }

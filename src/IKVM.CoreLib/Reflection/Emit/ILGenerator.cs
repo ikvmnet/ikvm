@@ -340,7 +340,7 @@ namespace IKVM.Reflection.Emit
             for (var i = 0; i < _fixupCount; i++)
             {
                 ref var fixup = ref _fixupData![i];
-                if (!IsLongBranch(_ilStream[fixup.FixupPos - 1]) || fixup.FixupInstSize != sizeof(int))
+                if (!IsLongBranch(_ilStream[fixup.FixupPos - 1]))
                     continue;
 
                 var distance = GetLabelPos(fixup.FixupLabel) - (fixup.FixupPos + sizeof(int));
