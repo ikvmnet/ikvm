@@ -243,8 +243,10 @@ namespace IKVM.Tests.Runtime
 
                 var f = c.getMethod("GetFileAttributes", typeof(string));
                 f.invoke(null, Path.GetTempPath()).Should().NotBe(java.lang.Integer.valueOf(-1));
-                f.invoke(null, Path.Combine(Path.GetTempPath(), Path.GetRandomFileName())).Should().Be(java.lang.Integer.valueOf(-1));
-                Marshal.GetLastWin32Error().Should().Be(2);
+                var result = f.invoke(null, Path.Combine(Path.GetTempPath(), Path.GetRandomFileName()));
+                var error = Marshal.GetLastWin32Error();
+                result.Should().Be(java.lang.Integer.valueOf(-1));
+                error.Should().Be(2);
             }
             else
             {

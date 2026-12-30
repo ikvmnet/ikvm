@@ -2,6 +2,7 @@ using System;
 using System.IO;
 using System.Linq;
 using System.Runtime.CompilerServices;
+using System.Threading;
 
 using FluentAssertions;
 
@@ -105,8 +106,19 @@ namespace IKVM.Tests.JNI
                 unloaded.get().Should().Be(1);
             }
 
-            // fails on Windows if the library is still loaded
-            File.Delete(path);
+            // fails on Windows as long as the library is loaded, and for a moment if a virus scanner looks at it
+            for (int n = 0; ; n++)
+            {
+                try
+                {
+                    File.Delete(path);
+                    break;
+                }
+                catch (Exception e) when (n < 50 && e is IOException or UnauthorizedAccessException)
+                {
+                    Thread.Sleep(100);
+                }
+            }
         }
 
     }

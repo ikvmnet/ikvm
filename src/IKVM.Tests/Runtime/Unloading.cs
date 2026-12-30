@@ -1,4 +1,6 @@
 using System;
+using System.Diagnostics;
+using System.Threading;
 
 using FluentAssertions;
 
@@ -56,9 +58,16 @@ namespace IKVM.Tests.Runtime
         {
             SkipIfNotSupported();
 
-            // some objects take a few collections, because they are held until a finalizer has run
-            for (int n = 0; n < 20 && Array.Exists(references, r => r.IsAlive); n++)
+            // some objects take a few collections, because they are held until a finalizer has run, or until a thread that has
+            // done its work is gone; on a busy computer that can take a while
+            var time = Stopwatch.StartNew();
+            for (int n = 0; Array.Exists(references, r => r.IsAlive) && time.Elapsed < TimeSpan.FromSeconds(30); n++)
+            {
+                if (n >= 5)
+                    Thread.Sleep(20);
+
                 Collect();
+            }
 
             references.Should().AllSatisfy(r => r.IsAlive.Should().BeFalse());
         }
