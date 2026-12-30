@@ -2,6 +2,8 @@
 using System.Runtime.InteropServices;
 
 #if IMPORTER
+using System.Collections.Generic;
+
 using IKVM.Reflection;
 using IKVM.Reflection.Emit;
 
@@ -18,8 +20,9 @@ namespace IKVM.Runtime;
 /// </summary>
 /// <remarks>
 /// The types and members of the runtime write their code into a <see cref="CodeEmitter"/>. With this one they write straight into the
-/// method, and nothing is optimized afterwards. Only a box instruction is held back until the next instruction is known: a method that
-/// returns a value type of .NET boxes its result, and the next one often unboxes it at once.
+/// method. Only a box instruction is held back until the next instruction is known: a method that returns a value type of .NET boxes its
+/// result, and the next one often unboxes it at once. Nothing is optimized afterwards, except that ikvmc gives branches the short form at the
+/// end.
 /// </remarks>
 sealed class DirectCodeEmitter : CodeEmitter
 {
@@ -41,6 +44,15 @@ sealed class DirectCodeEmitter : CodeEmitter
     /// The <see cref="_line"/> of the instruction that has been written last.
     /// </summary>
     int _recordedLine = -1;
+
+#if IMPORTER
+
+    /// <summary>
+    /// The offsets at which another line of the source begins. The code can still move up when branches get the short form.
+    /// </summary>
+    readonly List<(int Offset, int Line)> _lines = [];
+
+#endif
 
     /// <summary>
     /// The type of a box instruction that hasn't been written yet, or <c>null</c> if there is none.
@@ -82,11 +94,18 @@ sealed class DirectCodeEmitter : CodeEmitter
     {
         // A method of map.xml can end with an exception block that is never left. The generator writes a branch to the place after it anyway,
         // which has to lead somewhere.
-        if (_blockEnd != _il.ILOffset)
-            return;
+        if (_blockEnd == _il.ILOffset)
+        {
+            _il.Emit(OpCodes.Ldnull);
+            _il.Emit(OpCodes.Throw);
+        }
 
-        _il.Emit(OpCodes.Ldnull);
-        _il.Emit(OpCodes.Throw);
+#if IMPORTER
+        // only now it is known how far each branch goes
+        _il.ShortenBranches();
+        foreach (var (offset, line) in _lines)
+            AddLineNumber(_il.GetFinalOffset(offset), line);
+#endif
     }
 
     #region Labels and local variables
@@ -128,7 +147,11 @@ sealed class DirectCodeEmitter : CodeEmitter
         // an unknown line is recorded, too, or else the instruction would get that of the one before it
         if (_line != _recordedLine)
         {
+#if IMPORTER
+            _lines.Add((_il.ILOffset, _line));
+#else
             AddLineNumber(_il.ILOffset, _line);
+#endif
             if (_line > 0)
                 new ILGeneratorSink(_il, Symbols).MarkSequencePoint(_line);
 

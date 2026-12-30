@@ -317,6 +317,102 @@ namespace IKVM.Reflection.Emit
         }
 
         /// <summary>
+        /// The number of bytes that the operand of a branch loses with the short form.
+        /// </summary>
+        const int RemovedOperandSize = sizeof(int) - sizeof(sbyte);
+
+        /// <summary>
+        /// The offsets that the operands of the shortened branches had before, in ascending order.
+        /// </summary>
+        int[] _shortenedOperands = [];
+
+        /// <summary>
+        /// Gives each branch whose target is near enough the short form, and moves up what follows. Nothing can be emitted afterwards.
+        /// </summary>
+        /// <remarks>
+        /// The distances are measured before anything is moved. They can only become shorter, so a few more branches could be shortened if this was done
+        /// again.
+        /// </remarks>
+        internal void ShortenBranches()
+        {
+            var operands = new int[_fixupCount];
+            var count = 0;
+            for (var i = 0; i < _fixupCount; i++)
+            {
+                ref var fixup = ref _fixupData![i];
+                if (!IsLongBranch(_ilStream[fixup.FixupPos - 1]) || fixup.FixupInstSize != sizeof(int))
+                    continue;
+
+                var distance = GetLabelPos(fixup.FixupLabel) - (fixup.FixupPos + sizeof(int));
+                if (distance is < sbyte.MinValue or > sbyte.MaxValue)
+                    continue;
+
+                operands[count++] = fixup.FixupPos;
+                fixup.FixupInstSize = sizeof(sbyte);
+            }
+
+            if (count == 0)
+                return;
+
+            Array.Resize(ref operands, count);
+            _shortenedOperands = operands;
+
+            for (var i = 0; i < count; i++)
+            {
+                ref var opcode = ref _ilStream[operands[i] - 1];
+                opcode = opcode == (byte)OpCodeValues.Leave ? (byte)OpCodeValues.Leave_S : (byte)(opcode - (byte)OpCodeValues.Br + (byte)OpCodeValues.Br_S);
+            }
+
+            // each piece of code between two of the operands moves up
+            for (var i = 0; i < count; i++)
+            {
+                var start = operands[i] + sizeof(int);
+                var end = i + 1 < count ? operands[i + 1] : _length;
+                Array.Copy(_ilStream, start, _ilStream, start - RemovedOperandSize * (i + 1), end - start);
+            }
+
+            for (var i = 0; i < _fixupCount; i++)
+                _fixupData![i].FixupPos = GetFinalOffset(_fixupData[i].FixupPos);
+
+            for (var i = 0; i < _labelCount; i++)
+                _labelList![i].Pos = GetFinalOffset(_labelList[i].Pos);
+
+            for (var i = 0; i < _relocFixupCount; i++)
+                _relocFixupList![i] = GetFinalOffset(_relocFixupList[i]);
+
+            for (var i = 0; i < _exceptionCount; i++)
+                _exceptions![i].MoveOffsets(this);
+
+            ScopeTree.MoveOffsets(this);
+            LineNumberInfo.MoveOffsets(this);
+            _length = GetFinalOffset(_length);
+        }
+
+        /// <summary>
+        /// Gets whether a byte is the opcode of a branch with the long form. The bytes before the operands of a switch never are.
+        /// </summary>
+        static bool IsLongBranch(byte opcode) => opcode is >= (byte)OpCodeValues.Br and <= (byte)OpCodeValues.Blt_Un or (byte)OpCodeValues.Leave;
+
+        /// <summary>
+        /// Gets where the instruction that was emitted at an offset is after <see cref="ShortenBranches"/>.
+        /// </summary>
+        /// <param name="offset">The offset, or -1 for none.</param>
+        internal int GetFinalOffset(int offset)
+        {
+            var index = Array.BinarySearch(_shortenedOperands, offset);
+            return offset - RemovedOperandSize * (index < 0 ? ~index : index);
+        }
+
+        /// <summary>
+        /// Moves some offsets to where they are after <see cref="ShortenBranches"/>.
+        /// </summary>
+        internal void MoveOffsets(int[] offsets, int count)
+        {
+            for (var i = 0; i < count; i++)
+                offsets[i] = GetFinalOffset(offsets[i]);
+        }
+
+        /// <summary>
         /// Returns the exception blocks of the method body, sorted so that inner blocks come before the blocks that
         /// enclose them.
         /// </summary>
@@ -1580,7 +1676,7 @@ namespace IKVM.Reflection.Emit
         /// </summary>
         internal const int State_Done = 5;
 
-        readonly int _startAddr;
+        int _startAddr;
         int[] _filterAddr;
         int[] _catchAddr;
         int[] _catchEndAddr;
@@ -1730,6 +1826,19 @@ namespace IKVM.Reflection.Emit
             Debug.Assert(_catchEndAddr[_currentCatch - 1] == -1, "m_catchEndAddr[m_currentCatch-1] == -1");
             _catchEndAddr[_currentCatch - 1] = endAddr;
             _currentState = State_Done;
+        }
+
+        /// <summary>
+        /// Moves the offsets after <see cref="ILGenerator.ShortenBranches"/>.
+        /// </summary>
+        internal void MoveOffsets(ILGenerator il)
+        {
+            _startAddr = il.GetFinalOffset(_startAddr);
+            _endAddr = il.GetFinalOffset(_endAddr);
+            _endFinally = il.GetFinalOffset(_endFinally);
+            il.MoveOffsets(_filterAddr, _currentCatch);
+            il.MoveOffsets(_catchAddr, _currentCatch);
+            il.MoveOffsets(_catchEndAddr, _currentCatch);
         }
 
         /// <summary>
@@ -1994,6 +2103,11 @@ namespace IKVM.Reflection.Emit
             }
         }
 
+        /// <summary>
+        /// Moves the offsets after <see cref="ILGenerator.ShortenBranches"/>.
+        /// </summary>
+        internal void MoveOffsets(ILGenerator il) => il.MoveOffsets(_offsets, _count);
+
         // array of offsets
         int[] _offsets = null!;
 
@@ -2120,6 +2234,15 @@ namespace IKVM.Reflection.Emit
         {
             for (var i = 0; i < _documentCount; i++)
                 _documents[i].EmitLineNumberInfo(symWriter);
+        }
+
+        /// <summary>
+        /// Moves the offsets after <see cref="ILGenerator.ShortenBranches"/>.
+        /// </summary>
+        internal void MoveOffsets(ILGenerator il)
+        {
+            for (var i = 0; i < _documentCount; i++)
+                _documents[i].MoveOffsets(il);
         }
 
         // how many documents that we have right now
@@ -2255,6 +2378,11 @@ namespace IKVM.Reflection.Emit
 
             symWriter.DefineSequencePoints(Document, iOffsetsTemp, iLinesTemp, iColumnsTemp, iEndLinesTemp, iEndColumnsTemp);
         }
+
+        /// <summary>
+        /// Moves the offsets after <see cref="ILGenerator.ShortenBranches"/>.
+        /// </summary>
+        internal void MoveOffsets(ILGenerator il) => il.MoveOffsets(_offsets, _lineNumberCount);
 
         // array of offsets
         int[] _offsets;

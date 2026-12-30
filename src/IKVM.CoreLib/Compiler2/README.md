@@ -181,7 +181,7 @@ The writer calls a `CilGenerator` (in `IKVM.CoreLib.Cil`) for each instruction. 
 | | Generator |
 |---|---|
 | IKVM's runtime | `DirectCodeEmitter`, around `System.Reflection.Emit.ILGenerator` |
-| `ikvmc` | the same source, around the `ILGenerator` of `IKVM.Reflection` |
+| `ikvmc` | the same source, around the `ILGenerator` of `IKVM.Reflection`. When a method is complete, that one gives each branch the short form if its target is near enough. |
 | Unit tests | `TestCodeGenerator` lists the instructions and makes a real method of them, `ListingGenerator` only lists them |
 
 `DirectCodeEmitter` also records which line of the source each instruction comes from. In code for debugging, a `nop` stands at the beginning of every line, at which a debugger can stop. Optimized code has none, because the JIT counts the bytes of a method when it decides whether to inline it.
