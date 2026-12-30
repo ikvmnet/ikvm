@@ -241,33 +241,41 @@ namespace IKVM.Runtime
 
         bool Float_floatToRawIntBits(EmitIntrinsicContext eic)
         {
-            EmitConversion(eic.Emitter, eic.Method.DeclaringType.Context.Resolver.ResolveRuntimeType("IKVM.Runtime.FloatConverter"), "ToInt");
+            EmitConversion(eic, eic.Method.DeclaringType.Context.Resolver.ResolveRuntimeType("IKVM.Runtime.FloatConverter"), "ToInt");
             return true;
         }
 
         bool Float_intBitsToFloat(EmitIntrinsicContext eic)
         {
-            EmitConversion(eic.Emitter, eic.Method.DeclaringType.Context.Resolver.ResolveRuntimeType("IKVM.Runtime.FloatConverter"), "ToFloat");
+            EmitConversion(eic, eic.Method.DeclaringType.Context.Resolver.ResolveRuntimeType("IKVM.Runtime.FloatConverter"), "ToFloat");
             return true;
         }
 
         bool Double_doubleToRawLongBits(EmitIntrinsicContext eic)
         {
-            EmitConversion(eic.Emitter, eic.Method.DeclaringType.Context.Resolver.ResolveRuntimeType("IKVM.Runtime.DoubleConverter"), "ToLong");
+            EmitConversion(eic, eic.Method.DeclaringType.Context.Resolver.ResolveRuntimeType("IKVM.Runtime.DoubleConverter"), "ToLong");
             return true;
         }
 
         bool Double_longBitsToDouble(EmitIntrinsicContext eic)
         {
-            EmitConversion(eic.Emitter, eic.Method.DeclaringType.Context.Resolver.ResolveRuntimeType("IKVM.Runtime.DoubleConverter"), "ToDouble");
+            EmitConversion(eic, eic.Method.DeclaringType.Context.Resolver.ResolveRuntimeType("IKVM.Runtime.DoubleConverter"), "ToDouble");
             return true;
         }
 
-        void EmitConversion(CodeEmitter ilgen, Type converterType, string method)
+        /// <summary>
+        /// Converts between a floating point number and its bits with a method of one of the runtime's converters. Nothing can go wrong in it, so nobody can
+        /// see whether the caller is on the stack.
+        /// </summary>
+        /// <param name="eic">The call that this replaces.</param>
+        /// <param name="converterType">The converter.</param>
+        /// <param name="method">The name of its method.</param>
+        void EmitConversion(EmitIntrinsicContext eic, Type converterType, string method)
         {
-            var converter = ilgen.UnsafeAllocTempLocal(converterType);
-            ilgen.Emit(OpCodes.Ldloca, converter);
-            ilgen.Emit(OpCodes.Call, converterType.GetMethod(method));
+            var converter = eic.Emitter.UnsafeAllocTempLocal(converterType);
+            eic.Emitter.Emit(OpCodes.Ldloca, converter);
+            eic.Emitter.Emit(OpCodes.Call, converterType.GetMethod(method));
+            eic.CallsOthers = false;
         }
 
         /// <summary>
@@ -587,6 +595,7 @@ namespace IKVM.Runtime
                 eic.Emitter.ReleaseTempLocal(array);
                 eic.Emitter.ReleaseTempLocal(index);
                 eic.Emitter.ReleaseTempLocal(value);
+                eic.CallsOthers = false;
                 return true;
             }
 
@@ -630,6 +639,7 @@ namespace IKVM.Runtime
                     if (isVolatile)
                         eic.Emitter.EmitMemoryBarrier();
 
+                    eic.CallsOthers = false;
                     return true;
                 }
             }
@@ -675,6 +685,7 @@ namespace IKVM.Runtime
 
                 eic.Emitter.ReleaseTempLocal(target);
                 eic.Emitter.ReleaseTempLocal(offset);
+                eic.CallsOthers = false;
                 return true;
             }
 
@@ -755,6 +766,7 @@ namespace IKVM.Runtime
                 eic.Emitter.ReleaseTempLocal(offset);
                 eic.Emitter.ReleaseTempLocal(expect);
                 eic.Emitter.ReleaseTempLocal(update);
+                eic.CallsOthers = exact == false;
                 return true;
             }
 
@@ -804,6 +816,7 @@ namespace IKVM.Runtime
 
                     eic.Emitter.ReleaseTempLocal(expect);
                     eic.Emitter.ReleaseTempLocal(update);
+                    eic.CallsOthers = false;
                     return true;
                 }
             }
@@ -855,6 +868,7 @@ namespace IKVM.Runtime
                             eic.Emitter.ReleaseTempLocal(target);
                             eic.Emitter.ReleaseTempLocal(expect);
                             eic.Emitter.ReleaseTempLocal(update);
+                            eic.CallsOthers = false;
                             return true;
                         }
                     }
@@ -925,6 +939,7 @@ namespace IKVM.Runtime
                 eic.Emitter.ReleaseTempLocal(target);
                 eic.Emitter.ReleaseTempLocal(offset);
                 eic.Emitter.ReleaseTempLocal(newValue);
+                eic.CallsOthers = exact == false;
                 return true;
             }
 
@@ -983,6 +998,7 @@ namespace IKVM.Runtime
                             eic.Emitter.ReleaseTempLocal(target);
                             eic.Emitter.ReleaseTempLocal(expect);
                             eic.Emitter.ReleaseTempLocal(update);
+                            eic.CallsOthers = false;
                             return true;
                         }
                     }
@@ -1033,6 +1049,7 @@ namespace IKVM.Runtime
                             eic.Emitter.Emit(OpCodes.Ldloc, delta);
                             eic.Emitter.Emit(OpCodes.Sub);
                             eic.Emitter.ReleaseTempLocal(delta);
+                            eic.CallsOthers = false;
                             return true;
                         }
                     }
@@ -1095,6 +1112,7 @@ namespace IKVM.Runtime
 
                             eic.Emitter.ReleaseTempLocal(expect);
                             eic.Emitter.ReleaseTempLocal(update);
+                            eic.CallsOthers = false;
                             return true;
                         }
                     }

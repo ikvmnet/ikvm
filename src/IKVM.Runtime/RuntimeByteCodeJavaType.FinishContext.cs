@@ -2120,6 +2120,22 @@ namespace IKVM.Runtime
             }
 
             /// <summary>
+            /// Makes sure that a method which calls others is on the stack while it waits for them, if its class can be unloaded.
+            /// </summary>
+            /// <remarks>
+            /// Stack traces need the method, and so does code that looks for its caller. .NET optimizes a class that can be unloaded at
+            /// the first call. It would put a small method into its caller, and turn the last call of a method into a jump.
+            /// </remarks>
+            /// <param name="mb">The method.</param>
+            void KeepOnStack(MethodBuilder mb)
+            {
+#if NET && !IMPORTER
+                if (wrapper.IsCollectible)
+                    ReflectUtil.SetImplementationFlags(mb, mb.GetMethodImplementationFlags() | MethodImplAttributes.NoInlining);
+#endif
+            }
+
+            /// <summary>
             /// Compiles the method with index <paramref name="methodIndex"/> in the class file to the body of
             /// <paramref name="mb"/>, after the code that <paramref name="ilGenerator"/> has already written.
             /// </summary>
@@ -2155,6 +2171,8 @@ namespace IKVM.Runtime
                 }
 
                 ilGenerator.DoEmit();
+                if (result.CallsOthers)
+                    KeepOnStack(mb);
 #if IMPORTER
                 ilGenerator.EmitLineNumberTable(mb);
 #else // IMPORTER

@@ -502,8 +502,9 @@ internal interface IJvmCompilerSystem<TCompilingClass, TJvmVerifierSystem, TJvmL
     /// </remarks>
     /// <param name="code">The instructions the compiler is emitting, of which an intrinsic may patch upcoming ones.</param>
     /// <param name="flags">The flags of the instructions. An intrinsic does not combine instructions across a branch target.</param>
+    /// <param name="callsOthers">Whether the emitted code counts as a call of another method, see <see cref="CompileResult.CallsOthers"/>.</param>
     /// <returns><c>true</c> if code was emitted in place of the call.</returns>
-    bool EmitIntrinsic(TJvmMethod method, TCompilingClass compilingClass, CodeEmitter il, CodeInfo<TJvmVerifierSystem, TJvmType> codeInfo, int opcodeIndex, TJvmMethod caller, ClassFile<TJvmLinkerSystem, TJvmType, TJvmMember, TJvmField, TJvmMethod> classFile, PassInstructions code, InstructionFlags[] flags);
+    bool EmitIntrinsic(TJvmMethod method, TCompilingClass compilingClass, CodeEmitter il, CodeInfo<TJvmVerifierSystem, TJvmType> codeInfo, int opcodeIndex, TJvmMethod caller, ClassFile<TJvmLinkerSystem, TJvmType, TJvmMember, TJvmField, TJvmMethod> classFile, PassInstructions code, InstructionFlags[] flags, out bool callsOthers);
 
     /// <summary>
     /// Emits a non-virtual call to the method.

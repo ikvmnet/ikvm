@@ -41,6 +41,12 @@ namespace IKVM.Runtime
         internal readonly PassInstructions Code;
         internal readonly InstructionFlags[] Flags;
 
+        /// <summary>
+        /// Whether the emitted code counts as a call of another method, see <see cref="CompileResult.CallsOthers"/>. An intrinsic
+        /// that only works with memory sets it to <c>false</c>.
+        /// </summary>
+        internal bool CallsOthers = true;
+
         internal EmitIntrinsicContext(RuntimeJavaMethod method, RuntimeByteCodeJavaType.FinishContext context, CodeEmitter ilgen, CodeInfo ma, int opcodeIndex, RuntimeJavaMethod caller, ClassFile classFile, PassInstructions code, InstructionFlags[] flags)
         {
             this.Method = method;
