@@ -1436,7 +1436,9 @@ namespace IKVM.Runtime
                                     }
                                     else
                                     {
-                                        ilGenerator.Emit(OpCodes.Callvirt, finish.GetInvokeSpecialStub(method));
+                                        // the stub is a static method if we're an interface
+                                        var stub = finish.GetInvokeSpecialStub(method);
+                                        ilGenerator.Emit(stub.IsStatic ? OpCodes.Call : OpCodes.Callvirt, stub);
                                     }
                                 }
                                 else

@@ -420,6 +420,47 @@ namespace IKVM.Tools.Importer.Tests
             initialized.Should().BeEquivalentTo("CopiesConstant");
         }
 
+        /// <summary>
+        /// .NET Framework can't load an interface that has an instance method with code. The method that is added for an
+        /// invokespecial on another object than 'this' must not be one.
+        /// </summary>
+        [TestMethod]
+        [DataRow("net472", "net472", ".NETFramework", "4.7.2")]
+        [DataRow("net8.0", "net8.0", ".NET", "8.0")]
+        public async Task InterfaceHasNoInstanceMethodWithCode(string ikvmFramework, string targetFramework, string targetFrameworkIdentifier, string targetFrameworkVersion)
+        {
+            var builder = new ClassFileBuilder(new ClassFormatVersion(52, 0), AccessFlag.Public | AccessFlag.Interface | AccessFlag.Abstract, "test/Named", "java/lang/Object");
+
+            // default String name() { return "name"; }
+            var name = new IKVM.ByteCode.Buffers.BlobBuilder();
+            new CodeBuilder(name)
+                .LoadConstant(builder.Constants.GetOrAddString("name"))
+                .Areturn();
+            builder.AddMethod(AccessFlag.Public, "name", "()Ljava/lang/String;", new AttributeTableBuilder(builder.Constants).Code(1, 1, name, e => { }, null));
+
+            // the Kotlin compiler writes static methods like this one, javac doesn't
+            var call = new IKVM.ByteCode.Buffers.BlobBuilder();
+            new CodeBuilder(call)
+                .Aload0()
+                .InvokeSpecial(builder.Constants.GetOrAddInterfaceMethodref("test/Named", "name", "()Ljava/lang/String;"))
+                .Areturn();
+            builder.AddMethod(AccessFlag.Public | AccessFlag.Static, "call", "(Ltest/Named;)Ljava/lang/String;", new AttributeTableBuilder(builder.Constants).Code(1, 1, call, e => { }, null));
+
+            var buffer = new IKVM.ByteCode.Buffers.BlobBuilder();
+            builder.Serialize(buffer);
+            var j = WriteJar(new() { ["test/Named.class"] = buffer.ToArray() });
+            var asm = await ImportIntoDirectoryAsync(j, "a", ikvmFramework, targetFramework, targetFrameworkIdentifier, targetFrameworkVersion);
+
+            using var pe = new PEReader(File.OpenRead(asm));
+            var md = pe.GetMetadataReader();
+            var type = md.TypeDefinitions.Select(md.GetTypeDefinition).Single(i => md.GetString(i.Name) == "Named");
+            var methods = type.GetMethods()
+                .Select(md.GetMethodDefinition)
+                .Where(i => (i.Attributes & (System.Reflection.MethodAttributes.Static | System.Reflection.MethodAttributes.Abstract)) == 0)
+                .Select(i => md.GetString(i.Name));
+            methods.Should().BeEmpty();
+        }
+
         [TestMethod]
         public async Task ModuleInfoAndMultiReleaseEntriesAreNotCompiled()
         {

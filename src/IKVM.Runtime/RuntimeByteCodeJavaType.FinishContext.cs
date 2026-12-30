@@ -2297,8 +2297,24 @@ namespace IKVM.Runtime
                 if (!invokespecialstubcache.TryGetValue(key, out var mi))
                 {
                     var dmh = method.GetDefineMethodHelper();
-                    var stub = dmh.DefineMethod(wrapper, typeBuilder, "__<>", MethodAttributes.PrivateScope);
-                    var ilgen = context.CodeEmitterFactory.Create(stub);
+                    MethodBuilder stub;
+                    CodeEmitter ilgen;
+
+                    if (typeBuilder.IsInterface)
+                    {
+                        // .NET Framework doesn't allow (non-virtual) instance methods in interfaces, so the stub is a static
+                        // method here, which has to check the receiver for null itself
+                        stub = dmh.DefineMethod(wrapper.ClassLoader.GetTypeWrapperFactory(), typeBuilder, "__<>", MethodAttributes.PrivateScope | MethodAttributes.Static, typeBuilder, false);
+                        ilgen = context.CodeEmitterFactory.Create(stub);
+                        ilgen.Emit(OpCodes.Ldarg_0);
+                        ilgen.EmitNullCheck();
+                    }
+                    else
+                    {
+                        stub = dmh.DefineMethod(wrapper, typeBuilder, "__<>", MethodAttributes.PrivateScope);
+                        ilgen = context.CodeEmitterFactory.Create(stub);
+                    }
+
                     ilgen.Emit(OpCodes.Ldarg_0);
                     for (int i = 1; i <= dmh.ParameterCount; i++)
                         ilgen.EmitLdarg(i);
