@@ -57,7 +57,7 @@ namespace IKVM.Runtime.Accessors
         /// <summary>
         /// Gets the method being accessed.
         /// </summary>
-        protected MethodBase Method => AccessorUtil.LazyGet(ref method, this, static self => self.FindMethod()) ?? throw new InternalException($"Could not locate method {Name}.");
+        protected MethodBase Method => AccessorUtil.LazyGet(ref method, this, static self => self.FindMethod()) ?? throw new InternalException($"Could not find method {ReturnType.FullName} {Type.FullName}.{Name}({string.Join<Type>(", ", ParameterTypes)}).");
 
         /// <summary>
         /// Finds the appropriate method.

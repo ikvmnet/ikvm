@@ -44,7 +44,7 @@ namespace IKVM.Runtime.Accessors
         /// <summary>
         /// Gets the field being accessed.
         /// </summary>
-        protected FieldInfo Field => AccessorUtil.LazyGet(ref _field, this, static self => self._type.GetField(self._name, BindingFlags.Public | BindingFlags.NonPublic | BindingFlags.Instance | BindingFlags.Static)) ?? throw new InvalidOperationException();
+        protected FieldInfo Field => AccessorUtil.LazyGet(ref _field, this, static self => self._type.GetField(self._name, BindingFlags.Public | BindingFlags.NonPublic | BindingFlags.Instance | BindingFlags.Static)) ?? throw new InternalException($"Could not find field {Type.FullName}.{Name}.");
 
     }
 
