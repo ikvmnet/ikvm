@@ -239,6 +239,41 @@ public class CompilerLinkageTests
     }
 
     /// <summary>
+    /// A class can use what its superclass in another package declares as protected, but only for its own objects. So the constant may name the superclass, but
+    /// not another subclass (JVMS 5.4.4).
+    /// </summary>
+    [TestMethod]
+    public void ProtectedMemberOfSuperclass()
+    {
+        const string Superclass = "linkage/Protected";
+        const string Sibling = "linkage/Sibling";
+
+        var loader = new ByteArrayClassLoader();
+        var superclass = new TestClassBuilder(Superclass);
+        superclass.AddMethod(AccessFlag.Protected, "<init>", "()V", 1, 1, (code, handlers) => code.Aload0().InvokeSpecial(superclass.Constants.GetOrAddMethodref("java/lang/Object", "<init>", "()V")).Return());
+        superclass.AddField(AccessFlag.Protected, "value", "I");
+        superclass.AddMethod(AccessFlag.Protected, "getName", "()Ljava/lang/String;", 1, 1, (code, handlers) => code.Ldc(superclass.Constants.GetOrAddString("superclass")).Areturn());
+        loader.Define(Superclass.Replace('/', '.'), superclass.ToArray());
+        loader.Define(Sibling.Replace('/', '.'), TestClassBuilder.Extending(Superclass, Sibling).ToArray());
+
+        var c = TestClassBuilder.Extending(Superclass, "LinkageSubclass");
+        var value = c.Constants.GetOrAddFieldref(Superclass, "value", "I");
+        c.AddMethod(AccessFlag.Public, "<init>", "()V", 2, 1, (code, handlers) => code.Aload0().InvokeSpecial(c.Constants.GetOrAddMethodref(Superclass, "<init>", "()V")).Aload0().Iconst5().PutField(value).Return());
+        c.AddMethod(AccessFlag.Public, "getName", "()Ljava/lang/String;", 1, 1, (code, handlers) => code.Aload0().InvokeSpecial(c.Constants.GetOrAddMethodref(Superclass, "getName", "()Ljava/lang/String;")).Areturn());
+        c.AddMethod("getValue", "(LLinkageSubclass;)I", 1, 1, (code, handlers) => code.Aload0().GetField(value).Ireturn());
+        c.AddMethod("getValueOfSibling", "(Llinkage/Sibling;)I", 1, 1, (code, handlers) => code.Aload0().GetField(c.Constants.GetOrAddFieldref(Sibling, "value", "I")).Ireturn());
+        c.AddMethod("getNameOfSibling", "(Llinkage/Sibling;)Ljava/lang/String;", 1, 1, (code, handlers) => code.Aload0().InvokeVirtual(c.Constants.GetOrAddMethodref(Sibling, "getName", "()Ljava/lang/String;")).Areturn());
+
+        var type = c.Load(loader).GetRuntimeType();
+        var o = Activator.CreateInstance(type);
+        type.GetMethod("getValue").Invoke(null, [o]).Should().Be(5);
+        type.GetMethod("getName").Invoke(o, []).Should().Be("superclass");
+
+        foreach (var name in new[] { "getValueOfSibling", "getNameOfSibling" })
+            FluentActions.Invoking(() => type.GetMethod(name).Invoke(null, [null])).Should().Throw<TargetInvocationException>().Which.InnerException.Should().BeOfType<java.lang.IllegalAccessError>();
+    }
+
+    /// <summary>
     /// A class that isn't public can't be used from another package.
     /// </summary>
     [TestMethod]

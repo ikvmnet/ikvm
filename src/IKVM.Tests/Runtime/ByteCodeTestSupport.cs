@@ -244,6 +244,25 @@ namespace IKVM.Tests.Runtime
             return global::ikvm.runtime.Util.getRuntimeTypeFromClass(JavaClass);
         }
 
+        /// <summary>
+        /// Defines a class with <c>Unsafe.defineAnonymousClass</c>. This class is its host, so it may use the private members.
+        /// </summary>
+        /// <param name="guest">The class file.</param>
+        /// <returns>The class. It isn't compiled yet.</returns>
+        public java.lang.Class DefineAnonymousClass(byte[] guest)
+        {
+            var theUnsafe = ((java.lang.Class)typeof(global::sun.misc.Unsafe)).getDeclaredField("theUnsafe");
+            theUnsafe.setAccessible(true);
+            return ((global::sun.misc.Unsafe)theUnsafe.get(null)).defineAnonymousClass(JavaClass, guest, null);
+        }
+
+        /// <summary>
+        /// Defines a class like this, and compiles it.
+        /// </summary>
+        /// <param name="guest"></param>
+        /// <returns>The compiled .NET type.</returns>
+        public Type DefineAnonymousClass(TestClassBuilder guest) => global::ikvm.runtime.Util.getRuntimeTypeFromClass(DefineAnonymousClass(guest.ToArray()));
+
         public AnalyzedMethod GetMethod(string name, string signature)
         {
             signature = signature.Replace('/', '.');

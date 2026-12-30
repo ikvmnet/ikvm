@@ -49,7 +49,7 @@ readonly partial struct RuntimeMethodCompilerContext
     public bool IsFinal(RuntimeJvmField field) => field.JavaField.IsFinal;
 
     /// <inheritdoc />
-    public bool IsAccessibleFrom(RuntimeJvmField field, RuntimeJvmType referencedType, RuntimeJvmType caller) => field.JavaField.IsAccessibleFrom(referencedType.JavaType, caller.JavaType, referencedType.JavaType);
+    public bool IsAccessibleFrom(RuntimeJvmField field, RuntimeJvmType referencedType, RuntimeJvmType caller) => IsAccessibleFrom(field.JavaField, referencedType.JavaType, caller.JavaType);
 
     /// <inheritdoc />
     public bool IsProtectedInOtherPackage(RuntimeJvmField field, RuntimeJvmType referencedType) => IsProtectedInOtherPackage(field.JavaField, referencedType.JavaType);
@@ -65,6 +65,20 @@ readonly partial struct RuntimeMethodCompilerContext
 
     /// <inheritdoc />
     public void EmitSetWithoutBarrier(RuntimeJvmField field, CodeEmitter il) => field.JavaField.EmitSetWithoutBarrier(il);
+
+    /// <summary>
+    /// Gets whether the code of a class can use a member (JVMS 5.4.4).
+    /// </summary>
+    /// <param name="member"></param>
+    /// <param name="referencedType">The class that the constant names. It has to be there.</param>
+    /// <param name="caller"></param>
+    /// <returns></returns>
+    static bool IsAccessibleFrom(RuntimeJavaMember member, RuntimeJavaType referencedType, RuntimeJavaType caller)
+    {
+        // if the constant for a protected member names a superclass of the caller, the object is one of the caller's own
+        var objectType = member.IsProtected && caller.IsSubTypeOf(referencedType) ? caller : referencedType;
+        return member.IsAccessibleFrom(referencedType, caller, objectType);
+    }
 
     /// <summary>
     /// Gets whether the current class can only use a member with its own objects, because a superclass in another package declares it as protected.
@@ -139,7 +153,7 @@ readonly partial struct RuntimeMethodCompilerContext
     public bool HasCallerID(RuntimeJvmMethod method) => method.JavaMethod.HasCallerID;
 
     /// <inheritdoc />
-    public bool IsAccessibleFrom(RuntimeJvmMethod method, RuntimeJvmType referencedType, RuntimeJvmType caller) => method.JavaMethod.IsAccessibleFrom(referencedType.JavaType, caller.JavaType, referencedType.JavaType);
+    public bool IsAccessibleFrom(RuntimeJvmMethod method, RuntimeJvmType referencedType, RuntimeJvmType caller) => IsAccessibleFrom(method.JavaMethod, referencedType.JavaType, caller.JavaType);
 
     /// <inheritdoc />
     public bool IsProtectedInOtherPackage(RuntimeJvmMethod method, RuntimeJvmType referencedType) => IsProtectedInOtherPackage(method.JavaMethod, referencedType.JavaType);

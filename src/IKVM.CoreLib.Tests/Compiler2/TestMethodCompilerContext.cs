@@ -429,7 +429,7 @@ sealed partial class TestMethodCompilerContext(ClassFile classFile, TestJvmTypeS
         HasFlag(member, ClassFileAccessFlags.Protected) && !HasFlag(member, ClassFileAccessFlags.Static) && member.DeclaringType.Package != _currentClass.Package && !referencedType.IsUnloadable && _currentClass != referencedType && jvm.IsSubTypeOf(_currentClass, referencedType);
 
     /// <summary>
-    /// Gets whether the code of a class can use a member, whatever object it belongs to (JVMS 5.4.4).
+    /// Gets whether the code of a class can use a member (JVMS 5.4.4).
     /// </summary>
     /// <param name="member"></param>
     /// <param name="referencedType">The class that the constant names.</param>
@@ -446,8 +446,8 @@ sealed partial class TestMethodCompilerContext(ClassFile classFile, TestJvmTypeS
         if (HasFlag(member, ClassFileAccessFlags.Public) || member.DeclaringType.Package == caller.Package)
             return true;
 
-        // with a protected member of another package the object has to be one of the caller's own
-        return HasFlag(member, ClassFileAccessFlags.Protected) && jvm.IsSubTypeOf(caller, member.DeclaringType) && (HasFlag(member, ClassFileAccessFlags.Static) || referencedType.IsUnloadable || jvm.IsSubTypeOf(referencedType, caller));
+        // the constant for a protected member of another package has to name the caller itself, one of its subclasses or one of its superclasses
+        return HasFlag(member, ClassFileAccessFlags.Protected) && jvm.IsSubTypeOf(caller, member.DeclaringType) && (HasFlag(member, ClassFileAccessFlags.Static) || referencedType.IsUnloadable || jvm.IsSubTypeOf(referencedType, caller) || jvm.IsSubTypeOf(caller, referencedType));
     }
 
     /// <summary>

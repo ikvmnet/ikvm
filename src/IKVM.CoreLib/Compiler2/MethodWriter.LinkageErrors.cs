@@ -161,9 +161,7 @@ partial class MethodWriter<TContext, TCilGenerator, TJvmClassMethod, TJvmType, T
     /// <param name="field"></param>
     /// <param name="type">The class that the constant names.</param>
     /// <returns></returns>
-    bool IsAccessibleWithoutHostRights(TJvmField field, TJvmType type) =>
-        _context.IsAccessibleFrom(field, type, _currentClass)
-        || _context.IsProtectedInOtherPackage(field, type);       // the analyzer has made sure that the object is one of the current class
+    bool IsAccessibleWithoutHostRights(TJvmField field, TJvmType type) => _context.IsAccessibleFrom(field, type, _currentClass);
 
     /// <summary>
     /// Gets whether the method can store into a final field: the field has to belong to the class, and if
@@ -243,9 +241,7 @@ partial class MethodWriter<TContext, TCilGenerator, TJvmClassMethod, TJvmType, T
     /// <param name="method"></param>
     /// <param name="type">The class that the constant names.</param>
     /// <returns></returns>
-    bool IsAccessibleWithoutHostRights(TJvmMethod method, TJvmType type) =>
-        _context.IsAccessibleFrom(method, type, _currentClass)
-        || _context.IsProtectedInOtherPackage(method, type);       // the analyzer has made sure that the object is one of the current class
+    bool IsAccessibleWithoutHostRights(TJvmMethod method, TJvmType type) => _context.IsAccessibleFrom(method, type, _currentClass);
 
     /// <summary>
     /// Gets the name of a method as a constant has it, for a message.

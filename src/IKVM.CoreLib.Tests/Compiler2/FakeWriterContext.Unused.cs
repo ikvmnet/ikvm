@@ -303,9 +303,6 @@ readonly partial struct FakeWriterContext
     public bool IsAccessibleFrom(FakeField field, FakeType referencedType, FakeType caller) => throw new NotSupportedException();
 
     /// <inheritdoc />
-    public bool IsProtectedInOtherPackage(FakeField field, FakeType referencedType) => throw new NotSupportedException();
-
-    /// <inheritdoc />
     public FieldAccessKind GetFieldAccessKind(FakeField field) => throw new NotSupportedException();
 
     /// <inheritdoc />

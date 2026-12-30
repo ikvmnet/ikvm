@@ -646,22 +646,7 @@ namespace IKVM.Tests.Runtime
                 handlers.Add((start, handler, handler, default(ClassConstantHandle)));
             });
 
-            Invoke(DefineAnonymousClass(hostClass, guest), "m", "x").Should().Be("x");
-        }
-
-        /// <summary>
-        /// Defines a class with a host, whose private members it may use, and returns its .NET type.
-        /// </summary>
-        static Type DefineAnonymousClass(LoadedClass host, TestClassBuilder guest) => global::ikvm.runtime.Util.getRuntimeTypeFromClass(DefineAnonymousClass(host, guest.ToArray()));
-
-        /// <summary>
-        /// Defines a class with a host, but doesn't compile it yet.
-        /// </summary>
-        static java.lang.Class DefineAnonymousClass(LoadedClass host, byte[] guest)
-        {
-            var theUnsafe = ((java.lang.Class)typeof(global::sun.misc.Unsafe)).getDeclaredField("theUnsafe");
-            theUnsafe.setAccessible(true);
-            return ((global::sun.misc.Unsafe)theUnsafe.get(null)).defineAnonymousClass(host.JavaClass, guest, null);
+            Invoke(hostClass.DefineAnonymousClass(guest), "m", "x").Should().Be("x");
         }
 
         /// <summary>
@@ -675,7 +660,7 @@ namespace IKVM.Tests.Runtime
             guest.AddMethod("m", "()I", 1, 0, (code, handlers) => code.Iconst5().Ireturn());
             var bytes = guest.ToArray();
 
-            var clazz = DefineAnonymousClass(host, bytes);
+            var clazz = host.DefineAnonymousClass(bytes);
             Array.Clear(bytes, 0, bytes.Length);
 
             Invoke(global::ikvm.runtime.Util.getRuntimeTypeFromClass(clazz), "m").Should().Be(5);
@@ -701,7 +686,7 @@ namespace IKVM.Tests.Runtime
                 .Iconst1().Aaload().InvokeVirtual(guest.Constants.GetOrAddMethodref(guest.Name, "self", "()Ljava/lang/Object;"))
                 .Areturn());
 
-            var type = DefineAnonymousClass(host, guest);
+            var type = host.DefineAnonymousClass(guest);
             Invoke(type, "element").Should().BeOfType(type);
             var array = Invoke(type, "array");
             array.Should().BeOfType(type.MakeArrayType());
@@ -743,7 +728,7 @@ namespace IKVM.Tests.Runtime
                 code.Areturn();
             });
 
-            var created = Invoke(DefineAnonymousClass(hostClass, guest), "m");
+            var created = Invoke(hostClass.DefineAnonymousClass(guest), "m");
             if (variant == "InUnreadLocal")
                 created.Should().BeNull();
             else
@@ -820,7 +805,7 @@ namespace IKVM.Tests.Runtime
                 .InvokeSpecial(guest.Constants.GetOrAddMethodref(host.Name, "<init>", "()V"))
                 .Return());
 
-            var type = DefineAnonymousClass(hostClass, guest);
+            var type = hostClass.DefineAnonymousClass(guest);
             type.Invoking(t => Activator.CreateInstance(t)).Should().Throw<TargetInvocationException>().WithInnerException<java.lang.IllegalAccessError>();
         }
 

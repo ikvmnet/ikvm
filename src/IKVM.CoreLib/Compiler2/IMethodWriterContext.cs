@@ -698,20 +698,15 @@ interface IMethodWriterContext<TCilGenerator, TJvmClassMethod, TJvmType, TJvmFie
     /// <summary>
     /// Gets whether the code of a class can access a field (JVMS 5.4.4).
     /// </summary>
+    /// <remarks>
+    /// This includes a protected field of a superclass in another package, which the class can only use with its own objects. For the current class,
+    /// the analyzer makes sure of that. For the host class, the runtime does it when the code is executed.
+    /// </remarks>
     /// <param name="field"></param>
     /// <param name="referencedType">The class that the constant names.</param>
     /// <param name="caller"></param>
     /// <returns></returns>
     bool IsAccessibleFrom(TJvmField field, TJvmType referencedType, TJvmType caller);
-
-    /// <summary>
-    /// Gets whether the current class can only use a field with its own objects, because a superclass in another package declares it as protected
-    /// (JVMS 4.10.1.8).
-    /// </summary>
-    /// <param name="field"></param>
-    /// <param name="referencedType">The class that the constant names.</param>
-    /// <returns></returns>
-    bool IsProtectedInOtherPackage(TJvmField field, TJvmType referencedType);
 
     /// <summary>
     /// Gets how .NET loads and stores a field, which <see cref="EmitGet"/> and <see cref="EmitSet"/> write.
@@ -862,6 +857,10 @@ interface IMethodWriterContext<TCilGenerator, TJvmClassMethod, TJvmType, TJvmFie
     /// <summary>
     /// Gets whether the code of a class can call a method (JVMS 5.4.4).
     /// </summary>
+    /// <remarks>
+    /// This includes a protected method of a superclass in another package, which the class can only call on its own objects. For the current class,
+    /// the analyzer makes sure of that. For the host class, the runtime does it when the code is executed.
+    /// </remarks>
     /// <param name="method"></param>
     /// <param name="referencedType">The class that the constant names.</param>
     /// <param name="caller"></param>

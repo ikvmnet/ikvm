@@ -5,6 +5,7 @@ using FluentAssertions;
 
 using IKVM.ByteCode;
 using IKVM.ByteCode.Encoding;
+using IKVM.Java.Tests.Util;
 
 using Microsoft.VisualStudio.TestTools.UnitTesting;
 
@@ -21,6 +22,42 @@ public class Compiler2CallSiteTests
     /// The descriptors of the parameters that every bootstrap method has.
     /// </summary>
     const string FixedParameters = "Ljava/lang/invoke/MethodHandles$Lookup;Ljava/lang/String;Ljava/lang/invoke/MethodType;";
+
+    /// <summary>
+    /// A class with a protected method.
+    /// </summary>
+    const string AnimalSource = """
+        package other;
+
+        public class Animal {
+
+            protected String sound() { return "a sound"; }
+
+        }
+        """;
+
+    /// <summary>
+    /// A class of another package that creates a lambda for the method of its superclass, although it overrides it.
+    /// </summary>
+    const string DogSource = """
+        import java.lang.invoke.*;
+        import java.util.function.Supplier;
+
+        public class Dog extends other.Animal {
+
+            @Override
+            protected String sound() { return "a bark"; }
+
+            public static Object callSuper() throws Throwable {
+                MethodHandles.Lookup lookup = MethodHandles.lookup();
+                MethodType type = MethodType.methodType(String.class);
+                MethodHandle method = lookup.findSpecial(other.Animal.class, "sound", type, Dog.class);
+                CallSite site = LambdaMetafactory.metafactory(lookup, "get", MethodType.methodType(Supplier.class, Dog.class), MethodType.methodType(Object.class), method, type);
+                return ((Supplier<?>) site.getTarget().invoke(new Dog())).get();
+            }
+
+        }
+        """;
 
     static UseCompiler2 compiler;
 
@@ -88,6 +125,19 @@ public class Compiler2CallSiteTests
         {
             throw e.InnerException;
         }
+    }
+
+    /// <summary>
+    /// Creates a public class that extends another one and has a constructor.
+    /// </summary>
+    /// <param name="superclass"></param>
+    /// <param name="name"></param>
+    /// <returns></returns>
+    static TestClassBuilder CreateSubclass(string superclass, string name)
+    {
+        var c = TestClassBuilder.Extending(superclass, name);
+        c.AddMethod(AccessFlag.Public, "<init>", "()V", 1, 1, (code, handlers) => code.Aload0().InvokeSpecial(c.Constants.GetOrAddMethodref(superclass, "<init>", "()V")).Return());
+        return c;
     }
 
     /// <summary>
@@ -250,15 +300,98 @@ public class Compiler2CallSiteTests
         guest.AddMethod("setTotal", "(J)V", 2, 2, (code, handlers) => code.Lload0().PutStatic(total).Return());
         guest.AddMethod("getTotal", "()J", 2, 0, (code, handlers) => code.GetStatic(total).Lreturn());
 
-        var theUnsafe = ((java.lang.Class)typeof(global::sun.misc.Unsafe)).getDeclaredField("theUnsafe");
-        theUnsafe.setAccessible(true);
-        var guestType = global::ikvm.runtime.Util.getRuntimeTypeFromClass(((global::sun.misc.Unsafe)theUnsafe.get(null)).defineAnonymousClass(hostClass.JavaClass, guest.ToArray(), null));
-
+        var guestType = hostClass.DefineAnonymousClass(guest);
         var o = hostClass.JavaClass.newInstance();
         Invoke(guestType, "set", o, 19);
         Invoke(guestType, "get", o).Should().Be(19);
         Invoke(guestType, "setTotal", 5L);
         Invoke(guestType, "getTotal").Should().Be(5L);
+    }
+
+    /// <summary>
+    /// It can also use the protected members that its host class inherits from another package, if the constant names the class that declares them. What
+    /// the host class can't use stays forbidden.
+    /// </summary>
+    /// <param name="objectType">The type of the object in the anonymous class. It is always an object of the host class.</param>
+    [TestMethod]
+    [DataRow("ProtectedHost")]
+    [DataRow("other/ProtectedBase")]
+    public void ProtectedMembersThatHostClassInherits(string objectType)
+    {
+        var loader = new ByteArrayClassLoader();
+        var superclass = new TestClassBuilder("other/ProtectedBase");
+        superclass.AddDefaultConstructor();
+        superclass.AddField(AccessFlag.Protected, "value", "I");
+        superclass.AddField(AccessFlag.Protected, "text", "Ljava/lang/CharSequence;");
+        superclass.AddField(0, "hidden", "I");
+        superclass.AddMethod(AccessFlag.Protected, "name", "()Ljava/lang/String;", 1, 1, (code, handlers) => code.Ldc(superclass.Constants.GetOrAddString("superclass")).Areturn());
+        LoadedClass.Load(loader, "other.ProtectedBase", superclass.ToArray());
+
+        var host = CreateSubclass(superclass.Name, "ProtectedHost");
+        host.AddMethod(AccessFlag.Protected, "name", "()Ljava/lang/String;", 1, 1, (code, handlers) => code.Ldc(host.Constants.GetOrAddString("host")).Areturn());
+        var hostClass = host.Load(loader);
+
+        var guest = new TestClassBuilder("ProtectedGuest", AccessFlag.Public | AccessFlag.Super, 52);
+        var value = guest.Constants.GetOrAddFieldref(superclass.Name, "value", "I");
+        var text = guest.Constants.GetOrAddFieldref(superclass.Name, "text", "Ljava/lang/CharSequence;");
+        var hidden = guest.Constants.GetOrAddFieldref(superclass.Name, "hidden", "I");
+        var name = guest.Constants.GetOrAddMethodref(superclass.Name, "name", "()Ljava/lang/String;");
+        guest.AddMethod("set", $"(L{objectType};I)V", 2, 2, (code, handlers) => code.Aload0().Iload1().PutField(value).Return());
+        guest.AddMethod("get", $"(L{objectType};)I", 1, 1, (code, handlers) => code.Aload0().GetField(value).Ireturn());
+        guest.AddMethod("setText", $"(L{objectType};Ljava/lang/String;)V", 2, 2, (code, handlers) => code.Aload0().Aload1().PutField(text).Return());
+        guest.AddMethod("getText", $"(L{objectType};)Ljava/lang/Object;", 1, 1, (code, handlers) => code.Aload0().GetField(text).Areturn());
+        guest.AddMethod("getHidden", $"(L{objectType};)I", 1, 1, (code, handlers) => code.Aload0().GetField(hidden).Ireturn());
+        guest.AddMethod("call", $"(L{objectType};)Ljava/lang/String;", 1, 1, (code, handlers) => code.Aload0().InvokeVirtual(name).Areturn());
+
+        // invokespecial is only allowed for an object of the host class
+        guest.AddMethod("callSuper", "(LProtectedHost;)Ljava/lang/String;", 1, 1, (code, handlers) => code.Aload0().InvokeSpecial(name).Areturn());
+
+        var guestType = hostClass.DefineAnonymousClass(guest);
+        var o = hostClass.JavaClass.newInstance();
+        Invoke(guestType, "set", o, 19);
+        Invoke(guestType, "get", o).Should().Be(19);
+        Invoke(guestType, "setText", o, "a text");
+        Invoke(guestType, "getText", o).Should().Be("a text");
+        Invoke(guestType, "call", o).Should().Be("host");
+        Invoke(guestType, "callSuper", o).Should().Be("superclass");
+        FluentActions.Invoking(() => Invoke(guestType, "getHidden", o)).Should().Throw<java.lang.IllegalAccessError>();
+    }
+
+    /// <summary>
+    /// The JDK defines such a class for a lambda that a program creates with <c>LambdaMetafactory</c>.
+    /// </summary>
+    [TestMethod]
+    public void LambdaForProtectedMethodOfSuperclass()
+    {
+        var javac = new InMemoryCompiler([new InMemoryCodeUnit("other.Animal", AnimalSource), new InMemoryCodeUnit("Dog", DogSource)]);
+        javac.Compile();
+
+        Invoke(global::ikvm.runtime.Util.getRuntimeTypeFromClass(javac.GetClass("Dog")), "callSuper").Should().Be("a sound");
+    }
+
+    /// <summary>
+    /// The host class can also inherit them from a class of the class library, which is in another .NET assembly.
+    /// </summary>
+    [TestMethod]
+    public void ProtectedMembersThatHostClassInheritsFromClassLibrary()
+    {
+        const string ClassName = "java/util/Vector";
+
+        var hostClass = CreateSubclass(ClassName, "ProtectedVectorHost").Load();
+        var guest = new TestClassBuilder("ProtectedVectorGuest");
+        var elementCount = guest.Constants.GetOrAddFieldref(ClassName, "elementCount", "I");
+        var removeRange = guest.Constants.GetOrAddMethodref(ClassName, "removeRange", "(II)V");
+        guest.AddMethod("count", "(LProtectedVectorHost;)I", 1, 1, (code, handlers) => code.Aload0().GetField(elementCount).Ireturn());
+        guest.AddMethod("removeFirst", "(LProtectedVectorHost;)V", 3, 1, (code, handlers) => code.Aload0().Iconst0().Iconst1().InvokeVirtual(removeRange).Return());
+
+        var guestType = hostClass.DefineAnonymousClass(guest);
+        var vector = (java.util.Vector)hostClass.JavaClass.newInstance();
+        vector.add("first");
+        vector.add("second");
+        Invoke(guestType, "count", vector).Should().Be(2);
+        Invoke(guestType, "removeFirst", vector);
+        vector.get(0).Should().Be("second");
+        Invoke(guestType, "count", vector).Should().Be(1);
     }
 
 }
