@@ -155,7 +155,7 @@ Some values look different in a field, a parameter or a result than on the stack
 | The JIT can drop a method from stack traces, if its last instruction is a call. | A `leave` stands between the call and `ret`, or a `nop` if the method has a result. The JIT of .NET Framework overlooks a `nop`, so there it is `ldnull` and `pop`. | `Returns` |
 | A conditional branch may lead to the next instruction, because nothing is written for what it skips, such as `n++` if nobody needs `n` any more. If two try blocks begin there, the JIT of .NET 9 to 11 ends the process. | A `nop` stands between the branch and its target. | `DirectCodeEmitter` |
 | .NET may finalize an object while its constructor is still running. | If the class has a finalizer, `GC.KeepAlive` stands at every exit and in every loop of the constructor. | `Branches` |
-| .NET has no `bne`, only `bne.un`. After that, the JIT of .NET 8 and 9 can compare without a sign by mistake: if `x > 0` follows after `x != 0`, a negative number is greater than 0. | `ceq` and `brfalse`. Only floating-point numbers get a `bne.un`. | `Branches` |
+| .NET has no `bne`, only `bne.un`. After that, the JIT of .NET 8 and 9 can make an unsigned comparison by mistake: if `x > 0` follows after `x != 0`, a negative number is greater than 0. | `ceq` and `brfalse`. Only a division still compares its divisor with -1 by a `bne.un`, because the mistake only happens with 0. | `Branches` |
 | Division, shifts, conversions and comparisons have different corner cases. | A few more instructions. | `Arithmetic`, and `CilGenerator` |
 
 ### Combining instructions

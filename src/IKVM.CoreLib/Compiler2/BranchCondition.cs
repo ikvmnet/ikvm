@@ -94,19 +94,18 @@ readonly record struct BranchCondition(ComparisonResults TrueFor, ComparisonResu
         ComparisonResults.Greater => ILOpCode.Cgt,
         ComparisonResults.Greater | ComparisonResults.Unordered => ILOpCode.Cgt_un,
 
-        // without a sign, everything but zero is greater than zero
+        // for an unsigned comparison, everything but zero is greater than zero
         ComparisonResults.LessOrGreater when SecondOperand != ComparisonOperand.Value => ILOpCode.Cgt_un,
         _ => null,
     };
 
     /// <summary>
     /// Gets the instruction that branches if the condition is true. For floating-point numbers those with .un also branch if one of them is a
-    /// NaN, only beq never does and bne.un always.
+    /// NaN. There is none for two unequal values: the writer compares them with ceq.
     /// </summary>
     public ILOpCode BranchOpCode => TrueFor switch
     {
         ComparisonResults.Equal => ILOpCode.Beq,
-        ComparisonResults.LessOrGreater or ComparisonResults.LessOrGreater | ComparisonResults.Unordered => ILOpCode.Bne_un,
         ComparisonResults.Less => ILOpCode.Blt,
         ComparisonResults.Less | ComparisonResults.Unordered => ILOpCode.Blt_un,
         ComparisonResults.Less | ComparisonResults.Equal => ILOpCode.Ble,

@@ -37,6 +37,32 @@ public class InstructionCombiningTests : CompilerTestBase
     }
 
     /// <summary>
+    /// <c>if (a == b)</c>. The branch is taken for unequal numbers, and also for a NaN, because ceq pushes 0 for that.
+    /// </summary>
+    [TestMethod]
+    public void UnequalFloatingPointNumbersWithBranch()
+    {
+        Compile("(DD)I", code =>
+        {
+            var no = code.DefineLabel();
+
+            code.Dload0().Dload2().Dcmpl().Ifne(no);
+            code.Iconst1().Ireturn();
+            code.MarkLabel(no);
+            code.Iconst0().Ireturn();
+        }).Cil.Should().Equal(
+            "ldarg 0",
+            "ldarg 1",
+            "ceq",
+            "brfalse L0",
+            "ldc.i4 1",
+            "ret",
+            "L0:",
+            "ldc.i4 0",
+            "ret");
+    }
+
+    /// <summary>
     /// <c>bytes[i] &amp; 255</c>
     /// </summary>
     [TestMethod]
