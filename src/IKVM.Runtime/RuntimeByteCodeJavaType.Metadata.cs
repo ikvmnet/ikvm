@@ -237,9 +237,18 @@ namespace IKVM.Runtime
                 return null;
             }
 
+            /// <summary>
+            /// Gets the constants that the raw type annotations of the class and its members refer to, or <c>null</c> if
+            /// there are no type annotations.
+            /// </summary>
+            /// <param name="m"></param>
+            /// <returns></returns>
             internal static object[] GetConstantPool(Metadata m)
             {
-                return m.constantPool;
+                if (m != null)
+                    return m.constantPool;
+
+                return null;
             }
 
             internal static byte[] GetRawTypeAnnotations(Metadata m)

@@ -1161,8 +1161,6 @@ java/lang/annotation/TypeVariableBounds.java                                    
 java/lang/annotation/UnitTest.java                                                                                      generic-all
 java/lang/annotation/loaderLeak/Main.java                                                                               generic-all
 java/lang/annotation/typeAnnotations/BadCPIndex.java                                                                    generic-all
-java/lang/annotation/typeAnnotations/GetAnnotatedReceiverType.java                                                      generic-all
-java/lang/annotation/typeAnnotations/TestExecutableGetAnnotatedType.java                                                generic-all
 # The 58 java/lang/instrument entries below do not run at all: the package is
 # absent from the runtime image, so they fail to compile with
 # 'package java.lang.instrument does not exist'.
