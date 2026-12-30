@@ -1019,6 +1019,9 @@ namespace IKVM.Runtime
 
 #if NETFRAMEWORK && !IMPORTER
 
+            /// <summary>
+            /// The number of types that <see cref="DefinePInvokeType"/> has made so far, which gives each a name of its own.
+            /// </summary>
             static int pinvokeCount;
 
             /// <summary>
@@ -1232,6 +1235,11 @@ namespace IKVM.Runtime
 
 #endif
 
+            /// <summary>
+            /// Gives a method the .NET attributes that annotations stand for.
+            /// </summary>
+            /// <param name="m">The method of Java with the annotations.</param>
+            /// <param name="mb">The method that gets the attributes.</param>
             void ApplyMethodAnnotations(Method m, MethodBuilder mb)
             {
                 if (m.Annotations != null)

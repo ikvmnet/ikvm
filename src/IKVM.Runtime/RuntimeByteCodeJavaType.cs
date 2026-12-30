@@ -213,7 +213,7 @@ namespace IKVM.Runtime
         /// <summary>
         /// Refuses a class that .NET Framework can't load from an assembly that can be unloaded.
         /// </summary>
-        /// <param name="f"></param>
+        /// <param name="f">The class file.</param>
         void VerifyCollectible(ClassFile f)
         {
             for (var type = BaseTypeWrapper; type != null; type = type.BaseTypeWrapper)

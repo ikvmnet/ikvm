@@ -59,9 +59,9 @@ namespace IKVM.Runtime
         /// In a dynamic assembly, only IKVM gives such a name to a type. .NET isn't asked for the attribute of its module, because
         /// .NET 10 can overlook it while other threads make array types of the types in that module.
         /// </remarks>
-        /// <param name="context"></param>
-        /// <param name="type"></param>
-        /// <returns></returns>
+        /// <param name="context">The context of the runtime.</param>
+        /// <param name="type">The .NET type.</param>
+        /// <returns><c>true</c> if it is the type of a lambda.</returns>
         internal static bool IsAnonymous(RuntimeContext context, Type type)
         {
             return type.IsSpecialName && type.Name.StartsWith(NestedTypeName.IntrinsifiedAnonymousClass, StringComparison.Ordinal)

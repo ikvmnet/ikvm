@@ -11,14 +11,21 @@ namespace IKVM.Tests.Runtime
     class CompiledClassLoader : java.lang.ClassLoader
     {
 
+        /// <summary>
+        /// Has the classes.
+        /// </summary>
         readonly InMemoryCompiler compiler;
+
+        /// <summary>
+        /// Start of the names of the classes to define.
+        /// </summary>
         readonly string prefix;
 
         /// <summary>
         /// Initializes a new instance.
         /// </summary>
-        /// <param name="parent"></param>
-        /// <param name="compiler"></param>
+        /// <param name="parent">The parent class loader.</param>
+        /// <param name="compiler">Has the classes.</param>
         /// <param name="prefix">Start of the names of the classes to define. The others are not found.</param>
         public CompiledClassLoader(java.lang.ClassLoader parent, InMemoryCompiler compiler, string prefix = "") :
             base(parent)
@@ -45,9 +52,9 @@ namespace IKVM.Tests.Runtime
         /// <summary>
         /// Defines a class in the system class loader, as if it came from the class path. It stays for good.
         /// </summary>
-        /// <param name="compiler"></param>
-        /// <param name="name"></param>
-        /// <returns></returns>
+        /// <param name="compiler">Has the class.</param>
+        /// <param name="name">The name of the class.</param>
+        /// <returns>The class.</returns>
         public static java.lang.Class DefineInSystemClassLoader(InMemoryCompiler compiler, string name)
         {
             return Define(getSystemClassLoader(), compiler, name);
@@ -69,6 +76,7 @@ namespace IKVM.Tests.Runtime
             return ((sun.misc.Unsafe)f.get(null)).defineClass(name, b, 0, b.Length, loader, null);
         }
 
+        /// <inheritdoc />
         protected override java.lang.Class findClass(string name)
         {
             if (name.StartsWith(prefix, StringComparison.Ordinal) == false)

@@ -205,6 +205,12 @@ namespace IKVM.Tests.Runtime
                 """),
         ];
 
+        /// <summary>
+        /// Compiles a class and loads it in a class loader of its own.
+        /// </summary>
+        /// <param name="name">The name of the class.</param>
+        /// <param name="source">Its source, which can use the types of .NET above.</param>
+        /// <returns>The class.</returns>
         static java.lang.Class Load(string name, string source)
         {
             var c = new InMemoryCompiler([new InMemoryCodeUnit(name, source), .. standIns]);
@@ -212,6 +218,10 @@ namespace IKVM.Tests.Runtime
             return new CompiledClassLoader(java.lang.ClassLoader.getSystemClassLoader(), c, name).loadClass(name);
         }
 
+        /// <summary>
+        /// Calls a few functions of the operating system.
+        /// </summary>
+        /// <returns>The class that has done it.</returns>
         [MethodImpl(MethodImplOptions.NoInlining)]
         static System.WeakReference CallNativeFunctions()
         {
@@ -256,6 +266,9 @@ namespace IKVM.Tests.Runtime
             return Unloading.Track(c);
         }
 
+        /// <summary>
+        /// A class can call native functions, and still goes away.
+        /// </summary>
         [TestMethod]
         public void CanCallNativeFunctions()
         {
@@ -1000,6 +1013,9 @@ namespace IKVM.Tests.Runtime
 
 #endif
 
+        /// <summary>
+        /// A static field can have a value for each thread, except on .NET Framework, where the class has to be refused with a clear message.
+        /// </summary>
         [TestMethod]
         public void CanHaveThreadStaticField()
         {
@@ -1050,6 +1066,9 @@ namespace IKVM.Tests.Runtime
             c.getMethod("use").invoke(null).Should().Be(java.lang.Integer.valueOf(5));
         }
 
+        /// <summary>
+        /// A class can extend this class of .NET, except on .NET Framework, where it has to be refused with a clear message.
+        /// </summary>
         [TestMethod]
         public void CanExtendContextBoundObject()
         {

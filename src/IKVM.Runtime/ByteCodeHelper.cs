@@ -1413,8 +1413,8 @@ namespace IKVM.Runtime
         /// <summary>
         /// Gets whether the type has a class that goes away when its assembly is unloaded.
         /// </summary>
-        /// <param name="type"></param>
-        /// <returns></returns>
+        /// <param name="type">The type of a method handle.</param>
+        /// <returns><c>true</c> if a parameter or the return value has such a class.</returns>
         static bool IsCollectible(global::java.lang.invoke.MethodType type)
         {
             for (int i = 0; i < type.parameterCount(); i++)
@@ -1595,7 +1595,7 @@ namespace IKVM.Runtime
     /// <summary>
     /// Remembers the delegates a call site needs for the method handles it calls.
     /// </summary>
-    /// <typeparam name="T"></typeparam>
+    /// <typeparam name="T">The type of the delegates.</typeparam>
     public struct InvokeCache<T>
         where T : class
     {
@@ -1603,11 +1603,23 @@ namespace IKVM.Runtime
         /// <summary>
         /// The delegates for a type with classes that can be unloaded.
         /// </summary>
+        /// <param name="type">The type.</param>
         sealed class WeakEntry(global::java.lang.invoke.MethodType type)
         {
 
+            /// <summary>
+            /// The type that the delegates are for.
+            /// </summary>
             internal readonly global::java.lang.invoke.MethodType Type = type;
+
+            /// <summary>
+            /// The delegate for a method handle with a fixed number of arguments, or <c>null</c> if none was called yet.
+            /// </summary>
             internal T FixedArg;
+
+            /// <summary>
+            /// The delegate for a method handle that puts its last arguments into an array, or <c>null</c> if none was called yet.
+            /// </summary>
             internal T VarArg;
 
         }
@@ -1617,8 +1629,15 @@ namespace IKVM.Runtime
 
         global::java.lang.invoke.MethodType type;
 
-        // the call site can outlive classes that can be unloaded, so these entries only live as long as their types
+        /// <summary>
+        /// The delegates for types with classes that can be unloaded, or <c>null</c> as long as the call site hasn't seen such a type. The call
+        /// site can live longer than these classes, so an entry only lives as long as its type.
+        /// </summary>
         ConditionalWeakTable<global::java.lang.invoke.MethodType, WeakEntry> weakEntries;
+
+        /// <summary>
+        /// One of these entries, which is tried before the table. Most call sites only see one type.
+        /// </summary>
         WeakReference<WeakEntry> firstWeakEntry;
 
         internal global::java.lang.invoke.MethodType Type => type;
@@ -1629,6 +1648,13 @@ namespace IKVM.Runtime
             return type == newType;
         }
 
+        /// <summary>
+        /// Finds the delegate for a type with classes that can be unloaded.
+        /// </summary>
+        /// <param name="type">The type of the method handle.</param>
+        /// <param name="isVarArg">Whether the method handle puts its last arguments into an array.</param>
+        /// <param name="del">The delegate, or <c>null</c> if there is none yet.</param>
+        /// <returns><c>true</c> if there is one.</returns>
         internal bool TryGetWeak(global::java.lang.invoke.MethodType type, bool isVarArg, out T del)
         {
             del = null;
@@ -1667,6 +1693,12 @@ namespace IKVM.Runtime
         /// <returns>Whether that is what a finalized table throws.</returns>
         static bool IsFinalized(Exception e) => e is NullReferenceException or InvalidOperationException;
 
+        /// <summary>
+        /// Remembers the delegate for a type with classes that can be unloaded.
+        /// </summary>
+        /// <param name="type">The type of the method handle.</param>
+        /// <param name="isVarArg">Whether the method handle puts its last arguments into an array.</param>
+        /// <param name="del">The delegate.</param>
         internal void SetWeak(global::java.lang.invoke.MethodType type, bool isVarArg, T del)
         {
             if (weakEntries == null)

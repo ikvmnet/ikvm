@@ -246,7 +246,7 @@ namespace IKVM.Java.Tests.Util
         /// <summary>
         /// Writes the compiled classes to a directory.
         /// </summary>
-        /// <param name="path"></param>
+        /// <param name="path">The directory, which doesn't have to exist.</param>
         public void WriteClasses(string path)
         {
             foreach (var i in streams)

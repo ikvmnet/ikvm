@@ -20,10 +20,20 @@ namespace IKVM.Tests.Runtime
     public class ClassUnloadingTests
     {
 
+        /// <summary>
+        /// Name of the class of Java that the tests load. It is in the file ClassUnloadingTests.java.
+        /// </summary>
         const string ClassName = "ikvm.tests.runtime.ClassUnloadingTests";
 
+        /// <summary>
+        /// The directory with the class files, which URLClassLoader reads.
+        /// </summary>
         static string directory;
 
+        /// <summary>
+        /// Compiles the class of Java.
+        /// </summary>
+        /// <param name="context">Not used.</param>
         [ClassInitialize]
         public static void Initialize(TestContext context)
         {
@@ -33,6 +43,9 @@ namespace IKVM.Tests.Runtime
             c.WriteClasses(directory = Path.Combine(Path.GetTempPath(), Path.GetRandomFileName()));
         }
 
+        /// <summary>
+        /// Deletes the class files.
+        /// </summary>
         [ClassCleanup]
         public static void Cleanup()
         {
@@ -42,8 +55,8 @@ namespace IKVM.Tests.Runtime
         /// <summary>
         /// Calls the method with the specified name in a class loader of its own.
         /// </summary>
-        /// <param name="name"></param>
-        /// <param name="expected"></param>
+        /// <param name="name">The method.</param>
+        /// <param name="expected">What it has to return, as text.</param>
         /// <returns>References to the class loader and the class.</returns>
         [MethodImpl(MethodImplOptions.NoInlining)]
         static WeakReference[] Use(string name, string expected)
@@ -58,8 +71,8 @@ namespace IKVM.Tests.Runtime
         /// <summary>
         /// The Java side of this test has one method for each of the uses.
         /// </summary>
-        /// <param name="name"></param>
-        /// <param name="expected"></param>
+        /// <param name="name">The method.</param>
+        /// <param name="expected">What it has to return, as text.</param>
         [TestMethod]
         [DataRow("load", "loaded")]
         [DataRow("statics", "2")]

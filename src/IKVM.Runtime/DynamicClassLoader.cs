@@ -61,6 +61,10 @@ namespace IKVM.Runtime
         const string DefaultAssemblyName = "ikvm_dynamic_assembly";
 
         static AssemblyBuilder jniProxyAssemblyBuilder;
+
+        /// <summary>
+        /// The number of assemblies made so far, which gives each a version of its own.
+        /// </summary>
         static int assemblyCount;
 
 #endif
@@ -69,7 +73,15 @@ namespace IKVM.Runtime
         readonly IDiagnosticHandler diagnostics;
         readonly ModuleBuilder moduleBuilder;
         readonly bool hasInternalAccess;
+
+        /// <summary>
+        /// Whether the assembly can be unloaded.
+        /// </summary>
         readonly bool isCollectible;
+
+        /// <summary>
+        /// Names in use, with the types that have to be finished when the CLR asks for them.
+        /// </summary>
         readonly ConcurrentDictionary<string, RuntimeJavaType> dynamicTypes;
 
         /// <summary>
@@ -93,7 +105,7 @@ namespace IKVM.Runtime
         /// <param name="diagnostics"></param>
         /// <param name="moduleBuilder"></param>
         /// <param name="hasInternalAccess"></param>
-        /// <param name="isCollectible"></param>
+        /// <param name="isCollectible">Whether the assembly can be unloaded.</param>
         /// <param name="dynamicTypes">Names in use, with the types that have to be finished when the CLR asks for them.</param>
         internal DynamicClassLoader(RuntimeContext context, IDiagnosticHandler diagnostics, ModuleBuilder moduleBuilder, bool hasInternalAccess, bool isCollectible, ConcurrentDictionary<string, RuntimeJavaType> dynamicTypes)
         {
@@ -287,6 +299,7 @@ namespace IKVM.Runtime
             get { return hasInternalAccess; }
         }
 
+        /// <inheritdoc />
         internal override bool IsCollectible => isCollectible;
 
         /// <inheritdoc />
@@ -472,11 +485,24 @@ namespace IKVM.Runtime
 
 #endif
 
+        /// <summary>
+        /// Makes an assembly for classes that don't need the internals of a certain other assembly.
+        /// </summary>
+        /// <param name="context">The context of the runtime.</param>
+        /// <param name="collectible">Whether the assembly can be unloaded.</param>
+        /// <returns>The only module of the assembly.</returns>
         public static ModuleBuilder CreateModuleBuilder(RuntimeContext context, bool collectible)
         {
             return CreateModuleBuilder(context, new AssemblyName(DefaultAssemblyName), collectible);
         }
 
+        /// <summary>
+        /// Makes an assembly for classes that are compiled at run time.
+        /// </summary>
+        /// <param name="context">The context of the runtime.</param>
+        /// <param name="name">The name of the assembly. This method sets its version.</param>
+        /// <param name="collectible">Whether the assembly can be unloaded.</param>
+        /// <returns>The only module of the assembly.</returns>
         public static ModuleBuilder CreateModuleBuilder(RuntimeContext context, AssemblyName name, bool collectible)
         {
             // assemblies can have the same name, so each needs a version of its own for others to refer to it

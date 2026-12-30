@@ -30,7 +30,7 @@ namespace IKVM.JTReg.TestAdapter.Core
         /// <summary>
         /// Adds the given libraries to the class path.
         /// </summary>
-        /// <param name="paths"></param>
+        /// <param name="paths">The JAR files.</param>
         /// <returns>The class loader that finds their classes.</returns>
         static ClassLoader AddToClassPath(string[] paths)
         {

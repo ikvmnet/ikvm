@@ -191,6 +191,14 @@ namespace IKVM.Runtime
             Environment.Version.Major >= 10;
 #endif
 
+        /// <summary>
+        /// Makes a class loader for a new assembly. If the assembly can be unloaded, it is remembered as long as the assembly lives.
+        /// </summary>
+        /// <param name="loader">The class loader that needs it first.</param>
+        /// <param name="moduleBuilder">The module of the assembly.</param>
+        /// <param name="hasInternalAccess">Whether the assembly was made for the internals of another one.</param>
+        /// <param name="isCollectible">Whether the assembly can be unloaded.</param>
+        /// <returns>The class loader.</returns>
         DynamicClassLoader Create(RuntimeClassLoader loader, ModuleBuilder moduleBuilder, bool hasInternalAccess, bool isCollectible)
         {
             if (isCollectible == false)
@@ -205,8 +213,8 @@ namespace IKVM.Runtime
         /// <summary>
         /// Gets whether the type goes away when an assembly is unloaded.
         /// </summary>
-        /// <param name="type"></param>
-        /// <returns></returns>
+        /// <param name="type">The type.</param>
+        /// <returns><c>true</c> if its own assembly or that of a type argument can be unloaded.</returns>
         internal bool IsCollectible(Type type)
         {
 #if NETFRAMEWORK

@@ -19,6 +19,9 @@ namespace IKVM.Tests.Runtime
     public class ClassLoaderAccessTests
     {
 
+        /// <summary>
+        /// A public class whose members have a package-private class in their signatures.
+        /// </summary>
         const string BaseSource = """
             package p;
 
@@ -41,6 +44,9 @@ namespace IKVM.Tests.Runtime
             }
             """;
 
+        /// <summary>
+        /// A class of another package that uses these members, one in each method.
+        /// </summary>
         const string SubSource = """
             package q;
 
@@ -63,6 +69,9 @@ namespace IKVM.Tests.Runtime
             }
             """;
 
+        /// <summary>
+        /// Has these two classes.
+        /// </summary>
         static readonly Lazy<InMemoryCompiler> compiler = new(() =>
         {
             var c = new InMemoryCompiler([new InMemoryCodeUnit("p.Base", BaseSource), new InMemoryCodeUnit("q.Sub", SubSource)]);
@@ -73,7 +82,7 @@ namespace IKVM.Tests.Runtime
         /// <summary>
         /// The types in the signature of a member don't have to be accessible to a class that uses the member.
         /// </summary>
-        /// <param name="name"></param>
+        /// <param name="name">The method that uses the member.</param>
         [TestMethod]
         [DataRow("constructor")]
         [DataRow("field")]
@@ -91,6 +100,9 @@ namespace IKVM.Tests.Runtime
             c.getMethod(name).invoke(null).ToString().Should().Be("hidden");
         }
 
+        /// <summary>
+        /// A class that no class loader finds in the tests that use it.
+        /// </summary>
         const string MissingSource = """
             package p;
 
@@ -99,6 +111,9 @@ namespace IKVM.Tests.Runtime
             }
             """;
 
+        /// <summary>
+        /// A class and an interface whose members have the class Missing in their signatures.
+        /// </summary>
         const string ParentSource = """
             package p;
 
@@ -125,6 +140,9 @@ namespace IKVM.Tests.Runtime
             }
             """;
 
+        /// <summary>
+        /// A class of another package that extends both and overrides methods with the class Missing.
+        /// </summary>
         const string ChildSource = """
             package q;
 
@@ -148,6 +166,9 @@ namespace IKVM.Tests.Runtime
             }
             """;
 
+        /// <summary>
+        /// A class that uses these members, one in each method.
+        /// </summary>
         const string UserSource = """
             package q;
 
@@ -182,8 +203,8 @@ namespace IKVM.Tests.Runtime
         /// <summary>
         /// Compiles the classes that use the class Missing. The package of the parent class can have another name.
         /// </summary>
-        /// <param name="package"></param>
-        /// <returns></returns>
+        /// <param name="package">The package of the parent class.</param>
+        /// <returns>The compiler that has the classes.</returns>
         static InMemoryCompiler CompileWithMissing(string package)
         {
             var c = new InMemoryCompiler([
@@ -197,8 +218,14 @@ namespace IKVM.Tests.Runtime
             return c;
         }
 
+        /// <summary>
+        /// Has the classes that use the class Missing.
+        /// </summary>
         static readonly Lazy<InMemoryCompiler> compilerWithMissing = new(() => CompileWithMissing("p"));
 
+        /// <summary>
+        /// Has the same classes, but the parent class and its interface are in another package and in the system class loader.
+        /// </summary>
         static readonly Lazy<InMemoryCompiler> compilerWithMissingInSystemClassLoader = new(() =>
         {
             var c = CompileWithMissing("system");
@@ -210,7 +237,7 @@ namespace IKVM.Tests.Runtime
         /// <summary>
         /// A member can be used although a class in its signature doesn't exist, as long as nobody needs that class.
         /// </summary>
-        /// <param name="name"></param>
+        /// <param name="name">The method that uses the member.</param>
         [TestMethod]
         [DataRow("field")]
         [DataRow("array")]
@@ -229,7 +256,7 @@ namespace IKVM.Tests.Runtime
         /// <summary>
         /// The class that has the member is in an assembly that can't refer to the one with the class that uses it.
         /// </summary>
-        /// <param name="name"></param>
+        /// <param name="name">The method that uses the member.</param>
         [TestMethod]
         [DataRow("field")]
         [DataRow("array")]

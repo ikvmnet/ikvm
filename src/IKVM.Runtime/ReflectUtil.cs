@@ -57,9 +57,9 @@ namespace IKVM.Runtime
         /// <summary>
         /// Gets whether both objects stand for the same assembly.
         /// </summary>
-        /// <param name="assembly1"></param>
-        /// <param name="assembly2"></param>
-        /// <returns></returns>
+        /// <param name="assembly1">One of them.</param>
+        /// <param name="assembly2">The other one.</param>
+        /// <returns><c>true</c> if they stand for the same assembly.</returns>
         internal static bool IsSameAssembly(Assembly assembly1, Assembly assembly2)
         {
 #if IMPORTER || EXPORTER

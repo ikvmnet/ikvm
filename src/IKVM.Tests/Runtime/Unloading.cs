@@ -36,8 +36,8 @@ namespace IKVM.Tests.Runtime
         /// <summary>
         /// Makes a reference that lasts until nothing is left of the object, even if a finalizer brings it back.
         /// </summary>
-        /// <param name="o"></param>
-        /// <returns></returns>
+        /// <param name="o">The object.</param>
+        /// <returns>The reference.</returns>
         public static WeakReference Track(object o) => new WeakReference(o, trackResurrection: true);
 
         /// <summary>
@@ -53,7 +53,7 @@ namespace IKVM.Tests.Runtime
         /// Collects garbage until nothing is left of the objects, and fails if they stay. Skips the rest of the test on a
         /// version of .NET where classes stay.
         /// </summary>
-        /// <param name="references"></param>
+        /// <param name="references">References to the objects.</param>
         public static void ShouldGoAway(params WeakReference[] references)
         {
             SkipIfNotSupported();

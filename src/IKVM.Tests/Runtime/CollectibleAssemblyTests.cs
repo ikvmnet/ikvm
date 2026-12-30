@@ -74,9 +74,16 @@ namespace IKVM.Tests.Runtime
 
         }
 
+        /// <summary>
+        /// An interface that proxies implement.
+        /// </summary>
         public interface InterfaceSample
         {
 
+            /// <summary>
+            /// Gets the answer of the proxy.
+            /// </summary>
+            /// <returns>A number.</returns>
             int GetNumber();
 
         }
@@ -87,10 +94,17 @@ namespace IKVM.Tests.Runtime
         class SampleInvocationHandler : global::java.lang.reflect.InvocationHandler
         {
 
+            /// <summary>
+            /// The answer to every call.
+            /// </summary>
             public object Result;
 
+            /// <summary>
+            /// The number of calls so far.
+            /// </summary>
             public int Calls;
 
+            /// <inheritdoc />
             public object invoke(object proxy, global::java.lang.reflect.Method method, object[] args)
             {
                 Calls++;
@@ -251,11 +265,20 @@ namespace IKVM.Tests.Runtime
             }));
         }
 
+        /// <summary>
+        /// Makes an assembly that can be unloaded.
+        /// </summary>
+        /// <param name="name">Its name.</param>
+        /// <returns>Its module.</returns>
         static ModuleBuilder DefineCollectibleModule(string name)
         {
             return AssemblyBuilder.DefineDynamicAssembly(new AssemblyName(name), AssemblyBuilderAccess.RunAndCollect).DefineDynamicModule(name);
         }
 
+        /// <summary>
+        /// Calls a method of a class by reflection. The class and its base class are in assemblies of their own.
+        /// </summary>
+        /// <returns>A reference to the class.</returns>
         [MethodImpl(MethodImplOptions.NoInlining)]
         static WeakReference InvokeMethodOfDerivedClass()
         {
@@ -323,6 +346,9 @@ namespace IKVM.Tests.Runtime
             }));
         }
 
+        /// <summary>
+        /// What the call in <see cref="Invoke"/> remembers.
+        /// </summary>
         static InvokeCache<MH<global::java.lang.invoke.MethodHandle, object, object>> invokeCache;
 
         /// <summary>
@@ -528,6 +554,9 @@ namespace IKVM.Tests.Runtime
             results.Should().Equal(5, true, 5, true);
         }
 
+        /// <summary>
+        /// A finalizer that runs while the assembly is unloaded can call a proxy for one of its interfaces, and make another one.
+        /// </summary>
         [TestMethod]
         public void FinalizersCanUseProxiesWhileTheAssemblyIsUnloaded()
         {
