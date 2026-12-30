@@ -100,6 +100,11 @@ namespace IKVM.Runtime
         readonly RuntimeJavaMethod ifmethod;
 
         /// <summary>
+        /// Copy of the interface method that is called in its place, or <c>null</c>.
+        /// </summary>
+        RuntimeJavaMethod copy;
+
+        /// <summary>
         /// Initializes a new instance.
         /// </summary>
         /// <param name="declaringType"></param>
@@ -120,11 +125,37 @@ namespace IKVM.Runtime
             return ifmethod.IsAbstract ? new AbstractMirandaMethodWrapper(declaringType, ifmethod) : new DefaultMirandaMethodWrapper(declaringType, ifmethod);
         }
 
+        /// <summary>
+        /// Creates the miranda method that a subclass starts from: it stands for the same interface method as this one.
+        /// </summary>
+        /// <param name="declaringType"></param>
+        /// <returns></returns>
+        internal RuntimeMirandaJavaMethod CreateForSubclass(RuntimeJavaType declaringType)
+        {
+            var method = Create(declaringType, ifmethod);
+            method.copy = copy;
+            return method;
+        }
+
+        /// <summary>
+        /// Looks at another interface method with the same name and signature. Returns the miranda method for the one of both that the class inherits.
+        /// </summary>
+        /// <param name="mw"></param>
+        /// <returns></returns>
         internal RuntimeMirandaJavaMethod Update(RuntimeJavaMethod mw)
         {
             if (ifmethod == mw)
             {
                 // an interface can be implemented multiple times
+                return this;
+            }
+            else if (mw.IsMirandaMethod)
+            {
+                // An interface has a copy of each method that it inherits from an interface that isn't public. That method has been looked at before, so its
+                // copy doesn't change which one the class inherits. But if they come from an assembly, only the copy in a public interface can be called.
+                if (mw is not RuntimeMirandaJavaMethod && !BaseMethod.DeclaringType.IsPublic && mw.DeclaringType.ImplementsInterface(BaseMethod.DeclaringType))
+                    copy = mw;
+
                 return this;
             }
             else if (ifmethod.DeclaringType.ImplementsInterface(mw.DeclaringType))
@@ -164,7 +195,7 @@ namespace IKVM.Runtime
 
         internal RuntimeJavaMethod BaseMethod
         {
-            get { return ifmethod; }
+            get { return copy ?? ifmethod; }
         }
 
         internal virtual string Error

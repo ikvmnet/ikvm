@@ -868,11 +868,10 @@ namespace IKVM.Runtime
                                     break;
                                 }
 
-                                if (mw.IsMirandaMethod && mw.DeclaringType != wrapper)
+                                if (mw is RuntimeMirandaJavaMethod inherited && mw.DeclaringType != wrapper)
                                 {
                                     // start from the interface method the base class resolved, which may be a more specific default method
-                                    var inherited = (RuntimeMirandaJavaMethod)mw;
-                                    var miranda = inherited.Error == null ? RuntimeMirandaJavaMethod.Create(wrapper, inherited.BaseMethod).Update(ifmethod) : RuntimeMirandaJavaMethod.Create(wrapper, ifmethod);
+                                    var miranda = inherited.Error == null ? inherited.CreateForSubclass(wrapper).Update(ifmethod) : RuntimeMirandaJavaMethod.Create(wrapper, ifmethod);
                                     methods.Add(miranda);
                                     baseMethods.Add([miranda.BaseMethod]);
                                     break;

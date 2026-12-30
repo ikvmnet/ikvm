@@ -4,6 +4,7 @@ using System.IO;
 using System.IO.Compression;
 using System.Linq;
 using System.Reflection.Metadata;
+using System.Reflection.Metadata.Ecma335;
 using System.Reflection.PortableExecutable;
 using System.Text.Json;
 using System.Threading;
@@ -267,6 +268,52 @@ namespace IKVM.Tools.Importer.Tests
             // there is no class list, but a class that could not be compiled is still included as a resource
             var entries = ReadEmbeddedJarEntries(Path.ChangeExtension(j, ".dll"));
             entries.Select(i => i.FullName).Should().BeEquivalentTo("test/B.class", "test/resource.bin");
+        }
+
+        /// <summary>
+        /// Interfaces with a default method. Hidden and Quiet aren't public, so every interface that extends one of them has a copy of its method for classes
+        /// in other assemblies.
+        /// </summary>
+        static readonly InMemoryCodeUnit[] GreeterLibrary =
+        [
+            new("library.Greeter", "package library; public interface Greeter { default String greet() { return \"hello\"; } }"),
+            new("library.Hidden", "package library; interface Hidden extends Greeter { default String greet() { return \"hi\"; } }"),
+            new("library.First", "package library; public interface First extends Hidden { }"),
+            new("library.Second", "package library; public interface Second extends Hidden { }"),
+            new("library.Polite", "package library; public interface Polite extends Hidden { default String greet() { return \"good morning\"; } }"),
+            new("library.Both", "package library; public interface Both extends Hidden, Polite { }"),
+            new("library.Quiet", "package library; interface Quiet extends Hidden { default String greet() { return \"psst\"; } }"),
+            new("library.Whisper", "package library; public interface Whisper extends Quiet, First { }"),
+        ];
+
+        /// <summary>
+        /// Path of the assembly that <see cref="GreeterLibrary"/> was imported into.
+        /// </summary>
+        static readonly Lazy<Task<string>> greeterAssembly = new(ImportGreeterLibraryAsync);
+
+        /// <summary>
+        /// A class inherits the most specific default method of its interfaces, in whatever order it names them. If an interface that isn't public declares
+        /// the method, a copy is called.
+        /// </summary>
+        /// <param name="host"></param>
+        /// <param name="expected">The interface whose method is called.</param>
+        [TestMethod]
+        [DataRow("class Host implements First", "library.First")]
+        [DataRow("class Host implements First, Second", "library.First")]
+        [DataRow("class Host implements First, Polite", "library.Polite")]
+        [DataRow("class Host implements Polite, First", "library.Polite")]
+        [DataRow("class Host implements Both", "library.Polite")]
+        [DataRow("class Host implements Whisper", "library.Whisper")]
+        [DataRow("class Host extends Parent implements Greeter", "library.First")]
+        [DataRow("class Host extends Parent implements Polite", "library.Polite")]
+        public async Task ClassInheritsMostSpecificDefaultMethod(string host, string expected)
+        {
+            var greet = await ImportGreetAsync(host, await greeterAssembly.Value);
+            greet.Should().NotBeNull();
+            greet.Value.Interface.Should().Be(expected);
+
+            // a call through the superclass only finds the method if it overrides the one that the superclass has inherited
+            greet.Value.Attributes.HasFlag(System.Reflection.MethodAttributes.NewSlot).Should().Be(!host.Contains("extends"));
         }
 
         [TestMethod]
@@ -692,6 +739,64 @@ namespace IKVM.Tools.Importer.Tests
             }
 
             return (ret, diagnostics);
+        }
+
+        /// <summary>
+        /// Imports <see cref="GreeterLibrary"/>. Returns the path of the assembly.
+        /// </summary>
+        /// <returns></returns>
+        static async Task<string> ImportGreeterLibraryAsync()
+        {
+            var c = new InMemoryCompiler(GreeterLibrary);
+            c.Compile();
+
+            var j = WriteJar(GreeterLibrary.ToDictionary(i => i.Name.Replace('.', '/') + ".class", i => c.GetClassBytes(i.Name)));
+            var (ret, _) = await ImportWithDiagnosticsAsync(j);
+            ret.Should().Be(0);
+            return Path.ChangeExtension(j, ".dll");
+        }
+
+        /// <summary>
+        /// Imports a class 'application.Host' without members of its own, which was compiled with <see cref="GreeterLibrary"/>. Returns the method
+        /// 'greet' that the importer has added to it, or <c>null</c>: its attributes, and the interface whose default method it calls.
+        /// </summary>
+        /// <param name="host">Declaration of the class. In its own assembly it finds a class 'Parent', which implements 'First'.</param>
+        /// <param name="library">Path of the library's assembly.</param>
+        /// <returns></returns>
+        static async Task<(System.Reflection.MethodAttributes Attributes, string Interface)?> ImportGreetAsync(string host, string library)
+        {
+            var c = new InMemoryCompiler([
+                .. GreeterLibrary,
+                new("application.Parent", "package application; public class Parent implements library.First { }"),
+                new("application.Host", $"package application; import library.*; public {host} {{ }}"),
+            ]);
+            c.Compile();
+
+            var j = WriteJar(new()
+            {
+                ["application/Parent.class"] = c.GetClassBytes("application.Parent"),
+                ["application/Host.class"] = c.GetClassBytes("application.Host"),
+            });
+
+            var (ret, _) = await ImportWithDiagnosticsAsync(j, $"-reference:{library}");
+            ret.Should().Be(0);
+
+            using var pe = new PEReader(File.OpenRead(Path.ChangeExtension(j, ".dll")));
+            var md = pe.GetMetadataReader();
+            var type = md.TypeDefinitions.Select(md.GetTypeDefinition).Single(i => md.GetString(i.Name) == "Host");
+            var handle = type.GetMethods().SingleOrDefault(i => md.GetString(md.GetMethodDefinition(i).Name) == "greet");
+            if (handle.IsNil)
+                return null;
+
+            // the method passes its receiver to the default method, which is static in .NET, or it throws an exception
+            var method = md.GetMethodDefinition(handle);
+            var il = pe.GetMethodBody(method.RelativeVirtualAddress).GetILReader();
+            if (il.ReadByte() != (byte)ILOpCode.Ldarg_0 || il.ReadByte() != (byte)ILOpCode.Call)
+                return (method.Attributes, null);
+
+            var called = md.GetMemberReference((MemberReferenceHandle)MetadataTokens.EntityHandle(il.ReadInt32()));
+            var declaringType = md.GetTypeReference((TypeReferenceHandle)called.Parent);
+            return (method.Attributes, md.GetString(declaringType.Namespace) + "." + md.GetString(declaringType.Name));
         }
 
         /// <summary>

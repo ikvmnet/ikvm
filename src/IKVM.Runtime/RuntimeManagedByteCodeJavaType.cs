@@ -737,6 +737,11 @@ namespace IKVM.Runtime
                         return;
                     }
 
+                    // of the methods that are hidden from reflection, but not from the compiler, only miranda methods are virtual;
+                    // java.lang.Throwable has others, but those are read by RemappedJavaType
+                    if (hideFromReflection && mi.IsVirtual)
+                        flags |= MemberFlags.MirandaMethod;
+
                     MethodInfo impl;
                     RuntimeJavaMethod mw;
                     if (IsGhost && (mods.Modifiers & (Modifiers.Static | Modifiers.Private)) == 0)
