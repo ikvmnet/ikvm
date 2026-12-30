@@ -23,7 +23,9 @@ public class UnusedTypeHandleTests
     /// Every public static method is a test case that returns its result.
     /// </summary>
     const string Source = """
+        import java.lang.invoke.MethodHandle;
         import java.lang.invoke.MethodHandles;
+        import java.lang.invoke.MethodType;
         import java.lang.reflect.Field;
 
         public class UnusedTypeHandleTest {
@@ -73,6 +75,44 @@ public class UnusedTypeHandleTests
                 return store("array", new Object[1]);
             }
 
+            static class StaticField {
+                static int value = 5;
+            }
+
+            static class VolatileStaticField {
+                static volatile int value = 6;
+            }
+
+            static class InstanceField {
+                int value = 7;
+            }
+
+            /** Gets one of the three classes above without using it. Code that names their fields would link these. */
+            static Class<?> find(String name) throws Throwable {
+                return Class.forName("UnusedTypeHandleTest$" + name, false, UnusedTypeHandleTest.class.getClassLoader());
+            }
+
+            public static Object getterForStaticField() throws Throwable {
+                return MethodHandles.lookup().findStaticGetter(find("StaticField"), "value", int.class).invokeWithArguments();
+            }
+
+            public static Object getterForVolatileStaticField() throws Throwable {
+                return MethodHandles.lookup().findStaticGetter(find("VolatileStaticField"), "value", int.class).invokeWithArguments();
+            }
+
+            public static Object setterForStaticField() throws Throwable {
+                Class<?> type = find("StaticField");
+                MethodHandles.lookup().findStaticSetter(type, "value", int.class).invokeWithArguments(8);
+                return MethodHandles.lookup().findStaticGetter(type, "value", int.class).invokeWithArguments();
+            }
+
+            /** Converts the handle before there is an object of the class. */
+            public static Object getterForInstanceField() throws Throwable {
+                Class<?> type = find("InstanceField");
+                MethodHandle getter = MethodHandles.lookup().findGetter(type, "value", int.class).asType(MethodType.genericMethodType(1));
+                return (Object) getter.invokeExact((Object) type.newInstance());
+            }
+
         }
         """;
 
@@ -112,6 +152,21 @@ public class UnusedTypeHandleTests
         var run = () => Run("arrayOfWrongType");
         run.Should().Throw<global::java.lang.reflect.InvocationTargetException>()
             .Which.getCause().Should().BeOfType<global::java.lang.ClassCastException>();
+    }
+
+    /// <summary>
+    /// A handle for a field can be converted to other types before anything has used the class of the field. <c>invokeWithArguments</c> does that, too.
+    /// </summary>
+    /// <param name="testCase"></param>
+    /// <param name="expected"></param>
+    [TestMethod]
+    [DataRow("getterForStaticField", 5)]
+    [DataRow("getterForVolatileStaticField", 6)]
+    [DataRow("getterForInstanceField", 7)]
+    [DataRow("setterForStaticField", 8)]
+    public void HandleOfUnusedClassIsConverted(string testCase, int expected)
+    {
+        Run(testCase).Should().Be(global::java.lang.Integer.valueOf(expected));
     }
 
 }

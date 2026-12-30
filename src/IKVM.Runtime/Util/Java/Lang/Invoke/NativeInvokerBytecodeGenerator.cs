@@ -643,7 +643,6 @@ namespace IKVM.Runtime.Util.Java.Lang.Invoke
                 {
                     throw new BailoutException(Bailout.NotStaticallyInvocable, member);
                 }
-                fw.Link();
                 fw.DeclaringType.Finish();
                 fw.ResolveField();
                 switch (member.getReferenceKind())
@@ -1168,7 +1167,11 @@ namespace IKVM.Runtime.Util.Java.Lang.Invoke
 
         private RuntimeJavaField GetFieldWrapper(java.lang.invoke.MemberName member)
         {
-            return RuntimeJavaType.FromClass(member.getDeclaringClass()).GetFieldWrapper(member.getName(), member.getSignature().Replace('/', '.'));
+            var fw = RuntimeJavaType.FromClass(member.getDeclaringClass()).GetFieldWrapper(member.getName(), member.getSignature().Replace('/', '.'));
+
+            // a field has no type before it is linked, and nothing may have used its class yet
+            fw?.Link();
+            return fw;
         }
 
         private bool IsStaticallyInvocable(RuntimeJavaField fw)
