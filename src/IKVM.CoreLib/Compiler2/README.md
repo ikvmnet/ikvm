@@ -98,7 +98,7 @@ The rules for .NET are in ECMA-335, I.12.4.2.
 
 1. `FaultHandlers.FindCandidates` finds the handlers that throw the same exception again and do nothing else with it. Until then it can be in a local variable or stay on the operand stack.
 2. `TryBlocks.Create` makes nested blocks from the exception table (`TryBlockTree`). An entry becomes several blocks side by side if it overlaps with another one, or if something branches into its middle.
-3. `FaultHandlers.RemoveUnsuitable` takes out the handlers that can't stand after their block after all. If there are any, step 2 is done again without them.
+3. `FaultHandlers.RemoveUnsuitable` takes out the handlers that can't stand after their block after all, and some of those that call a method (see below). If there are any, step 2 is done again without them.
 4. `SynchronizedBlocks.Find` finds the blocks of `synchronized` statements. They get a finally handler, which releases the lock on every way out. Java's own releases on the normal ways out are left out then. With a fault handler, a thread of .NET Framework that is aborted right after Java's own release would release the lock twice.
 5. `LayoutItems.TryCreate` puts everything in order.
 6. `EvaluationStack.FindEmptyMergePoints` says at which merge points the evaluation stack has to be empty.
@@ -107,12 +107,27 @@ A catch handler stays where it is. After the try block there are only a few inst
 
 A fault handler is executed before the runtime has seen the exception, and while the stack of the code that threw is still there. A program can notice that:
 
-- In the handler, the exception has no stack trace yet. If somebody asks for it there, it never gets one.
+- In the handler, an exception that comes from `throw new` has no stack trace yet. If somebody asks for it there, it never gets one.
 - If a static initializer has failed and the handler uses the class again, `ExceptionInInitializerError` and `NoClassDefFoundError` change places.
 - In a stack trace, the method has the line that threw, not the one in the handler.
-- If a handler calls its own method, and that throws again, and so on, the stack overflows after about a hundred levels. That ends the process.
+- If a .NET caller has an exception filter (`catch ... when`), the filter is executed before the handler. It doesn't see yet what the `finally` block does.
+- If a handler calls its own method, and that throws again, and so on, the stack overflows after 70 to 300 levels. That ends the process. The same happens if an exception goes up through that many methods, and the handler in each of them throws another one.
 
-The `finally` blocks of the first compiler behave in the same way, except for those inside of another `try` statement. For them it writes catch handlers, and each one catches the exception and throws it again. That takes 2 to 3 µs every time. A fault handler takes next to nothing.
+So a handler that calls a method doesn't become a fault handler in two cases:
+
+- Its try block is inside of another one. That can also be the block of a `synchronized` statement.
+- It has a `throw` in a try block of its own. The `javac` of Java 8 writes that for every try-with-resources, a current one only if there are several resources, or a `catch` or `finally` block.
+
+The exception is caught instead, and the Java code throws it again at the end. The stack of the code that threw is free before the handler begins, so there can be thousands of levels. The other differences are gone as well.
+
+This has some disadvantages:
+
+- It takes 2 to 6 µs every time, while a fault handler takes next to nothing. The first handler that catches an exception also records its stack trace, which takes another 7 to 14 µs, and more if the stack is deep.
+- .NET's own stack trace (`Exception.StackTrace`), which a .NET caller can look at, begins at the handler, because the exception is thrown again there. Java's stack trace is complete.
+- If a thread of .NET Framework is stopped while it is in the catch handler, the `finally` block isn't executed, because .NET raises the abort at the first instruction of the Java code after it. Often the class file lets the handler protect this instruction, which only stores the exception. Then the handler is executed again, so the try block around it isn't useless.
+- A `synchronized` statement can lose its finally handler (step 4), as in `try { synchronized (lock) { try { return work(); } finally { close(); } } } finally { close(); }`. In front of the `return` there is a copy of the outer `finally` block, which isn't in the block of the lock any more. The handler of the inner `try` statement comes after that, so it isn't in this block either. The way to it leaves the block, but the handler still needs the lock, and a finally handler would release it there.
+
+With the first compiler, the handlers in these two cases are catch handlers, whether they call something or not. So only the second compiler ends the process if such a handler calls nothing, but fails by itself at every level, for example with a wrong array index. That hardly ever happens, and it isn't worth catching every exception for it. All other handlers are fault or finally handlers with the first compiler, and the stack can overflow there, too.
 
 All of these are static methods that take data and return data. Nearly all lists that they need meanwhile are in `LayoutBuffers`, which is used again for the next method.
 

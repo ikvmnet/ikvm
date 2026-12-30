@@ -53,7 +53,8 @@ sealed class MethodLayout<TJvmType>
     }
 
     /// <summary>
-    /// Creates the layout of a method. Handlers that only clean up become fault handlers, unless their copies get too large.
+    /// Creates the layout of a method. Handlers that only clean up become fault handlers if they can (see <see cref="FaultHandlers"/>), unless their copies
+    /// get too large.
     /// </summary>
     /// <param name="analysis">What the analyzer has found out about the method.</param>
     /// <param name="buffers"></param>

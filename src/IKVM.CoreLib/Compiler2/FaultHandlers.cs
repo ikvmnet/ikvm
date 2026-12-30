@@ -10,9 +10,17 @@ namespace IKVM.CoreLib.Compiler2;
 /// Finds the exception handlers that can become fault handlers.
 /// </summary>
 /// <remarks>
+/// <para>
 /// Two things are necessary. Nothing may happen to the exception but that it is thrown again at the end, because a fault handler of .NET doesn't have
 /// it. And the instructions must be protected by the same handlers as the try block that they belong to, because they are written directly after it.
 /// That can only be decided when there are try blocks.
+/// </para>
+/// <para>
+/// A third one is about handlers that invoke a method. A fault handler is executed while the stack of the code that threw is still there. If the method
+/// throws an exception that gets to such a handler as well, and so on, the stack overflows after about a hundred levels, and the process ends. So the try
+/// block must not be inside of another one, and the handler must not throw an exception in a try block of its own. The others are fault or finally
+/// handlers with the first compiler, so it has the same limit there.
+/// </para>
 /// </remarks>
 static class FaultHandlers
 {
@@ -242,8 +250,8 @@ static class FaultHandlers
     }
 
     /// <summary>
-    /// Gets whether a handler can't become a fault handler after all: something else than its athrow needs the exception, or it throws it again at a
-    /// place where a fault handler can't end.
+    /// Gets whether a handler can't become a fault handler after all: it could need too much of the stack, something else than its athrow needs the
+    /// exception, or it throws it again at a place where a fault handler can't end.
     /// </summary>
     /// <param name="handler"></param>
     /// <param name="others"></param>
@@ -255,6 +263,10 @@ static class FaultHandlers
     /// <returns></returns>
     static bool IsUnsuitable(FaultHandler handler, Dictionary<int, FaultHandler>.ValueCollection others, JvmCode code, ReadOnlySpan<InstructionState> states, ReadOnlySpan<int> loadCounts, ReadOnlySpan<Branch> branches, TryBlockTree blocks)
     {
+        // either both the handler and its try block are inside of another one, or neither is
+        if (handler.InvokesMethod(code) && (blocks.IsInTryBlock(handler.Handler) || ThrowsInTryBlock(handler, code, states, blocks)))
+            return true;
+
         var loadCount = 0;
         for (var i = handler.Start; i < handler.End; i++)
         {
@@ -280,6 +292,23 @@ static class FaultHandlers
         // A handler around this one may use the exception that this one throws. Eclipse compiles try-with-resources like that. But nothing else
         // may load the variable that this one has stored it in.
         return !handler.KeepsExceptionOnStack && loadCounts[states[handler.Handler].Variable.Number] != loadCount;
+    }
+
+    /// <summary>
+    /// Gets whether a handler that isn't inside of a try block contains one with an athrow. The javac of Java 8 writes that for try-with-resources.
+    /// </summary>
+    /// <param name="handler"></param>
+    /// <param name="code"></param>
+    /// <param name="states"></param>
+    /// <param name="blocks"></param>
+    /// <returns></returns>
+    static bool ThrowsInTryBlock(FaultHandler handler, JvmCode code, ReadOnlySpan<InstructionState> states, TryBlockTree blocks)
+    {
+        for (var i = handler.Start; i < handler.End; i++)
+            if (code[i].OpCode == OpCode.Athrow && states[i].IsReachable && blocks.IsInTryBlock(i))
+                return true;
+
+        return false;
     }
 
     /// <summary>

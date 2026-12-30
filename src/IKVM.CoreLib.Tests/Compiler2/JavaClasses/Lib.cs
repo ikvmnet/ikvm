@@ -18,6 +18,17 @@ public static class Lib
     public static List<string> Said => s_said ??= [];
 
     /// <summary>
+    /// Gets or sets what <see cref="callBack"/> does on this thread.
+    /// </summary>
+    [field: ThreadStatic]
+    public static Action? OnCallBack { get; set; }
+
+    /// <summary>
+    /// Lets the test do something in the middle of a method.
+    /// </summary>
+    public static void callBack() => OnCallBack!();
+
+    /// <summary>
     /// Notes a text.
     /// </summary>
     /// <param name="text"></param>

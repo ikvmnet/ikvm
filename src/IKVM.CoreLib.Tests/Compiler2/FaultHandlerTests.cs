@@ -1,4 +1,5 @@
 ﻿using System;
+using System.Linq;
 
 using FluentAssertions;
 
@@ -910,7 +911,7 @@ public class FaultHandlerTests : CompilerTestBase
             code.Return();
             code.MarkLabel(h);
             code.Astore1();
-            code.InvokeStatic(Method("Lib", "close", "()V"));
+            code.Iconst1().PutStatic(Field("Subject", "total", "I"));
             code.Aload1().Athrow();
             code.MarkLabel(i);
             code.Pop();
@@ -925,7 +926,8 @@ public class FaultHandlerTests : CompilerTestBase
             "call Lib.work",
             "leave L1",
             "fault",
-            "call Lib.close",
+            "ldc.i4 1",
+            "stsfld Subject.total",
             "endfinally",
             "end",
             "L1:",
@@ -958,6 +960,103 @@ public class FaultHandlerTests : CompilerTestBase
             "ret",
             "L2:",
             "ret");
+    }
+
+    /// <summary>
+    /// The same with a handler that calls a method, so that it isn't a fault handler. It is entered from the first half of the outer try block, and stands in
+    /// the middle of the other half, which is divided there once more.
+    /// </summary>
+    [TestMethod]
+    public void OuterBlockIsDividedAtHandler()
+    {
+        var method = Compile("(I)V", (code, tables) =>
+        {
+            var start = code.DefineLabel();
+            var end = code.DefineLabel();
+            var otherHalf = code.DefineLabel();
+            var handler = code.DefineLabel();
+            var outerHandler = code.DefineLabel();
+
+            code.Iload0().Ifeq(otherHalf);
+            code.MarkLabel(start).InvokeStatic(Method("Lib", "fail", "()V"));
+            code.MarkLabel(end).Return();
+            code.MarkLabel(otherHalf).InvokeStatic(Method("Lib", "work", "()V")).Return();
+            code.MarkLabel(handler).Astore1().InvokeStatic(Method("Lib", "close", "()V")).Aload1().Athrow();
+            code.MarkLabel(outerHandler).InvokeStatic(Method("Lib", "log", "(Ljava/lang/Throwable;)V")).Return();
+            tables.Catch(start, end, handler);
+            tables.Catch(start, outerHandler, outerHandler, "java/lang/Exception");
+        });
+
+        method.Cil.Should().Equal(
+            "ldarg 0",
+            "brfalse L0",
+            "try",
+            "try",
+            "call Lib.fail",
+            "leave L1",
+            "catch Exception",
+            "ldc.i4 0",
+            "call MapException<Exception>",
+            "stloc 0",
+            "leave L2",
+            "end",
+            "L1:",
+            "leave L3",
+            "catch Exception",
+            "ldc.i4 0",
+            "call MapException<JavaException>",
+            "dup",
+            "brtrue L4",
+            "rethrow",
+            "L4:",
+            "stloc 1",
+            "leave L5",
+            "end",
+            "L0:",
+            "try",
+            "call Lib.work",
+            "leave L3",
+            "catch Exception",
+            "ldc.i4 0",
+            "call MapException<JavaException>",
+            "dup",
+            "brtrue L6",
+            "rethrow",
+            "L6:",
+            "stloc 1",
+            "leave L5",
+            "end",
+            "L2:",
+            "try",
+            "ldloc 0",
+            "stloc 2",
+            "call Lib.close",
+            "ldloc 2",
+            "call UnmapException",
+            "throw",
+            "catch Exception",
+            "ldc.i4 0",
+            "call MapException<JavaException>",
+            "dup",
+            "brtrue L7",
+            "rethrow",
+            "L7:",
+            "stloc 1",
+            "leave L5",
+            "end",
+            "L5:",
+            "ldloc 1",
+            "call Lib.log",
+            "leave L8",
+            "L8:",
+            "ret",
+            "L3:",
+            "ret");
+        method.CreateDelegate<Action<int>>()(1);
+        Lib.Said.Should().Equal("close", nameof(Failure));
+        Lib.Said.Clear();
+        method.CreateDelegate<Action<int>>()(0);
+        Lib.Said.Should().Equal("work");
     }
 
     /// <summary>
@@ -1563,7 +1662,7 @@ public class FaultHandlerTests : CompilerTestBase
             code.Goto(a);
             code.MarkLabel(h);
             code.Astore0();
-            code.InvokeStatic(Method("Lib", "close", "()V"));
+            code.Iconst1().PutStatic(Field("Subject", "total", "I"));
             code.Aload0().Athrow();
             code.MarkLabel(a);
             code.InvokeStatic(Method("Lib", "work", "()V"));
@@ -1580,7 +1679,8 @@ public class FaultHandlerTests : CompilerTestBase
             "call Lib.work",
             "leave L0",
             "fault",
-            "call Lib.close",
+            "ldc.i4 1",
+            "stsfld Subject.total",
             "endfinally",
             "end",
             "catch Exception",
@@ -1900,6 +2000,96 @@ public class FaultHandlerTests : CompilerTestBase
             "end",
             "L0:",
             "ret");
+    }
+
+    /// <summary>
+    /// The handler has a try block of its own, and throws its argument unless that is null. If that happens in the try block, and the handler calls a method,
+    /// it isn't a fault handler: the stack of the code that threw has to be free then. With the first compiler it isn't one either, even if nothing is called.
+    /// </summary>
+    /// <param name="throwsInTryBlock">Whether the athrow is in the try block of the handler. Otherwise it stands before it.</param>
+    /// <param name="invokesMethod">Whether the handler calls a method. Otherwise it stores something in a field.</param>
+    [TestMethod]
+    [DataRow(true, true)]
+    [DataRow(true, false)]
+    [DataRow(false, true)]
+    public void HandlerWithThrowAndTryBlock(bool throwsInTryBlock, bool invokesMethod)
+    {
+        var method = Compile("(LFailure;)V", (code, tables) =>
+        {
+            var start = code.DefineLabel();
+            var end = code.DefineLabel();
+            var handler = code.DefineLabel();
+            var beforeThrow = code.DefineLabel();
+            var afterThrow = code.DefineLabel();
+            var innerHandler = code.DefineLabel();
+            var rethrow = code.DefineLabel();
+
+            code.MarkLabel(start).InvokeStatic(Method("Lib", "fail", "()V"));
+            code.MarkLabel(end).Return();
+            code.MarkLabel(handler).Astore1();
+            code.MarkLabel(beforeThrow).Aload0().IfNull(afterThrow).Aload0().Athrow();
+            code.MarkLabel(afterThrow);
+            if (invokesMethod)
+                code.InvokeStatic(Method("Lib", "close", "()V"));
+            else
+                code.Iconst1().PutStatic(Field("Subject", "total", "I"));
+
+            code.Goto(rethrow);
+            code.MarkLabel(innerHandler).Pop();
+            code.MarkLabel(rethrow).Aload1().Athrow();
+            tables.Catch(start, end, handler);
+            tables.Catch(throwsInTryBlock ? beforeThrow : afterThrow, innerHandler, innerHandler, "java/lang/RuntimeException");
+        });
+
+        method.Cil.Contains("fault").Should().Be(!throwsInTryBlock || !invokesMethod);
+
+        var execute = method.CreateDelegate<Action<Failure?>>();
+        var other = new Failure("other");
+        execute.Invoking(m => m(null)).Should().Throw<Failure>().WithMessage("failed");
+        Lib.Said.Should().HaveCount(invokesMethod ? 1 : 0);
+        execute.Invoking(m => m(other)).Should().Throw<Failure>().WithMessage(throwsInTryBlock ? "failed" : "other");
+        Lib.Said.Should().HaveCount(invokesMethod ? 1 : 0);
+    }
+
+    /// <summary>
+    /// The handler calls a method and has an athrow before its try block already. The one in the try block still counts, unless it can't be executed.
+    /// </summary>
+    /// <param name="isReachable">Whether the athrow in the try block can be executed.</param>
+    [TestMethod]
+    [DataRow(true)]
+    [DataRow(false)]
+    public void HandlerWithCallBeforeTryBlock(bool isReachable)
+    {
+        var method = Compile("(LFailure;LFailure;)V", (code, tables) =>
+        {
+            var start = code.DefineLabel();
+            var end = code.DefineLabel();
+            var handler = code.DefineLabel();
+            var innerStart = code.DefineLabel();
+            var innerHandler = code.DefineLabel();
+            var rethrow = code.DefineLabel();
+
+            code.MarkLabel(start).InvokeStatic(Method("Lib", "fail", "()V"));
+            code.MarkLabel(end).Return();
+            code.MarkLabel(handler).Astore2().InvokeStatic(Method("Lib", "close", "()V"));
+            code.Aload0().IfNull(innerStart).Aload0().Athrow();
+            code.MarkLabel(innerStart).Aload1().IfNull(rethrow);
+            if (!isReachable)
+                code.Goto(rethrow);
+
+            code.Aload1().Athrow();
+            code.MarkLabel(innerHandler).Pop();
+            code.MarkLabel(rethrow).Aload2().Athrow();
+            tables.Catch(start, end, handler);
+            tables.Catch(innerStart, innerHandler, innerHandler, "java/lang/RuntimeException");
+        });
+
+        method.Cil.Contains("fault").Should().Be(!isReachable);
+
+        var execute = method.CreateDelegate<Action<Failure?, Failure?>>();
+        execute.Invoking(m => m(null, new Failure("second"))).Should().Throw<Failure>().WithMessage("failed");
+        execute.Invoking(m => m(new Failure("first"), null)).Should().Throw<Failure>().WithMessage("first");
+        Lib.Said.Should().Equal("close", "close");
     }
 
     /// <summary>

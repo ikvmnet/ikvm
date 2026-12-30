@@ -218,7 +218,7 @@ public class SubroutineTests : CompilerTestBase
     }
 
     /// <summary>
-    /// <c>try { try { fail(); } finally { close(); } } catch (Failure e) { say(7); }</c>, compiled for an old version of Java. The outer try block contains
+    /// <c>try { try { fail(); } finally { total++; } } catch (Failure e) { say(7); }</c>, compiled for an old version of Java. The outer try block contains
     /// both copies of the finally block, and stays a single one.
     /// </summary>
     [TestMethod]
@@ -236,7 +236,7 @@ public class SubroutineTests : CompilerTestBase
             code.MarkLabel(start).InvokeStatic(Method("Lib", "fail", "()V"));
             code.MarkLabel(normalEnd).Jsr(subroutine).Goto(end);
             code.MarkLabel(handler).Astore0().Jsr(subroutine).Aload0().Athrow();
-            code.MarkLabel(subroutine).Astore1().InvokeStatic(Method("Lib", "close", "()V")).Ret(1);
+            code.MarkLabel(subroutine).Astore1().GetStatic(Field("Subject", "total", "I")).Iconst1().Iadd().PutStatic(Field("Subject", "total", "I")).Ret(1);
             code.MarkLabel(outerHandler).Pop().Bipush(7).InvokeStatic(Method("Lib", "say", "(I)V"));
             code.MarkLabel(end).Return();
             tables.Catch(start, normalEnd, handler);
@@ -249,11 +249,17 @@ public class SubroutineTests : CompilerTestBase
             "call Lib.fail",
             "leave L0",
             "fault",
-            "call Lib.close",
+            "ldsfld Subject.total",
+            "ldc.i4 1",
+            "add",
+            "stsfld Subject.total",
             "endfinally",
             "end",
             "L0:",
-            "call Lib.close",
+            "ldsfld Subject.total",
+            "ldc.i4 1",
+            "add",
+            "stsfld Subject.total",
             "leave L1",
             "catch Failure",
             "pop",
@@ -266,8 +272,10 @@ public class SubroutineTests : CompilerTestBase
             "leave L3",
             "L3:",
             "ret");
+        Subject.total = 0;
         method.CreateDelegate<Action>()();
-        Lib.Said.Should().Equal("close", "7");
+        Subject.total.Should().Be(1);
+        Lib.Said.Should().Equal("7");
     }
 
     /// <summary>

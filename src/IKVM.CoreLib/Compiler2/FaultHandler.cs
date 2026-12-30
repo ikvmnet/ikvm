@@ -57,6 +57,20 @@ readonly record struct FaultHandler(int Handler, int Start, int End, int Excepti
     }
 
     /// <summary>
+    /// Gets whether the handler invokes a method or a dynamic call site.
+    /// </summary>
+    /// <param name="code"></param>
+    /// <returns></returns>
+    public bool InvokesMethod(JvmCode code)
+    {
+        foreach (ref readonly var instruction in code.GetRange(Start, End))
+            if (instruction.InvokesMethod)
+                return true;
+
+        return false;
+    }
+
+    /// <summary>
     /// Gets whether an instruction belongs to the handler.
     /// </summary>
     /// <param name="index"></param>

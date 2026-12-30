@@ -129,6 +129,10 @@ static class TryBlocks
     /// Gets where the instructions end that an entry covers. Java compilers let some fault handlers protect themselves, which means
     /// nothing.
     /// </summary>
+    /// <remarks>
+    /// For any other handler it means something, even if the only instruction is the store of the exception, which can't throw. If a thread of .NET Framework
+    /// is aborted while it is in the catch handler, the abort is raised there.
+    /// </remarks>
     /// <param name="entry"></param>
     /// <param name="faultHandlers"></param>
     /// <returns></returns>

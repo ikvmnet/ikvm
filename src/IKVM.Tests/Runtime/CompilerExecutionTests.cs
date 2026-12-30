@@ -4,6 +4,7 @@ using System.Threading;
 
 using FluentAssertions;
 
+using IKVM.Java.Extensions.java.lang;
 using IKVM.Java.Tests.Util;
 
 using Microsoft.VisualStudio.TestTools.UnitTesting;
@@ -75,6 +76,24 @@ namespace IKVM.Tests.Runtime
                         sb.append("c");
                     } catch (RuntimeException e) { sb.append("d"); } finally { sb.append("e"); }
                     return sb.toString();
+                }
+
+                static void closeLocked(Object lock, Runnable next) {
+                    try {
+                        synchronized (lock) {
+                            try { f(1); } finally { next.run(); }
+                        }
+                    } catch (RuntimeException e) { }
+                }
+
+                static void closeWithLog(Object unused, Runnable next) {
+                    try { failWithLog(next); } catch (RuntimeException e) { }
+                }
+
+                static void failWithLog(Runnable next) {
+                    try { f(1); } finally {
+                        try (java.util.Formatter log = new java.util.Formatter()) { next.run(); }
+                    }
                 }
 
                 static int loopWithBreakAndContinue(int n) {
@@ -297,6 +316,47 @@ namespace IKVM.Tests.Runtime
         public void NestedFinallyLetsErrorEscape()
         {
             FluentActions.Invoking(() => Invoke("nestedFinally", 3)).Should().Throw<java.lang.Error>();
+        }
+
+        /// <summary>
+        /// The finally block closes the next object with the same method, which fails as well, and so on. HotSpot manages
+        /// thousands of levels. So the stack of the code that threw has to be free when the block is executed. If it were
+        /// still there, every level would take 6 to 16 KB.
+        /// </summary>
+        /// <param name="name">
+        /// The method. In the first one, the try statement is inside of synchronized. In the other one, it is alone in its
+        /// method, but the finally block uses try-with-resources.
+        /// </param>
+        [DataTestMethod]
+        [DataRow("closeLocked")]
+        [DataRow("closeWithLog")]
+        public unsafe void FinallyBlockFailsAtEveryLevel(string name)
+        {
+            // the stack is large enough even for that, because an overflow would end the process with all tests
+            const int LevelCount = 1000, MaxLevelSize = 2048, StackSize = 64 * 1024 * 1024;
+
+            var close = (Action<object, java.lang.Runnable>)Delegate.CreateDelegate(typeof(Action<object, java.lang.Runnable>), type.GetMethod(name, BindingFlags.NonPublic | BindingFlags.Static));
+            var level = 0;
+            long firstAddress = 0, lastAddress = 0;
+            java.lang.Runnable next = null;
+            next = new DelegateRunnable(() =>
+            {
+                // the address of a local variable shows how much of the stack is in use
+                var local = 0;
+                lastAddress = (long)&local;
+                if (level++ == 0)
+                    firstAddress = lastAddress;
+
+                if (level < LevelCount)
+                    close(new object(), next);
+            });
+
+            var thread = new Thread(() => close(new object(), next), StackSize);
+            thread.Start();
+            thread.Join();
+
+            level.Should().Be(LevelCount);
+            ((firstAddress - lastAddress) / LevelCount).Should().BeLessThan(MaxLevelSize);
         }
 
         [TestMethod]

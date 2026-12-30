@@ -109,13 +109,13 @@ public class TryBlockTests : CompilerTestBase
             code.MarkLabel(a);
             code.Iload0().InvokeStatic(Method("Lib", "get", "(I)I")).Istore1();
             code.MarkLabel(b);
-            code.InvokeStatic(Method("Lib", "close", "()V"));
+            code.Iconst1().PutStatic(Field("Subject", "total", "I"));
             code.Iload1();
             code.MarkLabel(c);
             code.Ireturn();
             code.MarkLabel(h);
             code.Astore2();
-            code.InvokeStatic(Method("Lib", "close", "()V"));
+            code.Iconst1().PutStatic(Field("Subject", "total", "I"));
             code.Aload2().Athrow();
             code.MarkLabel(i);
             code.Pop();
@@ -131,11 +131,13 @@ public class TryBlockTests : CompilerTestBase
             "stloc 0",
             "leave L0",
             "fault",
-            "call Lib.close",
+            "ldc.i4 1",
+            "stsfld Subject.total",
             "endfinally",
             "end",
             "L0:",
-            "call Lib.close",
+            "ldc.i4 1",
+            "stsfld Subject.total",
             "ldloc 0",
             "stloc 1",
             "leave L1",

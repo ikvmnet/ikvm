@@ -158,11 +158,16 @@ public class RethrownExceptionTests : CompilerTestBase
     }
 
     /// <summary>
-    /// The handler is in a synchronized block, as Eclipse's compiler writes it. The lock is released once, after the handler.
+    /// The handler is in a synchronized block, as Eclipse's compiler writes it. The lock is released once, after the handler. If the handler calls a method,
+    /// it doesn't become a fault handler (see <see cref="NestedHandlerTests"/>).
     /// </summary>
+    /// <param name="callsMethod">Whether the handler calls a method, or stores something in a field.</param>
     [TestMethod]
-    public void HandlerInSynchronizedBlock()
+    [DataRow(false)]
+    [DataRow(true)]
+    public void HandlerInSynchronizedBlock(bool callsMethod)
     {
+        Subject.total = 0;
         CheckMethod(
             (code, method) =>
             {
@@ -175,14 +180,21 @@ public class RethrownExceptionTests : CompilerTestBase
                 code.Aload1().Dup().Astore2().MonitorEnter();
                 code.MarkLabel(start).InvokeStatic(Method("Lib", "fail", "()V"));
                 code.MarkLabel(end).Aload2().MonitorExit().Return();
-                code.MarkLabel(handler).InvokeStatic(Method("Lib", "close", "()V")).Athrow();
+                code.MarkLabel(handler);
+                if (callsMethod)
+                    code.InvokeStatic(Method("Lib", "close", "()V"));
+                else
+                    code.Iconst1().PutStatic(Field("Subject", "total", "I"));
+
+                code.Athrow();
                 code.MarkLabel(release).Aload2().MonitorExit();
                 code.MarkLabel(released).Athrow();
                 method.Catch(start, end, handler);
                 method.Catch(start, released, release);
             },
-            isFaultHandler: true,
-            ["lock", "close", "unlock", nameof(Failure)]);
+            isFaultHandler: !callsMethod,
+            callsMethod ? ["lock", "close", "unlock", nameof(Failure)] : ["lock", "unlock", nameof(Failure)]);
+        Subject.total.Should().Be(callsMethod ? 0 : 1);
     }
 
     /// <summary>
