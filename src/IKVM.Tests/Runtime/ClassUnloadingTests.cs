@@ -1,5 +1,6 @@
 using System;
 using System.Collections.Generic;
+using System.Diagnostics;
 using System.IO;
 using System.Runtime.CompilerServices;
 
@@ -170,6 +171,35 @@ namespace IKVM.Tests.Runtime
 
             Unloading.ShouldGoAway(references.ToArray());
         }
+
+#if NETFRAMEWORK
+
+        /// <summary>
+        /// .NET Framework never frees an assembly that has owned a dynamic method. Nothing refers to its types any more,
+        /// but their code stays, and two handles of the operating system.
+        /// </summary>
+        [TestMethod]
+        public void NothingRemainsOfClassesWithMethodHandles()
+        {
+            const int count = 30;
+
+            static int GetHandleCount()
+            {
+                using var process = Process.GetCurrentProcess();
+                return process.HandleCount;
+            }
+
+            // the first time, things are loaded that stay for good
+            Unloading.ShouldGoAway(Use("methodHandles", "nnnn"));
+
+            var before = GetHandleCount();
+            for (int n = 0; n < count; n++)
+                Unloading.ShouldGoAway(Use("methodHandles", "nnnn"));
+
+            GetHandleCount().Should().BeLessThan(before + count);
+        }
+
+#endif
 
 #if NET
 

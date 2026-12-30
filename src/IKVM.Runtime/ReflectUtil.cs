@@ -348,6 +348,10 @@ namespace IKVM.Runtime
             // (dotnet/runtime#116953); we don't unload classes there, but a host can do it with assemblies of its own
             if (type != null && type.IsCollectible)
                 return false;
+#elif NETFRAMEWORK && !IMPORTER && !EXPORTER && !FIRST_PASS
+            // .NET Framework never frees an assembly that has owned a dynamic method, although nothing refers to its types any more
+            if (type != null && JVM.Context.DynamicClassLoaderFactory.IsCollectible(type))
+                return false;
 #endif
 
             return type != null && !type.IsInterface && !type.HasElementType && !type.IsGenericTypeDefinition && !type.IsGenericParameter;
