@@ -124,7 +124,7 @@ readonly struct IntrinsicContext
     }
 
     /// <summary>
-    /// Gets the static method, if an argument is the result of a call, otherwise null.
+    /// Gets the static method whose result an argument is, otherwise null.
     /// </summary>
     /// <param name="index"></param>
     /// <returns></returns>

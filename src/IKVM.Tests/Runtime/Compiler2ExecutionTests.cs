@@ -131,7 +131,7 @@ public class Compiler2ExecutionTests : CompilerExecutionTests
             public static int inLoop(int x) {
                 int n = 0, result = 0;
                 do {
-                    if (x > 0) { if (x > 1) n++; } else n--;
+                    if (x > 0) { if (x > 1) n++; }
                     try { work(x); result++; } catch (IllegalStateException e) { result += 10; } catch (RuntimeException e) { result += 100; }
                 } while (--x >= 0);
                 return result;

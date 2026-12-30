@@ -39,7 +39,8 @@ namespace IKVM.Runtime.Compiler2;
 /// The intrinsics: methods whose calls are replaced by other code, if enough is known about their arguments.
 /// </summary>
 /// <remarks>
-/// Whether a method is an intrinsic is a property of the method. It comes from the table of the first compiler.
+/// Whether a method is an intrinsic is a property of the method. It comes from the table of the first compiler, so every method that is replaced
+/// here has to be in there.
 /// </remarks>
 static class Intrinsics
 {
@@ -223,7 +224,7 @@ static class Intrinsics
     /// <returns></returns>
     static bool EmitCallerClassLoader(IntrinsicContext context)
     {
-        if (!context.Caller.HasCallerID || context.GetStaticMethod(0) is not { Class: "sun.reflect.Reflection", Name: "getCallerClass" })
+        if (!context.Caller.HasCallerID || context.GetStaticMethod(0) is not { Class: "sun.reflect.Reflection", Name: "getCallerClass", Signature: "()Ljava.lang.Class;" })
             return false;
 
         context.Emitter.Emit(OpCodes.Pop);

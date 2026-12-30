@@ -187,9 +187,12 @@ public class ExceptionHandlerTests : CompilerTestBase
     }
 
     /// <summary>
-    /// A conditional branch leads to the next instruction, and two try blocks begin there. Only the operand is popped, because the JIT of .NET 9 to 11 can't
-    /// compile such a branch.
+    /// A conditional branch leads to the next instruction, and two try blocks begin there. It does nothing, so only its operand is popped.
     /// </summary>
+    /// <remarks>
+    /// With the branch, this test would end the process on .NET 9 to 11, because <see cref="TestCodeGenerator"/> doesn't write a nop after it as the
+    /// emitter of the runtime does.
+    /// </remarks>
     [TestMethod]
     public void BranchOverNothingBeforeTryBlocks()
     {

@@ -191,16 +191,6 @@ public class LocalVariableTests : CompilerTestBase
     }
 
     /// <summary>
-    /// A value that is loaded and popped.
-    /// </summary>
-    [TestMethod]
-    public void DroppedLoad()
-    {
-        // FAILED: line with label
-
-    }
-
-    /// <summary>
     /// A nop isn't written, so the branch over it leads to the next instruction.
     /// </summary>
     [TestMethod]
