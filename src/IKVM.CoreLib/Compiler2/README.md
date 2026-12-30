@@ -125,7 +125,7 @@ All of these are static methods that take data and return data. Nearly all lists
 Values stay on the evaluation stack of .NET as they are on Java's operand stack, as far as that is possible. The most important exceptions:
 
 - An object whose constructor hasn't been called yet isn't there, because .NET creates it with the constructor call.
-- At some merge points the evaluation stack has to be empty: at the border of a try block, and where a branch leads backwards. Each value gets there in a CIL variable: it is stored before the branch and loaded again after the label.
+- At some merge points the evaluation stack has to be empty: at the border of a try block, where a branch leads backwards, and where a stack map frame declares a value as unusable. Each value gets there in a CIL variable: it is stored before the branch and loaded again after the label. A value that can't be used any more is only popped.
 - .NET can only convert the topmost value. If an operand further down needs a cast, everything above it is popped into local variables first and pushed again afterwards (`Spill` and `Reload`).
 - .NET has nothing like `swap`, `dup_x1` or a `dup2` of two values. The values are popped into local variables and pushed again in the new order (`RearrangeStack`), for example for `a[i]++`.
 - Sometimes something has to be below values that are already there: a delegate below the arguments of an `invokedynamic`, or the array with the lengths for `multianewarray`. Then these values wait in local variables as well.
@@ -172,7 +172,7 @@ case [{ OpCode: OpCode.Baload }, { Int32Constant: byte.MaxValue }, { OpCode: OpC
 
 `BeginsPattern` has to name the first opcode of each pattern, or else nobody looks for it. A pattern can have up to four instructions (`MaxPatternLength`).
 
-Nothing else may lead into the middle of a pattern, and all of its instructions have to be on the same line of the source, so that a stack trace has the right one. Only a condition that just decides between 0 and 1 can have several lines (`PushesBoolean`), because nothing in it can throw.
+Nothing else may lead into the middle of a pattern, and all of its instructions have to be on the same line of the source, so that a stack trace has the right one. Only a condition that just decides between 0 and 1 can have several lines (`PushesBoolean`), because nothing in it can throw. It has merge points of its own, which are gone afterwards. So it stays a branch if a stack map frame there declares a value as unusable, because such a value has to leave the evaluation stack at a merge point.
 
 ## Where the CIL goes
 

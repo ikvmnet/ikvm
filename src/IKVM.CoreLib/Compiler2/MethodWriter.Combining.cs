@@ -151,7 +151,7 @@ partial class MethodWriter<TContext, TCilGenerator, TJvmClassMethod, TJvmType, T
     }
 
     /// <summary>
-    /// Gets whether this follows, and nothing else leads into it:
+    /// Gets whether this follows, nothing else leads into it, and every value on the operand stack can still be used at the end:
     /// <code>
     ///        if... other
     ///        iconst 0 or 1
@@ -160,6 +160,10 @@ partial class MethodWriter<TContext, TCilGenerator, TJvmClassMethod, TJvmType, T
     /// end:
     /// </code>
     /// </summary>
+    /// <remarks>
+    /// A value that can't be used any more has to leave the evaluation stack at a merge point. Without the branches the one in the middle is gone, and usually
+    /// the one at the end, too.
+    /// </remarks>
     /// <param name="branch">The index of the first instruction.</param>
     /// <returns></returns>
     bool PushesBoolean(int branch)
@@ -169,6 +173,10 @@ partial class MethodWriter<TContext, TCilGenerator, TJvmClassMethod, TJvmType, T
             return false;
 
         if (first.Int32Constant == second.Int32Constant || condition.BranchTarget != other || skip.BranchTarget != end)
+            return false;
+
+        // this also covers the merge point before it, because a value that can't be used there can't be used at the end either
+        if (_analysis.GetMergePoint(end).HasUnusableStackValue)
             return false;
 
         return _analysis[branch + 1].MergePointNumber == MergePoint.None && _analysis[branch + 2].MergePointNumber == MergePoint.None && _code.GetIncomingBranchCount(other) == 1;

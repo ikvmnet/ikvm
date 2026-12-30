@@ -714,10 +714,10 @@ public class TypeTests : CompilerTestBase
     }
 
     /// <summary>
-    /// Two paths bring an int and an object, so the value can't be used. It is popped on both paths.
+    /// The method returns although there is still a value on the stack. .NET wants the stack to be empty there, so the value is popped.
     /// </summary>
     [TestMethod]
-    public void UnusableValueOnStack()
+    public void ValueLeftOnStack()
     {
         Compile("(I)V", code =>
         {
