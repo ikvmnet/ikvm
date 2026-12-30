@@ -45,6 +45,7 @@ sealed class CodeEmitter : CodeEmitter<Type, FieldInfo, MethodBase>
 
     readonly RuntimeContext _context;
     readonly ILGenerator _il;
+    readonly bool _isDynamicMethod;
     ISymbolDocumentWriter _symbols;
 
     /// <summary>
@@ -52,11 +53,18 @@ sealed class CodeEmitter : CodeEmitter<Type, FieldInfo, MethodBase>
     /// </summary>
     /// <param name="context"></param>
     /// <param name="il">The generator that <see cref="DoEmit()"/> writes to.</param>
-    public CodeEmitter(RuntimeContext context, ILGenerator il)
+    /// <param name="isDynamicMethod">Whether the code belongs to a dynamic method instead of a method in a module.</param>
+    public CodeEmitter(RuntimeContext context, ILGenerator il, bool isDynamicMethod)
     {
         _context = context;
         _il = il;
+        _isDynamicMethod = isDynamicMethod;
     }
+
+    /// <summary>
+    /// Gets whether the code belongs to a dynamic method instead of a method in a module.
+    /// </summary>
+    public bool IsDynamicMethod => _isDynamicMethod;
 
     /// <summary>
     /// Gets the <see cref="RuntimeContext"/> that hosts this code emitter.
