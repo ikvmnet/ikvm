@@ -60,6 +60,7 @@ static class Intrinsics
         ("java.util.concurrent.atomic.AtomicReferenceFieldUpdater", "newUpdater") => EmitAtomicReferenceFieldUpdater(context),
         ("sun.misc.Unsafe", _) => UnsafeIntrinsics.Emit(context),
 #if IMPORTER
+        ("java.lang.Class", "desiredAssertionStatus") => EmitDesiredAssertionStatus(context),
         ("sun.reflect.Reflection", "getCallerClass") => EmitCallerClass(context),
         ("java.lang.ClassLoader", "getClassLoader") => EmitCallerClassLoader(context),
         ("ikvm.internal.CallerID", "getCallerID") => EmitCallerID(context),
@@ -164,6 +165,25 @@ static class Intrinsics
     }
 
 #if IMPORTER
+
+    /// <summary>
+    /// Replaces Class.desiredAssertionStatus by false, if the class is compiled without assertions.
+    /// </summary>
+    /// <remarks>
+    /// If a static initializer begins with this call, the analyzer has already removed it. It can also stand elsewhere: javac puts the one of an
+    /// interface into the same class as the table for a switch over an enum, and fills that table first.
+    /// </remarks>
+    /// <param name="context"></param>
+    /// <returns></returns>
+    static bool EmitDesiredAssertionStatus(IntrinsicContext context)
+    {
+        if (context.GetClassConstant(0) is not { IsUnloadable: false, ClassLoader.RemoveAsserts: true })
+            return false;
+
+        context.Emitter.Emit(OpCodes.Pop);
+        context.Emitter.EmitLdc_I4(0);
+        return true;
+    }
 
     /// <summary>
     /// Replaces Reflection.getCallerClass by the class of the caller that the method gets as an argument.

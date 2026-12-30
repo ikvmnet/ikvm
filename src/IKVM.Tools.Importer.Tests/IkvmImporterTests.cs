@@ -122,6 +122,36 @@ namespace IKVM.Tools.Importer.Tests
             (await IsBeforeFieldInitAsync(j, "-removeassertions")).Should().Be(sideEffectFree);
         }
 
+        /// <summary>
+        /// javac puts the query for the assertion status of an interface into the same class as the table for a switch over an enum, and fills that table
+        /// first. A class can also ask for its status itself.
+        /// </summary>
+        /// <param name="options"></param>
+        [TestMethod]
+        [DataRow(new string[0])]
+        [DataRow(new[] { "-compiler2" })]
+        public async Task AssertionStatusIsOnlyAskedWithAssertions(string[] options)
+        {
+            var j = CompileInitializedClass("""
+                interface Checked { default void check(int i) { assert i > 0; } }
+                static int number(Thread.State state) { switch (state) { case NEW: return 1; default: return 0; } }
+                static boolean isChecked() { return Initialized.class.desiredAssertionStatus(); }
+                """);
+
+            async Task<bool> AsksForStatusAsync(params string[] more)
+            {
+                var (ret, _) = await ImportWithDiagnosticsAsync(j, [.. options, .. more]);
+                ret.Should().Be(0);
+
+                using var pe = new PEReader(File.OpenRead(Path.ChangeExtension(j, ".dll")));
+                var md = pe.GetMetadataReader();
+                return md.MemberReferences.Any(i => md.GetString(md.GetMemberReference(i).Name) == "desiredAssertionStatus");
+            }
+
+            (await AsksForStatusAsync()).Should().BeTrue();
+            (await AsksForStatusAsync("-removeassertions")).Should().BeFalse();
+        }
+
         [TestMethod]
         [DataRow("net472", "net472", ".NETFramework", "4.7.2", "-deterministic")]
         [DataRow("net8.0", "net8.0", ".NET", "8.0", "-deterministic")]
