@@ -1146,9 +1146,10 @@ namespace IKVM.Runtime
         /// Emits a branch that is taken if two ints or longs are different.
         /// </summary>
         /// <remarks>
-        /// CIL has no <c>bne</c>, only <c>bne.un</c>, and after that the JIT of .NET 8 and 9 takes the numbers for unsigned: if <c>x &gt; 0</c> follows
-        /// <c>x != 0</c>, it makes one comparison of the two, and every negative number is greater than 0. That doesn't happen after <c>ceq</c>. The JIT of
-        /// .NET Framework makes no mistake, and it doesn't inline some small methods any more if they get longer. So the code for it stays as short as possible.
+        /// CIL has no <c>bne</c>, only <c>bne.un</c>, and after that the JIT of .NET 8 and 9, and of .NET 10 before 10.0.10, takes the numbers for unsigned: if
+        /// <c>x &gt; 0</c> follows <c>x != 0</c>, it makes one comparison of the two, and every negative number is greater than 0. That doesn't happen after
+        /// <c>ceq</c>. The JIT of .NET Framework makes no mistake, and it doesn't inline some small methods any more if they get longer. So the code for it stays
+        /// as short as possible.
         /// </remarks>
         /// <param name="label"></param>
         internal void EmitBne(CodeEmitterLabel label)

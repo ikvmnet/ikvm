@@ -156,8 +156,9 @@ public class JitErrorTests
     }
 
     /// <summary>
-    /// The methods compare a number with 0 twice, and the JIT of .NET 8 and 9 makes one comparison of the two. If the first one is a <c>bne.un</c>, the result is an
-    /// unsigned comparison, and negative numbers are greater than 0. That only happens in optimized code. So each method runs so long that .NET optimizes it meanwhile.
+    /// The methods compare a number with 0 twice, and the JIT makes one comparison of the two. After a <c>bne.un</c>, that is an unsigned one on .NET 8 and 9, and on
+    /// .NET 10 before 10.0.10, so negative numbers are greater than 0. That only happens in optimized code. So each method runs so long that .NET optimizes it
+    /// meanwhile.
     /// </summary>
     /// <param name="name"></param>
     /// <param name="isLong"></param>
