@@ -67,9 +67,9 @@ namespace IKVM.Runtime
                 ilgen.EmitBrtrue(label1);
                 var label2 = ilgen.DefineLabel();
                 ilgen.EmitBrfalse(label2);
-                ilgen.EmitThrow("java.lang.CloneNotSupportedException");
+                DeclaringType.Context.ClassLoaderFactory.LoadClassCritical("java.lang.CloneNotSupportedException").EmitThrow(ilgen);
                 ilgen.MarkLabel(label2);
-                ilgen.EmitThrow("java.lang.NullPointerException");
+                DeclaringType.Context.ClassLoaderFactory.LoadClassCritical("java.lang.NullPointerException").EmitThrow(ilgen);
                 ilgen.MarkLabel(label1);
                 ilgen.Emit(OpCodes.Call, DeclaringType.Context.Types.Object.GetMethod("MemberwiseClone", BindingFlags.Instance | BindingFlags.NonPublic, null, Type.EmptyTypes, null));
             }

@@ -67,14 +67,29 @@ namespace IKVM.Runtime
 
         internal override RuntimeClassLoader ClassLoader => ultimateElementTypeWrapper.ClassLoader;
 
-        internal static MethodInfo GetCloneMethod(RuntimeContext context)
-        {
-            return context.Types.Array.GetMethod("Clone", BindingFlags.Public | BindingFlags.Instance, null, Type.EmptyTypes, null);
-        }
+        /// <summary>
+        /// Gets whether an array of this type may be an array of a ghost interface.
+        /// </summary>
+        /// <remarks>
+        /// A variable of the type Object[] can hold one as well. For .NET all of them are arrays of objects.
+        /// </remarks>
+        bool MayBeGhostArray => ultimateElementTypeWrapper.TypeAsArrayType == Context.Types.Object;
 
         protected override void LazyPublishMembers()
         {
-            var mw = new RuntimeSimpleCallJavaMethod(this, "clone", "()Ljava.lang.Object;", GetCloneMethod(Context), Context.JavaBase.TypeOfJavaLangObject, Array.Empty<RuntimeJavaType>(), Modifiers.Public, MemberFlags.HideFromReflection, SimpleOpCode.Callvirt, SimpleOpCode.Callvirt);
+            var method = Context.Types.Array.GetMethod("Clone", BindingFlags.Public | BindingFlags.Instance, null, Type.EmptyTypes, null);
+            var opcode = SimpleOpCode.Callvirt;
+
+#if EXPORTER == false
+            // Array.Clone would lose what an array of a ghost interface is for Java. The helper that keeps it is static, so callvirt can't call it
+            if (MayBeGhostArray)
+            {
+                method = Context.ByteCodeHelperMethods.clone_ghost;
+                opcode = SimpleOpCode.Call;
+            }
+#endif
+
+            var mw = new RuntimeSimpleCallJavaMethod(this, "clone", "()Ljava.lang.Object;", method, Context.JavaBase.TypeOfJavaLangObject, Array.Empty<RuntimeJavaType>(), Modifiers.Public, MemberFlags.HideFromReflection, opcode, opcode);
             mw.Link();
             SetMethods(new RuntimeJavaMethod[] { mw });
             SetFields(Array.Empty<RuntimeJavaField>());

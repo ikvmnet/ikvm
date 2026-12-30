@@ -1072,6 +1072,8 @@ public class JniEnvTests
 
 	public native void objectArrayCovariance();
 
+	public native Object cloneArray(Object array);
+
 	public native void ghostInterfaceArrayStoreCheck();
 
 	public native void primitiveArrayCriticalOfWideTypes(long[] l, double[] d);

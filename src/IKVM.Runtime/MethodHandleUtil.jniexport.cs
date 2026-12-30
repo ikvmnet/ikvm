@@ -531,8 +531,6 @@ namespace IKVM.Runtime
 
             internal Delegate CreateDelegate()
             {
-                //Console.WriteLine(delegateType);
-                //ilgen.DumpMethod();
                 ilgen.DoEmit();
                 return ValidateDelegate(firstArg == 0
                     ? dm.CreateDelegate(delegateType)
@@ -614,12 +612,6 @@ namespace IKVM.Runtime
             internal void CastByte()
             {
                 ilgen.Emit(OpCodes.Conv_I1);
-            }
-
-            internal void DumpMethod()
-            {
-                Console.WriteLine(dm.Name + ", type = " + delegateType);
-                ilgen.DumpMethod();
             }
 
             private static void FinishTypes(global::java.lang.invoke.MethodType type)

@@ -118,7 +118,7 @@
                     <isinst type="System.Array" />
                     <dup />
                     <brfalse name="not_array" />
-                    <call type="System.Array" name="Clone" sig="()Ljava.lang.Object;" />
+                    <call type="IKVM.Runtime.ByteCodeHelper" name="clone_ghost" sig="(Lcli.System.Array;)Ljava.lang.Object;" />
                     <ret />
                     <label name="not_array" />
                     <pop />
