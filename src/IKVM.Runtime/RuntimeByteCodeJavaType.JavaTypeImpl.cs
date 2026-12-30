@@ -55,6 +55,12 @@ namespace IKVM.Runtime
         private sealed partial class JavaTypeImpl : DynamicImpl
         {
 
+            /// <summary>
+            /// The types that <see cref="Finish"/> is linking on this thread. A type is in here once more each time that linking it led back to finishing it.
+            /// </summary>
+            [ThreadStatic]
+            static List<JavaTypeImpl> linking;
+
             readonly RuntimeJavaType host;
             readonly ClassFile classFile;
             readonly RuntimeDynamicOrImportJavaType wrapper;
@@ -66,7 +72,6 @@ namespace IKVM.Runtime
             bool finishInProgress;
             MethodBuilder clinitMethod;
             MethodBuilder finalizeMethod;
-            int recursionCount;
 #if IMPORTER
             RuntimeByteCodeJavaType enclosingClassWrapper;
             AnnotationBuilder annotationBuilder;
@@ -1181,9 +1186,12 @@ namespace IKVM.Runtime
                 // make sure all classes are loaded, before we start finishing the type. During finishing, we
                 // may not run any Java code, because that might result in a request to finish the type that we
                 // are in the process of finishing, and this would be a problem.
-                // Prevent infinity recursion for broken class loaders by keeping a recursion count and falling
-                // back to late binding if we recurse more than twice.
-                var mode = System.Threading.Interlocked.Increment(ref recursionCount) > 2 || (JVM.DisableEagerClassLoading && wrapper.Name != "sun.reflect.misc.Trampoline")
+                // Prevent infinity recursion for broken class loaders by falling back to late binding if we recurse
+                // more than twice. Other threads that finish this type don't count. They need the real classes, too,
+                // because all threads share what is linked here.
+                linking ??= [];
+                linking.Add(this);
+                var mode = linking.FindAll(i => i == this).Count > 2 || (JVM.DisableEagerClassLoading && wrapper.Name != "sun.reflect.misc.Trampoline")
                     ? LoadMode.ReturnUnloadable
                     : LoadMode.Link;
                 try
@@ -1198,7 +1206,7 @@ namespace IKVM.Runtime
                 }
                 finally
                 {
-                    System.Threading.Interlocked.Decrement(ref recursionCount);
+                    linking.RemoveAt(linking.Count - 1);
                 }
 
                 // this is the correct lock, FinishCore doesn't call any user code and mutates global state,
