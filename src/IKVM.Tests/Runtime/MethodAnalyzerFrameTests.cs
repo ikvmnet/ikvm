@@ -1191,6 +1191,9 @@ namespace IKVM.Tests.Runtime
             ShouldFailVerification(c, "m", "(I)V");
         }
 
+        /// <summary>
+        /// A method does not verify if one path leaves an object on the stack and the other an 'int' where they meet.
+        /// </summary>
         [TestMethod]
         public void MergeOfObjectAndIntOnStackIsVerifyError()
         {

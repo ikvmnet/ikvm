@@ -143,6 +143,10 @@ namespace IKVM.Tools.Importer.Tests
             entries.Should().OnlyContain(i => i.LastWriteTime.DateTime == new DateTime(1980, 1, 1));
         }
 
+        /// <summary>
+        /// A catch-any handler that only stores its exception and throws it again becomes a fault block, also if ikvmc
+        /// writes symbols and the variable that holds the exception has a name.
+        /// </summary>
         [TestMethod]
         public async Task NamedVariableDoesNotTurnFaultBlockIntoCatchBlock()
         {

@@ -285,6 +285,10 @@ namespace IKVM.CoreLib.Tests.Verification
             info.GetRawStackType(5, 0).Type.Should().BeSameAs(TestTypes.Number);
         }
 
+        /// <summary>
+        /// If one branch leaves 'this' and the other leaves null, the value is a plain reference after they meet, on
+        /// the stack as well as in a local variable.
+        /// </summary>
         [TestMethod]
         public void BranchesMergingThisAndNullGiveAPlainReference()
         {
@@ -352,6 +356,10 @@ namespace IKVM.CoreLib.Tests.Verification
             });
         }
 
+        /// <summary>
+        /// A method does not verify if one branch leaves a reference or null in a stack slot and the other an 'int' or
+        /// a 'float'.
+        /// </summary>
         [TestMethod]
         public void BranchesMergingReferenceAndPrimitiveOnStackFail()
         {
@@ -365,6 +373,10 @@ namespace IKVM.CoreLib.Tests.Verification
             }
         }
 
+        /// <summary>
+        /// If one branch stores a reference or null in a local variable and the other a primitive value, neither can be
+        /// loaded after they meet. The method verifies if it doesn't load the variable.
+        /// </summary>
         [TestMethod]
         public void BranchesMergingReferenceAndPrimitiveLeaveUnusableLocal()
         {
@@ -390,6 +402,10 @@ namespace IKVM.CoreLib.Tests.Verification
             }
         }
 
+        /// <summary>
+        /// A reference or null that only one of two branches stores in a local variable can't be loaded after they
+        /// meet.
+        /// </summary>
         [TestMethod]
         public void BranchThatDoesNotStoreLeavesUnusableLocal()
         {
@@ -611,6 +627,9 @@ namespace IKVM.CoreLib.Tests.Verification
             Verifying("([I)I", 2, 1, code => code.Aload0().Iconst0().Baload().Ireturn()).Should().Throw<VerifyException>().WithMessage("Expecting to find array of bytes on stack *");
         }
 
+        /// <summary>
+        /// 'bastore' does not verify with an array of 'int', because it stores into an array of 'byte' or 'boolean'.
+        /// </summary>
         [TestMethod]
         public void BastoreOnIntArrayFails()
         {
@@ -708,6 +727,10 @@ namespace IKVM.CoreLib.Tests.Verification
             exception.Index.Should().Be(4);
         }
 
+        /// <summary>
+        /// A catch-any handler can't become a fault block if its exception is merged with another reference, or with
+        /// null, before it is thrown again.
+        /// </summary>
         [TestMethod]
         public void CatchAnyExceptionThatMeetsAnotherReferenceIsNotAFaultBlockException()
         {
@@ -751,6 +774,10 @@ namespace IKVM.CoreLib.Tests.Verification
             }
         }
 
+        /// <summary>
+        /// A catch-any handler can't become a fault block if its own code gets back to its start, because there it can
+        /// read the exception that it has stored before.
+        /// </summary>
         [TestMethod]
         [DataRow(false, false)]
         [DataRow(false, true)]
@@ -801,6 +828,10 @@ namespace IKVM.CoreLib.Tests.Verification
             info.GetRawStackType(runsIntoIt ? 5 : 4, 0).Should().Be(VerificationType<TestJavaType>.Reference(TestTypes.Throwable));
         }
 
+        /// <summary>
+        /// The handler that javac writes for a 'synchronized' block can become a fault block, although it covers its
+        /// own start.
+        /// </summary>
         [TestMethod]
         public void CatchAnyHandlerOfSynchronizedBlockStartsWithFaultBlockException()
         {
@@ -1043,6 +1074,10 @@ namespace IKVM.CoreLib.Tests.Verification
             return new MethodVerifier(typeSystem, null, Subject, classFile, GetMethod(classFile, "m", "()V"), null, null).Verify;
         }
 
+        /// <summary>
+        /// If the method is not known, its code can store null in a static field of a reference type, but no other
+        /// reference.
+        /// </summary>
         [TestMethod]
         public void UnknownMethodCanOnlyStoreNullInReferenceField()
         {
@@ -1052,6 +1087,9 @@ namespace IKVM.CoreLib.Tests.Verification
                 .Should().Throw<VerifyException>().WithMessage("Bad type in putfield/putstatic *");
         }
 
+        /// <summary>
+        /// If the method is not known, its code can't load a static field of a reference type.
+        /// </summary>
         [TestMethod]
         public void UnknownMethodCannotLoadReferenceField()
         {

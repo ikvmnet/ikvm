@@ -94,6 +94,9 @@ sealed class TestDelegateType
         Define(d, Name);
     }
 
+    /// <summary>
+    /// Defines the class with the given name that <paramref name="builder"/> builds, in <see cref="Loader"/>.
+    /// </summary>
     void Define(ClassFileBuilder builder, string name)
     {
         var buffer = new BlobBuilder();
@@ -101,6 +104,10 @@ sealed class TestDelegateType
         Loader.Define(name, buffer.ToArray());
     }
 
+    /// <summary>
+    /// Defines a class that implements the nested interface, and creates an object of it. Its 'Invoke' method counts
+    /// the calls in the field 'calls'.
+    /// </summary>
     object CreateTarget()
     {
         var c = new TestClassBuilder("DelegateTarget", InterfaceName);

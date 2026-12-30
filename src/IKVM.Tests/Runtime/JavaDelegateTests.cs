@@ -12,6 +12,9 @@ namespace IKVM.Tests.Runtime;
 public class JavaDelegateTests
 {
 
+    /// <summary>
+    /// Java code can create a delegate with 'new'.
+    /// </summary>
     [DataTestMethod]
     [DataRow(DelegateKind.JavaCompiled)]
     [DataRow(DelegateKind.JavaDynamic)]
@@ -29,6 +32,9 @@ public class JavaDelegateTests
         type.ShouldCallTarget(c.Load(type.Loader).GetRuntimeType().GetMethod("create").Invoke(null, [type.Target]));
     }
 
+    /// <summary>
+    /// Java code can create a delegate by reflection, with 'Constructor.newInstance'.
+    /// </summary>
     [DataTestMethod]
     [DataRow(DelegateKind.JavaCompiled)]
     [DataRow(DelegateKind.JavaDynamic)]
@@ -51,6 +57,10 @@ public class JavaDelegateTests
         type.ShouldCallTarget(handle.invokeWithArguments(type.Target));
     }
 
+    /// <summary>
+    /// Java code can create a delegate with the method handle that 'MethodHandles.Lookup.unreflectConstructor' returns
+    /// for its constructor.
+    /// </summary>
     [DataTestMethod]
     [DataRow(DelegateKind.JavaCompiled)]
     [DataRow(DelegateKind.JavaDynamic)]

@@ -179,6 +179,9 @@ namespace IKVM.CoreLib.Tests.Verification
             Merge(VT.This(TestTypes.String), Ref(TestTypes.String)).Should().Be(Ref(TestTypes.String));
         }
 
+        /// <summary>
+        /// If 'this' is merged with null, the result is a plain reference of the same type, and no longer 'this'.
+        /// </summary>
         [TestMethod]
         public void MergingThisWithNullGivesThePlainType()
         {
@@ -187,6 +190,10 @@ namespace IKVM.CoreLib.Tests.Verification
             Merge(VT.This(TestTypes.Object), VT.Null).Should().Be(Ref(TestTypes.Object));
         }
 
+        /// <summary>
+        /// If two states are merged, and a stack slot or a local variable holds 'this' in one and null in the other,
+        /// the result has a plain reference there and counts as changed.
+        /// </summary>
         [TestMethod]
         public void MergingThisWithNullInAStateGivesThePlainType()
         {
