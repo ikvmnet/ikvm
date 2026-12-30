@@ -821,7 +821,9 @@ namespace IKVM.Runtime
                 var methods = GetMethods();
                 for (int i = 0; i < methods.Length; i++)
                 {
-                    if (GetMethodBaseToken(methods[i].GetMethod()) == token)
+                    // the interface method of a default method is abstract, its code is in a static method
+                    var method = methods[i] is RuntimeDefaultInterfaceJavaMethod ? RuntimeDefaultInterfaceJavaMethod.GetImpl(methods[i]) : methods[i].GetMethod();
+                    if (GetMethodBaseToken(method) == token)
                     {
                         if (lineNumberTables[i] != null)
                             return new LineNumberTableAttribute(lineNumberTables[i]).GetLineNumber(ilOffset);
