@@ -25,14 +25,6 @@ namespace IKVM.Java.Externs.java.lang
             Environment.Exit(status);
         }
 
-        /// <summary>
-        /// Implements the native method 'runAllFinalizers'.
-        /// </summary>
-        public static void runAllFinalizers()
-        {
-
-        }
-
     }
 
 }
