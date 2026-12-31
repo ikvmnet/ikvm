@@ -2,6 +2,7 @@
 using System.Collections.Generic;
 using System.Globalization;
 using System.Linq;
+using System.Reflection;
 using System.Reflection.Emit;
 using System.Runtime.InteropServices;
 using System.Text;
@@ -129,6 +130,12 @@ struct IlasmSink : ICodeSink<FakeClrType, FakeClrField, FakeClrMethod>
     /// Not supported. Only the code of native methods has such a call, and the compiler does not write that.
     /// </remarks>
     public void EmitCalli(OpCode opcode, CallingConvention unmanagedCallConv, FakeClrType returnType, FakeClrType[] parameterTypes) => throw new NotSupportedException();
+
+    /// <inheritdoc />
+    /// <remarks>
+    /// Not supported. Only the code behind <c>Method.invoke</c> has such a call, and the compiler does not write that.
+    /// </remarks>
+    public void EmitCalli(OpCode opcode, CallingConventions callingConvention, FakeClrType returnType, FakeClrType[] parameterTypes) => throw new NotSupportedException();
 
     /// <inheritdoc />
     public void DeclareLocal(CodeEmitterLocal<FakeClrType> local)
