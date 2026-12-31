@@ -255,7 +255,7 @@ final class ThrowableHelper {
                                          Set<Throwable> dejaVu) {
         assert Thread.holdsLock(s.lock());
         if (dejaVu.contains(_this)) {
-            s.println("\t[CIRCULAR REFERENCE:" + _this + "]");
+            s.println(prefix + caption + "[CIRCULAR REFERENCE: " + _this + "]");
         } else {
             dejaVu.add(_this);
             // Compute number of frames in common between this and enclosing trace

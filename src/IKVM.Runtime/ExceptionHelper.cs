@@ -520,23 +520,24 @@ namespace IKVM.Runtime
                     ctor.Invoke(_this, [detailMessage, cause, false, false]);
                 }
 
-                _this.stackTrace = (StackTraceElement[])fields.get("stackTrace", null);
-                _this.suppressedExceptions = (java.util.List)fields.get("suppressedExceptions", null);
-
                 // this is where the rest of the Throwable.readObject() code starts
-                if (_this.suppressedExceptions != null)
+
+                // The fields have marker values until the contents of the stream are validated.
+                var candidateSuppressedExceptions = (java.util.List)fields.get("suppressedExceptions", null);
+                _this.suppressedExceptions = Throwable.SUPPRESSED_SENTINEL;
+
+                var candidateStackTrace = (StackTraceElement[])fields.get("stackTrace", null);
+                _this.stackTrace = [];
+
+                if (candidateSuppressedExceptions != null)
                 {
-                    java.util.List suppressed = null;
-                    if (_this.suppressedExceptions.isEmpty())
+                    var suppressedSize = ValidateSuppressedExceptionsList(candidateSuppressedExceptions);
+                    if (suppressedSize > 0)
                     {
-                        suppressed = Throwable.SUPPRESSED_SENTINEL;
-                    }
-                    else
-                    {
-                        suppressed = new java.util.ArrayList(1);
-                        for (int i = 0; i < _this.suppressedExceptions.size(); i++)
+                        var suppressed = new java.util.ArrayList(Math.Min(100, suppressedSize));
+                        for (var i = candidateSuppressedExceptions.iterator(); i.hasNext();)
                         {
-                            var entry = (Exception)_this.suppressedExceptions.get(i);
+                            var entry = (Exception)i.next();
                             if (entry == null)
                                 throw new java.lang.NullPointerException("Cannot suppress a null exception.");
                             if (entry == _this)
@@ -544,35 +545,61 @@ namespace IKVM.Runtime
 
                             suppressed.add(entry);
                         }
-                    }
 
-                    _this.suppressedExceptions = suppressed;
+                        _this.suppressedExceptions = suppressed;
+                    }
+                }
+                else
+                {
+                    _this.suppressedExceptions = null;
                 }
 
-                if (_this.stackTrace != null)
+                if (candidateStackTrace != null)
                 {
-                    if (_this.stackTrace.Length == 0)
-                    {
-                        _this.stackTrace = [];
-                    }
-                    else if (_this.stackTrace.Length == 1 && java.lang.ThrowableHelper.SentinelHolder.STACK_TRACE_ELEMENT_SENTINEL.equals(_this.stackTrace[0]))
+                    // Work from a clone, so that nothing else can change what was checked.
+                    candidateStackTrace = (StackTraceElement[])candidateStackTrace.Clone();
+                    if (candidateStackTrace.Length == 1 && java.lang.ThrowableHelper.SentinelHolder.STACK_TRACE_ELEMENT_SENTINEL.equals(candidateStackTrace[0]))
                     {
                         _this.stackTrace = null;
                     }
                     else
                     {
-                        foreach (var elem in _this.stackTrace)
+                        foreach (var elem in candidateStackTrace)
                             if (elem == null)
-                                throw new java.lang.NullPointerException("null StackTraceElement in serial stream. ");
+                                throw new java.lang.NullPointerException("null StackTraceElement in serial stream.");
+
+                        _this.stackTrace = candidateStackTrace;
                     }
-                }
-                else
-                {
-                    _this.stackTrace = [];
                 }
             }
 #endif
         }
+
+#if FIRST_PASS == false
+
+        /// <summary>
+        /// Validates the list of suppressed exceptions that a stream has for a <see cref="Throwable"/>.
+        /// </summary>
+        /// <remarks>
+        /// This is the equivalent of Throwable.validateSuppressedExceptionsList(). Only the class library is trusted to
+        /// implement the list, because another class could run any code while the exception is read.
+        /// </remarks>
+        /// <param name="list"></param>
+        /// <returns>The size of the list.</returns>
+        static int ValidateSuppressedExceptionsList(java.util.List list)
+        {
+            var type = RuntimeJavaType.FromClass(ikvm.extensions.ExtensionMethods.getClass(list));
+            if (type.ClassLoader.GetJavaClassLoader() != null)
+                throw new java.io.StreamCorruptedException("List implementation not on the bootclasspath.");
+
+            var size = list.size();
+            if (size < 0)
+                throw new java.io.StreamCorruptedException("Negative list size reported.");
+
+            return size;
+        }
+
+#endif
 
         internal static string FilterMessage(string message)
         {
