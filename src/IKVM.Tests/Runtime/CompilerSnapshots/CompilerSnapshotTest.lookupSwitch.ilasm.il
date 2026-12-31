@@ -3,19 +3,22 @@
   ldarg.0
   dup
   ldc.i4 -5
-  bne.un L0
+  ceq
+  brfalse.s L0
   pop
   br L1
 L0:
   dup
   ldc.i4 1
-  bne.un L2
+  ceq
+  brfalse.s L2
   pop
   br L3
 L2:
   dup
   ldc.i4 1000
-  bne.un L4
+  ceq
+  brfalse.s L4
   pop
   br L5
 L4:
