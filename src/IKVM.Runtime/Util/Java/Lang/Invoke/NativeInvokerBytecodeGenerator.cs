@@ -314,7 +314,10 @@ namespace IKVM.Runtime.Util.Java.Lang.Invoke
             // [IKVM] handle the type system hole that is caused by arrays being both derived from cli.System.Array and directly from java.lang.Object
             if (cls != context.JavaBase.TypeOfCliSystemObject.ClassObject)
             {
-                RuntimeJavaType.FromClass(cls).EmitCheckcast(ilgen);
+                // a dynamic method can only refer to a finished type. An array type has to be finished even if the class of its elements is
+                var type = RuntimeJavaType.FromClass(cls);
+                type.Finish();
+                type.EmitCheckcast(ilgen);
             }
         }
 
@@ -640,7 +643,6 @@ namespace IKVM.Runtime.Util.Java.Lang.Invoke
                 {
                     throw new BailoutException(Bailout.NotStaticallyInvocable, member);
                 }
-                fw.Link();
                 fw.DeclaringType.Finish();
                 fw.ResolveField();
                 switch (member.getReferenceKind())
@@ -1165,7 +1167,11 @@ namespace IKVM.Runtime.Util.Java.Lang.Invoke
 
         private RuntimeJavaField GetFieldWrapper(java.lang.invoke.MemberName member)
         {
-            return RuntimeJavaType.FromClass(member.getDeclaringClass()).GetFieldWrapper(member.getName(), member.getSignature().Replace('/', '.'));
+            var fw = RuntimeJavaType.FromClass(member.getDeclaringClass()).GetFieldWrapper(member.getName(), member.getSignature().Replace('/', '.'));
+
+            // a field has no type before it is linked, and nothing may have used its class yet
+            fw?.Link();
+            return fw;
         }
 
         private bool IsStaticallyInvocable(RuntimeJavaField fw)

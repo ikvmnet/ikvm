@@ -99,7 +99,7 @@ class CodeEmitterFactory
     /// <returns></returns>
     public CodeEmitter Create(MethodBuilder mb)
     {
-        return new CodeEmitter(_context, mb.GetILGenerator());
+        return new CodeEmitter(_context, mb.GetILGenerator(), false);
     }
 
 #if IMPORTER == false
@@ -111,7 +111,7 @@ class CodeEmitterFactory
     /// <returns></returns>
     public CodeEmitter Create(DynamicMethod dm)
     {
-        return new CodeEmitter(_context, dm.GetILGenerator());
+        return new CodeEmitter(_context, dm.GetILGenerator(), true);
     }
 
 #endif
