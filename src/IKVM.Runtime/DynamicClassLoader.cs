@@ -100,11 +100,7 @@ namespace IKVM.Runtime
         /// <returns></returns>
         internal override string AllocMangledName(RuntimeByteCodeJavaType javaType)
         {
-#if IMPORTER
-            context.DynamicClassLoaderFactory.definedTypes.Add(javaType);
-#endif
-
-            return DynamicClassLoaderFactory.TypeNameMangleImpl(context.DynamicClassLoaderFactory.dynamicTypes, javaType.Name, javaType);
+            return context.DynamicClassLoaderFactory.AllocMangledName(javaType);
         }
 
         internal sealed override RuntimeJavaType DefineClassImpl(Dictionary<string, RuntimeJavaType> types, RuntimeJavaType host, ClassFile f, RuntimeClassLoader classLoader, ProtectionDomain protectionDomain)
@@ -254,24 +250,24 @@ namespace IKVM.Runtime
             get { return hasInternalAccess; }
         }
 
-#if IMPORTER
-
-        /// <summary>
-        /// Finishes all types, in the order in which they were defined.
-        /// </summary>
-        /// <remarks>
-        /// The compiled methods add strings, signatures and references to the metadata as they need them, so the assembly is
-        /// only reproducible if this order is. That of the dictionary with the names isn't: it depends on the number of
-        /// processors, and on .NET 6 it changes with every run.
-        /// </remarks>
         internal void FinishAll()
         {
-            // by index, so that a type that is only defined while another one is finished gets its turn, too
-            var types = context.DynamicClassLoaderFactory.definedTypes;
-            for (int i = 0; i < types.Count; i++)
+            var done = new Dictionary<RuntimeJavaType, RuntimeJavaType>();
+            var more = true;
+
+            while (more)
             {
-                diagnostics.GenericRuntimeTrace($"Finishing: {types[i].TypeAsTBD.FullName}");
-                types[i].Finish();
+                more = false;
+                foreach (var tw in context.DynamicClassLoaderFactory.GetTypes())
+                {
+                    if (!done.ContainsKey(tw))
+                    {
+                        more = true;
+                        done.Add(tw, tw);
+                        diagnostics.GenericRuntimeTrace($"Finishing: {tw.TypeAsTBD.FullName}");
+                        tw.Finish();
+                    }
+                }
             }
 
             if (unloadableContainer != null)
@@ -281,15 +277,17 @@ namespace IKVM.Runtime
                     tb.CreateType();
             }
 
+#if IMPORTER
             if (proxiesContainer != null)
             {
                 proxiesContainer.CreateType();
                 foreach (var tb in proxies)
                     tb.CreateType();
             }
-        }
 
 #endif
+
+        }
 
 #if !IMPORTER
 
