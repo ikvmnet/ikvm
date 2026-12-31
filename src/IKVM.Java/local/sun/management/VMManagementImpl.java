@@ -116,12 +116,8 @@ class VMManagementImpl implements VMManagement {
         long count = getTotalClassCount() - getUnloadedClassCount();
         return (int) count;
     }
-    public long getTotalClassCount() {
-        throw new Error("Not implemented");
-    }
-    public long getUnloadedClassCount() {
-        throw new Error("Not implemented");
-    }
+    public native long getTotalClassCount();
+    public native long getUnloadedClassCount();
 
     public boolean getVerboseClass() {
         return false;
@@ -225,18 +221,10 @@ class VMManagementImpl implements VMManagement {
     }
 
     // Thread Subsystem
-    public long getTotalThreadCount() {
-        throw new Error("Not implemented");
-    }
-    public int  getLiveThreadCount() {
-        throw new Error("Not implemented");
-    }
-    public int  getPeakThreadCount() {
-        throw new Error("Not implemented");
-    }
-    public int  getDaemonThreadCount() {
-        throw new Error("Not implemented");
-    }
+    public native long getTotalThreadCount();
+    public native int  getLiveThreadCount();
+    public native int  getPeakThreadCount();
+    public native int  getDaemonThreadCount();
 
     // Operating System
     public String getOsName() {

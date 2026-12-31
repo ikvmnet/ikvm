@@ -124,6 +124,7 @@ namespace IKVM.Runtime
             {
                 // we're defining an anonymous class, so we don't need any locking
                 TieClassAndWrapper(type, protectionDomain);
+                context.ClassLoaderFactory.CountLoadedClass();
                 return type;
             }
             lock (types)
@@ -138,6 +139,7 @@ namespace IKVM.Runtime
                 {
                     types[f.Name] = type;
                     TieClassAndWrapper(type, protectionDomain);
+                    context.ClassLoaderFactory.CountLoadedClass();
                 }
                 else
                 {

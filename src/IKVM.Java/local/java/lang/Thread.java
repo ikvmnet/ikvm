@@ -179,6 +179,12 @@ class Thread implements Runnable {
     private boolean timedWait;
     volatile Object parkLock;   // used by get/setParkLock in map.xml
     int parkState;              // used by cmpxchgParkState in map.xml
+    // the numbers that ThreadMXBean returns, which are only changed under this lock
+    private static final Object countLock = new Object();
+    static volatile int liveCount;
+    static volatile int liveDaemonCount;
+    static volatile int peakCount;
+    static volatile long startedCount;
     /* --- end IKVM specific state --- */
 
     private volatile String name;
@@ -576,6 +582,37 @@ class Thread implements Runnable {
         if (!daemon) {
             cli.System.Threading.Interlocked.Increment(nonDaemonCount);
         }
+        countStart();
+    }
+
+    // [IKVM] A thread counts from the moment that start() is called, and no longer once somebody can see that it has ended.
+    private void countStart() {
+        synchronized (countLock) {
+            startedCount++;
+            liveCount++;
+            if (daemon) {
+                liveDaemonCount++;
+            }
+            if (liveCount > peakCount) {
+                peakCount = liveCount;
+            }
+        }
+    }
+
+    private void countEnd() {
+        synchronized (countLock) {
+            liveCount--;
+            if (daemon) {
+                liveDaemonCount--;
+            }
+        }
+    }
+
+    // [IKVM] called by ThreadImpl.resetPeakThreadCount0
+    static void resetPeakCount() {
+        synchronized (countLock) {
+            peakCount = liveCount;
+        }
     }
     
     private static int mapClrPriorityToJava(int priority) {
@@ -954,7 +991,16 @@ class Thread implements Runnable {
             nativeThread.SetApartmentState(cli.System.Threading.ApartmentState.wrap(cli.System.Threading.ApartmentState.STA));
         }
         threadStatus = 0x0005; // JVMTI_THREAD_STATE_ALIVE + JVMTI_THREAD_STATE_RUNNABLE
-        nativeThread.Start();
+        countStart();
+        boolean started = false;
+        try {
+            nativeThread.Start();
+            started = true;
+        } finally {
+            if (!started) {
+                countEnd();
+            }
+        }
         if (!daemon) {
             cli.System.Threading.Interlocked.Increment(nonDaemonCount);
         }
@@ -1000,7 +1046,10 @@ class Thread implements Runnable {
         }
         synchronized (lock) {
             nativeThread = null;
-            threadStatus = 0x0002; // JVMTI_THREAD_STATE_TERMINATED
+            if (threadStatus != 0x0002) {
+                countEnd();
+                threadStatus = 0x0002; // JVMTI_THREAD_STATE_TERMINATED
+            }
         }
         wakeupJoinedThreads();
         if (!daemon) {

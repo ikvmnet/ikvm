@@ -195,7 +195,11 @@ namespace IKVM.Java.Externs.sun.management
 
         public static void resetPeakThreadCount0()
         {
+#if FIRST_PASS
             throw new System.NotImplementedException();
+#else
+            global::java.lang.Thread.resetPeakCount();
+#endif
         }
 
         public static object dumpThreads0(long[] ids, bool lockedMonitors, bool lockedSynchronizers)

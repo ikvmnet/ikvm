@@ -25,6 +25,7 @@ using System;
 using System.Collections.Generic;
 using System.Diagnostics;
 using System.Runtime.CompilerServices;
+using System.Threading;
 
 using IKVM.CoreLib.Diagnostics;
 
@@ -81,6 +82,8 @@ namespace IKVM.Runtime
         readonly List<WeakReference<RuntimeGenericClassLoader>> genericClassLoaders = new List<WeakReference<RuntimeGenericClassLoader>>();
         int nextGenericClassLoaderId;
 
+        long loadedClassCount;
+
 #if IMPORTER || EXPORTER
         internal RuntimeClassLoader bootstrapClassLoader;
 #else
@@ -104,6 +107,20 @@ namespace IKVM.Runtime
             globalTypeToTypeWrapper.Add(context.PrimitiveJavaTypeFactory.SHORT.TypeAsTBD, context.PrimitiveJavaTypeFactory.SHORT);
             globalTypeToTypeWrapper.Add(context.PrimitiveJavaTypeFactory.VOID.TypeAsTBD, context.PrimitiveJavaTypeFactory.VOID);
             LoadRemappedTypes();
+        }
+
+        /// <summary>
+        /// Gets the number of classes that were loaded so far, without arrays and primitive types. A class of an assembly
+        /// counts once it has a class object.
+        /// </summary>
+        public long LoadedClassCount => Interlocked.Read(ref loadedClassCount);
+
+        /// <summary>
+        /// Counts a class that was loaded.
+        /// </summary>
+        public void CountLoadedClass()
+        {
+            Interlocked.Increment(ref loadedClassCount);
         }
 
 #if IMPORTER || EXPORTER
