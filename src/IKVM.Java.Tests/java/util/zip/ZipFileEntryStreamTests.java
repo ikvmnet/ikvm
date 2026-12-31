@@ -69,6 +69,63 @@ public class ZipFileEntryStreamTests {
         buf.putInt(buf.getInt(zip.length - ZipFile.ENDHDR + ZipFile.ENDOFF) + offset, value);
     }
 
+    /**
+     * Reads a stream to its end with arrays of the given size. Every third time it reads a single byte, and every fifth
+     * time it skips something.
+     */
+    static void checkRead(byte[] data, InputStream in, int size) throws IOException {
+        int offset = 0;
+        byte[] buf = new byte[size + 2];
+        for (int i = 0; ; i++) {
+            int read;
+            if (i % 5 == 4) {
+                long skipped = in.skip(size / 2);
+                offset += skipped;
+                continue;
+            } else if (i % 3 == 2) {
+                int b = in.read();
+                read = b == -1 ? -1 : 1;
+                buf[1] = (byte) b;
+            } else {
+                read = in.read(buf, 1, size);
+            }
+            if (read == -1)
+                break;
+            if (read == 0 || offset + read > data.length)
+                throw new AssertionError("read " + read + " bytes at " + offset + " of " + data.length);
+            for (int j = 0; j < read; j++)
+                if (buf[1 + j] != data[offset + j])
+                    throw new AssertionError("read the wrong value for byte " + (offset + j) + " of " + data.length + " with an array of " + size);
+            offset += read;
+        }
+        if (offset != data.length)
+            throw new AssertionError("read " + offset + " bytes of " + data.length + " with an array of " + size);
+        if (in.read() != -1 || in.read(buf, 0, size) != -1)
+            throw new AssertionError("read more than " + data.length + " bytes with an array of " + size);
+    }
+
+    /**
+     * Small pieces of an entry come from the buffer of the stream, large ones straight from the file.
+     */
+    @cli.Microsoft.VisualStudio.TestTools.UnitTesting.TestMethodAttribute.Annotation()
+    public void canReadEntriesInPiecesOfAnySize() throws Throwable {
+        for (int method : METHODS) {
+            for (int length : new int[] { 0, 1, 980, 989, 990, 1024, 2013, 5000, 65536 + 989, 200000 }) {
+                byte[] data = createData(length);
+                File file = write(createZip(method, data));
+                try (ZipFile zip = new ZipFile(file)) {
+                    for (int size : new int[] { 1, 100, 989, 1023, 1024, 1025, 4096, 65535, 65536, 65537, 300000 })
+                        try (InputStream in = zip.getInputStream(zip.getEntry("entry"))) {
+                            if (length < 10000 || size > 1)
+                                checkRead(data, in, size);
+                        }
+                } finally {
+                    file.delete();
+                }
+            }
+        }
+    }
+
     @cli.Microsoft.VisualStudio.TestTools.UnitTesting.TestMethodAttribute.Annotation()
     public void availableShouldBeWhatIsLeft() throws Throwable {
         for (int method : METHODS) {

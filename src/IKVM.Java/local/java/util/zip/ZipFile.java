@@ -84,6 +84,9 @@ public class ZipFile implements ZipConstants, Closeable
    */
   static final int ENDNRD =  4;
 
+  // The most that is read from the file at once.
+  private static final int MAX_READ = 65536;
+
   // Name of this zip file.
   private final String name;
 
@@ -511,7 +514,11 @@ public class ZipFile implements ZipConstants, Closeable
       case ZipOutputStream.STORED:
         return inp;
       case ZipOutputStream.DEFLATED:
-        return new ZipFileInflaterInputStream(inp, new Inflater(true), 512, zipEntry.getSize());
+        // MORE: Compute good size for inflater stream:
+        long size = zipEntry.getSize() + 2; // Inflater likes a bit of slack
+        if (size > 65536) size = 8192;
+        if (size <= 0) size = 4096;
+        return new ZipFileInflaterInputStream(inp, new Inflater(true), (int)size, zipEntry.getSize());
       default:
         throw new ZipException("invalid compression method");
       }
@@ -732,6 +739,13 @@ public class ZipFile implements ZipConstants, Closeable
     {
       bufferOffset = offset - buffer.length;
       pos = buffer.length;
+      readFile(offset, buffer, 0, (int) Math.min(buffer.length, end - offset));
+      bufferOffset = offset;
+      pos = 0;
+    }
+
+    private void readFile(long offset, byte[] b, int off, int len) throws IOException
+    {
       synchronized (raf)
         {
           // close() sets closed and closes raf while it holds this lock.
@@ -739,12 +753,10 @@ public class ZipFile implements ZipConstants, Closeable
             throw new ZipException("ZipFile closed");
 
           raf.seek(offset);
-          raf.readFully(buffer, 0, (int) Math.min(buffer.length, end - offset));
+          raf.readFully(b, off, len);
         }
-      bufferOffset = offset;
-      pos = 0;
     }
-    
+
     public int available() throws IOException
     {
       synchronized (lock)
@@ -798,15 +810,24 @@ public class ZipFile implements ZipConstants, Closeable
           off += totalBytesRead;
           len -= totalBytesRead;
 
-          while (len > 0)
+          // Now the buffer is used up. As much as doesn't fit into it goes straight into the caller's array, but not
+          // all at once, because RandomAccessFile needs as much native memory for it.
+          while (len >= buffer.length)
+            {
+              int count = Math.min(len, MAX_READ);
+              readFile(bufferOffset + buffer.length, b, off, count);
+              bufferOffset += count;
+              off += count;
+              len -= count;
+              totalBytesRead += count;
+            }
+
+          if (len > 0)
             {
               fillBuffer(bufferOffset + buffer.length);
-              int remain = Math.min(buffer.length, len);
-              System.arraycopy(buffer, pos, b, off, remain);
-              pos += remain;
-              off += remain;
-              len -= remain;
-              totalBytesRead += remain;
+              System.arraycopy(buffer, pos, b, off, len);
+              pos += len;
+              totalBytesRead += len;
             }
 
           return totalBytesRead;
