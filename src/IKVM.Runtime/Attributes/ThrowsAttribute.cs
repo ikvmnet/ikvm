@@ -32,8 +32,20 @@ using Type = IKVM.Reflection.Type;
 namespace IKVM.Attributes
 {
 
+    /// <summary>
+    /// Lists the exceptions that a method or constructor declares, like the <c>throws</c> clause in Java.
+    /// </summary>
+    /// <remarks>
+    /// <c>ikvmc</c> writes this attribute into the assemblies it compiles, and the runtime reads it with .NET's reflection.
+    /// That leaves out attributes whose class the assembly can't access, so in the runtime this class has to be public. In
+    /// <c>ikvmc</c> and <c>ikvmstub</c> it can't be, because <c>Type</c> is an internal class of IKVM.Reflection there.
+    /// </remarks>
     [AttributeUsage(AttributeTargets.Constructor | AttributeTargets.Method)]
+#if IMPORTER || EXPORTER
     internal sealed class ThrowsAttribute : Attribute
+#else
+    public sealed class ThrowsAttribute : Attribute
+#endif
 	{
 
 		internal string[] classes;
