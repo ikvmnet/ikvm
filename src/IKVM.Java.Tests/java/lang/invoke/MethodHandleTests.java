@@ -274,4 +274,16 @@ public class MethodHandleTests {
         }
     }
 
+    @cli.Microsoft.VisualStudio.TestTools.UnitTesting.TestMethodAttribute.Annotation()
+    public void cannotFindSpecialOfAbstractMethod() throws Throwable {
+        MethodHandle mh;
+        try {
+            mh = Robot.findSuper(Greeter.class, "name");
+        } catch (IllegalAccessException e) {
+            return;
+        }
+
+        throw new Exception(mh.toString());
+    }
+
 }

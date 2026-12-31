@@ -127,6 +127,11 @@ namespace IKVM.Java.Externs.java.lang.invoke
             }
             self._flags(flags);
             self._clazz(mw.DeclaringType.ClassObject);
+            if (wantSpecial && mw.IsAbstract)
+            {
+                // the constructor of MemberName refuses the method
+                return;
+            }
             int firstParam = mw.IsStatic ? 0 : 1;
             global::java.lang.Class[] parameters = new global::java.lang.Class[mw.GetParameters().Length + firstParam];
             for (int i = 0; i < mw.GetParameters().Length; i++)
@@ -250,6 +255,23 @@ namespace IKVM.Java.Externs.java.lang.invoke
             if (self.getReferenceKind() == global::java.lang.invoke.MethodHandleNatives.Constants.REF_invokeVirtual && mw.DeclaringType.IsInterface)
             {
                 throw new global::java.lang.IncompatibleClassChangeError("Found interface " + mw.DeclaringType.Name + ", but class was expected");
+            }
+            if (invokeSpecial && !mw.IsConstructor)
+            {
+                // the search starts at the superclass of the caller, even if a class above it is named (JVMS 6.5). It may implement a method that is abstract there
+                RuntimeJavaType superclass = caller != null ? RuntimeJavaType.FromClass(caller).BaseTypeWrapper : null;
+                if (superclass != null && !type.IsInterface && superclass.IsSubTypeOf(type))
+                {
+                    mw = superclass.GetMethod(self.getName(), sig, true);
+                    while (mw.IsStatic)
+                    {
+                        mw = mw.DeclaringType.BaseTypeWrapper.GetMethod(self.getName(), sig, true);
+                    }
+                }
+                if (mw.IsAbstract)
+                {
+                    throw new global::java.lang.AbstractMethodError(mw.DeclaringType.Name + "." + self.getName() + self.getSignature());
+                }
             }
             if (!mw.IsPublic && self.getReferenceKind() == global::java.lang.invoke.MethodHandleNatives.Constants.REF_invokeInterface)
             {
