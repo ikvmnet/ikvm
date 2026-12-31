@@ -179,6 +179,28 @@ namespace IKVM.Runtime
 
             internal TClrType Type => (TClrType)data;
 
+            /// <summary>
+            /// Gets the most bytes that the instruction can take. It can take fewer, because the generator has shorter forms for some, such as <c>ldloc</c>.
+            /// </summary>
+            internal int MaxSize => pseudo switch
+            {
+                CodeType.OpCode => opcode.Size + opcode.OperandType switch
+                {
+                    OperandType.InlineNone => 0,
+                    OperandType.ShortInlineBrTarget or OperandType.ShortInlineI or OperandType.ShortInlineVar => 1,
+                    OperandType.InlineVar => 2,
+                    OperandType.InlineI8 or OperandType.InlineR => 8,
+                    OperandType.InlineSwitch => 4 + 4 * Labels.Length,
+                    _ => 4,
+                },
+                CodeType.SequencePoint => 1, // nop
+                CodeType.TailCallPrevention => 2, // ldnull, pop
+                CodeType.ClearStack => 2, // leave.s
+                CodeType.MemoryBarrier or CodeType.MonitorEnter or CodeType.MonitorExit => 5, // call
+                CodeType.BeginCatchBlock or CodeType.BeginFaultBlock or CodeType.BeginFinallyBlock or CodeType.EndExceptionBlock => 16, // the generator adds up to two leave
+                _ => 0,
+            };
+
             /// <inheritdoc />
             public override string ToString() => pseudo == CodeType.OpCode ? opcode.ToString() + " " + data : pseudo.ToString() + " " + data;
 
@@ -536,6 +558,12 @@ namespace IKVM.Runtime
                         code[i] = new OpCodeWrapper(OpCodes.Ceq, null);
                         code.RemoveRange(i + 1, 5);
                     }
+                    else if (code[i].opcode == OpCodes.Brfalse && code[i - 1].opcode == OpCodes.Ceq)
+                    {
+                        // ints and longs are compared with ceq already (see EmitBne), so everything after it goes
+                        code.RemoveRange(i, 6);
+                        i--;
+                    }
                     else if (code[i].opcode == OpCodes.Beq)
                     {
                         code[i + 0] = new OpCodeWrapper(OpCodes.Ceq, null);
@@ -607,7 +635,14 @@ namespace IKVM.Runtime
 
         void PatchCompare(int index, OpCode ble, OpCode blt, OpCode bge, OpCode bgt)
         {
-            if (code[index + 11].opcode == OpCodes.Brtrue)
+            if (code[index + 11].opcode == OpCodes.Brtrue && IsSameType(code[index].Local.LocalType, Int64Type))
+            {
+                // the same instructions as in EmitBne
+                code[index] = new OpCodeWrapper(OpCodes.Ceq, null);
+                code[index + 1] = new OpCodeWrapper(OpCodes.Brfalse, code[index + 11].Label);
+                code.RemoveRange(index + 2, 10);
+            }
+            else if (code[index + 11].opcode == OpCodes.Brtrue)
             {
                 code[index] = new OpCodeWrapper(OpCodes.Bne_Un, code[index + 11].Label);
                 code.RemoveRange(index + 1, 11);
@@ -772,6 +807,80 @@ namespace IKVM.Runtime
             }
         }
 
+        /// <summary>
+        /// Puts a nop after every conditional branch that leads to the next instruction, if two or more exception blocks begin there.
+        /// </summary>
+        /// <remarks>
+        /// The JIT of .NET 9 to 11 can't compile such a branch and ends the process. The nop stands in front of the label, so nothing changes for other branches
+        /// that lead there.
+        /// </remarks>
+        void SeparateBranchesFromExceptionBlocks()
+        {
+            for (int i = 0; i < code.Count; i++)
+            {
+                if (code[i].opcode.FlowControl != FlowControl.Cond_Branch)
+                    continue;
+
+                // look at everything up to the next instruction
+                bool leadsToNext = false;
+                int blocks = 0;
+                for (int j = i + 1; j < code.Count && code[j].pseudo != CodeType.OpCode; j++)
+                {
+                    if (code[j].pseudo == CodeType.Label && code[j].MatchLabel(code[i]))
+                        leadsToNext = true;
+                    else if (code[j].pseudo == CodeType.BeginExceptionBlock)
+                        blocks++;
+                }
+
+                if (leadsToNext && blocks > 1)
+                    code.Insert(++i, new OpCodeWrapper(OpCodes.Nop, null));
+            }
+        }
+
+        /// <summary>
+        /// Gives every <c>brfalse</c> after a <c>ceq</c> its short form, if its target is near enough.
+        /// </summary>
+        /// <remarks>
+        /// The two instructions of <see cref="EmitBne"/> are then shorter than a <c>bne.un</c>, which has a long branch. If they were longer, the JIT of .NET Framework
+        /// would no longer inline some small methods, because it goes by the length of their CIL.
+        /// </remarks>
+        void ShortenBranchesAfterCeq()
+        {
+            for (int i = 1; i < code.Count; i++)
+                if (code[i].opcode == OpCodes.Brfalse && code[i - 1].opcode == OpCodes.Ceq && IsShortBranch(i))
+                    code[i] = new OpCodeWrapper(OpCodes.Brfalse_S, code[i].Label);
+        }
+
+        /// <summary>
+        /// Gets whether the target of a branch is so near that the short form reaches it.
+        /// </summary>
+        /// <param name="index"></param>
+        /// <returns></returns>
+        bool IsShortBranch(int index)
+        {
+            // look forward
+            int distance = 0;
+            for (int i = index + 1; i < code.Count && distance <= sbyte.MaxValue; i++)
+            {
+                if (code[i].pseudo == CodeType.Label && code[i].MatchLabel(code[index]))
+                    return true;
+
+                distance += code[i].MaxSize;
+            }
+
+            // look back; the distance is counted from the end of the branch, so it includes the branch itself
+            distance = 0;
+            for (int i = index; i >= 0 && distance <= -sbyte.MinValue; i--)
+            {
+                if (code[i].pseudo == CodeType.Label && code[i].MatchLabel(code[index]))
+                    return true;
+
+                distance += code[i].MaxSize;
+            }
+
+            return false;
+        }
+
         private static bool MatchLdarg(OpCodeWrapper opc, out short arg)
         {
             if (opc.opcode == OpCodes.Ldarg)
@@ -873,6 +982,8 @@ namespace IKVM.Runtime
             OptimizePatterns();
             CLRv4_x64_JIT_Workaround();
             RemoveRedundantMemoryBarriers();
+            SeparateBranchesFromExceptionBlocks();
+            ShortenBranchesAfterCeq();
 
 #if IMPORTER
             OptimizeEncodings();
@@ -1091,6 +1202,21 @@ namespace IKVM.Runtime
         internal void EmitBeq(CodeEmitterLabel label)
         {
             EmitOpCode(OpCodes.Beq, label);
+        }
+
+        /// <summary>
+        /// Emits a branch that is taken if two ints or longs are different.
+        /// </summary>
+        /// <remarks>
+        /// CIL has no <c>bne</c>, only <c>bne.un</c>, and after that the JIT of .NET 8 and 9, and of .NET 10 before 10.0.10, takes the numbers for unsigned: if
+        /// <c>x &gt; 0</c> follows <c>x != 0</c>, it makes one comparison of the two, and every negative number is greater than 0. That doesn't happen after
+        /// <c>ceq</c>. The branch gets its short form later, see <see cref="ShortenBranchesAfterCeq"/>.
+        /// </remarks>
+        /// <param name="label"></param>
+        internal void EmitBne(CodeEmitterLabel label)
+        {
+            EmitOpCode(OpCodes.Ceq, null);
+            EmitOpCode(OpCodes.Brfalse, label);
         }
 
         internal void EmitBne_Un(CodeEmitterLabel label)

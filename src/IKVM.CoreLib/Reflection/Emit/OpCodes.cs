@@ -813,6 +813,19 @@ namespace IKVM.Reflection.Emit
         );
 
         /// <summary>
+        /// Transfers control to a target instruction (short form) if value is false, a null reference, or zero.
+        /// </summary>
+        public static readonly OpCode Brfalse_S = new(OpCodeValues.Brfalse_S,
+            ((int)OperandType.ShortInlineBrTarget) |
+            ((int)FlowControl.Cond_Branch << OpCode.FlowControlShift) |
+            ((int)OpCodeType.Macro << OpCode.OpCodeTypeShift) |
+            ((int)StackBehaviour.Popi << OpCode.StackBehaviourPopShift) |
+            ((int)StackBehaviour.Push0 << OpCode.StackBehaviourPushShift) |
+            (1 << OpCode.SizeShift) |
+            (-1 << OpCode.StackChangeShift)
+        );
+
+        /// <summary>
         /// Transfers control to a target instruction if value is false, a null reference, or zero.
         /// </summary>
         public static readonly OpCode Brfalse = new(OpCodeValues.Brfalse,
