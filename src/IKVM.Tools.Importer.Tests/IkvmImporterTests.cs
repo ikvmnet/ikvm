@@ -20,6 +20,7 @@ using IKVM.Tests.Util;
 
 using Microsoft.VisualStudio.TestTools.UnitTesting;
 
+using OpCode = System.Reflection.Emit.OpCode;
 using OpCodes = System.Reflection.Emit.OpCodes;
 using OperandType = System.Reflection.Emit.OperandType;
 
@@ -31,6 +32,59 @@ namespace IKVM.Tools.Importer.Tests
     {
 
         static readonly string TESTBASE = Path.GetDirectoryName(typeof(IkvmImporterTests).Assembly.Location);
+
+        /// <summary>
+        /// Methods with calls of <c>at</c>, whose argument is the number of the line that the call is in.
+        /// </summary>
+        const string LinesSource = """
+            package test;
+
+            public class Lines {
+
+                static int at(int line) { return line; }
+
+                static boolean condition() { return true; }
+
+                static int oneLine(boolean b) {
+                    return b ? at(10) : at(10);
+                }
+
+                static void oneLineAndReturn() {
+                    at(14);
+                }
+
+                static void statements(boolean b) {
+                    at(18);
+                    if (b)
+                        at(20);
+                    else
+                        at(22);
+                    while (condition())
+                        at(24);
+                }
+
+                static int expression() {
+                    return at(28)
+                        + at(29)
+                        * at(30);
+                }
+
+                static void tryBlocks() {
+                    try {
+                        at(35);
+                    } catch (IllegalStateException e) {
+                        at(37);
+                    } finally {
+                        try {
+                            at(40);
+                        } finally {
+                            at(42);
+                        }
+                    }
+                }
+
+            }
+            """;
 
         [TestMethod]
         [DataRow("net472", "net472", ".NETFramework", "4.7.2")]
@@ -802,23 +856,171 @@ namespace IKVM.Tools.Importer.Tests
         }
 
         /// <summary>
-        /// With debugging symbols, the code of every line begins with a <c>nop</c>. A line of these methods takes 7 bytes with it, so a short branch reaches over 18 lines.
+        /// With debugging symbols, the code of every line begins with a <c>nop</c>, unless it is optimized. A line of these methods takes 7 bytes with it and 6 without, so a short branch
+        /// reaches over 18 or 21 lines.
         /// </summary>
+        /// <param name="options"></param>
+        /// <param name="reach">The number of lines that a short branch reaches over.</param>
         /// <returns></returns>
         [TestMethod]
-        public async Task LinesCountForTheLengthOfBranches()
+        [DataRow("-debug:portable", 18)]
+        [DataRow("-debug:portable -optimize", 21)]
+        public async Task LinesCountForTheLengthOfBranches(string options, int reach)
         {
-            var methods = Enumerable.Range(16, 6).Select(i => $"static void lines{i}(boolean b) {{ if (b) {{ {string.Concat(Enumerable.Repeat("\n count = 1;", i))} }} }}");
+            var methods = Enumerable.Range(16, 8).Select(i => $"static void lines{i}(boolean b) {{ if (b) {{ {string.Concat(Enumerable.Repeat("\n count = 1;", i))} }} }}");
             var c = new InMemoryCompiler([new InMemoryCodeUnit("test.Branches", $"package test; public class Branches {{ static int count; {string.Join("\n", methods)} }}")]);
             c.Compile();
             var j = WriteJar(new() { ["test/Branches.class"] = c.GetClassBytes("test.Branches") });
 
-            var (ret, _) = await ImportWithDiagnosticsAsync(j, "-debug:portable");
+            var (ret, _) = await ImportWithDiagnosticsAsync(j, options.Split(' '));
             ret.Should().Be(0);
 
             var branches = ReadBranches(Path.ChangeExtension(j, ".dll"), "Branches");
-            for (int i = 16; i < 22; i++)
-                branches["lines" + i].Should().Equal(i <= 18 ? "brfalse.s" : "brfalse");
+            for (int i = 16; i < 24; i++)
+                branches["lines" + i].Should().Equal(i <= reach ? "brfalse.s" : "brfalse");
+        }
+
+        /// <summary>
+        /// Every call has the line of the source, in the attribute for Java's stack traces and in the debugging symbols.
+        /// </summary>
+        /// <param name="options"></param>
+        /// <returns></returns>
+        [TestMethod]
+        [DataRow("-debug:portable")]
+        [DataRow("-debug:portable -optimize")]
+        public async Task CallsHaveTheirLine(string options)
+        {
+            var path = await ImportLinesAsync(options);
+            using var pe = new PEReader(File.OpenRead(path));
+            using var symbols = MetadataReaderProvider.FromPortablePdbStream(File.OpenRead(Path.ChangeExtension(path, ".pdb")));
+            var md = pe.GetMetadataReader();
+            var pdb = symbols.GetMetadataReader();
+            var lines = new List<int>();
+
+            foreach (var handle in ReadMethods(md, "Lines").Values)
+            {
+                // in a debug build, a nop can stand between a call and its argument
+                var instructions = ReadInstructions(pe, md.GetMethodDefinition(handle)).Where(i => i.OpCode != OpCodes.Nop).ToList();
+                var points = pdb.GetMethodDebugInformation(handle).GetSequencePoints().ToArray();
+                points.Select(i => i.Offset).Should().BeInAscendingOrder().And.OnlyHaveUniqueItems();
+
+                for (int i = 1; i < instructions.Count; i++)
+                {
+                    if (instructions[i].OpCode != OpCodes.Call || instructions[i - 1].OpCode != OpCodes.Ldc_I4_S)
+                        continue;
+
+                    var line = instructions[i - 1].Operand;
+                    ReadLineNumber(md, handle, instructions[i].Offset).Should().Be(line);
+                    points.Last(p => p.Offset <= instructions[i].Offset).StartLine.Should().Be(line);
+                    lines.Add(line);
+                }
+            }
+
+            // javac copies the code of a finally block
+            lines.Distinct().Should().BeEquivalentTo([10, 14, 18, 20, 22, 24, 28, 29, 30, 35, 37, 40, 42]);
+        }
+
+        /// <summary>
+        /// In a debug build, every sequence point has a <c>nop</c>, so that a debugger can stop at each of them.
+        /// </summary>
+        /// <returns></returns>
+        [TestMethod]
+        public async Task DebugCodeHasNopForEveryLine()
+        {
+            var path = await ImportLinesAsync("-debug:portable");
+            using var pe = new PEReader(File.OpenRead(path));
+            using var symbols = MetadataReaderProvider.FromPortablePdbStream(File.OpenRead(Path.ChangeExtension(path, ".pdb")));
+            var md = pe.GetMetadataReader();
+            var pdb = symbols.GetMetadataReader();
+
+            foreach (var handle in ReadMethods(md, "Lines").Values)
+            {
+                var points = pdb.GetMethodDebugInformation(handle).GetSequencePoints().Select(i => i.Offset);
+                ReadNops(pe, md.GetMethodDefinition(handle)).Should().NotBeEmpty().And.Equal(points);
+            }
+        }
+
+        /// <summary>
+        /// Optimized code has no <c>nop</c> for its lines, because the JIT counts it when it decides whether to inline a method. Only a method with several lines begins with one. .NET gives
+        /// offset 0 for machine code that it can't assign to an instruction, so this offset must not have the first line, unless there is no other.
+        /// </summary>
+        /// <param name="name"></param>
+        /// <param name="line">The line for offset 0, or -1 if it has none.</param>
+        /// <returns></returns>
+        [TestMethod]
+        [DataRow("oneLine", 10)]
+        [DataRow("oneLineAndReturn", 14)]
+        [DataRow("statements", -1)]
+        [DataRow("expression", -1)]
+        [DataRow("tryBlocks", -1)]
+        public async Task OptimizedCodeHasNoNopForEveryLine(string name, int line)
+        {
+            using var pe = new PEReader(File.OpenRead(await ImportLinesAsync("-debug:portable -optimize")));
+            var md = pe.GetMetadataReader();
+            var handle = ReadMethods(md, "Lines")[name];
+
+            ReadNops(pe, md.GetMethodDefinition(handle)).Should().Equal(line == -1 ? new[] { 0 } : new int[0]);
+            ReadLineNumber(md, handle, 0).Should().Be(line);
+        }
+
+        /// <summary>
+        /// Imports the class in <see cref="LinesSource"/> and returns the path of the assembly.
+        /// </summary>
+        /// <param name="options"></param>
+        /// <returns></returns>
+        static async Task<string> ImportLinesAsync(string options)
+        {
+            var c = new InMemoryCompiler([new InMemoryCodeUnit("test.Lines", LinesSource)]);
+            c.Compile();
+            var j = WriteJar(new() { ["test/Lines.class"] = c.GetClassBytes("test.Lines") });
+
+            var (ret, _) = await ImportWithDiagnosticsAsync(j, options.Split(' '));
+            ret.Should().Be(0);
+
+            return Path.ChangeExtension(j, ".dll");
+        }
+
+        /// <summary>
+        /// Reads the methods of a class that has no two methods with the same name.
+        /// </summary>
+        /// <param name="md"></param>
+        /// <param name="className"></param>
+        /// <returns></returns>
+        static Dictionary<string, MethodDefinitionHandle> ReadMethods(MetadataReader md, string className)
+        {
+            return md.TypeDefinitions
+                .Select(md.GetTypeDefinition)
+                .Single(i => md.GetString(i.Name) == className)
+                .GetMethods()
+                .ToDictionary(i => md.GetString(md.GetMethodDefinition(i).Name));
+        }
+
+        /// <summary>
+        /// Reads the line number that a method has at an offset in Java's stack traces.
+        /// </summary>
+        /// <param name="md"></param>
+        /// <param name="handle"></param>
+        /// <param name="offset"></param>
+        /// <returns>The line number, or -1 if there is none for the offset.</returns>
+        static int ReadLineNumber(MetadataReader md, MethodDefinitionHandle handle, int offset)
+        {
+            // IKVM.Runtime has a class of the same name, so the code can't use it directly
+            var type = typeof(ImportTool).Assembly.GetType("IKVM.Attributes.LineNumberTableAttribute", true);
+
+            foreach (var attribute in md.GetMethodDefinition(handle).GetCustomAttributes().Select(md.GetCustomAttribute))
+            {
+                var constructor = md.GetMemberReference((MemberReferenceHandle)attribute.Constructor);
+                if (md.GetString(md.GetTypeReference((TypeReferenceHandle)constructor.Parent).Name) != type.Name)
+                    continue;
+
+                // the argument is a single line or an array, and has two bytes in front of it and behind it
+                var value = md.GetBlobReader(attribute.Value);
+                value.ReadUInt16();
+                object argument = value.Length == 6 ? value.ReadUInt16() : value.ReadBytes(value.ReadInt32());
+                return (int)type.GetMethod("GetLineNumber").Invoke(Activator.CreateInstance(type, argument), [offset]);
+            }
+
+            throw new InvalidOperationException("The method has no line numbers.");
         }
 
         /// <summary>
@@ -829,40 +1031,71 @@ namespace IKVM.Tools.Importer.Tests
         /// <returns></returns>
         static Dictionary<string, List<string>> ReadBranches(string path, string className)
         {
-            var opcodes = typeof(OpCodes).GetFields().Select(i => (System.Reflection.Emit.OpCode)i.GetValue(null)).ToDictionary(i => i.Value);
-            var branches = new Dictionary<string, List<string>>();
-
             using var pe = new PEReader(File.OpenRead(path));
             var md = pe.GetMetadataReader();
-            var type = md.TypeDefinitions.Select(md.GetTypeDefinition).Single(i => md.GetString(i.Name) == className);
 
-            foreach (var method in type.GetMethods().Select(md.GetMethodDefinition))
+            return ReadMethods(md, className).ToDictionary(
+                method => method.Key,
+                method => ReadInstructions(pe, md.GetMethodDefinition(method.Value))
+                    .Where(i => i.OpCode.OperandType is OperandType.InlineBrTarget or OperandType.ShortInlineBrTarget)
+                    .Select(i => i.OpCode.Name)
+                    .ToList());
+        }
+
+        /// <summary>
+        /// Reads the offsets of the <c>nop</c> instructions of a method. The method must not have a switch.
+        /// </summary>
+        /// <param name="pe"></param>
+        /// <param name="method"></param>
+        /// <returns></returns>
+        static List<int> ReadNops(PEReader pe, MethodDefinition method)
+        {
+            return ReadInstructions(pe, method).Where(i => i.OpCode == OpCodes.Nop).Select(i => i.Offset).ToList();
+        }
+
+        /// <summary>
+        /// Reads the instructions of a method. The method must not have a switch.
+        /// </summary>
+        /// <param name="pe"></param>
+        /// <param name="method"></param>
+        /// <returns>The instructions, with the operand of those that have one of one or four bytes.</returns>
+        static List<(int Offset, OpCode OpCode, int Operand)> ReadInstructions(PEReader pe, MethodDefinition method)
+        {
+            var opcodes = typeof(OpCodes).GetFields().Select(i => (OpCode)i.GetValue(null)).ToDictionary(i => i.Value);
+            var instructions = new List<(int Offset, OpCode OpCode, int Operand)>();
+            var il = pe.GetMethodBody(method.RelativeVirtualAddress).GetILReader();
+
+            while (il.RemainingBytes > 0)
             {
-                var names = branches[md.GetString(method.Name)] = [];
-                var il = pe.GetMethodBody(method.RelativeVirtualAddress).GetILReader();
+                int offset = il.Offset;
+                int value = il.ReadByte();
+                if (value == 0xFE)
+                    value = 0xFE00 | il.ReadByte();
 
-                while (il.RemainingBytes > 0)
+                var opcode = opcodes[unchecked((short)value)];
+                int operand = 0;
+                switch (opcode.OperandType)
                 {
-                    int value = il.ReadByte();
-                    if (value == 0xFE)
-                        value = 0xFE00 | il.ReadByte();
-
-                    var opcode = opcodes[unchecked((short)value)];
-                    if (opcode.OperandType is OperandType.InlineBrTarget or OperandType.ShortInlineBrTarget)
-                        names.Add(opcode.Name);
-
-                    il.Offset += opcode.OperandType switch
-                    {
-                        OperandType.InlineNone => 0,
-                        OperandType.ShortInlineBrTarget or OperandType.ShortInlineI or OperandType.ShortInlineVar => 1,
-                        OperandType.InlineVar => 2,
-                        OperandType.InlineI8 or OperandType.InlineR => 8,
-                        _ => 4,
-                    };
+                    case OperandType.InlineNone:
+                        break;
+                    case OperandType.ShortInlineBrTarget or OperandType.ShortInlineI or OperandType.ShortInlineVar:
+                        operand = il.ReadSByte();
+                        break;
+                    case OperandType.InlineVar:
+                        il.Offset += 2;
+                        break;
+                    case OperandType.InlineI8 or OperandType.InlineR:
+                        il.Offset += 8;
+                        break;
+                    default:
+                        operand = il.ReadInt32();
+                        break;
                 }
+
+                instructions.Add((offset, opcode, operand));
             }
 
-            return branches;
+            return instructions;
         }
 
         /// <summary>
