@@ -118,6 +118,27 @@ public class ResolvedMethodTests
     }
 
     /// <summary>
+    /// A method that has been looked up exists twice, and the caller says which one it needs. Before that, there is no baked method to return.
+    /// </summary>
+    [TestMethod]
+    public void GetMethodReturnsWantedVersion()
+    {
+        var type = RuntimeJavaType.FromClass(Compile("Callee", CalleeSource).GetClass("Callee"));
+        var method = type.GetMethods().Single(i => i.Name == "staticMethod");
+
+        type.Finish();
+        method.Link();
+        method.GetMethod().Should().BeAssignableTo<MethodBuilder>();
+        method.GetMethod(baked: false).Should().BeAssignableTo<MethodBuilder>();
+        method.Invoking(i => i.GetMethod(baked: true)).Should().Throw<InternalException>();
+
+        method.ResolveMethod();
+        method.GetMethod().Should().NotBeAssignableTo<MethodBuilder>();
+        method.GetMethod(baked: false).Should().BeAssignableTo<MethodBuilder>();
+        method.GetMethod(baked: true).Should().BeSameAs(method.GetMethod());
+    }
+
+    /// <summary>
     /// To return the result, the runtime has to compile its class, and that class calls the same method.
     /// </summary>
     [TestMethod]

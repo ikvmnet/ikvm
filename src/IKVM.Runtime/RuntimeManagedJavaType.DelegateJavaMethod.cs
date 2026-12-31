@@ -82,7 +82,7 @@ namespace IKVM.Runtime
                 // TODO linking here is not safe
                 mw.Link();
                 context.Emitter.Emit(OpCodes.Dup);
-                context.Emitter.Emit(OpCodes.Ldvirtftn, mw.GetMethod(context.Emitter));
+                context.Emitter.Emit(OpCodes.Ldvirtftn, mw.GetMethod(baked: context.Emitter.IsDynamicMethod));
                 context.Emitter.Emit(OpCodes.Newobj, delegateConstructor);
                 return true;
             }

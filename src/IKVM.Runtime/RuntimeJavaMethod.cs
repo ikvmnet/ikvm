@@ -411,35 +411,31 @@ namespace IKVM.Runtime
             return temp;
         }
 
-        // we expose the underlying MethodBase object,
-        // for Java types, this is the method that contains the compiled Java bytecode
-        // for remapped types, this is the mbCore method (not the helper)
-        // Note that for some artificial methods (notably wrap() in enums), method is null
-        internal MethodBase GetMethod()
-        {
-            AssertLinked();
-            return method;
-        }
-
-#if EMITTERS
-
         /// <summary>
-        /// Gets the method that an instruction written by the given emitter has to refer to.
+        /// Gets the .NET method. For Java types this is the method that contains the compiled bytecode, and for remapped types the method itself, not its helper.
+        /// For some artificial methods, notably <c>wrap()</c> in enums, it is <c>null</c>.
         /// </summary>
         /// <remarks>
-        /// Code in a module refers to the method as it was defined. For a finished method, .NET loads the types in the signature while the instruction is
+        /// Code in a module has to refer to the method as it was defined. For a baked method, .NET loads the types in the signature while the instruction is
         /// written, and has the runtime finish the ones that nobody has used yet. That can be the very class whose code is being written, or one that
-        /// another thread is finishing. A dynamic method can only refer to the finished method.
+        /// another thread is finishing. A dynamic method can only refer to the baked method.
         /// </remarks>
-        /// <param name="ilgen">The emitter.</param>
+        /// <param name="baked"><c>true</c> for the baked method, which <see cref="ResolveMethod"/> must have looked up before; <c>false</c> for the method as it was
+        /// defined; <c>null</c> for the baked method if it has been looked up, and otherwise the method as it was defined.</param>
         /// <returns>The method.</returns>
-        internal MethodBase GetMethod(CodeEmitter ilgen)
+        /// <exception cref="InternalException">The baked method is wanted, but hasn't been looked up.</exception>
+        internal MethodBase GetMethod(bool? baked = null)
         {
             AssertLinked();
-            return ilgen.IsDynamicMethod ? method : definedMethod;
-        }
 
-#endif
+            if (baked == false)
+                return definedMethod;
+
+            if (baked == true && method is MethodBuilder)
+                throw new InternalException($"The baked method of {DeclaringType.Name}.{Name}{Signature} has not been looked up.");
+
+            return method;
+        }
 
         internal string RealName
         {

@@ -107,7 +107,7 @@ namespace IKVM.Runtime
         protected override void CallvirtImpl(CodeEmitter ilgen)
         {
             // virtual dispatch to interface method
-            ilgen.Emit(OpCodes.Callvirt, GetMethod(ilgen));
+            ilgen.Emit(OpCodes.Callvirt, GetMethod(baked: ilgen.IsDynamicMethod));
         }
 
 #endif
