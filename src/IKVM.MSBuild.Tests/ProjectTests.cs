@@ -328,6 +328,13 @@ namespace IKVM.MSBuild.Tests
                 foreach (var exeName in new[] { "jar", "jarsigner", "java", "javac", "javah", "javap", "jdeps", "keytool", "native2ascii", "orbd", "policytool", "rmic", "schemagen", "wsgen", "wsimport", "xjc" })
                     File.Exists(Path.Combine(outDir, "ikvm", rid, "bin", string.Format(exe, exeName))).Should().BeTrue();
 
+                // ikvm image executables run on .NET Framework, or bring the .NET that the project targets
+                var runtimeConfig = Path.Combine(outDir, "ikvm", rid, "bin", "java.runtimeconfig.json");
+                if (tfm == "net472" || tfm == "net48")
+                    File.Exists(runtimeConfig).Should().BeFalse();
+                else
+                    File.ReadAllText(runtimeConfig).Should().Contain("includedFrameworks").And.Contain($"\"tfm\": \"{tfm.Split('-')[0]}\"");
+
                 // ikvm image native libraries
                 foreach (var libName in new[] { "awt", "iava", "jvm", "management", "net", "nio", "sunec", "unpack", "verify" })
                     File.Exists(Path.Combine(outDir, "ikvm", rid, "bin", string.Format(lib, libName))).Should().BeTrue();

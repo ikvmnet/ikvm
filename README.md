@@ -72,7 +72,7 @@ PM> Install-Package IKVM.Image.JRE
 PM> Install-Package IKVM.Image.JDK
 ```
 
-A standalone JDK distributable is available for download on the [Releases](https://github.com/ikvmnet/ikvm/releases) page. This directory structure should suffice as a `JAVA_HOME` path for standard Java applications.
+A standalone JDK distributable is available for download on the [Releases](https://github.com/ikvmnet/ikvm/releases) page. There is one for .NET Framework 4.7.2, and one that includes .NET 10. This directory structure should suffice as a `JAVA_HOME` path for standard Java applications.
 
 ## Usage
 

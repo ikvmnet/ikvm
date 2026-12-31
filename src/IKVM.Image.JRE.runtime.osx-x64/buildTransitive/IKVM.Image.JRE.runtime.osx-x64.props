@@ -14,6 +14,11 @@
             <RuntimeIdentifier>osx-x64</RuntimeIdentifier>
             <ImagePath>%(RecursiveDir)%(FileName)%(Extension)</ImagePath>
         </IkvmImageItem>
+        <IkvmImageItem Include="$(MSBuildThisFileDirectory)..\ikvm\net10.0\osx-x64\**\*">
+            <TargetFramework>net10.0</TargetFramework>
+            <RuntimeIdentifier>osx-x64</RuntimeIdentifier>
+            <ImagePath>%(RecursiveDir)%(FileName)%(Extension)</ImagePath>
+        </IkvmImageItem>
     </ItemGroup>
 
 </Project>

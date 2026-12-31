@@ -5,7 +5,7 @@
 
     <PropertyGroup>
         <OutputType>Exe</OutputType>
-        <TargetFrameworks>net8.0;net472;</TargetFrameworks>
+        <TargetFrameworks>net472;net8.0;net10.0</TargetFrameworks>
         <RuntimeIdentifiers>$(_SupportedImageBinRuntimes)</RuntimeIdentifiers>
         <SelfContained>true</SelfContained>
         <StartupObject>com.sun.tools.internal.xjc.Driver</StartupObject>
