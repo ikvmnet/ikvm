@@ -521,6 +521,10 @@ namespace IKVM.Runtime
 
             EmitUnsafeGet(il);
 
+            // the field holds a value type, but the delegate returns an object
+            if (FieldTypeWrapper.IsGhost || FieldTypeWrapper.IsNonPrimitiveValueType)
+                FieldTypeWrapper.EmitConvSignatureTypeToStackType(il);
+
             il.Emit(OpCodes.Ret);
             il.DoEmit();
             return dm.CreateDelegate(typeof(Func<,>).MakeGenericType(typeof(object), ft));
@@ -567,6 +571,11 @@ namespace IKVM.Runtime
                 il.Emit(OpCodes.Ldarg_0);
 
             il.Emit(OpCodes.Ldarg_1);
+
+            // the field holds a value type, but the delegate is given an object
+            if (FieldTypeWrapper.IsGhost || FieldTypeWrapper.IsNonPrimitiveValueType)
+                FieldTypeWrapper.EmitConvStackTypeToSignatureType(il, null);
+
             EmitUnsafeSet(il);
 
             il.Emit(OpCodes.Ret);
