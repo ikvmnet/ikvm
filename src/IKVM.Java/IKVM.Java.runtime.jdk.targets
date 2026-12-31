@@ -773,28 +773,209 @@ public class WriteStandardCharsets : Task
     </PropertyGroup>
 
     <!--
-    
+
     GenerateExceptions
-    
-    Reimplementation of GensrcExceptions.gmk.
-    
-    We implement the make logic and call out to the OpenJDK genExceptions.sh shell script within a Unix environment.
-    
+
+    Reimplementation of GensrcExceptions.gmk and genExceptions.sh.
+
+    The exceptions of java.nio are listed in files that OpenJDK runs as part of a shell script. They have only a few kinds of lines, so we read
+    them ourselves, since starting a POSIX shell is expensive.
+
     -->
 
+    <PropertyGroup>
+        <ExceptionsOutputPath>$(IntermediateOutputPath)jdk_exceptions\</ExceptionsOutputPath>
+    </PropertyGroup>
+
     <ItemGroup>
-        <GenerateExceptions Include="." />
-        <GenerateExceptions Include="charset" />
-        <GenerateExceptions Include="channels" />
+        <ExceptionsSource Include="$(OpenJdkDir)jdk\src\share\classes\java\nio\exceptions" />
+        <ExceptionsSource Include="$(OpenJdkDir)jdk\src\share\classes\java\nio\channels\exceptions" />
+        <ExceptionsSource Include="$(OpenJdkDir)jdk\src\share\classes\java\nio\charset\exceptions" />
     </ItemGroup>
 
-    <Target Name="GenerateExceptions" DependsOnTargets="BuildJdkBuildTools;ResolveJava" Inputs="$(MSBuildThisFileFullPath);@(BuildScripts);@(BuildJdkBuildToolsClassFiles)" Outputs="$(IntermediateOutputPath)GenerateExceptions.$([System.String]::Copy('%(GenerateExceptions.Identity)').Replace('.', '_')).stamp">
-        <!-- Disabled for now, otherwise we'd have to call out to POSIX shell which is expensive  -->
+    <UsingTask TaskName="GenerateExceptions" TaskFactory="RoslynCodeTaskFactory" AssemblyFile="$(MSBuildToolsPath)\Microsoft.Build.Tasks.Core.dll">
+        <ParameterGroup>
+            <SourceFiles ParameterType="Microsoft.Build.Framework.ITaskItem[]" Required="true" />
+            <OutputPath ParameterType="System.String" Required="true" />
+        </ParameterGroup>
+        <Task>
+            <Using Namespace="System.IO" />
+            <Using Namespace="System.Text.RegularExpressions" />
+            <Code Type="Fragment" Language="cs">
+                <![CDATA[
+                // PACKAGE, SINCE and SUPER apply to the exceptions that follow. An exception has its documentation and serial version,
+                // and can have a property: gen <name> "<documentation>" <version> [<type> <field> <property> "<description>"]
+                var line = new Regex(@"^(?<key>PACKAGE|SINCE|SUPER)=(?<value>\S+)$|^gen (?<name>\w+) ""(?<doc>.*?)"" \\\n (?<version>-?\d+L)( \\\n (?<type>\w+) (?<field>\w+) (?<property>\w+) ""(?<description>.*?)"")?$", RegexOptions.Multiline | RegexOptions.Singleline);
+
+                foreach (var sourceFile in SourceFiles)
+                {
+                    var source = File.ReadAllText(sourceFile.ItemSpec).Replace("\r\n", "\n");
+                    string package = null, since = null, super = null;
+                    var count = 0;
+
+                    foreach (Match match in line.Matches(source))
+                    {
+                        string Get(string group) => match.Groups[group].Value;
+
+                        switch (Get("key"))
+                        {
+                            case "PACKAGE":
+                                package = Get("value");
+                                continue;
+                            case "SINCE":
+                                since = Get("value");
+                                continue;
+                            case "SUPER":
+                                super = Get("value");
+                                continue;
+                        }
+
+                        // the shell removes quotes inside of the documentation
+                        var members = match.Groups["type"].Success == false ? $@"
+    /**
+     * Constructs an instance of this class.
+     */
+    public {Get("name")}() {{ }}
+" : $@"
+    private {Get("type")} {Get("field")};
+
+    /**
+     * Constructs an instance of this class.
+     *
+     * @param  {Get("field")}
+     *         The {Get("description")}
+     */
+    public {Get("name")}({Get("type")} {Get("field")}) {{
+        super(String.valueOf({Get("field")}));
+        this.{Get("field")} = {Get("field")};
+    }}
+
+    /**
+     * Retrieves the {Get("description")}.
+     *
+     * @return  The {Get("description")}
+     */
+    public {Get("type")} get{Get("property")}() {{
+        return {Get("field")};
+    }}
+";
+
+                        var path = Path.Combine(OutputPath, package.Replace('.', Path.DirectorySeparatorChar));
+                        Directory.CreateDirectory(path);
+                        File.WriteAllText(Path.Combine(path, Get("name") + ".java"), $@"// -- This file was mechanically generated: Do not edit! -- //
+
+package {package};
+
+
+/**{Get("doc").Replace("\"", "")}
+ *
+ * @since {since}
+ */
+
+public class {Get("name")}
+    extends {super}
+{{
+
+    private static final long serialVersionUID = {Get("version")};
+{members}
+}}
+");
+                        count++;
+                    }
+
+                    if (count != Regex.Matches(source, "^gen ", RegexOptions.Multiline).Count)
+                    {
+                        Log.LogError("Could not read all exceptions in '{0}'.", sourceFile.ItemSpec);
+                        Success = false;
+                    }
+                }
+                ]]>
+            </Code>
+        </Task>
+    </UsingTask>
+
+    <Target Name="GenerateExceptions" Inputs="$(MSBuildThisFileFullPath);@(ExceptionsSource)" Outputs="$(ExceptionsOutputPath)stamp">
+        <RemoveDir Directories="$(ExceptionsOutputPath)" />
+        <GenerateExceptions SourceFiles="@(ExceptionsSource)" OutputPath="$(ExceptionsOutputPath)" />
+        <Touch Files="$(ExceptionsOutputPath)stamp" AlwaysCreate="true" ForceTouch="true" />
+
+        <ItemGroup>
+            <FileWrites Include="$(ExceptionsOutputPath)**\*" />
+            <Compile Include="$(ExceptionsOutputPath)**\*.java" />
+        </ItemGroup>
     </Target>
 
     <PropertyGroup>
         <GenerateDependsOn>
             GenerateExceptions;
+            $(GenerateDependsOn);
+        </GenerateDependsOn>
+    </PropertyGroup>
+
+    <!--
+
+    GenerateVersion
+
+    Reimplementation of the part of GensrcMisc.gmk that fills in Version.java.template.
+
+    -->
+
+    <PropertyGroup>
+        <VersionSource>$(OpenJdkDir)jdk\src\share\classes\sun\misc\Version.java.template</VersionSource>
+        <VersionOutput>$(IntermediateOutputPath)jdk_version\Version.java</VersionOutput>
+    </PropertyGroup>
+
+    <UsingTask TaskName="GenerateVersion" TaskFactory="RoslynCodeTaskFactory" AssemblyFile="$(MSBuildToolsPath)\Microsoft.Build.Tasks.Core.dll">
+        <ParameterGroup>
+            <SourceFile ParameterType="System.String" Required="true" />
+            <OutputFile ParameterType="System.String" Required="true" />
+            <JavaVersion ParameterType="System.String" Required="true" />
+            <JavaRuntimeVersion ParameterType="System.String" Required="true" />
+        </ParameterGroup>
+        <Task>
+            <Using Namespace="System.IO" />
+            <Using Namespace="System.Text.RegularExpressions" />
+            <Code Type="Fragment" Language="cs">
+                <![CDATA[
+                var text = File.ReadAllText(SourceFile)
+                    .Replace("@@launcher_name@@", "openjdk")
+                    .Replace("@@java_version@@", JavaVersion)
+                    .Replace("@@java_runtime_name@@", "OpenJDK Runtime Environment")
+                    .Replace("@@java_runtime_version@@", JavaRuntimeVersion)
+                    .Replace("@@java_profile_name@@", "");
+
+                // init() sets system properties. The runtime does that itself, before those that the user gives.
+                text = Regex.Replace(text, @"^ +System\.setProperty\(.*\n", "", RegexOptions.Multiline);
+
+                if (text.Contains("@@"))
+                {
+                    Log.LogError("Could not fill in all values in '{0}'.", SourceFile);
+                    Success = false;
+                }
+
+                Directory.CreateDirectory(Path.GetDirectoryName(OutputFile));
+                File.WriteAllText(OutputFile, text);
+                ]]>
+            </Code>
+        </Task>
+    </UsingTask>
+
+    <Target Name="GenerateVersion" Inputs="$(MSBuildAllProjects);$(VersionSource)" Outputs="$(VersionOutput)">
+        <GenerateVersion
+            SourceFile="$(VersionSource)"
+            OutputFile="$(VersionOutput)"
+            JavaVersion="$(OpenJdkImplementationVersion)_$(OpenJdkUpdateVersion)"
+            JavaRuntimeVersion="$(OpenJdkFullVersion)" />
+
+        <ItemGroup>
+            <FileWrites Include="$(VersionOutput)" />
+            <Compile Include="$(VersionOutput)" />
+        </ItemGroup>
+    </Target>
+
+    <PropertyGroup>
+        <GenerateDependsOn>
+            GenerateVersion;
             $(GenerateDependsOn);
         </GenerateDependsOn>
     </PropertyGroup>
