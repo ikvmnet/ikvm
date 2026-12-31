@@ -576,6 +576,13 @@ namespace IKVM.Runtime.Util.Java.Lang.Invoke
          */
         void emitStaticInvoke(java.lang.invoke.MemberName member, Name name)
         {
+            // [IKVM] a call without virtual dispatch would run the method on null
+            if (member.isMethod() && member.getReferenceKind() == MethodHandleNatives.Constants.REF_invokeSpecial)
+            {
+                emitPushArgument(name, 0);
+                ilgen.EmitNullCheck();
+            }
+
             // push arguments
             emitPushArguments(name);
 

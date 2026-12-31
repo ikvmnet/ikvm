@@ -246,6 +246,11 @@ public class MethodHandleTests {
             return "Hello from " + name();
         }
 
+        // doesn't use "this", so it could run on null
+        default String wave() {
+            return "waved";
+        }
+
     }
 
     interface PoliteGreeter extends Greeter { }
@@ -284,6 +289,18 @@ public class MethodHandleTests {
         }
 
         throw new Exception(mh.toString());
+    }
+
+    @cli.Microsoft.VisualStudio.TestTools.UnitTesting.TestMethodAttribute.Annotation()
+    public void cannotInvokeSpecialOnNull() throws Throwable {
+        String s;
+        try {
+            s = (String)Robot.findSuper(Greeter.class, "wave").invokeExact((Robot)null);
+        } catch (NullPointerException e) {
+            return;
+        }
+
+        throw new Exception(s);
     }
 
 }
