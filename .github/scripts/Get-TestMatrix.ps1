@@ -209,7 +209,7 @@ if ($Full -or $AllPlatforms) {
     $include += @{ run = 'IKVM.Tests'; tfm = 'net8.0'; sys = 'osx-arm64' }
 }
 
-# add specific net10 tests
+# Add specific net10.0 tests. Most test projects are built for net11.0 as well, but do not run on it here yet.
 foreach ($s in $sys) {
     foreach ($r in 'IKVM.CoreLib.Tests', 'IKVM.Tests', 'IKVM.MSBuild.Tasks.Tests', 'IKVM.Tools.Exporter.Tests', 'IKVM.Tools.Importer.Tests', 'IKVM.Tools.Tests', 'IKVM.JTReg.TestAdapter.Tests') {
         $include += @{ run = $r; tfm = 'net10.0'; sys = $s }

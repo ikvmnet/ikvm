@@ -4,7 +4,7 @@
     <Import Project="$(MSBuildThisFileDirectory)..\IKVM.MSBuild\buildTransitive\IKVM.MSBuild.props" />
     
     <PropertyGroup>
-        <TargetFrameworks>net472;net8.0</TargetFrameworks>
+        <TargetFrameworks>net472;net8.0;net11.0</TargetFrameworks>
     </PropertyGroup>
 
     <ItemGroup>

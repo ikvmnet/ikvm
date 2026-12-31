@@ -1,6 +1,6 @@
 <Project Sdk="Microsoft.NET.Sdk">
     <PropertyGroup>
-        <TargetFrameworks>net472;net8.0</TargetFrameworks>
+        <TargetFrameworks>net472;net8.0;net11.0</TargetFrameworks>
         <Nullable>enable</Nullable>
         <DefineConstants>$(DefineConstants);IKVM_REFLECTION</DefineConstants>
     </PropertyGroup>
