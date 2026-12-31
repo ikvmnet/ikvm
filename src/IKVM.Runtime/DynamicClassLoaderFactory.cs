@@ -191,6 +191,21 @@ namespace IKVM.Runtime
 #if IMPORTER == false
 
         /// <summary>
+        /// Gets the Java type of a class that is compiled at run time. Other threads can use the class as soon as .NET has created it, which is a moment before the
+        /// type is finished.
+        /// </summary>
+        /// <param name="type">The .NET type.</param>
+        /// <returns>The Java type, or <c>null</c> if the runtime hasn't compiled this type.</returns>
+        internal RuntimeJavaType FindJavaType(Type type)
+        {
+            if (type.Assembly.IsDynamic == false || type.IsNested || context.AttributeHelper.IsJavaModule(type.Module) == false)
+                return null;
+
+            dynamicTypes.TryGetValue(TypeNameUtil.Unescape(type.FullName), out var javaType);
+            return javaType;
+        }
+
+        /// <summary>
         /// Associates the given Java type with a class that the runtime puts into it. When .NET asks for such a class, it doesn't name the class around it, so each one
         /// gets a number.
         /// </summary>
