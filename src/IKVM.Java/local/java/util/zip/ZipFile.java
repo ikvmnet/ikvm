@@ -511,28 +511,7 @@ public class ZipFile implements ZipConstants, Closeable
       case ZipOutputStream.STORED:
         return inp;
       case ZipOutputStream.DEFLATED:
-        inp.addDummyByte();
-        final Inflater inf = new Inflater(true);
-        final int sz = (int) zipEntry.getSize();
-        return new InflaterInputStream(inp, inf)
-        {
-          private boolean closed;
-          public void close() throws IOException
-          {
-            closed = true;
-            super.close();
-          }
-          public int available() throws IOException
-          {
-            if (closed)
-              return 0;
-            if (sz == -1)
-              return super.available();
-            if (super.available() != 0)
-              return sz - inf.getTotalOut();
-            return 0;
-          }
-        };
+        return new ZipFileInflaterInputStream(inp, new Inflater(true), 512, zipEntry.getSize());
       default:
         throw new ZipException("invalid compression method");
       }
@@ -604,15 +583,66 @@ public class ZipFile implements ZipConstants, Closeable
     }
   }
 
+  /**
+   * The stream for a DEFLATED entry.
+   */
+  private static class ZipFileInflaterInputStream extends InflaterInputStream
+  {
+    private volatile boolean closeRequested = false;
+    private boolean eof = false;
+    private final long size;
+
+    ZipFileInflaterInputStream(InputStream in, Inflater inf, int bufferSize, long size)
+    {
+      super(in, inf, bufferSize);
+      this.size = size;
+    }
+
+    public void close() throws IOException
+    {
+      if (closeRequested)
+        return;
+      closeRequested = true;
+
+      super.close();
+      // Otherwise its memory stays until the garbage collector finds the inflater.
+      inf.end();
+    }
+
+    // Override fill() method to provide an extra "dummy" byte
+    // at the end of the input stream. This is required when
+    // using the "nowrap" Inflater option.
+    protected void fill() throws IOException
+    {
+      if (eof)
+        throw new EOFException("Unexpected end of ZLIB input stream");
+      len = in.read(buf, 0, buf.length);
+      if (len == -1)
+        {
+          buf[0] = 0;
+          len = 1;
+          eof = true;
+        }
+      inf.setInput(buf, 0, len);
+    }
+
+    public int available() throws IOException
+    {
+      if (closeRequested)
+        return 0;
+      long avail = size - inf.getBytesWritten();
+      return avail > Integer.MAX_VALUE ? Integer.MAX_VALUE : (int) avail;
+    }
+  }
+
   private class PartialInputStream extends InputStream
   {
     // getInputStream returns this stream itself for a STORED entry, and callers may read it
     // from several threads, as ZipEntryFreeTest and MultiThreadedReadTest do. So available,
     // read and skip hold this lock while they use the fields below. The other methods take no
-    // lock. They are called from those three, on streams that never escape (readEntries,
-    // getComment), or before getInputStream returns the stream (addDummyByte). The
-    // InflaterInputStream returned for a DEFLATED entry is not safe to share between threads,
-    // as in the JDK.
+    // lock. They are called from those three, or on streams that never escape (readEntries,
+    // getComment). The InflaterInputStream returned for a DEFLATED entry is not safe to share
+    // between threads, as in the JDK.
     //
     // The lock is private, rather than the stream's own monitor, because callers lock the
     // stream too. InputStreamReader passes the stream to Reader as its lock, and Reader.skip
@@ -626,11 +656,6 @@ public class ZipFile implements ZipConstants, Closeable
     private int pos;
     private long end;
     private boolean lazy;
-    // We may need to supply an extra dummy byte to our reader.
-    // See Inflater.  We use a count here to simplify the logic
-    // elsewhere in this class.  Note that we ignore the dummy
-    // byte in methods where we know it is not needed.
-    private int dummyByteCount;
 
     public PartialInputStream(int bufferSize)
       throws IOException
@@ -713,17 +738,8 @@ public class ZipFile implements ZipConstants, Closeable
           if (closed)
             throw new ZipException("ZipFile closed");
 
-          long len = end - offset;
-          if (len == 0 && dummyByteCount > 0)
-            {
-              buffer[0] = 0;
-              dummyByteCount = 0;
-            }
-          else
-            {
-              raf.seek(offset);
-              raf.readFully(buffer, 0, (int) Math.min(buffer.length, len));
-            }
+          raf.seek(offset);
+          raf.readFully(buffer, 0, (int) Math.min(buffer.length, end - offset));
         }
       bufferOffset = offset;
       pos = 0;
@@ -746,7 +762,7 @@ public class ZipFile implements ZipConstants, Closeable
     {
       synchronized (lock)
         {
-          if (bufferOffset + pos >= end + dummyByteCount)
+          if (bufferOffset + pos >= end)
             return -1;
           if (pos == buffer.length)
             {
@@ -769,9 +785,9 @@ public class ZipFile implements ZipConstants, Closeable
           if (lazy)
             initialSeek();
 
-          if (len > end + dummyByteCount - (bufferOffset + pos))
+          if (len > end - (bufferOffset + pos))
             {
-              len = (int) (end + dummyByteCount - (bufferOffset + pos));
+              len = (int) (end - (bufferOffset + pos));
               if (len == 0)
                 return -1;
             }
@@ -950,11 +966,6 @@ public class ZipFile implements ZipConstants, Closeable
           throw new AssertionError(uee);
         }
       return result;
-    }
-
-    public void addDummyByte()
-    {
-      dummyByteCount = 1;
     }
   }
 
