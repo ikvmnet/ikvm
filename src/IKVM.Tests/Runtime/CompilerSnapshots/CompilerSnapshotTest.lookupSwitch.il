@@ -5,28 +5,28 @@ IL_0000: ldarg.0
 IL_0001: dup
 IL_0002: ldc.i4.s -5
 IL_0004: ceq
-IL_0006: brfalse IL_0011
-IL_000b: pop
-IL_000c: br IL_003d
-IL_0011: dup
-IL_0012: ldc.i4.1
-IL_0013: ceq
-IL_0015: brfalse IL_0020
-IL_001a: pop
-IL_001b: br IL_0039
-IL_0020: dup
-IL_0021: ldc.i4 1000
-IL_0026: ceq
-IL_0028: brfalse IL_0033
-IL_002d: pop
-IL_002e: br IL_003b
-IL_0033: pop
-IL_0034: br IL_003f
-IL_0039: ldc.i4.1
-IL_003a: ret
-IL_003b: ldc.i4.2
-IL_003c: ret
-IL_003d: ldc.i4.3
-IL_003e: ret
-IL_003f: ldc.i4.0
-IL_0040: ret
+IL_0006: brfalse.s IL_000e
+IL_0008: pop
+IL_0009: br IL_0034
+IL_000e: dup
+IL_000f: ldc.i4.1
+IL_0010: ceq
+IL_0012: brfalse.s IL_001a
+IL_0014: pop
+IL_0015: br IL_0030
+IL_001a: dup
+IL_001b: ldc.i4 1000
+IL_0020: ceq
+IL_0022: brfalse.s IL_002a
+IL_0024: pop
+IL_0025: br IL_0032
+IL_002a: pop
+IL_002b: br IL_0036
+IL_0030: ldc.i4.1
+IL_0031: ret
+IL_0032: ldc.i4.2
+IL_0033: ret
+IL_0034: ldc.i4.3
+IL_0035: ret
+IL_0036: ldc.i4.0
+IL_0037: ret

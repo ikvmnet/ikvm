@@ -179,6 +179,28 @@ namespace IKVM.Runtime
 
             internal TClrType Type => (TClrType)data;
 
+            /// <summary>
+            /// Gets the most bytes that the instruction can take. It can take fewer, because the generator has shorter forms for some, such as <c>ldloc</c>.
+            /// </summary>
+            internal int MaxSize => pseudo switch
+            {
+                CodeType.OpCode => opcode.Size + opcode.OperandType switch
+                {
+                    OperandType.InlineNone => 0,
+                    OperandType.ShortInlineBrTarget or OperandType.ShortInlineI or OperandType.ShortInlineVar => 1,
+                    OperandType.InlineVar => 2,
+                    OperandType.InlineI8 or OperandType.InlineR => 8,
+                    OperandType.InlineSwitch => 4 + 4 * Labels.Length,
+                    _ => 4,
+                },
+                CodeType.SequencePoint => 1, // nop
+                CodeType.TailCallPrevention => 2, // ldnull, pop
+                CodeType.ClearStack => 2, // leave.s
+                CodeType.MemoryBarrier or CodeType.MonitorEnter or CodeType.MonitorExit => 5, // call
+                CodeType.BeginCatchBlock or CodeType.BeginFaultBlock or CodeType.BeginFinallyBlock or CodeType.EndExceptionBlock => 16, // the generator adds up to two leave
+                _ => 0,
+            };
+
             /// <inheritdoc />
             public override string ToString() => pseudo == CodeType.OpCode ? opcode.ToString() + " " + data : pseudo.ToString() + " " + data;
 
@@ -214,11 +236,6 @@ namespace IKVM.Runtime
         /// Gets the type <see cref="double"/>.
         /// </summary>
         internal abstract TClrType DoubleType { get; }
-
-        /// <summary>
-        /// Gets whether the code is compiled for .NET Framework, and not for .NET.
-        /// </summary>
-        internal abstract bool IsNetFramework { get; }
 
         /// <summary>
         /// Gets the method <see cref="object.ToString"/>.
@@ -618,7 +635,7 @@ namespace IKVM.Runtime
 
         void PatchCompare(int index, OpCode ble, OpCode blt, OpCode bge, OpCode bgt)
         {
-            if (code[index + 11].opcode == OpCodes.Brtrue && IsSameType(code[index].Local.LocalType, Int64Type) && !IsNetFramework)
+            if (code[index + 11].opcode == OpCodes.Brtrue && IsSameType(code[index].Local.LocalType, Int64Type))
             {
                 // the same instructions as in EmitBne
                 code[index] = new OpCodeWrapper(OpCodes.Ceq, null);
@@ -820,6 +837,50 @@ namespace IKVM.Runtime
             }
         }
 
+        /// <summary>
+        /// Gives every <c>brfalse</c> after a <c>ceq</c> its short form, if its target is near enough.
+        /// </summary>
+        /// <remarks>
+        /// The two instructions of <see cref="EmitBne"/> are then shorter than a <c>bne.un</c>, which has a long branch. If they were longer, the JIT of .NET Framework
+        /// would no longer inline some small methods, because it goes by the length of their CIL.
+        /// </remarks>
+        void ShortenBranchesAfterCeq()
+        {
+            for (int i = 1; i < code.Count; i++)
+                if (code[i].opcode == OpCodes.Brfalse && code[i - 1].opcode == OpCodes.Ceq && IsShortBranch(i))
+                    code[i] = new OpCodeWrapper(OpCodes.Brfalse_S, code[i].Label);
+        }
+
+        /// <summary>
+        /// Gets whether the target of a branch is so near that the short form reaches it.
+        /// </summary>
+        /// <param name="index"></param>
+        /// <returns></returns>
+        bool IsShortBranch(int index)
+        {
+            // look forward
+            int distance = 0;
+            for (int i = index + 1; i < code.Count && distance <= sbyte.MaxValue; i++)
+            {
+                if (code[i].pseudo == CodeType.Label && code[i].MatchLabel(code[index]))
+                    return true;
+
+                distance += code[i].MaxSize;
+            }
+
+            // look back; the distance is counted from the end of the branch, so it includes the branch itself
+            distance = 0;
+            for (int i = index; i >= 0 && distance <= -sbyte.MinValue; i--)
+            {
+                if (code[i].pseudo == CodeType.Label && code[i].MatchLabel(code[index]))
+                    return true;
+
+                distance += code[i].MaxSize;
+            }
+
+            return false;
+        }
+
         private static bool MatchLdarg(OpCodeWrapper opc, out short arg)
         {
             if (opc.opcode == OpCodes.Ldarg)
@@ -922,6 +983,7 @@ namespace IKVM.Runtime
             CLRv4_x64_JIT_Workaround();
             RemoveRedundantMemoryBarriers();
             SeparateBranchesFromExceptionBlocks();
+            ShortenBranchesAfterCeq();
 
 #if IMPORTER
             OptimizeEncodings();
@@ -1148,18 +1210,11 @@ namespace IKVM.Runtime
         /// <remarks>
         /// CIL has no <c>bne</c>, only <c>bne.un</c>, and after that the JIT of .NET 8 and 9, and of .NET 10 before 10.0.10, takes the numbers for unsigned: if
         /// <c>x &gt; 0</c> follows <c>x != 0</c>, it makes one comparison of the two, and every negative number is greater than 0. That doesn't happen after
-        /// <c>ceq</c>. The JIT of .NET Framework makes no mistake, and it doesn't inline some small methods any more if they get longer. So the code for it stays
-        /// as short as possible.
+        /// <c>ceq</c>. The branch gets its short form later, see <see cref="ShortenBranchesAfterCeq"/>.
         /// </remarks>
         /// <param name="label"></param>
         internal void EmitBne(CodeEmitterLabel label)
         {
-            if (IsNetFramework)
-            {
-                EmitBne_Un(label);
-                return;
-            }
-
             EmitOpCode(OpCodes.Ceq, null);
             EmitOpCode(OpCodes.Brfalse, label);
         }

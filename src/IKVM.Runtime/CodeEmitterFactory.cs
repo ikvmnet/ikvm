@@ -43,7 +43,6 @@ class CodeEmitterFactory
     MethodInfo _monitorEnter;
     MethodInfo _monitorExit;
     MethodInfo _memoryBarrier;
-    bool? _isNetFramework;
 
     /// <summary>
     /// Initializes a new instance.
@@ -66,11 +65,6 @@ class CodeEmitterFactory
     public MethodInfo MonitorExitMethod => _monitorExit ??= _context.Resolver.ResolveCoreType(typeof(System.Threading.Monitor).FullName).GetMethod("Exit", BindingFlags.Public | BindingFlags.Static, null, [_context.Types.Object], null);
 
     public MethodInfo MemoryBarrierMethod => _memoryBarrier ??= _context.Resolver.ResolveCoreType(typeof(System.Threading.Thread).FullName).GetMethod("MemoryBarrier", []);
-
-    /// <summary>
-    /// Gets whether the code is compiled for .NET Framework, and not for .NET.
-    /// </summary>
-    public bool IsNetFramework => _isNetFramework ??= _context.Types.Object.Assembly.GetName().Name == "mscorlib";
 
     /// <summary>
     /// Creates a new instance.

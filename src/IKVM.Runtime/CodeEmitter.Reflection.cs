@@ -73,9 +73,6 @@ sealed class CodeEmitter : CodeEmitter<Type, FieldInfo, MethodBase>
     internal override Type DoubleType => _context.Types.Double;
 
     /// <inheritdoc />
-    internal override bool IsNetFramework => _context.CodeEmitterFactory.IsNetFramework;
-
-    /// <inheritdoc />
     internal override MethodBase ObjectToStringMethod => _context.CodeEmitterFactory.ObjectToStringMethod;
 
     /// <inheritdoc />

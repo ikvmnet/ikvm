@@ -73,6 +73,12 @@ public class JitErrorTests
 
             static boolean areEqualLongs(long a, long b) { return a == b; }
 
+            static boolean areAllEqualInts(int a, int b, int c) { return a == b && b == c; }
+
+            static boolean areAllEqualLongs(long a, long b, long c) { return a == b && b == c; }
+
+            static int countUntilEqual(int a, int b) { int count = 0; do count++; while (++a != b); return count; }
+
             static void fail(int x) {
                 if (x == 1) throw new IllegalStateException();
                 if (x == 2) throw new IllegalArgumentException();
@@ -151,7 +157,17 @@ public class JitErrorTests
         if (JVM.EmitSymbols)
             Assert.Inconclusive("The instructions are different with symbols.");
 
-        var lines = ILFormatter.Format(GetMethod(name), type, offset => -1).Split('\n');
+        return GetInstructions(GetMethod(name));
+    }
+
+    /// <summary>
+    /// Gets the names of the CIL instructions of a method, separated by spaces.
+    /// </summary>
+    /// <param name="method"></param>
+    /// <returns></returns>
+    static string GetInstructions(MethodInfo method)
+    {
+        var lines = ILFormatter.Format(method, method.DeclaringType, offset => -1).Split('\n');
         return string.Join(" ", lines.Where(i => i.StartsWith("IL_")).Select(i => i.Split(' ')[1]));
     }
 
@@ -184,6 +200,80 @@ public class JitErrorTests
     public void ComparisonIsReturnedWithoutBranch(string name)
     {
         GetInstructions(name).Should().Be("ldarg.0 ldarg.1 ceq ret");
+    }
+
+    /// <summary>
+    /// The branch after a comparison is short. The two instructions are then shorter than a <c>bne.un</c> with a long branch, so no method gets too long to be inlined.
+    /// </summary>
+    /// <param name="name"></param>
+    [TestMethod]
+    [DataRow("areAllEqualInts")]
+    [DataRow("areAllEqualLongs")]
+    public void BranchAfterComparisonIsShort(string name)
+    {
+        GetInstructions(name).Should().StartWith("ldarg.0 ldarg.1 ceq brfalse.s ldarg.1 ldarg.2 ceq brfalse.s ");
+    }
+
+    /// <summary>
+    /// The branch after a comparison is short as well if it leads back to the beginning of a loop.
+    /// </summary>
+    [TestMethod]
+    public void BranchAfterComparisonIsShortIfItLeadsBack()
+    {
+        GetMethod("countUntilEqual").Invoke(null, [3, 8]).Should().Be(5);
+        GetInstructions("countUntilEqual").Should().Contain(" ceq brfalse.s ");
+    }
+
+    /// <summary>
+    /// A short branch reaches 127 bytes forward and 128 bytes back. In these methods, more and more statements stand between the branch and its target, until it has to be
+    /// a long one. If it got long too late, the class couldn't be created.
+    /// </summary>
+    /// <param name="statement">Adds 1 to <c>r</c>.</param>
+    [TestMethod]
+    [DataRow("r++;")]
+    [DataRow("r += one(r);")]
+    [DataRow("number = 1234567890123L; r++;")]
+    [DataRow("shared = r; r++;")]
+    [DataRow("switch (a) { case 1: case 2: case 3: r++; }")]
+    [DataRow("switch (a) { case 1: r++; break; case 1000: r--; }")]
+    [DataRow("synchronized (LOCK) { r++; }")]
+    [DataRow("try { one(r); } catch (IllegalStateException e) { r = 0; } finally { r++; }")]
+    public void BranchAfterComparisonIsLongIfTargetIsFar(string statement)
+    {
+        const int Count = 40;
+        const string FarClassName = "FarBranchTest";
+
+        var statements = Enumerable.Range(0, Count).Select(i => string.Concat(Enumerable.Repeat(statement, i))).ToArray();
+        var forward = statements.Select((s, i) => $"static int forward{i}(int a, int b) {{ int r = 0; if (a == b) {{ {s} }} return r; }}");
+        var back = statements.Select((s, i) => $"static int back{i}(int a, int b) {{ int r = 0, n = 0; do {{ {s} }} while (++n != b); return r; }}");
+        var source = $$"""
+            public class {{FarClassName}} {
+                static final Object LOCK = new Object();
+                static long number;
+                static volatile int shared;
+                static int one(int x) { return 1; }
+                {{string.Join(" ", forward.Concat(back))}}
+            }
+            """;
+
+        var compiler = new InMemoryCompiler([new InMemoryCodeUnit(FarClassName, source)]);
+        compiler.Compile();
+        var farType = LoadedClass.Load(FarClassName, compiler.GetClassBytes(FarClassName)).GetRuntimeType();
+
+        for (int i = 0; i < Count; i++)
+        {
+            var forwardMethod = farType.GetMethod("forward" + i, BindingFlags.NonPublic | BindingFlags.Static);
+            forwardMethod.Invoke(null, [1, 1]).Should().Be(i);
+            forwardMethod.Invoke(null, [1, 2]).Should().Be(0);
+
+            var backMethod = farType.GetMethod("back" + i, BindingFlags.NonPublic | BindingFlags.Static);
+            backMethod.Invoke(null, [1, 3]).Should().Be(3 * i);
+
+            // the first ones have a short branch, and the last ones a long one
+            if (i is 0 or Count - 1)
+                foreach (var method in new[] { forwardMethod, backMethod })
+                    GetInstructions(method).Should().Contain(i == 0 ? " ceq brfalse.s " : " ceq brfalse ");
+        }
     }
 
     /// <summary>
