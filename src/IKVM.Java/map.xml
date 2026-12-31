@@ -1940,6 +1940,19 @@
                 </body>
             </method>
         </class>
+        <class name="com.sun.tools.internal.jxc.ap.InlineAnnotationReaderImpl">
+            <method name="getAllAnnotations" sig="(Ljavax.lang.model.element.Element;Lcom.sun.xml.internal.bind.v2.model.annotation.Locatable;)[Ljava.lang.annotation.Annotation;">
+                <replace-method-call class="com.sun.tools.internal.jxc.ap.SecureLoader" name="getClassClassLoader" sig="(Ljava.lang.Class;)Ljava.lang.ClassLoader;">
+                    <code>
+                        <!--
+                        The JDK has schemagen in tools.jar, too. See com.sun.tools.internal.ws.Invoker.
+                        -->
+                        <pop />
+                        <call class="com.sun.tools.internal.jxc.ap.SecureLoader" name="getSystemClassLoader" sig="()Ljava.lang.ClassLoader;" />
+                    </code>
+                </replace-method-call>
+            </method>
+        </class>
         <class name="java.lang.Byte">
             <implements class="cli.System.IFormattable">
                 <method name="ToString" sig="(Ljava.lang.String;Lcli.System.IFormatProvider;)Ljava.lang.String;">
