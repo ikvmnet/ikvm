@@ -124,7 +124,7 @@ namespace IKVM.Runtime.StubGen
                             accessFlags |= AccessFlag.Native;
 
                         if (method.IsOptionalAttributeAnnotationValue)
-                            attributes.AnnotationDefault(e => EncodeAnnotationDefault(builder, ref e, method.ReturnType));
+                            attributes.Attribute(AttributeName.AnnotationDefault, AnnotationWriter.WriteAnnotationDefault(builder.Constants, type.GetAnnotationDefault(method)));
                     }
 
                     var methodBase = method.GetMethod();
@@ -208,11 +208,9 @@ namespace IKVM.Runtime.StubGen
         /// <param name="type"></param>
         void AddRuntimeVisibleAnnotationsAttribute(ClassFileBuilder builder, RuntimeJavaType type)
         {
-            var blob = new BlobBuilder();
-            var encoder = new AnnotationTableEncoder(blob);
-            if (EncodeAnnotations(builder, ref encoder, type.TypeAsBaseType) ||
-                EncodeAnnotationsForType(builder, ref encoder, type))
-                builder.Attributes.Attribute(AttributeName.RuntimeVisibleAnnotations, blob);
+            var annotations = AnnotationWriter.WriteAnnotations(builder.Constants, type.GetDeclaredAnnotations());
+            if (annotations != null)
+                builder.Attributes.Attribute(AttributeName.RuntimeVisibleAnnotations, annotations);
         }
 
         /// <summary>
@@ -427,10 +425,9 @@ namespace IKVM.Runtime.StubGen
         /// <param name="attributes"></param>
         void AddRuntimeVisibleParameterAnnotationsAttribute(ClassFileBuilder builder, RuntimeJavaType type, RuntimeJavaMethod method, AttributeTableBuilder attributes)
         {
-            var blob = new BlobBuilder();
-            var encoder = new ParameterAnnotationTableEncoder(blob);
-            if (EncodeParameterAnnotations(builder, ref encoder, method.GetMethod()))
-                attributes.Attribute(AttributeName.RuntimeVisibleParameterAnnotations, blob);
+            var annotations = AnnotationWriter.WriteParameterAnnotations(builder.Constants, type.GetParameterAnnotations(method));
+            if (annotations != null)
+                attributes.Attribute(AttributeName.RuntimeVisibleParameterAnnotations, annotations);
         }
 
         /// <summary>
@@ -457,10 +454,9 @@ namespace IKVM.Runtime.StubGen
         /// <param name="attributes"></param>
         void AddRuntimeVisibleAnnotationsAttribute(ClassFileBuilder builder, RuntimeJavaType type, RuntimeJavaMethod method, AttributeTableBuilder attributes)
         {
-            var blob = new BlobBuilder();
-            var encoder = new AnnotationTableEncoder(blob);
-            if (EncodeAnnotations(builder, ref encoder, method.GetMethod()))
-                attributes.Attribute(AttributeName.RuntimeVisibleAnnotations, blob);
+            var annotations = AnnotationWriter.WriteAnnotations(builder.Constants, type.GetMethodAnnotations(method));
+            if (annotations != null)
+                attributes.Attribute(AttributeName.RuntimeVisibleAnnotations, annotations);
         }
 
         /// <summary>
@@ -569,76 +565,9 @@ namespace IKVM.Runtime.StubGen
         /// <param name="attributes"></param>
         void AddRuntimeVisibleAnnotationsAttribute(ClassFileBuilder builder, RuntimeJavaType type, RuntimeJavaField field, AttributeTableBuilder attributes)
         {
-            var blob = new BlobBuilder();
-            var encoder = new AnnotationTableEncoder(blob);
-            if (EncodeAnnotations(builder, ref encoder, field.GetField()))
-                attributes.Attribute(AttributeName.RuntimeVisibleAnnotations, blob);
-        }
-
-        /// <summary>
-        /// Encodes the RuntimeVisibleAnnotations attribute from the specified source.
-        /// </summary>
-        /// <param name="builder"></param>
-        /// <param name="encoder"></param>
-        /// <param name="source"></param>
-        bool EncodeAnnotations(ClassFileBuilder builder, ref AnnotationTableEncoder encoder, MemberInfo source)
-        {
-            var any = false;
-
-#if !FIRST_PASS && !EXPORTER
-            if (source != null)
-            {
-                foreach (var cad in CustomAttributeData.GetCustomAttributes(source))
-                {
-                    var ann = GetAnnotation(cad);
-                    if (ann != null)
-                    {
-                        EncodeAnnotation(builder, ref encoder, ann);
-                        any = true;
-                    }
-                }
-            }
-#endif
-
-            return any;
-        }
-
-        /// <summary>
-        /// Encodes the RuntimeVisibleParameterAnnotations attribute from the specified source.
-        /// </summary>
-        /// <param name="builder"></param>
-        /// <param name="encoder"></param>
-        /// <param name="source"></param>
-        bool EncodeParameterAnnotations(ClassFileBuilder builder, ref ParameterAnnotationTableEncoder encoder, MethodBase source)
-        {
-            var any = false;
-
-#if !FIRST_PASS && !EXPORTER
-            if (source != null)
-            {
-                var parameters = source.GetParameters();
-                if (parameters.Length > 0)
-                {
-                    for (int i = 0; i < parameters.Length; i++)
-                    {
-                        encoder.ParameterAnnotation(e2 =>
-                        {
-                            foreach (var cad in CustomAttributeData.GetCustomAttributes(parameters[i]))
-                            {
-                                var ann = GetAnnotation(cad);
-                                if (ann != null)
-                                {
-                                    EncodeAnnotation(builder, ref e2, ann);
-                                    any = true;
-                                }
-                            }
-                        });
-                    }
-                }
-            }
-#endif
-
-            return any;
+            var annotations = AnnotationWriter.WriteAnnotations(builder.Constants, type.GetFieldAnnotations(field));
+            if (annotations != null)
+                attributes.Attribute(AttributeName.RuntimeVisibleAnnotations, annotations);
         }
 
         /// <summary>
@@ -818,223 +747,6 @@ namespace IKVM.Runtime.StubGen
 
         }
 
-#if !FIRST_PASS && !EXPORTER
-
-        /// <summary>
-        /// Extracts our internal annotation format data from a custom attribute.
-        /// </summary>
-        /// <param name="cad"></param>
-        /// <returns></returns>
-        object[] GetAnnotation(CustomAttributeData cad)
-        {
-            // attribute is either a AnnotationAttributeBase or a DynamicAnnotationAttribute with a single object[] in our internal annotation format
-            if (cad.ConstructorArguments.Count == 1 && cad.ConstructorArguments[0].ArgumentType == typeof(object[]) && (cad.Constructor.DeclaringType.BaseType == typeof(ikvm.@internal.AnnotationAttributeBase) || cad.Constructor.DeclaringType == typeof(DynamicAnnotationAttribute)))
-            {
-                return UnpackArray((IList<CustomAttributeTypedArgument>)cad.ConstructorArguments[0].Value);
-            }
-
-            if (cad.Constructor.DeclaringType.BaseType == typeof(ikvm.@internal.AnnotationAttributeBase))
-            {
-                var annotationType = GetAnnotationInterface(cad);
-                if (annotationType != null)
-                {
-                    // this is a custom attribute annotation applied in a non-Java module
-                    var list = new List<object>();
-                    list.Add(IKVM.Attributes.AnnotationDefaultAttribute.TAG_ANNOTATION);
-                    list.Add("L" + annotationType.Replace('.', '/') + ";");
-
-                    var parameters = cad.Constructor.GetParameters();
-                    for (int i = 0; i < parameters.Length; i++)
-                    {
-                        list.Add(parameters[i].Name);
-                        list.Add(GetAnnotationValue(cad.ConstructorArguments[i]));
-                    }
-
-                    foreach (var arg in cad.NamedArguments)
-                    {
-                        list.Add(arg.MemberInfo.Name);
-                        list.Add(GetAnnotationValue(arg.TypedValue));
-                    }
-
-                    return list.ToArray();
-                }
-            }
-
-            return null;
-        }
-
-        string GetAnnotationInterface(CustomAttributeData cad)
-        {
-            var attr = cad.Constructor.DeclaringType.GetCustomAttributes(typeof(IKVM.Attributes.ImplementsAttribute), false);
-            if (attr.Length == 1)
-            {
-                var interfaces = ((IKVM.Attributes.ImplementsAttribute)attr[0]).Interfaces;
-                if (interfaces.Length == 1)
-                    return interfaces[0];
-            }
-
-            return null;
-        }
-
-        /// <summary>
-        /// Extract our internal annotation format from a typed argument.
-        /// </summary>
-        /// <param name="arg"></param>
-        /// <returns></returns>
-        /// <exception cref="InvalidOperationException"></exception>
-        object GetAnnotationValue(CustomAttributeTypedArgument arg)
-        {
-            // argument is directly an enum, so we encode it as a TAG_ENUM
-            if (arg.ArgumentType.IsEnum)
-            {
-                // if GetWrapperFromType returns null, we've got an ikvmc synthesized .NET enum nested inside a Java enum
-                var tw = context.ClassLoaderFactory.GetJavaTypeFromType(arg.ArgumentType) ?? context.ClassLoaderFactory.GetJavaTypeFromType(arg.ArgumentType.DeclaringType);
-                return new object[] { IKVM.Attributes.AnnotationDefaultAttribute.TAG_ENUM, EncodeTypeName(tw), Enum.GetName(arg.ArgumentType, arg.Value) };
-            }
-
-            // argument is directly a type, so we encode it as a TAG_CLASS
-            if (arg.Value is Type type)
-            {
-                return new object[] { IKVM.Attributes.AnnotationDefaultAttribute.TAG_CLASS, EncodeTypeName(context.ClassLoaderFactory.GetJavaTypeFromType(type)) };
-            }
-
-            // argument is directly an array, so we encode it a a TAG_ARRAY
-            if (arg.ArgumentType.IsArray)
-            {
-                var array = (IList<CustomAttributeTypedArgument>)arg.Value;
-                var arr = new object[array.Count + 1];
-                arr[0] = IKVM.Attributes.AnnotationDefaultAttribute.TAG_ARRAY;
-                for (int i = 0; i < array.Count; i++)
-                    arr[i + 1] = GetAnnotationValue(array[i]);
-
-                return arr;
-
-            }
-
-            return arg.Value;
-        }
-
-        /// <summary>
-        /// Encodes multiple objects in our internal annotation format.
-        /// </summary>
-        /// <param name="builder"></param>
-        /// <param name="encoder"></param>
-        /// <param name="annotation"></param>
-        void EncodeAnnotation(ClassFileBuilder builder, ref AnnotationTableEncoder encoder, object[] annotation)
-        {
-            encoder.Annotation(e =>
-            {
-                e.Annotation(builder.Constants.GetOrAddUtf8((string)annotation[1]), e2 =>
-                {
-                    for (int i = 2; i < annotation.Length; i += 2)
-                        e2.Element(builder.Constants.GetOrAddUtf8((string)annotation[i]), e3 => EncodeElementValue(builder, ref e3, annotation[i + 1]));
-                });
-            });
-        }
-
-        void EncodeElementValue(ClassFileBuilder builder, ref ElementValueEncoder encoder, object value)
-        {
-            if (value is object[] v)
-            {
-                if (((byte)v[0]) == IKVM.Attributes.AnnotationDefaultAttribute.TAG_ENUM)
-                {
-                    encoder.Enum(builder.Constants.GetOrAddUtf8(DecodeTypeName((string)v[1])), builder.Constants.GetOrAddUtf8((string)v[2]));
-                    return;
-                }
-
-                if (((byte)v[0]) == IKVM.Attributes.AnnotationDefaultAttribute.TAG_ARRAY)
-                {
-                    encoder.Array(e =>
-                    {
-                        for (int i = 1; i < v.Length; i++)
-                            e.ElementValue(e2 => EncodeElementValue(builder, ref e2, v[i]));
-                    });
-
-                    return;
-                }
-
-                if (((byte)v[0]) == IKVM.Attributes.AnnotationDefaultAttribute.TAG_CLASS)
-                {
-                    encoder.Class(builder.Constants.GetOrAddUtf8(DecodeTypeName((string)v[1])));
-                    return;
-                }
-
-                if (((byte)v[0]) == IKVM.Attributes.AnnotationDefaultAttribute.TAG_ANNOTATION)
-                {
-                    encoder.Annotation(e =>
-                    {
-                        e.Annotation(builder.Constants.GetOrAddUtf8(DecodeTypeName((string)v[1])), e2 =>
-                        {
-                            for (int i = 2; i < v.Length; i += 2)
-                                e2.Element(builder.Constants.GetOrAddUtf8((string)v[i]), e3 => EncodeElementValue(builder, ref e3, v[i + 1]));
-                        });
-                    });
-
-                    return;
-                }
-
-                throw new InvalidOperationException();
-            }
-
-            if (value is bool z)
-            {
-                encoder.Boolean(builder.Constants.GetOrAddInteger(z ? 1 : 0));
-                return;
-            }
-
-            if (value is byte b)
-            {
-                encoder.Byte(builder.Constants.GetOrAddInteger(unchecked((sbyte)b)));
-                return;
-            }
-
-            if (value is char c)
-            {
-                encoder.Char(builder.Constants.GetOrAddInteger(c));
-                return;
-            }
-
-            if (value is short s)
-            {
-                encoder.Short(builder.Constants.GetOrAddInteger(s));
-                return;
-            }
-
-            if (value is int i)
-            {
-                encoder.Integer(builder.Constants.GetOrAddInteger(i));
-                return;
-            }
-
-            if (value is long j)
-            {
-                encoder.Long(builder.Constants.GetOrAddLong(j));
-                return;
-            }
-
-            if (value is float f)
-            {
-                encoder.Float(builder.Constants.GetOrAddFloat(f));
-                return;
-            }
-
-            if (value is double d)
-            {
-                encoder.Double(builder.Constants.GetOrAddDouble(d));
-                return;
-            }
-
-            if (value is string S)
-            {
-                encoder.String(builder.Constants.GetOrAddUtf8(S));
-                return;
-            }
-
-            throw new InvalidOperationException();
-        }
-
-#endif
-
         static string EncodeTypeName(RuntimeJavaType tw)
         {
             return tw.SignatureName.Replace('.', '/');
@@ -1070,15 +782,6 @@ namespace IKVM.Runtime.StubGen
 #endif
 
             return typeName;
-        }
-
-        object[] UnpackArray(IList<CustomAttributeTypedArgument> list)
-        {
-            var arr = new object[list.Count];
-            for (int i = 0; i < arr.Length; i++)
-                arr[i] = list[i].Value is IList<CustomAttributeTypedArgument> l ? UnpackArray(l) : list[i].Value;
-
-            return arr;
         }
 
         int GetObsoleteCount(MethodBase mb)
@@ -1132,76 +835,6 @@ namespace IKVM.Runtime.StubGen
         }
 
         /// <summary>
-        /// Encodes a set of fixed annotations for a type.
-        /// </summary>
-        /// <param name="builder"></param>
-        /// <param name="encoder"></param>
-        /// <param name="tw"></param>
-        /// <returns></returns>
-        bool EncodeAnnotationsForType(ClassFileBuilder builder, ref AnnotationTableEncoder encoder, RuntimeJavaType tw)
-        {
-            if (tw is RuntimeManagedJavaType.AttributeAnnotationJavaTypeBase attributeAnnotation)
-            {
-                encoder.Annotation(
-                    builder.Constants.GetOrAddUtf8("Ljava/lang/annotation/Retention;"), e => e
-                        .Enum(
-                            builder.Constants.GetOrAddUtf8("value"),
-                            builder.Constants.GetOrAddUtf8("Ljava/lang/annotation/RetentionPolicy;"),
-                            builder.Constants.GetOrAddUtf8("RUNTIME")));
-
-                var validOn = attributeAnnotation.AttributeTargets;
-                var elementTypes = new List<string>();
-
-                if ((validOn & (AttributeTargets.Class | AttributeTargets.Interface | AttributeTargets.Struct | AttributeTargets.Enum | AttributeTargets.Delegate | AttributeTargets.Assembly)) != 0)
-                    elementTypes.Add("TYPE");
-
-                if ((validOn & AttributeTargets.Constructor) != 0)
-                    elementTypes.Add("CONSTRUCTOR");
-
-                if ((validOn & AttributeTargets.Field) != 0)
-                    elementTypes.Add("FIELD");
-
-                if ((validOn & (AttributeTargets.Method | AttributeTargets.ReturnValue)) != 0)
-                    elementTypes.Add("METHOD");
-
-                if ((validOn & AttributeTargets.Parameter) != 0)
-                    elementTypes.Add("PARAMETER");
-
-                encoder.Annotation(
-                    builder.Constants.GetOrAddUtf8("Ljava/lang/annotation/Target;"), e => e
-                        .Element(
-                            builder.Constants.GetOrAddUtf8("value"), e2 => e2
-                                .Array(e3 =>
-                                {
-                                    foreach (var elementType in elementTypes)
-                                        e3.Enum(builder.Constants.GetOrAddUtf8("Ljava/lang/annotation/ElementType;"), builder.Constants.GetOrAddUtf8(elementType));
-                                })));
-
-                if (IsRepeatableAnnotation(tw))
-                {
-                    encoder.Annotation(
-                        builder.Constants.GetOrAddUtf8("Ljava/lang/annotation/Repeatable;"), e => e
-                            .Class(
-                                builder.Constants.GetOrAddUtf8("value"),
-                                builder.Constants.GetOrAddUtf8("L" + (tw.Name + RuntimeManagedJavaType.AttributeAnnotationMultipleSuffix).Replace('.', '/') + ";")));
-                }
-
-                return true;
-            }
-
-            return false;
-        }
-
-        bool IsRepeatableAnnotation(RuntimeJavaType tw)
-        {
-            foreach (var nested in tw.InnerClasses)
-                if (nested.Name == tw.Name + RuntimeManagedJavaType.AttributeAnnotationMultipleSuffix)
-                    return true;
-
-            return false;
-        }
-
-        /// <summary>
         /// Encodes the annotation default value.
         /// </summary>
         /// <param name="builder"></param>
@@ -1210,69 +843,6 @@ namespace IKVM.Runtime.StubGen
         void EncodeAnnotationDefault(ClassFileBuilder builder, ref ElementValueEncoder encoder, CustomAttributeTypedArgument value)
         {
             EncodeElementValue(builder, ref encoder, value);
-        }
-
-        /// <summary>
-        /// Encodes the element_value on the annotation default.
-        /// </summary>
-        /// <param name="builder"></param>
-        /// <param name="encoder"></param>
-        /// <param name="type"></param>
-        /// <exception cref="InvalidOperationException"></exception>
-        void EncodeAnnotationDefault(ClassFileBuilder builder, ref ElementValueEncoder encoder, RuntimeJavaType type)
-        {
-            if (type == context.PrimitiveJavaTypeFactory.BOOLEAN)
-            {
-                encoder.Boolean(builder.Constants.GetOrAddInteger(0));
-            }
-            else if (type == context.PrimitiveJavaTypeFactory.BYTE)
-            {
-                encoder.Byte(builder.Constants.GetOrAddInteger(0));
-            }
-            else if (type == context.PrimitiveJavaTypeFactory.CHAR)
-            {
-                encoder.Char(builder.Constants.GetOrAddInteger(0));
-            }
-            else if (type == context.PrimitiveJavaTypeFactory.SHORT)
-            {
-                encoder.Short(builder.Constants.GetOrAddInteger(0));
-            }
-            else if (type == context.PrimitiveJavaTypeFactory.INT)
-            {
-                encoder.Integer(builder.Constants.GetOrAddInteger(0));
-            }
-            else if (type == context.PrimitiveJavaTypeFactory.FLOAT)
-            {
-                encoder.Float(builder.Constants.GetOrAddFloat(0));
-            }
-            else if (type == context.PrimitiveJavaTypeFactory.LONG)
-            {
-                encoder.Long(builder.Constants.GetOrAddLong(0));
-            }
-            else if (type == context.PrimitiveJavaTypeFactory.DOUBLE)
-            {
-                encoder.Double(builder.Constants.GetOrAddDouble(0));
-            }
-            else if (type == context.JavaBase.TypeOfJavaLangString)
-            {
-                encoder.String(builder.Constants.GetOrAddUtf8(""));
-            }
-            else if ((type.Modifiers & Modifiers.Enum) != 0)
-            {
-                encoder.Enum(builder.Constants.GetOrAddUtf8("L" + type.Name.Replace('.', '/') + ";"), builder.Constants.GetOrAddUtf8("__unspecified"));
-            }
-            else if (type == context.JavaBase.TypeOfJavaLangClass)
-            {
-                encoder.Class(builder.Constants.GetOrAddUtf8("Likvm/internal/__unspecified;"));
-            }
-            else if (type.IsArray)
-            {
-                encoder.Array(e => { });
-            }
-            else
-            {
-                throw new InvalidOperationException();
-            }
         }
 
         /// <summary>

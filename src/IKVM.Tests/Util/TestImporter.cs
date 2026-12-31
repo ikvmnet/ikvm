@@ -95,6 +95,23 @@ static class TestImporter
     /// <returns></returns>
     public static async Task<Assembly> ImportAsync(TestContext context, string input, string classLoader = null)
     {
+        // for classes in the values of annotations, the runtime looks for the assembly by its name, and .NET Framework
+        // doesn't find one that was loaded from a path on its own
+        var assembly = Assembly.LoadFrom(await CompileAsync(context, input, classLoader));
+        AppDomain.CurrentDomain.AssemblyResolve += (sender, args) => args.Name == assembly.FullName ? assembly : null;
+        return assembly;
+    }
+
+    /// <summary>
+    /// Compiles a JAR or class file with ikvmc.
+    /// </summary>
+    /// <param name="context">Receives the messages of ikvmc.</param>
+    /// <param name="input">The path of the JAR or class file. The assembly gets its name and is written next to it.</param>
+    /// <param name="classLoader">The class name of the class loader of the assembly, or <c>null</c> for the default.</param>
+    /// <param name="references">The paths of other assemblies that the classes need.</param>
+    /// <returns>The path of the assembly.</returns>
+    public static async Task<string> CompileAsync(TestContext context, string input, string classLoader = null, params string[] references)
+    {
         var output = Path.ChangeExtension(input, ".dll");
         var options = new IkvmImporterOptions()
         {
@@ -108,7 +125,7 @@ static class TestImporter
             Lib = [.. ReferencePaths, LibraryPath],
         };
 
-        foreach (var file in ReferencePaths.SelectMany(i => Directory.GetFiles(i, "*.dll")).Where(DotNetSdkUtil.IsAssembly))
+        foreach (var file in ReferencePaths.SelectMany(i => Directory.GetFiles(i, "*.dll")).Where(DotNetSdkUtil.IsAssembly).Concat(references))
             options.References.Add(file);
 
         var launcher = new IkvmImporterLauncher(ToolPath, new IkvmToolDelegateDiagnosticListener(e =>
@@ -118,12 +135,7 @@ static class TestImporter
         }));
 
         (await launcher.ExecuteAsync(options)).Should().Be(0);
-
-        // for classes in the values of annotations, the runtime looks for the assembly by its name, and .NET Framework
-        // doesn't find one that was loaded from a path on its own
-        var assembly = Assembly.LoadFrom(output);
-        AppDomain.CurrentDomain.AssemblyResolve += (sender, args) => args.Name == assembly.FullName ? assembly : null;
-        return assembly;
+        return output;
     }
 
 }

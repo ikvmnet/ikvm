@@ -52,6 +52,33 @@ namespace IKVM.Tests.Runtime
             ((object[])annotation[index + 1]).Should().Equal(AnnotationDefaultAttribute.TAG_CLASS, "Ljavax/xml/ws/soap/AddressingFeature;");
         }
 
+        /// <summary>
+        /// javac needs these annotations to accept the annotation type of a .NET attribute, also more than once on the same element.
+        /// </summary>
+        [TestMethod]
+        public void ShouldEncodeAnnotationsOfAttributeAnnotation()
+        {
+            var classFile = Stub(global::java.lang.Class.forName("cli.System.Diagnostics.ConditionalAttribute$Annotation"));
+            classFile.Annotations.Cast<object[]>().Select(i => (string)i[1]).Should().Equal("Ljava/lang/annotation/Retention;", "Ljava/lang/annotation/Target;", "Ljava/lang/annotation/Repeatable;");
+        }
+
+        /// <summary>
+        /// javac needs a default value for each property of a .NET attribute to let programs leave it out.
+        /// </summary>
+        [TestMethod]
+        public void ShouldEncodeUnspecifiedValuesOfAttributeAnnotation()
+        {
+            var classFile = Stub(global::java.lang.Class.forName("cli.System.Runtime.InteropServices.MarshalAsAttribute$Annotation"));
+
+            object GetDefault(string name) => classFile.Methods.First(i => i.Name == name).AnnotationDefault;
+            GetDefault("value").Should().BeNull();
+            GetDefault("SizeConst").Should().Be(0);
+            GetDefault("SizeParamIndex").Should().Be((short)0);
+            GetDefault("MarshalType").Should().Be("");
+            ((object[])GetDefault("MarshalTypeRef")).Should().Equal(AnnotationDefaultAttribute.TAG_CLASS, "Likvm/internal/__unspecified;");
+            ((object[])GetDefault("ArraySubType")).Should().Equal(AnnotationDefaultAttribute.TAG_ENUM, "Lcli/System/Runtime/InteropServices/UnmanagedType$__Enum;", "__unspecified");
+        }
+
     }
 
 }

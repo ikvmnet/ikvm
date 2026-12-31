@@ -963,42 +963,31 @@ namespace IKVM.Runtime
 
 #if !IMPORTER && !EXPORTER
 
+        /// <inheritdoc />
         internal override object[] GetDeclaredAnnotations()
         {
-            return type.GetCustomAttributes(false);
+            return AnnotationReader.GetAnnotations(this, type);
         }
 
+        /// <inheritdoc />
         internal override object[] GetFieldAnnotations(RuntimeJavaField fw)
         {
-            var fi = fw.GetField();
-            if (fi == null)
-                return null;
-
-            return fi.GetCustomAttributes(false);
+            return AnnotationReader.GetAnnotations(this, fw.GetField());
         }
 
+        /// <inheritdoc />
         internal override object[] GetMethodAnnotations(RuntimeJavaMethod mw)
         {
-            var mb = mw.GetMethod();
-            if (mb == null)
-                return null;
-
-            return mb.GetCustomAttributes(false);
+            return AnnotationReader.GetAnnotations(this, mw.GetMethod());
         }
 
+        /// <inheritdoc />
         internal override object[][] GetParameterAnnotations(RuntimeJavaMethod mw)
         {
             var mb = mw.GetMethod();
-            if (mb == null)
-                return null;
-
-            var parameters = mb.GetParameters();
-            var attribs = new object[parameters.Length][];
-            for (int i = 0; i < parameters.Length; i++)
-                attribs[i] = parameters[i].GetCustomAttributes(false);
-
-            return attribs;
+            return mb != null ? AnnotationReader.GetParameterAnnotations(this, mb.GetParameters()) : null;
         }
+
 #endif
 
         internal override bool IsFastClassLiteralSafe => type != Context.Types.Void && !type.IsPrimitive && !IsRemapped;

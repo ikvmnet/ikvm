@@ -836,104 +836,39 @@ namespace IKVM.Runtime
             return -1;
         }
 
-        object[] DecodeAnnotations(object[] definitions)
-        {
-            if (definitions == null)
-                return null;
-
-            var loader = ClassLoader.GetJavaClassLoader();
-            var annotations = new List<object>();
-
-            for (int i = 0; i < definitions.Length; i++)
-            {
-                var obj = JVM.NewAnnotation(loader, definitions[i]);
-                if (obj != null)
-                    annotations.Add(obj);
-            }
-
-            return annotations.ToArray();
-        }
-
+        /// <inheritdoc />
         internal override object[] GetDeclaredAnnotations()
         {
-            return DecodeAnnotations(impl.GetDeclaredAnnotations());
+            Finish();
+            return impl.GetDeclaredAnnotations();
         }
 
         /// <inheritdoc />
-        internal override object[] GetDeclaredAnnotations(java.lang.Class[] annotationTypes)
-        {
-            return DecodeAnnotations(Annotation.Select(impl.GetDeclaredAnnotations(), annotationTypes));
-        }
-
         internal override object[] GetMethodAnnotations(RuntimeJavaMethod mw)
         {
-            RuntimeJavaMethod[] methods = GetMethods();
-            for (int i = 0; i < methods.Length; i++)
-            {
-                if (methods[i] == mw)
-                {
-                    return DecodeAnnotations(impl.GetMethodAnnotations(i));
-                }
-            }
-            Debug.Fail("Unreachable code");
-            return null;
+            Finish();
+            return impl.GetMethodAnnotations(Array.IndexOf(GetMethods(), mw));
         }
 
+        /// <inheritdoc />
         internal override object[][] GetParameterAnnotations(RuntimeJavaMethod mw)
         {
-            RuntimeJavaMethod[] methods = GetMethods();
-            for (int i = 0; i < methods.Length; i++)
-            {
-                if (methods[i] == mw)
-                {
-                    object[][] annotations = impl.GetParameterAnnotations(i);
-                    if (annotations != null)
-                    {
-                        object[][] objs = new object[annotations.Length][];
-                        for (int j = 0; j < annotations.Length; j++)
-                        {
-                            objs[j] = DecodeAnnotations(annotations[j]);
-                        }
-                        return objs;
-                    }
-                    return null;
-                }
-            }
-            Debug.Fail("Unreachable code");
-            return null;
+            Finish();
+            return impl.GetParameterAnnotations(Array.IndexOf(GetMethods(), mw));
         }
 
+        /// <inheritdoc />
         internal override object[] GetFieldAnnotations(RuntimeJavaField fw)
         {
-            RuntimeJavaField[] fields = GetFields();
-            for (int i = 0; i < fields.Length; i++)
-            {
-                if (fields[i] == fw)
-                {
-                    return DecodeAnnotations(impl.GetFieldAnnotations(i));
-                }
-            }
-            Debug.Fail("Unreachable code");
-            return null;
+            Finish();
+            return impl.GetFieldAnnotations(Array.IndexOf(GetFields(), fw));
         }
 
+        /// <inheritdoc />
         internal override object GetAnnotationDefault(RuntimeJavaMethod mw)
         {
-            RuntimeJavaMethod[] methods = GetMethods();
-            for (int i = 0; i < methods.Length; i++)
-            {
-                if (methods[i] == mw)
-                {
-                    object defVal = impl.GetMethodDefaultValue(i);
-                    if (defVal != null)
-                    {
-                        return JVM.NewAnnotationElementValue(mw.DeclaringType.ClassLoader.GetJavaClassLoader(), mw.ReturnType.ClassObject, defVal);
-                    }
-                    return null;
-                }
-            }
-            Debug.Fail("Unreachable code");
-            return null;
+            Finish();
+            return impl.GetMethodDefaultValue(Array.IndexOf(GetMethods(), mw));
         }
 
         private Type GetBaseTypeForDefineType()

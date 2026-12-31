@@ -29,12 +29,6 @@ namespace IKVM.Java.Externs.java.lang.reflect
 	static class Field
 	{
 
-		public static object getDeclaredAnnotationsImpl(global::java.lang.reflect.Field thisField)
-		{
-			var fw = RuntimeJavaField.FromField(thisField);
-			return IKVM.Java.Externs.java.lang.Class.AnnotationsToMap(fw.DeclaringType.ClassLoader, fw.DeclaringType.GetFieldAnnotations(fw));
-		}
-
 		public static byte[] getTypeAnnotationBytes0(global::java.lang.reflect.Field thisField)
 		{
 			var fw = RuntimeJavaField.FromField(thisField);

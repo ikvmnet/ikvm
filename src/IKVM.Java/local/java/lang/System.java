@@ -1288,7 +1288,7 @@ public final class System {
                 return klass.getDeclaredAnnotationMap();
             }
             public byte[] getRawClassAnnotations(Class<?> klass) {
-                throw new Error("IKVM: disabled");
+                return klass.getRawAnnotations();
             }
             public byte[] getRawClassTypeAnnotations(Class<?> klass) {
                 return klass.getRawTypeAnnotations();

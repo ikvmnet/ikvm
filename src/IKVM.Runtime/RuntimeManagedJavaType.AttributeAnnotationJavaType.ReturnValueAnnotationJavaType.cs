@@ -83,22 +83,6 @@ namespace IKVM.Runtime
 
                 internal override Type TypeAsTBD => fakeType;
 
-#if !IMPORTER && !FIRST_PASS && !EXPORTER
-
-                internal override object[] GetDeclaredAnnotations()
-                {
-                    java.util.HashMap targetMap = new java.util.HashMap();
-                    targetMap.put("value", new java.lang.annotation.ElementType[] { java.lang.annotation.ElementType.METHOD });
-                    java.util.HashMap retentionMap = new java.util.HashMap();
-                    retentionMap.put("value", java.lang.annotation.RetentionPolicy.RUNTIME);
-                    return new object[] {
-                        java.lang.reflect.Proxy.newProxyInstance(null, new java.lang.Class[] { typeof(java.lang.annotation.Target) }, new sun.reflect.annotation.AnnotationInvocationHandler(typeof(java.lang.annotation.Target), targetMap)),
-                        java.lang.reflect.Proxy.newProxyInstance(null, new java.lang.Class[] { typeof(java.lang.annotation.Retention) }, new sun.reflect.annotation.AnnotationInvocationHandler(typeof(java.lang.annotation.Retention), retentionMap))
-                    };
-                }
-
-#endif
-
                 sealed class ReturnValueAnnotation : Annotation
                 {
 

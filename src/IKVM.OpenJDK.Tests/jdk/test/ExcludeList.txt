@@ -1140,7 +1140,6 @@ java/lang/ThreadGroup/Suspend.java                                              
 java/lang/ThreadLocal/ThreadLocalSupplierTest.java                                                                      generic-all
 java/lang/Throwable/ChainedExceptions.java                                                                              generic-all
 java/lang/annotation/AnnotationType/AnnotationTypeDeadlockTest.java                                                     generic-all
-java/lang/annotation/UnitTest.java                                                                                      generic-all
 java/lang/annotation/loaderLeak/Main.java                                                                               generic-all
 java/lang/annotation/typeAnnotations/BadCPIndex.java                                                                    generic-all
 # The 58 java/lang/instrument entries below do not run at all: the package is

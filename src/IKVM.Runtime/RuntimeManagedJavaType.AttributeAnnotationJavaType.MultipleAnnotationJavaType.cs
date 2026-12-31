@@ -68,13 +68,6 @@ namespace IKVM.Runtime
 
                 internal override Type TypeAsTBD => annotationType;
 
-#if !IMPORTER && !EXPORTER
-                internal override object[] GetDeclaredAnnotations()
-                {
-                    return declaringType.GetDeclaredAnnotations();
-                }
-#endif
-
                 sealed class MultipleAnnotation : Annotation
                 {
 

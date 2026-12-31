@@ -2556,7 +2556,7 @@ public final class Class<T> implements java.io.Serializable,
     }
 
     // Annotations handling
-    private native Map<Class<? extends Annotation>, Annotation> getDeclaredAnnotationsImpl();
+    native byte[] getRawAnnotations();
     // Since 1.8
     native byte[] getRawTypeAnnotations();
     static byte[] getExecutableTypeAnnotationBytes(Executable ex) {
@@ -3523,7 +3523,7 @@ public final class Class<T> implements java.io.Serializable,
 
     private AnnotationData createAnnotationData(int classRedefinedCount) {
         Map<Class<? extends Annotation>, Annotation> declaredAnnotations =
-            getDeclaredAnnotationsImpl();
+            AnnotationParser.parseAnnotations(getRawAnnotations(), getConstantPool(), this);
         Class<?> superClass = getSuperclass();
         Map<Class<? extends Annotation>, Annotation> annotations = null;
         if (superClass != null) {
