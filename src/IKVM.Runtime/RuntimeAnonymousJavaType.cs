@@ -59,7 +59,13 @@ namespace IKVM.Runtime
 
         private static string GetName(RuntimeContext context, Type type)
         {
-            return context.ClassLoaderFactory.GetJavaTypeFromType(type.DeclaringType).Name + type.Name.Replace(NestedTypeName.IntrinsifiedAnonymousClass, "$$Lambda$");
+            // if the class was compiled at run time, its name ends with a number that is only for .NET, see RuntimeJavaTypeFactory.AllocNestedTypeName
+            var name = type.Name;
+            var end = name.IndexOf('/');
+            if (end != -1)
+                name = name.Substring(0, end);
+
+            return context.ClassLoaderFactory.GetJavaTypeFromType(type.DeclaringType).Name + name.Replace(NestedTypeName.IntrinsifiedAnonymousClass, "$$Lambda$");
         }
 
         internal override RuntimeClassLoader ClassLoader => Context.ClassLoaderFactory.GetJavaTypeFromType(type.DeclaringType).ClassLoader;

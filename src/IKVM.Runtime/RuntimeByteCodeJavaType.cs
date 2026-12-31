@@ -25,6 +25,7 @@ using System;
 using System.Collections.Generic;
 using System.Diagnostics;
 using System.Text;
+using System.Threading;
 
 using IKVM.Attributes;
 using IKVM.CoreLib.Runtime;
@@ -74,6 +75,16 @@ namespace IKVM.Runtime
         readonly string sourceFileName;
 #if !IMPORTER
         byte[][] lineNumberTables;
+
+        /// <summary>
+        /// The classes that the runtime has put into this one, by name, or <c>null</c> if there are none that still have to be created.
+        /// </summary>
+        volatile Dictionary<string, NestedType> nestedTypes;
+
+        /// <summary>
+        /// 1 as soon as a thread has begun to create the nested types.
+        /// </summary>
+        int creatingNestedTypes;
 #endif
         MethodBase automagicSerializationCtor;
 
@@ -373,7 +384,74 @@ namespace IKVM.Runtime
         {
             // we don't need locking, because Finish is Thread safe
             impl = impl.Finish();
+
+#if !IMPORTER
+            CreateNestedTypes();
+#endif
         }
+
+#if !IMPORTER
+
+        /// <summary>
+        /// Adds a class that the runtime puts into this one, for example for a lambda.
+        /// </summary>
+        /// <param name="name">The name of the class, which no other class has.</param>
+        /// <param name="builder">The builder of the class.</param>
+        /// <param name="requiredTypes">The types that .NET needs to create the class, as far as they can be unfinished.</param>
+        internal void AddNestedType(string name, TypeBuilder builder, RuntimeJavaType[] requiredTypes)
+        {
+            nestedTypes ??= [];
+            nestedTypes.Add(name, new NestedType(name, builder, requiredTypes));
+        }
+
+        /// <summary>
+        /// Creates the nested types as soon as this type is finished.
+        /// </summary>
+        /// <remarks>
+        /// This isn't a part of finishing the type, because the types that a nested one requires can lead back to this one: an interface can have a lambda for an
+        /// interface that extends it. Finishing them can also run the Java code of class loaders, and here the thread no longer has the lock of this type.
+        /// <para>
+        /// Only the first thread does this, and others don't wait for it. If they need a nested type that doesn't exist yet, .NET asks for it, see
+        /// <see cref="CreateNestedType"/>. That would be enough for all of them. But .NET asks while it compiles a method, and lets other threads that call the
+        /// method wait. A class loader that waits for one of those threads would wait forever.
+        /// </para>
+        /// </remarks>
+        void CreateNestedTypes()
+        {
+            var types = nestedTypes;
+            if (types == null || Interlocked.Exchange(ref creatingNestedTypes, 1) != 0)
+                return;
+
+            var complete = true;
+
+            foreach (var type in types.Values)
+            {
+                try
+                {
+                    type.Create();
+                }
+                catch (Exception)
+                {
+                    // the rest of this class works. The code that needs the nested type gets the error when .NET asks for it.
+                    complete = false;
+                }
+            }
+
+            if (complete)
+                nestedTypes = null;
+        }
+
+        /// <summary>
+        /// Creates the nested type that .NET asks for. This type has to be finished.
+        /// </summary>
+        /// <param name="name">The name of a class. Nothing happens if it isn't one of a nested type, or if the nested type exists already.</param>
+        internal void CreateNestedType(string name)
+        {
+            if (nestedTypes is { } types && types.TryGetValue(name, out var type))
+                type.Create();
+        }
+
+#endif
 
         internal void CreateStep1()
         {
