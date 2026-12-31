@@ -33,6 +33,7 @@ These tasks can be done **without porting source code** to .NET.
 - A converter utility to transform Java source code to C# source code
 - A decompiler utitity to transform compiled Java bytecode to C# source code
 - A tool that runs .NET code in Java - all IKVM conversions are Java > .NET
+- A sandbox for untrusted code. A Java security manager doesn't restrict access to .NET classes.
 
 ## Support
 
