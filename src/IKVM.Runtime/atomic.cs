@@ -94,7 +94,9 @@ namespace IKVM.Runtime
             ilgen.Emit(OpCodes.Castclass, field.FieldType);
             ilgen.Emit(OpCodes.Ldarg_2);
             ilgen.Emit(OpCodes.Castclass, field.FieldType);
-            ilgen.Emit(OpCodes.Call, MakeCompareExchange(context, field.FieldType));
+            var compareExchange = MakeCompareExchange(context, field.FieldType);
+            lock (ReflectUtil.GetSyncRoot(tb.Module))
+                ilgen.Emit(OpCodes.Call, compareExchange);
             ilgen.Emit(OpCodes.Ldarg_2);
             ilgen.Emit(OpCodes.Ceq);
             ilgen.Emit(OpCodes.Ret);

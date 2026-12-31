@@ -643,17 +643,17 @@ namespace IKVM.Runtime
                         return;
                     }
 
-                    tb.SetCustomAttribute(MakeCustomAttributeBuilder(loader, annotation));
+                    ReflectUtil.SetCustomAttribute(tb, MakeCustomAttributeBuilder(loader, annotation));
                 }
 
                 internal override void Apply(RuntimeClassLoader loader, MethodBuilder mb, object annotation)
                 {
-                    mb.SetCustomAttribute(MakeCustomAttributeBuilder(loader, annotation));
+                    ReflectUtil.SetCustomAttribute(mb, MakeCustomAttributeBuilder(loader, annotation));
                 }
 
                 internal override void Apply(RuntimeClassLoader loader, FieldBuilder fb, object annotation)
                 {
-                    fb.SetCustomAttribute(MakeCustomAttributeBuilder(loader, annotation));
+                    ReflectUtil.SetCustomAttribute(fb, MakeCustomAttributeBuilder(loader, annotation));
                 }
 
                 internal override void Apply(RuntimeClassLoader loader, ParameterBuilder pb, object annotation)
@@ -663,7 +663,7 @@ namespace IKVM.Runtime
                     if (type == loader.Context.Resolver.ResolveCoreType(typeof(System.Runtime.InteropServices.DefaultParameterValueAttribute).FullName))
                         throw new NotImplementedException();
                     else
-                        pb.SetCustomAttribute(MakeCustomAttributeBuilder(loader, annotation));
+                        ReflectUtil.SetCustomAttribute(pb, loader, MakeCustomAttributeBuilder(loader, annotation));
                 }
 
                 internal override void Apply(RuntimeClassLoader loader, AssemblyBuilder ab, object annotation)
@@ -725,7 +725,7 @@ namespace IKVM.Runtime
 
                 internal override void Apply(RuntimeClassLoader loader, PropertyBuilder pb, object annotation)
                 {
-                    pb.SetCustomAttribute(MakeCustomAttributeBuilder(loader, annotation));
+                    ReflectUtil.SetCustomAttribute(pb, MakeCustomAttributeBuilder(loader, annotation));
                 }
 
                 internal override bool IsCustomAttribute => true;
