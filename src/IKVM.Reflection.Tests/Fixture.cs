@@ -21,7 +21,7 @@ namespace IKVM.Reflection.Tests
         /// <summary>
         /// Gets the target frameworks the fixture is built for.
         /// </summary>
-        public static readonly string[] TargetFrameworks = ["net472", "net6.0", "net8.0"];
+        public static readonly string[] TargetFrameworks = ["net472", "net8.0"];
 
         /// <summary>
         /// Gets the fixture target frameworks, as theory data.
@@ -35,8 +35,6 @@ namespace IKVM.Reflection.Tests
         public static string HostTargetFramework =>
 #if NET8_0
             "net8.0";
-#elif NET6_0
-            "net6.0";
 #elif NET472
             "net472";
 #else

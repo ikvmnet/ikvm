@@ -1,6 +1,6 @@
 ﻿<Project Sdk="MSTest.Sdk">
     <PropertyGroup>
-        <TargetFrameworks>net472;net6.0;net8.0;net10.0</TargetFrameworks>
+        <TargetFrameworks>net472;net8.0;net10.0</TargetFrameworks>
         <ErrorOnDuplicatePublishOutputFiles>false</ErrorOnDuplicatePublishOutputFiles>
     </PropertyGroup>
 
@@ -30,16 +30,6 @@
         <IncludeProjectReference Include="..\IKVM.Java\IKVM.Java.ikvmproj">
             <SetTargetFramework>TargetFramework=net472</SetTargetFramework>
             <IncludeTargetPath>lib\net472\</IncludeTargetPath>
-            <CopyToOutputDirectory>PreserveNewest</CopyToOutputDirectory>
-        </IncludeProjectReference>
-        <IncludeProjectReference Include="..\IKVM.Runtime\IKVM.Runtime.csproj">
-            <SetTargetFramework>TargetFramework=net6.0</SetTargetFramework>
-            <IncludeTargetPath>lib\net6.0\</IncludeTargetPath>
-            <CopyToOutputDirectory>PreserveNewest</CopyToOutputDirectory>
-        </IncludeProjectReference>
-        <IncludeProjectReference Include="..\IKVM.Java\IKVM.Java.ikvmproj">
-            <SetTargetFramework>TargetFramework=net6.0</SetTargetFramework>
-            <IncludeTargetPath>lib\net6.0\</IncludeTargetPath>
             <CopyToOutputDirectory>PreserveNewest</CopyToOutputDirectory>
         </IncludeProjectReference>
         <IncludeProjectReference Include="..\IKVM.Runtime\IKVM.Runtime.csproj">
