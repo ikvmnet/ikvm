@@ -51,8 +51,11 @@ import java.nio.charset.StandardCharsets;
 import java.util.Enumeration;
 import java.util.Iterator;
 import java.util.LinkedHashMap;
+import java.util.Spliterator;
+import java.util.Spliterators;
 import java.util.jar.JarFile;
 import java.util.stream.Stream;
+import java.util.stream.StreamSupport;
 import static java.util.zip.ZipConstants64.*;
 
 /**
@@ -428,13 +431,21 @@ public class ZipFile implements ZipConstants, Closeable
   public Enumeration<? extends ZipEntry> entries()
   {
     checkClosed();
-    return new ZipEntryEnumeration(entries.values().iterator());
+    return new ZipEntryIterator(entries.values().iterator());
   }
 
+  /**
+   * Returns an ordered stream of all Zip entries in this Zip file.
+   *
+   * @exception IllegalStateException when the ZipFile has already been closed
+   */
   public Stream<? extends ZipEntry> stream()
   {
     checkClosed();
-    return entries.values().stream();
+    return StreamSupport.stream(Spliterators.spliterator(
+            new ZipEntryIterator(entries.values().iterator()), size(),
+            Spliterator.ORDERED | Spliterator.DISTINCT |
+                    Spliterator.IMMUTABLE | Spliterator.NONNULL), false);
   }
 
   /**
@@ -581,21 +592,31 @@ public class ZipFile implements ZipConstants, Closeable
     }
   }
 
-  private static class ZipEntryEnumeration implements Enumeration<ZipEntry>
+  private static class ZipEntryIterator implements Enumeration<ZipEntry>, Iterator<ZipEntry>
   {
     private final Iterator<ZipEntry> elements;
 
-    public ZipEntryEnumeration(Iterator<ZipEntry> elements)
+    public ZipEntryIterator(Iterator<ZipEntry> elements)
     {
       this.elements = elements;
     }
 
     public boolean hasMoreElements()
     {
+      return hasNext();
+    }
+
+    public boolean hasNext()
+    {
       return elements.hasNext();
     }
 
     public ZipEntry nextElement()
+    {
+      return next();
+    }
+
+    public ZipEntry next()
     {
       /* We return a clone, just to be safe that the user doesn't
        * change the entry.  
