@@ -32,6 +32,8 @@ import java.lang.reflect.InvocationHandler;
 import java.lang.reflect.Method;
 import java.lang.reflect.Modifier;
 import java.lang.reflect.Proxy;
+import java.security.AccessController;
+import java.security.PrivilegedAction;
 import java.util.Arrays;
 import java.util.Iterator;
 import java.util.Map;
@@ -231,7 +233,7 @@ public abstract class AnnotationAttributeBase
             }
             if(definition == null)
             {
-                setDefaults(values, annotationType);
+                setDefaults(values, getDeclaredMethods(annotationType));
             }
             else
             {
@@ -245,32 +247,48 @@ public abstract class AnnotationAttributeBase
 
     private static native Object[] unescapeInvalidSurrogates(Object[] definition);
 
+    /**
+     * Returns the methods of an annotation type. A program that reads an annotation doesn't need the permission for that.
+     */
+    private static Method[] getDeclaredMethods(final Class annotationClass)
+    {
+        return AccessController.doPrivileged(new PrivilegedAction<Method[]>() {
+            public Method[] run() {
+                return annotationClass.getDeclaredMethods();
+            }
+        });
+    }
+
     private static void decodeValues(HashMap map, Class annotationClass, ClassLoader loader, Object[] array)
     {
+        Method[] methods = getDeclaredMethods(annotationClass);
         for (int i = 2; i < array.length; i += 2)
         {
             String name = (String)array[i];
-            try
+            // values for members that are no longer present are ignored
+            for (Method method : methods)
             {
-                Method method = annotationClass.getDeclaredMethod(name, new Class[0]);
-                map.put(name, decodeElementValue(array[i + 1], method.getReturnType(), loader));
-            }
-            catch (IllegalAccessException x)
-            {
-                // TODO this probably isn't the right exception
-                throw new IncompatibleClassChangeError();
-            }
-            catch (NoSuchMethodException x)
-            {
-                // ignore values for members that are no longer present
+                if (method.getName().equals(name) && method.getParameterCount() == 0)
+                {
+                    try
+                    {
+                        map.put(name, decodeElementValue(array[i + 1], method.getReturnType(), loader));
+                    }
+                    catch (IllegalAccessException x)
+                    {
+                        // TODO this probably isn't the right exception
+                        throw new IncompatibleClassChangeError();
+                    }
+                    break;
+                }
             }
         }
-        setDefaults(map, annotationClass);
+        setDefaults(map, methods);
     }
 
-    private static void setDefaults(HashMap map, Class annotationClass)
+    private static void setDefaults(HashMap map, Method[] methods)
     {
-        for (Method m : annotationClass.getDeclaredMethods())
+        for (Method m : methods)
         {
             Object defaultValue = m.getDefaultValue();
             // TODO throw exception if default is missing for method that doesn't yet have a value
@@ -391,7 +409,21 @@ public abstract class AnnotationAttributeBase
         }
         HashMap map = new HashMap();
         decodeValues(map, annotationClass, loader, array);
-        return Proxy.newProxyInstance(annotationClass.getClassLoader(), new Class<?>[] { annotationClass }, newAnnotationInvocationHandler(annotationClass, map));
+        return annotationForMap(annotationClass, map);
+    }
+
+    /**
+     * Makes an annotation as the JDK does. A program that reads it doesn't need the permission for that.
+     */
+    private static Annotation annotationForMap(final Class annotationClass, final Map memberValues)
+    {
+        return AccessController.doPrivileged(new PrivilegedAction<Annotation>() {
+            public Annotation run() {
+                return (Annotation) Proxy.newProxyInstance(
+                    annotationClass.getClassLoader(), new Class<?>[] { annotationClass },
+                    newAnnotationInvocationHandler(annotationClass, memberValues));
+            }
+        });
     }
 
     @ikvm.lang.Internal
@@ -529,9 +561,7 @@ public abstract class AnnotationAttributeBase
     private final Object writeReplace()
     {
         freeze();
-	return Proxy.newProxyInstance(annotationType.getClassLoader(),
-	    new Class[] { annotationType },
-	    newAnnotationInvocationHandler(annotationType, values));
+        return annotationForMap(annotationType, values);
     }
 
     private static native InvocationHandler newAnnotationInvocationHandler(Class type, Map memberValues);
