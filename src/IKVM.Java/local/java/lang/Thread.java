@@ -940,19 +940,14 @@ class Thread implements Runnable {
         nativeThread.set_IsBackground(daemon);
         nativeThread.set_Priority(cli.System.Threading.ThreadPriority.wrap(mapJavaPriorityToClr(priority)));
         
-        String apartment = AccessController.doPrivileged(
-            new PrivilegedAction<String>() {
-                public String run() {
-                    return System.getProperty("ikvm.apartmentstate", "").toLowerCase();
-                }
-            }
-        );
-
-        if ("mta".equals(apartment)) {
+        // The property is deprecated and counts as it was at startup. Reading it now would wait for the lock of the system
+        // properties, and a thread may hold that while it waits for the new thread.
+        String apartment = sun.misc.VM.getSavedProperty("ikvm.apartmentstate");
+        if ("mta".equalsIgnoreCase(apartment)) {
             nativeThread.SetApartmentState(cli.System.Threading.ApartmentState.wrap(cli.System.Threading.ApartmentState.MTA));
             apartmentSet = true;
         }
-        else if ("sta".equals(apartment)) {
+        else if ("sta".equalsIgnoreCase(apartment)) {
             nativeThread.SetApartmentState(cli.System.Threading.ApartmentState.wrap(cli.System.Threading.ApartmentState.STA));
             apartmentSet = true;
         }
