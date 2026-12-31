@@ -1470,6 +1470,26 @@
         <class name="java.lang.Enum">
             <implements class="cli.System.Runtime.Serialization.ISerializable" />
         </class>
+        <class name="java.lang.Math">
+            <!--
+            In the JDK, these methods call StrictMath, which has to give the same results everywhere. HotSpot replaces them
+            with functions of its own that are more exact. Those of .NET nearly always give the same results.
+            -->
+            <method name="log" sig="(D)D">
+                <replace-method-call class="java.lang.StrictMath" name="log" sig="(D)D">
+                    <code>
+                        <call type="System.Math" name="Log" sig="(D)D" />
+                    </code>
+                </replace-method-call>
+            </method>
+            <method name="log10" sig="(D)D">
+                <replace-method-call class="java.lang.StrictMath" name="log10" sig="(D)D">
+                    <code>
+                        <call type="System.Math" name="Log10" sig="(D)D" />
+                    </code>
+                </replace-method-call>
+            </method>
+        </class>
         <class name="java.lang.Thread">
             <field name="parkLock" sig="Ljava.lang.Object;" modifiers="" />
             <field name="parkState" sig="I" modifiers="" />
