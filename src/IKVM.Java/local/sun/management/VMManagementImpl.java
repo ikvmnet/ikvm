@@ -182,7 +182,7 @@ class VMManagementImpl implements VMManagement {
     }
 
     public long getUptime() {
-        return cli.System.DateTime.get_Now().Subtract(cli.System.Diagnostics.Process.GetCurrentProcess().get_StartTime()).get_Ticks() / 10000L;
+        return getUptime0();
     }
 
     private List<String> vmArgs = null;
@@ -202,6 +202,7 @@ class VMManagementImpl implements VMManagement {
     public long getStartupTime() {
         return (long)(cli.System.Diagnostics.Process.GetCurrentProcess().get_StartTime().ToUniversalTime().Subtract(new cli.System.DateTime(1970, 1, 1))).get_TotalMilliseconds();
     }
+    private native long getUptime0();
     public int getAvailableProcessors() {
         return cli.System.Environment.get_ProcessorCount();
     }

@@ -1,4 +1,5 @@
 using System;
+using System.Diagnostics;
 
 using IKVM.Runtime;
 
@@ -9,6 +10,26 @@ namespace IKVM.Java.Externs.sun.management;
 /// </summary>
 static class VMManagementImpl
 {
+
+    /// <summary>
+    /// Runs since this class was first used. Unlike the system clock, nobody can set it.
+    /// </summary>
+    static readonly Stopwatch stopwatch = Stopwatch.StartNew();
+
+    /// <summary>
+    /// How long the process had been running by then.
+    /// </summary>
+    static readonly TimeSpan uptimeBefore = DateTime.UtcNow - Process.GetCurrentProcess().StartTime.ToUniversalTime();
+
+    /// <summary>
+    /// Implements the native method 'getUptime0'.
+    /// </summary>
+    /// <param name="self"></param>
+    /// <returns>The time in milliseconds since the process was started.</returns>
+    public static long getUptime0(object self)
+    {
+        return (long)(uptimeBefore + stopwatch.Elapsed).TotalMilliseconds;
+    }
 
     /// <summary>
     /// Implements the native method 'getTotalClassCount'.
