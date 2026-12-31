@@ -171,4 +171,60 @@ public class ZipFileEndRecordTests {
         checkReadable(Arrays.copyOf(zip, zip.length + 10000));
     }
 
+    /**
+     * Turns the extra field of the entry into a ZIP64 field with the given length, and lets the directory say that the
+     * sizes and the offset are in there.
+     */
+    static byte[] createZipWithZip64Field(int length) throws IOException {
+        byte[] zip = createZip(null);
+        int directory = directoryOf(zip);
+        ByteBuffer buf = buffer(zip);
+        int size = buf.getInt(directory + ZipFile.CENLEN);
+        int compressedSize = buf.getInt(directory + ZipFile.CENSIZ);
+        buf.putInt(directory + ZipFile.CENLEN, -1).putInt(directory + ZipFile.CENSIZ, -1).putInt(directory + ZipFile.CENOFF, -1);
+        int field = directory + ZipFile.CENHDR + "entry".length();
+        buf.putShort(field, (short) 1).putShort(field + 2, (short) length);
+        buf.putLong(field + 4, size).putLong(field + 12, compressedSize).putLong(field + 20, 0);
+        return zip;
+    }
+
+    @cli.Microsoft.VisualStudio.TestTools.UnitTesting.TestMethodAttribute.Annotation()
+    public void canReadEntryWithZip64Field() throws Throwable {
+        checkReadable(createZipWithZip64Field(24));
+    }
+
+    /**
+     * An entry whose ZIP64 field is damaged can't be read, but the archive can still be opened for the other ones. The
+     * field is too short for its values here.
+     */
+    @cli.Microsoft.VisualStudio.TestTools.UnitTesting.TestMethodAttribute.Annotation()
+    public void canOpenArchiveWithDamagedZip64Field() throws Throwable {
+        for (int length = 0; length < 24; length += 4) {
+            byte[] zip = createZipWithZip64Field(length);
+            // the field also has to end where the extra data end
+            int directory = directoryOf(zip);
+            int cut = 24 - length;
+            byte[] shorter = new byte[zip.length - cut];
+            int fieldEnd = directory + ZipFile.CENHDR + "entry".length() + 4 + length;
+            System.arraycopy(zip, 0, shorter, 0, fieldEnd);
+            System.arraycopy(zip, fieldEnd + cut, shorter, fieldEnd, zip.length - fieldEnd - cut);
+            ByteBuffer buf = buffer(shorter);
+            buf.putShort(directory + ZipFile.CENEXT, (short) (4 + length));
+            int end = shorter.length - ZipFile.ENDHDR;
+            buf.putInt(end + ZipFile.ENDSIZ, end - directory);
+            File file = File.createTempFile("ZipFileEndRecordTests", ".zip");
+            try {
+                Files.write(file.toPath(), shorter);
+                try (ZipFile opened = new ZipFile(file)) {
+                    long size = opened.getEntry("entry").getSize();
+                    long expected = length < 8 ? 0xFFFFFFFFL : DATA.length;
+                    if (size != expected)
+                        throw new AssertionError("expected " + expected + " as the size with a field of " + length + " bytes, but got " + size);
+                }
+            } finally {
+                file.delete();
+            }
+        }
+    }
+
 }

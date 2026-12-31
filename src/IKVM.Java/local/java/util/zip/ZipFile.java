@@ -354,20 +354,28 @@ public class ZipFile implements ZipConstants, Closeable
             pos += 4;
             if (headerID == ZIP64_EXTID)
               {
+                // if the field is too short for a value, the rest of it is skipped
                 if (entry.size == ZIP64_MAGICVAL)
                   {
+                    if (dataSize < 8 || pos + 8 > extra.length)
+                      break;
                     entry.size = decodeLeLong(extra, pos);
+                    dataSize -= 8;
                     pos += 8;
                   }
                 if (entry.csize == ZIP64_MAGICVAL)
                   {
+                    if (dataSize < 8 || pos + 8 > extra.length)
+                      break;
                     entry.csize = decodeLeLong(extra, pos);
+                    dataSize -= 8;
                     pos += 8;
                   }
                 if (entry.offset == ZIP64_MAGICVAL)
                   {
+                    if (dataSize < 8 || pos + 8 > extra.length)
+                      break;
                     entry.offset = decodeLeLong(extra, pos);
-                    pos += 8;
                   }
                 break;
               }
