@@ -1916,6 +1916,30 @@
                 </replace-method-call>
             </method>
         </class>
+        <class name="com.sun.tools.internal.ws.Invoker">
+            <method name="invoke" sig="(Ljava.lang.String;[Ljava.lang.String;)I">
+                <replace-method-call class="java.lang.Class" name="getClassLoader" sig="()Ljava.lang.ClassLoader;">
+                    <code>
+                        <!--
+                        The JDK has wsgen and wsimport in tools.jar, which the system class loader loads. Here they are boot classes,
+                        and getClassLoader() returns null for those.
+                        -->
+                        <pop />
+                        <call class="com.sun.istack.internal.tools.SecureLoader" name="getSystemClassLoader" sig="()Ljava.lang.ClassLoader;" />
+                    </code>
+                </replace-method-call>
+            </method>
+            <method name="createClassLoader" sig="(Ljava.lang.ClassLoader;)Ljava.lang.ClassLoader;">
+                <body>
+                    <!--
+                    With -Xendorsed, the JDK loads the JAX-WS API and the tools from their JAR files again. There are none here, and
+                    the given class loader finds everything.
+                    -->
+                    <ldarg_0 />
+                    <ret />
+                </body>
+            </method>
+        </class>
         <class name="java.lang.Byte">
             <implements class="cli.System.IFormattable">
                 <method name="ToString" sig="(Ljava.lang.String;Lcli.System.IFormatProvider;)Ljava.lang.String;">
