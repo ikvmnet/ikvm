@@ -22,19 +22,34 @@
   
 */
 
+using IKVM.CoreLib.Verification;
+
 namespace IKVM.Runtime
 {
 
-    sealed class LocalVar
+    sealed class LocalVar<TJvmType>
+        where TJvmType : class
 	{
 
 		internal bool isArg;
 		internal int local;
-		internal VerificationType type;
+		internal VerificationType<TJvmType> type;
 		internal CodeEmitterLocal builder;
-		// used to emit debugging info, only available if ClassLoaderWrapper.EmitDebugInfo is true
+
+		/// <summary>
+		/// The name in the variable's entry of the local variable table. Like the rest of the entry, it is set only
+		/// when debugging symbols are emitted.
+		/// </summary>
 		internal string name;
+
+		/// <summary>
+		/// The offset of the first instruction that the entry covers.
+		/// </summary>
 		internal int start_pc;
+
+		/// <summary>
+		/// The offset after the last instruction that the entry covers.
+		/// </summary>
 		internal int end_pc;
 
 	}

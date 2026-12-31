@@ -81,12 +81,13 @@ namespace IKVM.Tests.Java.java.net
         {
             var b = false;
 
-            var ss = new ServerSocket(0);
+            using var ss = new ServerSocket(0);
             var lh = InetAddress.getLocalHost();
             var s = new Socket();
             s.connect(new InetSocketAddress(lh, ss.getLocalPort()));
 
-            var s2 = ss.accept();
+            // keeps the other end open: once it is garbage collected, read returns -1 instead of throwing
+            using var s2 = ss.accept();
             var t = Task.Run(() =>
             {
                 try
@@ -117,12 +118,13 @@ namespace IKVM.Tests.Java.java.net
         {
             var b = false;
 
-            var ss = new ServerSocket(0);
+            using var ss = new ServerSocket(0);
             var lh = InetAddress.getLocalHost();
             var s = new Socket();
             s.connect(new InetSocketAddress(lh, ss.getLocalPort()));
 
-            var s2 = ss.accept();
+            // keeps the other end open: once it is garbage collected, read returns -1 instead of throwing
+            using var s2 = ss.accept();
             var t = Task.Run(() =>
             {
                 try

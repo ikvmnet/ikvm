@@ -82,6 +82,11 @@ namespace IKVM.Runtime
 
 #if !IMPORTER && !FIRST_PASS
 
+                /// <inheritdoc />
+                /// <remarks>
+                /// Also finishes the nested interface and resolves its method, which the code that creates a delegate
+                /// refers to.
+                /// </remarks>
                 internal override void ResolveMethod()
                 {
                     // the code that creates a delegate also refers to the method of the interface, which is a type
@@ -93,6 +98,11 @@ namespace IKVM.Runtime
                         constructor = ResolveMethodBuilder(mb);
                 }
 
+                /// <summary>
+                /// Creates a delegate that calls the method of the nested interface on the given object.
+                /// </summary>
+                /// <param name="args">The constructor's only argument, which implements the nested interface.</param>
+                /// <returns>The new delegate.</returns>
                 [HideFromJava]
                 internal override object CreateInstance(object[] args)
                 {

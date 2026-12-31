@@ -11,14 +11,13 @@ using Microsoft.VisualStudio.TestTools.UnitTesting;
 
 using IKVM.CoreLib.Linking;
 using IKVM.CoreLib.Runtime;
-
-using ClassFile = IKVM.CoreLib.Linking.ClassFile<IKVM.Runtime.RuntimeJvmTypeSystem, IKVM.Runtime.RuntimeJavaType, IKVM.Runtime.RuntimeJavaMember, IKVM.Runtime.RuntimeJavaField, IKVM.Runtime.RuntimeJavaMethod>;
-using Instruction = IKVM.CoreLib.Linking.Instruction<IKVM.Runtime.RuntimeJvmTypeSystem, IKVM.Runtime.RuntimeJavaType, IKVM.Runtime.RuntimeJavaMember, IKVM.Runtime.RuntimeJavaField, IKVM.Runtime.RuntimeJavaMethod>;
-using Method = IKVM.CoreLib.Linking.Method<IKVM.Runtime.RuntimeJvmTypeSystem, IKVM.Runtime.RuntimeJavaType, IKVM.Runtime.RuntimeJavaMember, IKVM.Runtime.RuntimeJavaField, IKVM.Runtime.RuntimeJavaMethod>;
-using VerificationType = IKVM.CoreLib.Jvm.VerificationType<IKVM.Runtime.RuntimeJavaType>;
+using IKVM.CoreLib.Verification;
 
 namespace IKVM.Tests.Runtime
 {
+
+    using Method = Method<RuntimeJvmTypeSystem, RuntimeJavaType, RuntimeJavaMember, RuntimeJavaField, RuntimeJavaMethod>;
+    using VerificationType = VerificationType<RuntimeJavaType>;
 
     /// <summary>
     /// Tests for <see cref="MethodAnalyzer"/>. Each test builds a class file, defines it in the runtime to obtain its

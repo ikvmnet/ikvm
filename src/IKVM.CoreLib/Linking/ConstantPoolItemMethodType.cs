@@ -24,7 +24,6 @@
 using IKVM.ByteCode;
 using IKVM.ByteCode.Decoding;
 using IKVM.CoreLib.Runtime;
-using IKVM.CoreLib.Jvm;
 
 namespace IKVM.CoreLib.Linking
 {
@@ -32,26 +31,26 @@ namespace IKVM.CoreLib.Linking
     /// <summary>
     /// Type-model representation of a methodtype constant.
     /// </summary>
-    internal sealed class ConstantPoolItemMethodType<TTypeSystem, TType, TMember, TField, TMethod> : ConstantPoolItem<TTypeSystem, TType, TMember, TField, TMethod>
-        where TTypeSystem : struct, IJvmTypeSystem<TType, TMember, TField, TMethod>
-        where TType : class
-        where TMember : class
-        where TField : class, TMember
-        where TMethod : class, TMember
+    internal sealed class ConstantPoolItemMethodType<TJvmLinkerSystem, TJvmType, TJvmMember, TJvmField, TJvmMethod> : ConstantPoolItem<TJvmLinkerSystem, TJvmType, TJvmMember, TJvmField, TJvmMethod>
+        where TJvmLinkerSystem : struct, IJvmLinkerSystem<TJvmType, TJvmMember, TJvmField, TJvmMethod>
+        where TJvmType : class
+        where TJvmMember : class
+        where TJvmField : class, TJvmMember
+        where TJvmMethod : class, TJvmMember
     {
 
         readonly Utf8ConstantHandle _signature;
 
         string? _descriptor;
-        TType[]? _argTypeWrappers;
-        TType? _retTypeWrapper;
+        TJvmType[]? _argTypeWrappers;
+        TJvmType? _retTypeWrapper;
 
         /// <summary>
         /// Initializes a new instance.
         /// </summary>
         /// <param name="classFile"></param>
         /// <param name="data"></param>
-        public ConstantPoolItemMethodType(ClassFile<TTypeSystem, TType, TMember, TField, TMethod> classFile, MethodTypeConstantData data) :
+        public ConstantPoolItemMethodType(ClassFile<TJvmLinkerSystem, TJvmType, TJvmMember, TJvmField, TJvmMethod> classFile, MethodTypeConstantData data) :
             base(classFile)
         {
             _signature = data.Descriptor;
@@ -64,14 +63,14 @@ namespace IKVM.CoreLib.Linking
         public override void Resolve()
         {
             var descriptor = ClassFile.GetConstantPoolUtf8String(_signature);
-            if (descriptor == null || !ClassFile<TTypeSystem, TType, TMember, TField, TMethod>.IsValidMethodDescriptor(descriptor))
+            if (descriptor == null || !ClassFile<TJvmLinkerSystem, TJvmType, TJvmMember, TJvmField, TJvmMethod>.IsValidMethodDescriptor(descriptor))
                 throw new ClassFormatException("Invalid MethodType signature");
 
             _descriptor = string.Intern(descriptor.Replace('/', '.'));
         }
 
         /// <inheritdoc />
-        public override void Link(TType thisType, LoadMode mode)
+        public override void Link(TJvmType thisType, LoadMode mode)
         {
             lock (this)
                 if (_argTypeWrappers != null)
@@ -94,9 +93,9 @@ namespace IKVM.CoreLib.Linking
 
         public string Signature => _descriptor;
 
-        public TType[] GetArgTypes() => _argTypeWrappers;
+        public TJvmType[] GetArgTypes() => _argTypeWrappers;
 
-        public TType GetRetType() => _retTypeWrapper;
+        public TJvmType GetRetType() => _retTypeWrapper;
 
     }
 

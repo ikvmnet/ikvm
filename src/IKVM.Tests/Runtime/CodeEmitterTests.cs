@@ -10,12 +10,22 @@ using Microsoft.VisualStudio.TestTools.UnitTesting;
 
 namespace IKVM.Tests.Runtime;
 
+/// <summary>
+/// Tests for <see cref="CodeEmitter"/>, the code emitter that writes to an <see cref="ILGenerator"/>.
+/// </summary>
 [TestClass]
 public class CodeEmitterTests
 {
 
+    /// <summary>
+    /// Creates an emitter for the code of a dynamic method.
+    /// </summary>
     static CodeEmitter Create() => JVM.Context.CodeEmitterFactory.Create(new DynamicMethod("CodeEmitterTests", typeof(void), Type.EmptyTypes));
 
+    /// <summary>
+    /// The emitter takes a type builder and the type that it creates for two different types. So does the '==' operator
+    /// of <see cref="Type"/>, but not its 'Equals'.
+    /// </summary>
     [TestMethod]
     public void TypeBuilderIsNotTheTypeItCreates()
     {
@@ -29,6 +39,9 @@ public class CodeEmitterTests
         Create().IsSameType(type, type).Should().BeTrue();
     }
 
+    /// <summary>
+    /// An emitter writes its code once, and throws an exception if it is asked to do so again.
+    /// </summary>
     [TestMethod]
     public void EmitterIsReplayedOnce()
     {

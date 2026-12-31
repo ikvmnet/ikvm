@@ -79,10 +79,29 @@ namespace IKVM.Runtime
 
 #if EMITTERS
 
+        /// <summary>
+        /// Gets the static method with the code of the default method, as an instruction written by the given emitter has to refer to it.
+        /// </summary>
+        /// <remarks>
+        /// A dynamic method can only refer to the finished method. Code in a module refers to the builder: for a finished method, .NET loads the types in the
+        /// signature while the instruction is written, and has the runtime finish them. One of them can be the very class whose code is being written.
+        /// </remarks>
+        /// <param name="ilgen">The emitter.</param>
+        /// <returns>The method.</returns>
+        MethodInfo GetImpl(CodeEmitter ilgen)
+        {
+#if !IMPORTER && !FIRST_PASS
+            if (ilgen.IsDynamicMethod && impl is MethodBuilder mb)
+                return (MethodInfo)ResolveMethodBuilder(mb);
+#endif
+
+            return impl;
+        }
+
         protected override void CallImpl(CodeEmitter ilgen)
         {
             // dispatch to default static method (impl)
-            ilgen.Emit(OpCodes.Call, impl);
+            ilgen.Emit(OpCodes.Call, GetImpl(ilgen));
         }
 
         protected override void CallvirtImpl(CodeEmitter ilgen)

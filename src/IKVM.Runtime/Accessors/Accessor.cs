@@ -9,6 +9,11 @@ namespace IKVM.Runtime.Accessors
     /// <summary>
     /// Provides a way to access classes at runtime.
     /// </summary>
+    /// <remarks>
+    /// Classes and members are looked up by their .NET names on purpose, not through IKVM's model of the Java types: the
+    /// runtime also needs members which the model leaves out because they are hidden from Java, such as the constructor
+    /// <c>java.lang.Class(cli.System.Type)</c>.
+    /// </remarks>
     internal abstract partial class Accessor
     {
 
@@ -38,7 +43,8 @@ namespace IKVM.Runtime.Accessors
         /// </summary>
         /// <param name="typeName"></param>
         /// <returns></returns>
-        protected Type Resolve(string typeName) => typeName != null ? resolver(typeName) : null;
+        /// <exception cref="InternalException">There is no such type.</exception>
+        protected Type Resolve(string typeName) => resolver(typeName) ?? throw new InternalException($"Could not find class {typeName}.");
 
         /// <summary>
         /// Resolves the given type name.
@@ -101,22 +107,6 @@ namespace IKVM.Runtime.Accessors
         /// <param name="name"></param>
         /// <returns></returns>
         protected FieldAccessor<TObject, TField> GetField<TField>(ref FieldAccessor<TObject, TField> accessor, string name) => accessor ?? FieldAccessor<TObject, TField>.LazyGet(ref accessor, Type, name);
-
-        /// <summary>
-        /// Initializes a property accessor.
-        /// </summary>  
-        /// <param name="accessor"></param>
-        /// <param name="name"></param>
-        /// <returns></returns>
-        protected PropertyAccessor<TField> GetProperty<TField>(ref PropertyAccessor<TField> accessor, string name) => accessor ?? PropertyAccessor<TField>.LazyGet(ref accessor, Type, name);
-
-        /// <summary>
-        /// Initializes a property accessor.
-        /// </summary>
-        /// <param name="accessor"></param>
-        /// <param name="name"></param>
-        /// <returns></returns>
-        protected PropertyAccessor<TObject, TField> GetProperty<TField>(ref PropertyAccessor<TObject, TField> accessor, string name) => accessor ?? PropertyAccessor<TObject, TField>.LazyGet(ref accessor, Type, name);
 
         // GetConstructor and GetMethod have overloads for up to four parameter types, so that a call that finds its accessor
         // already initialized doesn't allocate the params array. Their arguments are still evaluated on every call, so they

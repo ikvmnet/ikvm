@@ -341,7 +341,7 @@ namespace IKVM.Tools.Importer
                     try
                     {
                         using var decoder = IKVM.ByteCode.Decoding.ClassFile.Read(itemRef.GetData());
-                        f = new ClassFile(new RuntimeJvmTypeSystem(Context), decoder, name, ClassFileParseOptions, []);
+                        f = new ClassFile(Context.TypeSystem, decoder, name, ClassFileParseOptions, []);
                     }
                     catch (IKVM.ByteCode.UnsupportedClassVersionException e)
                     {
@@ -1976,7 +1976,7 @@ namespace IKVM.Tools.Importer
 
                 if (classDef.Clinit != null)
                 {
-                    MethodBuilder cb = ReflectUtil.DefineTypeInitializer(typeBuilder, classLoader);
+                    MethodBuilder cb = ReflectUtil.DefineTypeInitializer(typeBuilder);
                     CodeEmitter ilgen = Context.CodeEmitterFactory.Create(cb);
                     // TODO emit code to make sure super class is initialized
                     classDef.Clinit.Body.Emit(classLoader, ilgen);
@@ -2768,7 +2768,7 @@ namespace IKVM.Tools.Importer
                     try
                     {
                         using var decoder = IKVM.ByteCode.Decoding.ClassFile.Read(assemblyType.GetData());
-                        var f = new ClassFile(new RuntimeJvmTypeSystem(context), decoder, null, ClassFileParseOptions.StaticImport, []);
+                        var f = new ClassFile(context.TypeSystem, decoder, null, ClassFileParseOptions.StaticImport, []);
 
                         // NOTE the "assembly" type in the unnamed package is a magic type
                         // that acts as the placeholder for assembly attributes
@@ -2801,7 +2801,7 @@ namespace IKVM.Tools.Importer
                     try
                     {
                         using var decoder = IKVM.ByteCode.Decoding.ClassFile.Read(h[className].GetData());
-                        var f = new ClassFile(new RuntimeJvmTypeSystem(context), decoder, null, ClassFileParseOptions.StaticImport, []);
+                        var f = new ClassFile(context.TypeSystem, decoder, null, ClassFileParseOptions.StaticImport, []);
                         if (f.Name == className)
                         {
                             foreach (var m in f.Methods)

@@ -111,6 +111,17 @@ sealed class CodeEmitter : CodeEmitter<Type, FieldInfo, MethodBase>
         DoEmit(ref sink);
     }
 
+    /// <summary>
+    /// Sets the source file of the code, so that the debugging symbols say which line each instruction comes from.
+    /// </summary>
+    /// <remarks>
+    /// Does nothing in the runtime on .NET, where a dynamic module can't have such symbols.
+    /// </remarks>
+    /// <param name="module">The module that the method is in.</param>
+    /// <param name="url">The path of the source file.</param>
+    /// <param name="language">The GUID of the language.</param>
+    /// <param name="languageVendor">The GUID of the language's vendor.</param>
+    /// <param name="documentType">The GUID of the kind of document.</param>
     internal void DefineSymbolDocument(ModuleBuilder module, string url, Guid language, Guid languageVendor, Guid documentType)
     {
 #if NETFRAMEWORK || IMPORTER
@@ -131,6 +142,11 @@ sealed class CodeEmitter : CodeEmitter<Type, FieldInfo, MethodBase>
 
 #if IMPORTER
 
+    /// <summary>
+    /// Adds the line numbers of the code to the method as an attribute, from which stack traces get them. A method without
+    /// line numbers gets none.
+    /// </summary>
+    /// <param name="mb">The method.</param>
     internal void EmitLineNumberTable(MethodBuilder mb)
     {
         if (LineNumbers != null)
@@ -139,6 +155,10 @@ sealed class CodeEmitter : CodeEmitter<Type, FieldInfo, MethodBase>
 
 #endif
 
+    /// <summary>
+    /// Emits code that throws a new exception.
+    /// </summary>
+    /// <param name="excType">The .NET type of the exception, which has a constructor without parameters.</param>
     internal void ThrowException(Type excType)
     {
         Emit(OpCodes.Newobj, excType.GetConstructor(Type.EmptyTypes));

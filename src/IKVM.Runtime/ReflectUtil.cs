@@ -114,22 +114,7 @@ namespace IKVM.Runtime
 #endif
         }
 
-        internal static bool IsDynamicMethod(MethodInfo method)
-        {
-            // there's no way to distinguish a baked DynamicMethod from a RuntimeMethodInfo and
-            // on top of that Mono behaves completely different from .NET
-            try
-            {
-                // on Mono 2.10 the MetadataToken property returns zero instead of throwing InvalidOperationException
-                return method.MetadataToken == 0;
-            }
-            catch (InvalidOperationException)
-            {
-                return true;
-            }
-        }
-
-        internal static MethodBuilder DefineTypeInitializer(TypeBuilder typeBuilder, RuntimeClassLoader loader)
+        internal static MethodBuilder DefineTypeInitializer(TypeBuilder typeBuilder)
         {
             var attr = MethodAttributes.Static | MethodAttributes.RTSpecialName | MethodAttributes.SpecialName | MethodAttributes.Private;
             return typeBuilder.DefineMethod(ConstructorInfo.TypeConstructorName, attr, null, Type.EmptyTypes);
@@ -172,39 +157,6 @@ namespace IKVM.Runtime
         internal static bool CanOwnDynamicMethod(Type type)
         {
             return type != null && !type.IsInterface && !type.HasElementType && !type.IsGenericTypeDefinition && !type.IsGenericParameter;
-        }
-
-        internal static bool MatchParameterInfos(ParameterInfo p1, ParameterInfo p2)
-        {
-            if (p1.ParameterType != p2.ParameterType)
-            {
-                return false;
-            }
-            if (!MatchTypes(p1.GetOptionalCustomModifiers(), p2.GetOptionalCustomModifiers()))
-            {
-                return false;
-            }
-            if (!MatchTypes(p1.GetRequiredCustomModifiers(), p2.GetRequiredCustomModifiers()))
-            {
-                return false;
-            }
-            return true;
-        }
-
-        private static bool MatchTypes(Type[] t1, Type[] t2)
-        {
-            if (t1.Length == t2.Length)
-            {
-                for (int i = 0; i < t1.Length; i++)
-                {
-                    if (t1[i] != t2[i])
-                    {
-                        return false;
-                    }
-                }
-                return true;
-            }
-            return false;
         }
 
 #if IMPORTER

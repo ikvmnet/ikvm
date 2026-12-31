@@ -62,11 +62,11 @@ namespace IKVM.CoreLib.Tests.Linking
             // instructions are parsed into a pooled array, so put junk into the pooled arrays first
             for (int size = 16; size <= 1024; size *= 2)
             {
-                var junk = ArrayPool<Instruction<TestJvmTypeSystem, TestJavaType, TestJavaMember, TestJavaField, TestJavaMethod>>.Shared.Rent(size);
+                var junk = ArrayPool<Instruction>.Shared.Rent(size);
                 for (int i = 0; i < junk.Length; i++)
                     junk[i].PatchOpCode(NormalizedOpCode.Iinc, 123, 456);
 
-                ArrayPool<Instruction<TestJvmTypeSystem, TestJavaType, TestJavaMember, TestJavaField, TestJavaMethod>>.Shared.Return(junk);
+                ArrayPool<Instruction>.Shared.Return(junk);
             }
 
             var builder = new ClassFileBuilder(49, AccessFlag.Public, "InstructionPoolTest", "java/lang/Object");
@@ -124,6 +124,10 @@ namespace IKVM.CoreLib.Tests.Linking
             isstub.Should().Be(expected);
         }
 
+        /// <summary>
+        /// A class file does not keep the decoder that it was read with, so the decoder can be collected while the
+        /// class file is in use.
+        /// </summary>
         [TestMethod]
         public void ClassFileDoesNotKeepItsDecoder()
         {
@@ -140,6 +144,10 @@ namespace IKVM.CoreLib.Tests.Linking
             }
         }
 
+        /// <summary>
+        /// A class file can be used after its decoder is disposed: its names and its version are there, it can be
+        /// linked, and it has its constants.
+        /// </summary>
         [TestMethod]
         public void ClassFileIsCompleteWithoutItsDecoder()
         {
