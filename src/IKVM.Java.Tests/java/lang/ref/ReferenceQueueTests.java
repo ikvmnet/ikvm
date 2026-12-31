@@ -6,7 +6,12 @@ import java.lang.ref.ReferenceQueue;
 import java.lang.ref.SoftReference;
 import java.lang.ref.WeakReference;
 import java.util.ArrayList;
+import java.util.Arrays;
+import java.util.Collections;
 import java.util.List;
+import java.util.concurrent.BlockingQueue;
+import java.util.concurrent.LinkedBlockingQueue;
+import java.util.concurrent.TimeUnit;
 import java.util.concurrent.atomic.AtomicInteger;
 
 import sun.misc.Cleaner;
@@ -33,6 +38,59 @@ public class ReferenceQueueTests {
                 return reference;
         }
         return null;
+    }
+
+    /**
+     * An object that stays in use.
+     */
+    static final Object USED = new Object();
+
+    /**
+     * Asks its references in the finalizer whether they are enqueued. .NET has finalized the weak references behind them
+     * by then, so they no longer know whether their object is alive.
+     */
+    static class Owner {
+
+        private final List<Reference<?>> references;
+        private final boolean clear;
+        private final BlockingQueue<List<Reference<?>>> enqueued;
+
+        Owner(ReferenceQueue<Object> queue, boolean clear, BlockingQueue<List<Reference<?>>> enqueued) {
+            this.references = Arrays.asList(new WeakReference<>(USED, queue), new SoftReference<>(USED, queue), new PhantomReference<>(USED, queue));
+            this.clear = clear;
+            this.enqueued = enqueued;
+        }
+
+        @Override
+        protected void finalize() {
+            List<Reference<?>> found = new ArrayList<>();
+            for (Reference<?> reference : references) {
+                if (clear)
+                    reference.clear();
+                if (reference.isEnqueued())
+                    found.add(reference);
+            }
+            enqueued.add(found);
+        }
+
+    }
+
+    static void newOwner(ReferenceQueue<Object> queue, boolean clear, BlockingQueue<List<Reference<?>>> enqueued) {
+        new Owner(queue, clear, enqueued);
+    }
+
+    static void assertNotEnqueuedInFinalizer(boolean clear) throws InterruptedException {
+        ReferenceQueue<Object> queue = new ReferenceQueue<>();
+        BlockingQueue<List<Reference<?>>> enqueued = new LinkedBlockingQueue<>();
+        newOwner(queue, clear, enqueued);
+        List<Reference<?>> found = null;
+        for (int i = 0; i < 50 && found == null; i++) {
+            collect();
+            found = enqueued.poll(100, TimeUnit.MILLISECONDS);
+        }
+        if (!Collections.emptyList().equals(found))
+            throw new AssertionError("expected no reference that says that it is enqueued, but got " + found);
+        assertSame(null, queue.poll());
     }
 
     static void assertSame(Object expected, Object actual) {
@@ -153,6 +211,19 @@ public class ReferenceQueueTests {
             throw new AssertionError("the object is still there");
         reference.clear();
         assertSame(reference, remove(queue, 50));
+    }
+
+    @cli.Microsoft.VisualStudio.TestTools.UnitTesting.TestMethodAttribute.Annotation()
+    public void shouldNotBeEnqueuedAfterClearInFinalizer() throws Throwable {
+        assertNotEnqueuedInFinalizer(true);
+    }
+
+    /**
+     * The object is still in use, so the queue must not get a reference to it.
+     */
+    @cli.Microsoft.VisualStudio.TestTools.UnitTesting.TestMethodAttribute.Annotation()
+    public void shouldNotBeEnqueuedInFinalizerWhileObjectIsInUse() throws Throwable {
+        assertNotEnqueuedInFinalizer(false);
     }
 
     /**

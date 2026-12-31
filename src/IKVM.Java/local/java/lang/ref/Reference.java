@@ -73,6 +73,25 @@ public abstract class Reference<T>
     }
 
     /**
+     * Returns whether .NET has finalized the weak reference. It does that when only finalizers can still get at this
+     * reference. From then on, the weak reference doesn't know whether the referent is alive. Only call this if isActive()
+     * returns false, because it sets the target to find out.
+     */
+    private boolean isWeakRefFinalized()
+    {
+        try
+        {
+            if (false) throw new cli.System.InvalidOperationException();
+            weakRef.set_Target(null);
+            return false;
+        }
+        catch (cli.System.InvalidOperationException x)
+        {
+            return true;
+        }
+    }
+
+    /**
      * Returns whether the class can be unloaded. .NET only does that if the load context or the dynamic assembly of
      * the class was created as collectible. HotSpot needs no such check, because its references are plain objects.
      * Here, a weak reference takes a GC handle and a finalizer, which classes that are never unloaded can do without.
@@ -148,7 +167,7 @@ public abstract class Reference<T>
         if (queue == ReferenceQueue.NULL) {
             return false;
         }
-        if (isStrongOrNullRef() || isActive() || isClearedByProgram()) {
+        if (isStrongOrNullRef() || isActive() || isClearedByProgram() || isWeakRefFinalized()) {
             return false;
         }
         queue.enqueue((Reference<T>)this);
