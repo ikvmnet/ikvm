@@ -511,13 +511,15 @@ namespace IKVM.Java.Externs.sun.reflect
         sealed class FastMethodAccessorImpl : global::sun.reflect.MethodAccessor
         {
 
-            internal static readonly ConstructorInfo nullPointerExceptionCtor;
-            internal static readonly ConstructorInfo nullPointerExceptionWithMessageCtor;
-            internal static readonly ConstructorInfo illegalArgumentExceptionCtor;
             internal static readonly ConstructorInfo illegalArgumentExceptionWithMessageCtor;
             internal static readonly ConstructorInfo illegalArgumentExceptionWithMessageAndCauseCtor;
-            internal static readonly ConstructorInfo illegalArgumentExceptionWithCauseCtor;
             internal static readonly ConstructorInfo invocationTargetExceptionWithCauseCtor;
+
+            static readonly MethodInfo createMissingTargetExceptionMethod = GetExceptionHelper(nameof(CreateMissingTargetException));
+            static readonly MethodInfo createWrongTargetExceptionMethod = GetExceptionHelper(nameof(CreateWrongTargetException));
+            static readonly MethodInfo createArgumentCountExceptionMethod = GetExceptionHelper(nameof(CreateArgumentCountException));
+            static readonly MethodInfo createArgumentExceptionMethod = GetExceptionHelper(nameof(CreateArgumentException));
+            static readonly MethodInfo createInvocationTargetExceptionMethod = GetExceptionHelper(nameof(CreateInvocationTargetException));
 
             delegate object Invoker(object obj, object[] args, global::ikvm.@internal.CallerID callerID);
             Invoker invoker;
@@ -527,14 +529,65 @@ namespace IKVM.Java.Externs.sun.reflect
             /// </summary>
             static FastMethodAccessorImpl()
             {
-                nullPointerExceptionCtor = typeof(global::java.lang.NullPointerException).GetConstructor(Type.EmptyTypes);
-                nullPointerExceptionWithMessageCtor = typeof(global::java.lang.NullPointerException).GetConstructor(new[] { typeof(string) });
-                illegalArgumentExceptionCtor = typeof(global::java.lang.IllegalArgumentException).GetConstructor(Type.EmptyTypes);
                 illegalArgumentExceptionWithMessageCtor = typeof(global::java.lang.IllegalArgumentException).GetConstructor(new[] { typeof(string) });
                 illegalArgumentExceptionWithMessageAndCauseCtor = typeof(global::java.lang.IllegalArgumentException).GetConstructor(new[] { typeof(string), typeof(Exception) });
-                illegalArgumentExceptionWithCauseCtor = typeof(global::java.lang.IllegalArgumentException).GetConstructor(new[] { typeof(Exception) });
                 invocationTargetExceptionWithCauseCtor = typeof(global::java.lang.reflect.InvocationTargetException).GetConstructor(new[] { typeof(Exception) });
             }
+
+            /// <summary>
+            /// Finds one of the methods that create the exceptions of the generated code.
+            /// </summary>
+            /// <remarks>
+            /// The generated code could create them itself, but then it takes the JIT a lot longer to compile it. That is also why
+            /// these methods aren't inlined.
+            /// </remarks>
+            /// <param name="name"></param>
+            /// <returns></returns>
+            static MethodInfo GetExceptionHelper(string name) => typeof(FastMethodAccessorImpl).GetMethod(name, BindingFlags.Static | BindingFlags.NonPublic);
+
+            /// <summary>
+            /// Creates the exception for a call of an instance method without an object.
+            /// </summary>
+            /// <returns></returns>
+            [IKVM.Attributes.HideFromJava]
+            [MethodImpl(MethodImplOptions.NoInlining)]
+            static Exception CreateMissingTargetException() => new global::java.lang.NullPointerException("object is not an instance of declaring class");
+
+            /// <summary>
+            /// Creates the exception for an object that the method can't be called on.
+            /// </summary>
+            /// <param name="e">The exception of the conversion.</param>
+            /// <returns></returns>
+            [IKVM.Attributes.HideFromJava]
+            [MethodImpl(MethodImplOptions.NoInlining)]
+            static Exception CreateWrongTargetException(Exception e) => e is InvalidCastException ? new global::java.lang.IllegalArgumentException("object is not an instance of declaring class", e) : new global::java.lang.IllegalArgumentException(e);
+
+            /// <summary>
+            /// Creates the exception for a wrong number of arguments.
+            /// </summary>
+            /// <returns></returns>
+            [IKVM.Attributes.HideFromJava]
+            [MethodImpl(MethodImplOptions.NoInlining)]
+            static Exception CreateArgumentCountException() => new global::java.lang.IllegalArgumentException("wrong number of arguments");
+
+            /// <summary>
+            /// Creates the exception for an argument that can't be converted to the type of its parameter.
+            /// </summary>
+            /// <param name="e">The exception of the conversion.</param>
+            /// <param name="index"></param>
+            /// <returns></returns>
+            [IKVM.Attributes.HideFromJava]
+            [MethodImpl(MethodImplOptions.NoInlining)]
+            static Exception CreateArgumentException(Exception e, int index) => new global::java.lang.IllegalArgumentException(e is InvalidCastException ? $"argument type mismatch on parameter {index}" : $"exception on parameter {index}", e);
+
+            /// <summary>
+            /// Creates the exception that hands an exception of the method to the caller.
+            /// </summary>
+            /// <param name="e"></param>
+            /// <returns></returns>
+            [IKVM.Attributes.HideFromJava]
+            [MethodImpl(MethodImplOptions.NoInlining)]
+            static Exception CreateInvocationTargetException(Exception e) => new global::java.lang.reflect.InvocationTargetException(ByteCodeHelper.MapException<Exception>(e, ByteCodeHelper.MapFlags.None));
 
             /// <summary>
             /// Makes the first call of an accessor, and lets the calls after it go directly to the generated code.
@@ -640,10 +693,9 @@ namespace IKVM.Java.Externs.sun.reflect
                     // resolve the runtime method info
                     mw.ResolveMethod();
 
-                    // generate new dynamic method
+                    // generate new dynamic method, which calls private methods of this class for its exceptions
                     // the first parameter isn't used, but it lets us bind the delegate to an object: calling an unbound one is slower, because .NET then has to move every argument
-                    var np = !mw.IsPublic || !mw.DeclaringType.IsPublic;
-                    var dm = DynamicMethodUtil.Create($"__<FastMethodAccessor>__{mw.DeclaringType.Name.Replace(".", "_")}__{mw.Name}", mw.DeclaringType.TypeAsBaseType, np, typeof(object), new[] { typeof(object), typeof(object), typeof(object[]), typeof(global::ikvm.@internal.CallerID) });
+                    var dm = DynamicMethodUtil.Create($"__<FastMethodAccessor>__{mw.DeclaringType.Name.Replace(".", "_")}__{mw.Name}", mw.DeclaringType.TypeAsBaseType, true, typeof(object), new[] { typeof(object), typeof(object), typeof(object[]), typeof(global::ikvm.@internal.CallerID) });
                     var il = JVM.Context.CodeEmitterFactory.Create(dm);
 
                     // labels
@@ -665,13 +717,9 @@ namespace IKVM.Java.Externs.sun.reflect
                         il.Emit(OpCodes.Ldarg_1);
                         il.Emit(OpCodes.Ldnull);
                         il.EmitBne_Un(endIsNullLabel);
-                        il.Emit(OpCodes.Ldstr, "object is not an instance of declaring class");
-                        il.Emit(OpCodes.Newobj, nullPointerExceptionWithMessageCtor);
+                        il.Emit(OpCodes.Call, createMissingTargetExceptionMethod);
                         il.Emit(OpCodes.Throw);
                         il.MarkLabel(endIsNullLabel);
-
-                        // temporary variables
-                        var e = il.AllocTempLocal(typeof(Exception));
 
                         // cast target to appropriate type
                         var endConvSelf = il.DefineLabel();
@@ -682,23 +730,14 @@ namespace IKVM.Java.Externs.sun.reflect
                         il.Emit(OpCodes.Stloc, s);
                         il.EmitLeave(endConvSelf);
 
-                        // catch InvalidCastException, store, add message, and wrap with IllegalArgumentException
-                        il.BeginCatchBlock(typeof(InvalidCastException));
-                        il.Emit(OpCodes.Stloc, e);
-                        il.Emit(OpCodes.Ldstr, "object is not an instance of declaring class");
-                        il.Emit(OpCodes.Ldloc, e);
-                        il.Emit(OpCodes.Newobj, illegalArgumentExceptionWithMessageAndCauseCtor);
-                        il.Emit(OpCodes.Throw);
-
-                        // catch Exception, wrap with IllegalArgumentException
+                        // catch exception from conversion, wrap with IllegalArgumentException
                         il.BeginCatchBlock(typeof(Exception));
-                        il.Emit(OpCodes.Newobj, illegalArgumentExceptionWithCauseCtor);
+                        il.Emit(OpCodes.Call, createWrongTargetExceptionMethod);
                         il.Emit(OpCodes.Throw);
 
                         // end of convert self block
                         il.EndExceptionBlock();
                         il.MarkLabel(endConvSelf);
-                        il.ReleaseTempLocal(e);
                     }
 
                     // where we start converting arguemnts
@@ -716,8 +755,7 @@ namespace IKVM.Java.Externs.sun.reflect
                     il.Emit(OpCodes.Ldarg_2);
                     il.Emit(OpCodes.Ldnull);
                     il.EmitBne_Un(chckArgsLabel);
-                    il.Emit(OpCodes.Ldstr, "wrong number of arguments");
-                    il.Emit(OpCodes.Newobj, illegalArgumentExceptionWithMessageCtor);
+                    il.Emit(OpCodes.Call, createArgumentCountExceptionMethod);
                     il.Emit(OpCodes.Throw);
 
                     // parameters length must match number of parameters on array
@@ -726,8 +764,7 @@ namespace IKVM.Java.Externs.sun.reflect
                     il.Emit(OpCodes.Ldlen);
                     il.EmitLdc_I4(parameters.Length);
                     il.EmitBeq(convArgsLabel);
-                    il.Emit(OpCodes.Ldstr, "wrong number of arguments");
-                    il.Emit(OpCodes.Newobj, illegalArgumentExceptionWithMessageCtor);
+                    il.Emit(OpCodes.Call, createArgumentCountExceptionMethod);
                     il.Emit(OpCodes.Throw);
 
                     // begin parameter conversion
@@ -741,9 +778,6 @@ namespace IKVM.Java.Externs.sun.reflect
                         // declare variable to hold argument
                         var o = p[n++] = il.AllocTempLocal(tw.TypeAsSignatureType);
 
-                        // temporary variable for exceptions
-                        var e = il.AllocTempLocal(typeof(Exception));
-
                         // load and convert argument
                         var endConvArgn = il.DefineLabel();
                         il.BeginExceptionBlock();
@@ -755,26 +789,15 @@ namespace IKVM.Java.Externs.sun.reflect
                         il.Emit(OpCodes.Stloc, o);
                         il.EmitLeave(endConvArgn);
 
-                        // catch InvalidCastException, store, add message, and wrap with IllegalArgumentException
-                        il.BeginCatchBlock(typeof(InvalidCastException));
-                        il.Emit(OpCodes.Stloc, e);
-                        il.Emit(OpCodes.Ldstr, $"argument type mismatch on parameter {i}");
-                        il.Emit(OpCodes.Ldloc, e);
-                        il.Emit(OpCodes.Newobj, illegalArgumentExceptionWithMessageAndCauseCtor);
-                        il.Emit(OpCodes.Throw);
-
-                        // catch Exception, wrap with IllegalArgumentException
+                        // catch exception from conversion, wrap with IllegalArgumentException
                         il.BeginCatchBlock(typeof(Exception));
-                        il.Emit(OpCodes.Stloc, e);
-                        il.Emit(OpCodes.Ldstr, $"exception on parameter {i}");
-                        il.Emit(OpCodes.Ldloc, e);
-                        il.Emit(OpCodes.Newobj, illegalArgumentExceptionWithMessageAndCauseCtor);
+                        il.EmitLdc_I4(i);
+                        il.Emit(OpCodes.Call, createArgumentExceptionMethod);
                         il.Emit(OpCodes.Throw);
 
                         // end convert
                         il.EndExceptionBlock();
                         il.MarkLabel(endConvArgn);
-                        il.ReleaseTempLocal(e);
                     }
 
                     // storage for return value
@@ -817,9 +840,7 @@ namespace IKVM.Java.Externs.sun.reflect
 
                     // catch exception from call and wrap
                     il.BeginCatchBlock(typeof(Exception));
-                    il.Emit(OpCodes.Ldc_I4_0);
-                    il.Emit(OpCodes.Call, il.Context.ByteCodeHelperMethods.MapException.MakeGenericMethod(il.Context.Types.Exception));
-                    il.Emit(OpCodes.Newobj, invocationTargetExceptionWithCauseCtor);
+                    il.Emit(OpCodes.Call, createInvocationTargetExceptionMethod);
                     il.Emit(OpCodes.Throw);
                     il.EndExceptionBlock();
 
