@@ -156,12 +156,13 @@ $run = @(
 )
 
 # select the OpenJDK tests
+$openjdk = @()
 $filters = [ordered]@{}
 $fullTrigger = $ChangedFiles | Where-Object { $f = $_; $fullTriggers | Where-Object { $f -match $_ } } | Select-Object -First 1
 
 if ($AllPlatforms -or $Full -or $fullTrigger) {
     foreach ($_ in 0..($partitionCount - 1)) {
-        $run += "IKVM.OpenJDK.Tests?TestPartition=$_"
+        $openjdk += "IKVM.OpenJDK.Tests?TestPartition=$_"
     }
 
     $summary = 'Running all of the OpenJDK tests'
@@ -178,7 +179,7 @@ if ($AllPlatforms -or $Full -or $fullTrigger) {
         foreach ($job in 0..($suite.jobs - 1)) {
             $name = "$($suite.name)-$job"
             $filters[$name] = Get-SuiteFilter $suite $job
-            $run += "IKVM.OpenJDK.Tests?$name"
+            $openjdk += "IKVM.OpenJDK.Tests?$name"
         }
     }
 
@@ -194,6 +195,14 @@ $include = @(
     @{ run = 'IKVM.MSBuild.Tests'; tfm = 'net10.0'; sys = 'win-x64' },
     @{ run = 'IKVM.NET.Sdk.Tests'; tfm = 'net10.0'; sys = 'win-x64' }
 )
+
+# The OpenJDK tests run on the frameworks that there are JRE and JDK archives for.
+foreach ($r in $openjdk) {
+    $include += @{ run = $r; tfm = 'net472'; sys = 'win-x64' }
+    foreach ($s in $sys) {
+        $include += @{ run = $r; tfm = 'net10.0'; sys = $s }
+    }
+}
 
 # macOS runners are scarce, so ordinary pull requests and pushes don't wait for one
 if ($Full -or $AllPlatforms) {
