@@ -1,0 +1,100 @@
+<!--
+
+    IKVM.Java.Tools.props
+
+    Build properties for the OpenJDK tools, listed as TOOLS_JAR_INCLUDES in jdk\make\CreateJars.gmk.
+
+-->
+
+<Project>
+    <PropertyGroup>
+        <MSBuildAllProjects>$(MSBuildAllProjects);$(MSBuildThisFileFullPath)</MSBuildAllProjects>
+    </PropertyGroup>
+
+    <ItemGroup>
+        <OpenJdkSource Include="$(OpenJdkDir)corba\src\share\classes\com\sun\tools\corba\**\*.java" PackagePath="com\sun\tools\corba" />
+        <OpenJdkSource Remove="$(OpenJdkDir)corba\src\share\classes\com\sun\tools\corba\se\logutil\**\*.java" />
+        <OpenJdkSource Remove="$(OpenJdkDir)corba\src\share\classes\com\sun\tools\corba\se\idl\ResourceBundleUtil.java" />
+        <OpenJdkSource Include="$(OpenJdkDir)corba\src\share\classes\sun\rmi\rmic\**\*.java" PackagePath="sun\rmi\rmic" />
+        <OpenJdkResource Include="$(OpenJdkDir)corba\src\share\classes\com\sun\tools\corba\**\*.prp" ResourcePath="com\sun\tools\corba\%(RecursiveDir)%(Filename)%(Extension)" />
+    </ItemGroup>
+
+    <ItemGroup>
+        <OpenJdkSource Include="$(OpenJdkDir)langtools\src\share\classes\com\**\*.java" PackagePath="com" />
+        <OpenJdkResource Include="$(OpenJdkDir)langtools\src\share\classes\com\**\*.gif" ResourcePath="com\%(RecursiveDir)%(Filename)%(Extension)" />
+        <OpenJdkResource Include="$(OpenJdkDir)langtools\src\share\classes\com\**\*.xml" ResourcePath="com\%(RecursiveDir)%(Filename)%(Extension)" />
+        <OpenJdkResource Include="$(OpenJdkDir)langtools\src\share\classes\com\**\*.css" ResourcePath="com\%(RecursiveDir)%(Filename)%(Extension)" />
+        <OpenJdkResource Include="$(OpenJdkDir)langtools\src\share\classes\com\**\*.js" ResourcePath="com\%(RecursiveDir)%(Filename)%(Extension)" />
+        <JdkCompilePropertiesFile Include="$(OpenJdkDir)langtools\src\share\classes\com\**\*.properties" PackagePath="com\%(RecursiveDir)" ClassName="%(Filename)" SuperName="java.util.ListResourceBundle" />
+        <ServiceFile Include="$(OpenJdkDir)langtools\src\share\classes\com\sun\tools\javac\services\javax.tools.JavaCompilerTool" ServiceName="javax.tools.JavaCompilerTool" />
+    </ItemGroup>
+
+    <ItemGroup>
+        <OpenJdkSource Include="$(OpenJdkDir)jaxws\src\share\jaxws_classes\com\sun\codemodel\**\*.java" PackagePath="com\sun\codemodel" />
+        <OpenJdkSource Include="$(OpenJdkDir)jaxws\src\share\jaxws_classes\com\sun\istack\internal\tools\**\*.java" PackagePath="com\sun\istack\internal\tools" />
+        <OpenJdkSource Include="$(OpenJdkDir)jaxws\src\share\jaxws_classes\com\sun\tools\**\*.java" PackagePath="com\sun\tools" />
+        <OpenJdkSource Include="$(OpenJdkDir)jaxws\src\share\jaxws_classes\com\sun\xml\internal\dtdparser\**\*.java" PackagePath="com\sun\xml\internal\dtdparser" />
+        <OpenJdkSource Include="$(OpenJdkDir)jaxws\src\share\jaxws_classes\com\sun\xml\internal\rngom\**\*.java" PackagePath="com\sun\xml\internal\rngom" />
+        <OpenJdkSource Include="$(OpenJdkDir)jaxws\src\share\jaxws_classes\com\sun\xml\internal\xsom\**\*.java" PackagePath="com\sun\xml\internal\xsom" />
+        <OpenJdkSource Include="$(OpenJdkDir)jaxws\src\share\jaxws_classes\org\relaxng\**\*.java" PackagePath="org\relaxng" />
+        <OpenJdkResource Include="$(OpenJdkDir)jaxws\src\share\jaxws_classes\com\sun\tools\**\*.properties" ResourcePath="com\sun\tools\%(RecursiveDir)%(Filename)%(Extension)" />
+        <OpenJdkResource Include="$(OpenJdkDir)jaxws\src\share\jaxws_classes\com\sun\xml\internal\dtdparser\**\*.properties" ResourcePath="com\sun\xml\internal\dtdparser\%(RecursiveDir)%(Filename)%(Extension)" />
+        <OpenJdkResource Include="$(OpenJdkDir)jaxws\src\share\jaxws_classes\com\sun\xml\internal\rngom\**\*.properties" ResourcePath="com\sun\xml\internal\rngom\%(RecursiveDir)%(Filename)%(Extension)" />
+        <OpenJdkResource Include="$(OpenJdkDir)jaxws\src\share\jaxws_classes\com\sun\xml\internal\xsom\**\*.properties" ResourcePath="com\sun\xml\internal\xsom\%(RecursiveDir)%(Filename)%(Extension)" />
+        <OpenJdkResource Include="$(OpenJdkDir)jaxws\src\share\jaxws_classes\com\sun\tools\**\*.xsd" ResourcePath="com\sun\tools\%(RecursiveDir)%(Filename)%(Extension)" />
+        <OpenJdkResource Include="$(OpenJdkDir)jaxws\src\share\jaxws_classes\com\sun\xml\internal\xsom\**\*.xsd" ResourcePath="com\sun\xml\internal\xsom\%(RecursiveDir)%(Filename)%(Extension)" />
+        <OpenJdkResource Include="$(OpenJdkDir)jaxws\src\share\jaxws_classes\com\sun\tools\internal\xjc\runtime\JAXBContextFactory.java" ResourcePath="com\sun\tools\internal\xjc\runtime\JAXBContextFactory.java" />
+        <OpenJdkResource Include="$(OpenJdkDir)jaxws\src\share\jaxws_classes\com\sun\tools\internal\xjc\runtime\ZeroOneBooleanAdapter.java" ResourcePath="com\sun\tools\internal\xjc\runtime\ZeroOneBooleanAdapter.java" />
+
+        <ServiceFile Include="$(OpenJdkDir)jaxws\src\share\jaxws_classes\com\sun\tools\etc\META-INF\services\com.sun.tools.internal.ws.wscompile.Plugin" />
+        <ServiceFile Include="$(OpenJdkDir)jaxws\src\share\jaxws_classes\com\sun\tools\etc\META-INF\services\com.sun.tools.internal.xjc.Plugin" />
+    </ItemGroup>
+
+    <ItemGroup>
+        <OpenJdkSource Include="$(OpenJdkDir)jdk\src\share\classes\com\sun\jarsigner\**\*.java" PackagePath="com\sun\jarsigner" />
+        <OpenJdkSource Include="$(OpenJdkDir)jdk\src\share\classes\com\sun\tools\**\*.java" PackagePath="com\sun\tools" />
+        <OpenJdkSource Remove="$(OpenJdkDir)jdk\src\share\classes\com\sun\tools\attach\**\*.java" />
+        <OpenJdkSource Remove="$(OpenJdkDir)jdk\src\share\classes\com\sun\tools\example\**\*.java" />
+        <OpenJdkSource Remove="$(OpenJdkDir)jdk\src\share\classes\com\sun\tools\jdi\**\*.java" />
+        <OpenJdkSource Include="$(OpenJdkDir)jdk\src\share\classes\sun\rmi\rmic\**\*.java" PackagePath="sun\rmi\rmic" />
+        <OpenJdkSource Include="$(OpenJdkDir)jdk\src\share\classes\sun\security\tools\jarsigner\**\*.java" PackagePath="sun\security\tools\jarsigner" />
+        <OpenJdkSource Include="$(OpenJdkDir)jdk\src\share\classes\sun\tools\**\*.java" PackagePath="sun\tools" />
+        <OpenJdkSource Remove="$(OpenJdkDir)jdk\src\share\classes\sun\tools\attach\**\*.java" />
+        <OpenJdkSource Remove="$(OpenJdkDir)jdk\src\share\classes\sun\tools\jar\**\*.java" />
+        <OpenJdkSource Remove="$(OpenJdkDir)jdk\src\share\classes\sun\tools\jcmd\**\*.java" />
+        <OpenJdkSource Remove="$(OpenJdkDir)jdk\src\share\classes\sun\tools\jconsole\**\*.java" />
+        <OpenJdkSource Remove="$(OpenJdkDir)jdk\src\share\classes\sun\tools\jdi\**\*.java" />
+        <OpenJdkSource Remove="$(OpenJdkDir)jdk\src\share\classes\sun\tools\jinfo\**\*.java" />
+        <OpenJdkSource Remove="$(OpenJdkDir)jdk\src\share\classes\sun\tools\jmap\**\*.java" />
+        <OpenJdkSource Remove="$(OpenJdkDir)jdk\src\share\classes\sun\tools\jps\**\*.java" />
+        <OpenJdkSource Remove="$(OpenJdkDir)jdk\src\share\classes\sun\tools\jstack\**\*.java" />
+        <OpenJdkSource Remove="$(OpenJdkDir)jdk\src\share\classes\sun\tools\jstat\**\*.java" />
+        <OpenJdkSource Remove="$(OpenJdkDir)jdk\src\share\classes\sun\tools\jstatd\**\*.java" />
+
+        <!-- Extra jstat files -->
+        <OpenJdkResource Include="$(OpenJdkDir)jdk\src\share\classes\sun\tools\jstat\resources\jstat_options" ResourcePath="sun\tools\jstat\resources\jstat_options" />
+        <OpenJdkResource Include="$(OpenJdkDir)jdk\src\share\classes\sun\tools\jstat\resources\jstat_unsupported_options" ResourcePath="sun\tools\jstat\resources\jstat_unsupported_options" />
+
+        <!-- Extra jhat files -->
+        <OpenJdkResource Include="$(OpenJdkDir)jdk\src\share\classes\com\sun\tools\hat\resources\hat.js" ResourcePath="com\sun\tools\hat\resources\hat.js" />
+        <OpenJdkResource Include="$(OpenJdkDir)jdk\src\share\classes\com\sun\tools\hat\resources\oqlhelp.html" ResourcePath="com\sun\tools\hat\resources\oqlhelp.html" />
+        <OpenJdkResource Include="$(OpenJdkDir)jdk\src\share\classes\com\sun\tools\hat\resources\platform_names.txt" ResourcePath="com\sun\tools\hat\resources\platform_names.txt" />
+
+        <!-- Extra jrunscript files -->
+        <OpenJdkResource Include="$(OpenJdkDir)jdk\src\share\classes\com\sun\tools\script\shell\init.js" ResourcePath="com\sun\tools\script\shell\init.js" />
+        <OpenJdkResource Include="$(OpenJdkDir)jdk\src\share\classes\com\sun\tools\script\shell\messages.properties" ResourcePath="com\sun\tools\script\shell\messages.properties" />
+
+        <!-- Extra jvmstat files -->
+        <OpenJdkResource Include="$(OpenJdkDir)jdk\src\share\classes\sun\jvmstat\perfdata\resources\aliasmap" ResourcePath="sun\jvmstat\perfdata\resources\aliasmap" />
+
+        <!-- JConsole resources -->
+        <OpenJdkResource Include="$(OpenJdkDir)jdk\src\share\classes\sun\tools\jconsole\resources\**\*.png" ResourcePath="sun\tools\jconsole\resources\%(RecursiveDir)%(Filename)%(Extension)" />
+        <OpenJdkResource Include="$(OpenJdkDir)jdk\src\share\classes\sun\tools\jconsole\resources\**\*.gif" ResourcePath="sun\tools\jconsole\resources\%(RecursiveDir)%(Filename)%(Extension)" />
+
+        <JdkCleanPropertiesFile Include="$(OpenJdkDir)jdk\src\share\classes\sun\rmi\rmic\resources\**\*.properties" PackagePath="sun\rmi\rmic\resources\%(RecursiveDir)" ResourceName="%(Filename)" />
+        <JdkCleanPropertiesFile Include="$(OpenJdkDir)jdk\src\share\classes\sun\tools\javac\resources\**\*.properties" PackagePath="sun\tools\javac\resources\%(RecursiveDir)" ResourceName="%(Filename)" />
+        <JdkCleanPropertiesFile Include="$(OpenJdkDir)jdk\src\share\classes\sun\tools\jconsole\resources\**\*.properties" PackagePath="sun\tools\jconsole\resources\%(RecursiveDir)" ResourceName="%(Filename)" />
+        <JdkCleanPropertiesFile Include="$(OpenJdkDir)jdk\src\share\classes\sun\tools\serialver\**\*.properties" PackagePath="sun\tools\serialver\resources\%(RecursiveDir)" ResourceName="%(Filename)" />
+    </ItemGroup>
+
+</Project>

@@ -2,6 +2,8 @@
 using System.Collections.Concurrent;
 using System.IO;
 
+using com.sun.tools.javac.api;
+
 using java.io;
 using java.lang;
 using java.util;
@@ -173,7 +175,7 @@ namespace IKVM.Java.Tests.Util
         /// <exception cref="Exception"></exception>
         public InMemoryCompiler(InMemoryCodeUnit[] source)
         {
-            this.compiler = ToolProvider.getSystemJavaCompiler() ?? throw new System.Exception();
+            this.compiler = JavacTool.create();
             this.units = source ?? throw new ArgumentNullException(nameof(source));
             this.files = new InMemoryForwardingJavaFileManager(compiler.getStandardFileManager(null, null, null), streams);
         }

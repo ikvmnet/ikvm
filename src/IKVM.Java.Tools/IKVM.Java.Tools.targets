@@ -1,8 +1,8 @@
 <!--
 
-    IKVM.Java.runtime.langtools.targets
-    
-    Build targets for the OpenJDK langtools distribution.
+    IKVM.Java.Tools.targets
+
+    Build targets for the tools of OpenJDK.
 
 -->
 
@@ -11,7 +11,7 @@
         <MSBuildAllProjects>$(MSBuildAllProjects);$(MSBuildThisFileFullPath)</MSBuildAllProjects>
     </PropertyGroup>
 
-    <Target Name="GenerateLangtoolsVersionProperties" BeforeTargets="JdkCompilePropertiesFiles">
+    <Target Name="GenerateLangtoolsVersionProperties">
         <ItemGroup>
             <_GenerateVersionPropertiesLines Include="jdk=$(OpenJdkMajorVersion).$(OpenJdkMinorVersion).$(OpenJdkMicroVersion)" />
             <_GenerateVersionPropertiesLines Include="full=$(OpenJdkMajorVersion).$(OpenJdkMinorVersion).$(OpenJdkMicroVersion)_$(OpenJdkUpdateVersion)-$(OpenJdkBuildNumber)" />
@@ -47,5 +47,70 @@
             $(GenerateDependsOn);
         </GenerateDependsOn>
     </PropertyGroup>
+
+    <PropertyGroup>
+        <ReferencesVisibleToJava>;IKVM.Java;IKVM.Runtime;mscorlib;System;System.Runtime;System.Threading;System.Threading.Thread;</ReferencesVisibleToJava>
+    </PropertyGroup>
+
+    <Target Name="HideOtherReferencesFromJava" AfterTargets="FindReferenceAssembliesForReferences">
+        <ItemGroup>
+            <ReferencePathWithRefAssemblies HideFromJava="true" Condition="!$(ReferencesVisibleToJava.Contains(';%(Filename);'))" />
+        </ItemGroup>
+    </Target>
+
+    <Target Name="GetIkvmJavaBootClasspath" AfterTargets="GetReferenceClasspath" DependsOnTargets="ResolveReferences;FindReferenceAssembliesForReferences">
+        <ItemGroup>
+            <BootClasspath Include="%(ReferencePathWithRefAssemblies.JavaClasspath)" Condition=" '%(Filename)' == 'IKVM.Java' " />
+        </ItemGroup>
+    </Target>
+
+    <PropertyGroup>
+        <ToolsJarPath>$(IntermediateOutputPath)tools.jar</ToolsJarPath>
+        <ToolsJarResponseFile>$(IntermediateOutputPath)tools.jar.rsp</ToolsJarResponseFile>
+        <ToolsJarResourcesPath>$(IntermediateOutputPath)tools.jar.resources</ToolsJarResourcesPath>
+    </PropertyGroup>
+
+    <Target Name="GenerateToolsJar" AfterTargets="CopyFilesToOutputDirectory" DependsOnTargets="ResolveIkvmExporter;FindJdk" Inputs="@(IntermediateAssembly);$(IkvmExporterPath)" Outputs="$(ToolsJarPath)" Condition=" '$(TargetFramework)' == 'net8.0' ">
+        <Error Text="ikvmstub executable could not be located at '$(IkvmExporterPath)'." Condition="!Exists('$(IkvmExporterPath)')" />
+        <Exec Command="chmod +x $(IkvmExporterPath) >/dev/null 2>&amp;1" IgnoreExitCode="true" ContinueOnError="true" Condition="$([MSBuild]::IsOSUnixLike())" />
+
+        <ItemGroup>
+            <_ToolsJarArgs Remove="@(_ToolsJarArgs)" />
+            <_ToolsJarArgs Include="--nostdlib" />
+            <_ToolsJarArgs Include="--non-public-types" />
+            <_ToolsJarArgs Include="--non-public-interfaces" />
+            <_ToolsJarArgs Include="--non-public-members" />
+            <_ToolsJarArgs Include="--parameters" />
+            <_ToolsJarArgs Include="--class-forwarding" />
+            <_ToolsJarArgs Include="@(ReferencePath->'--reference:&quot;%(FullPath)&quot;')" />
+            <_ToolsJarArgs Include="--out:&quot;$([System.IO.Path]::GetFullPath('$(ToolsJarPath)'))&quot;" />
+            <_ToolsJarArgs Include="@(IntermediateAssembly->'&quot;%(FullPath)&quot;')" />
+        </ItemGroup>
+
+        <WriteLinesToFile File="$(ToolsJarResponseFile)" Lines="@(_ToolsJarArgs)" Overwrite="true" WriteOnlyWhenDifferent="true" />
+        <Delete Files="$(ToolsJarPath)" />
+        <Exec Command="$(IkvmExporterExec) @&quot;$(ToolsJarResponseFile)&quot;" IgnoreStandardErrorWarningFormat="true" />
+
+        <RemoveDir Directories="$(ToolsJarResourcesPath)" />
+        <Copy SourceFiles="@(JavaResource)" DestinationFiles="@(JavaResource->'$(ToolsJarResourcesPath)\%(ResourcePath)')" />
+        <Exec Command="&quot;$([System.IO.Path]::GetFullPath('$(JdkPath)\bin\jar'))&quot; uf &quot;$(ToolsJarPath)&quot; -C &quot;$(ToolsJarResourcesPath)&quot; ." />
+
+        <ItemGroup>
+            <FileWrites Include="$(ToolsJarPath)" />
+            <FileWrites Include="$(ToolsJarResponseFile)" />
+            <FileWrites Include="@(JavaResource->'$(ToolsJarResourcesPath)\%(ResourcePath)')" />
+        </ItemGroup>
+    </Target>
+
+    <Target Name="GetToolsJar" DependsOnTargets="Build" Returns="$([System.IO.Path]::GetFullPath('$(ToolsJarPath)'))" />
+
+    <Target Name="PackToolsJar" BeforeTargets="_GetPackageFiles" Condition=" '$(TargetFramework)' == '' ">
+        <MSBuild Projects="$(MSBuildProjectFullPath)" Targets="GetToolsJar" Properties="TargetFramework=net8.0">
+            <Output TaskParameter="TargetOutputs" ItemName="_ToolsJar" />
+        </MSBuild>
+        <ItemGroup>
+            <_PackageFiles Include="@(_ToolsJar)" PackagePath="ikvm\any\any\lib\tools.jar" />
+        </ItemGroup>
+    </Target>
 
 </Project>

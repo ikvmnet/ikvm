@@ -81,8 +81,19 @@
 
     <Import Project="..\IKVM.Image\IKVM.Image.project.targets" />
 
+    <Target Name="GetToolsJar">
+        <MSBuild Projects="..\IKVM.Java.Tools\IKVM.Java.Tools.ikvmproj" Targets="GetToolsJar" Properties="TargetFramework=net8.0" RemoveProperties="$(_GlobalPropertiesToRemoveFromProjectReferences);RuntimeIdentifier">
+            <Output TaskParameter="TargetOutputs" ItemName="_ToolsJar" />
+        </MSBuild>
+
+        <ItemGroup>
+            <IkvmImageItem Include="@(_ToolsJar)" ImagePath="lib\tools.jar" TargetFramework="any" RuntimeIdentifier="$(ImageRuntimeIdentifier)" />
+        </ItemGroup>
+    </Target>
+
     <PropertyGroup>
         <GenerateDependsOn>
+            GetToolsJar;
             $(GenerateDependsOn);
         </GenerateDependsOn>
     </PropertyGroup>

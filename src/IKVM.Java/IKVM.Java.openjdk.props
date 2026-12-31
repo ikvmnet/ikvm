@@ -1,0 +1,34 @@
+<!--
+
+    IKVM.Java.openjdk.props
+
+    Imported by the .runtime projects and IKVM.Java.Tools.
+
+-->
+
+<Project>
+    <PropertyGroup>
+        <MSBuildAllProjects>$(MSBuildAllProjects);$(MSBuildThisFileFullPath)</MSBuildAllProjects>
+    </PropertyGroup>
+
+    <!--
+    The many OpenJDK items are only arranged for display in an IDE: Link metadata, and None items for the sources,
+    classes and resources. Outside an IDE they are left out, since computing them is a large part of evaluating these
+    projects, which happens on every build.
+    -->
+    <PropertyGroup>
+        <_IkvmJavaShowOpenJdkItems Condition=" '$(BuildingInsideVisualStudio)' == 'true' Or '$(DesignTimeBuild)' == 'true' ">true</_IkvmJavaShowOpenJdkItems>
+        <SetLinkMetadataAutomatically Condition=" '$(SetLinkMetadataAutomatically)' == '' And '$(_IkvmJavaShowOpenJdkItems)' != 'true' ">false</SetLinkMetadataAutomatically>
+    </PropertyGroup>
+
+    <ItemGroup>
+        <None Include="@(OpenJdkSource)" LinkBase="openjdk\%(PackagePath)" Condition=" '$(_IkvmJavaShowOpenJdkItems)' == 'true' " />
+        <Compile Include="@(OpenJdkSource)" LinkBase="openjdk\%(PackagePath)" />
+        <None Include="@(OpenJdkClass)" LinkBase="openjdk\%(PackagePath)" Condition=" '$(_IkvmJavaShowOpenJdkItems)' == 'true' " />
+        <Convert Include="@(OpenJdkClass)" LinkBase="openjdk\%(PackagePath)" />
+        <None Include="@(OpenJdkResource)" Link="openjdk\%(ResourcePath)" Condition=" '$(_IkvmJavaShowOpenJdkItems)' == 'true' " />
+        <JavaResource Include="@(OpenJdkResource)" Link="openjdk\%(ResourcePath)" />
+        <ExcludeRegex Include="@(OpenJdkExcludeRegex)" />
+    </ItemGroup>
+
+</Project>

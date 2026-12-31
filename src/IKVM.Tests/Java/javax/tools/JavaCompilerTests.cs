@@ -1,4 +1,6 @@
-﻿using FluentAssertions;
+﻿using com.sun.tools.javac.api;
+
+using FluentAssertions;
 
 using IKVM.Java.Tests.Util;
 
@@ -19,7 +21,7 @@ namespace IKVM.Tests.Java.javax.tools
         [TestMethod]
         public void CanGetJavaCompilerResourceBundle()
         {
-            var b = ResourceBundle.getBundle("com.sun.tools.javac.resources.javac");
+            var b = ResourceBundle.getBundle("com.sun.tools.javac.resources.javac", Locale.getDefault(), ((global::java.lang.Class)typeof(JavacTool)).getClassLoader());
             var s = b.getString("javac.msg.bug");
             s.Should().NotBeEmpty();
         }

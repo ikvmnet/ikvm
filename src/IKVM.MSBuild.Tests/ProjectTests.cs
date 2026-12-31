@@ -350,6 +350,7 @@ namespace IKVM.MSBuild.Tests
                 // ikvm libraries
                 File.Exists(Path.Combine(outDir, "IKVM.Runtime.dll")).Should().BeTrue();
                 File.Exists(Path.Combine(outDir, "IKVM.Java.dll")).Should().BeTrue();
+                File.Exists(Path.Combine(outDir, "IKVM.Java.Tools.dll")).Should().BeTrue();
                 File.Exists(Path.Combine(outDir, string.Format(lib, "ikvm"))).Should().BeTrue();
 
                 // ikvm image direcetories
@@ -359,6 +360,8 @@ namespace IKVM.MSBuild.Tests
                 File.Exists(Path.Combine(outDir, "ikvm", rid, "TRADEMARK")).Should().BeTrue();
                 File.Exists(Path.Combine(outDir, "ikvm", rid, "bin", "IKVM.Runtime.dll")).Should().BeTrue();
                 File.Exists(Path.Combine(outDir, "ikvm", rid, "bin", "IKVM.Java.dll")).Should().BeTrue();
+                File.Exists(Path.Combine(outDir, "ikvm", rid, "bin", "IKVM.Java.Tools.dll")).Should().BeTrue();
+                File.Exists(Path.Combine(outDir, "ikvm", rid, "lib", "tools.jar")).Should().BeTrue();
                 File.Exists(Path.Combine(outDir, "ikvm", rid, "lib", "tzdb.dat")).Should().BeTrue();
 
                 if (rid.StartsWith("win-"))

@@ -14,6 +14,13 @@
     <ItemGroup>
         <OpenJdkSource Include="$(OpenJdkDir)jaxws\src\share\jaf_classes\**\*.java" PackagePath="" />
         <OpenJdkSource Include="$(OpenJdkDir)jaxws\src\share\jaxws_classes\**\*.java" PackagePath="" />
+        <OpenJdkSource Remove="$(OpenJdkDir)jaxws\src\share\jaxws_classes\com\sun\codemodel\**\*.java" />
+        <OpenJdkSource Remove="$(OpenJdkDir)jaxws\src\share\jaxws_classes\com\sun\istack\internal\tools\**\*.java" />
+        <OpenJdkSource Remove="$(OpenJdkDir)jaxws\src\share\jaxws_classes\com\sun\tools\**\*.java" />
+        <OpenJdkSource Remove="$(OpenJdkDir)jaxws\src\share\jaxws_classes\com\sun\xml\internal\dtdparser\**\*.java" />
+        <OpenJdkSource Remove="$(OpenJdkDir)jaxws\src\share\jaxws_classes\com\sun\xml\internal\rngom\**\*.java" />
+        <OpenJdkSource Remove="$(OpenJdkDir)jaxws\src\share\jaxws_classes\com\sun\xml\internal\xsom\**\*.java" />
+        <OpenJdkSource Remove="$(OpenJdkDir)jaxws\src\share\jaxws_classes\org\relaxng\**\*.java" />
 
         <OpenJdkResource Include="$(OpenJdkDir)jaxws\src\share\jaf_classes\**\*.properties" ResourcePath="%(RecursiveDir)%(Filename)%(Extension)" />
         <OpenJdkResource Include="$(OpenJdkDir)jaxws\src\share\jaf_classes\**\*.xsd" ResourcePath="%(RecursiveDir)%(Filename)%(Extension)" />
@@ -21,11 +28,14 @@
         <OpenJdkResource Include="$(OpenJdkDir)jaxws\src\share\jaxws_classes\**\*.properties" ResourcePath="%(RecursiveDir)%(Filename)%(Extension)" />
         <OpenJdkResource Include="$(OpenJdkDir)jaxws\src\share\jaxws_classes\**\*.xsd" ResourcePath="%(RecursiveDir)%(Filename)%(Extension)" />
         <OpenJdkResource Include="$(OpenJdkDir)jaxws\src\share\jaxws_classes\**\*.xml" ResourcePath="%(RecursiveDir)%(Filename)%(Extension)" />
-        <OpenJdkResource Include="$(OpenJdkDir)jaxws\src\share\jaxws_classes\com\sun\tools\internal\xjc\runtime\JAXBContextFactory.java" ResourcePath="com\sun\tools\internal\xjc\runtime\JAXBContextFactory.java" />
-        <OpenJdkResource Include="$(OpenJdkDir)jaxws\src\share\jaxws_classes\com\sun\tools\internal\xjc\runtime\ZeroOneBooleanAdapter.java" ResourcePath="com\sun\tools\internal\xjc\runtime\ZeroOneBooleanAdapter.java" />
+        <OpenJdkResource Remove="$(OpenJdkDir)jaxws\src\share\jaxws_classes\com\sun\codemodel\**\*" />
+        <OpenJdkResource Remove="$(OpenJdkDir)jaxws\src\share\jaxws_classes\com\sun\istack\internal\tools\**\*" />
+        <OpenJdkResource Remove="$(OpenJdkDir)jaxws\src\share\jaxws_classes\com\sun\tools\**\*" />
+        <OpenJdkResource Remove="$(OpenJdkDir)jaxws\src\share\jaxws_classes\com\sun\xml\internal\dtdparser\**\*" />
+        <OpenJdkResource Remove="$(OpenJdkDir)jaxws\src\share\jaxws_classes\com\sun\xml\internal\rngom\**\*" />
+        <OpenJdkResource Remove="$(OpenJdkDir)jaxws\src\share\jaxws_classes\com\sun\xml\internal\xsom\**\*" />
+        <OpenJdkResource Remove="$(OpenJdkDir)jaxws\src\share\jaxws_classes\org\relaxng\**\*" />
 
-        <ServiceFile Include="$(OpenJdkDir)jaxws\src\share\jaxws_classes\com\sun\tools\etc\META-INF\services\com.sun.tools.internal.ws.wscompile.Plugin" />
-        <ServiceFile Include="$(OpenJdkDir)jaxws\src\share\jaxws_classes\com\sun\tools\etc\META-INF\services\com.sun.tools.internal.xjc.Plugin" />
     </ItemGroup>
 
 </Project>

@@ -11,6 +11,7 @@
     <ItemGroup>
         <ProjectReference Include="..\IKVM.Image\IKVM.Image.csproj" ReferenceOutputAssembly="true" />
         <ProjectReference Include="..\IKVM.Image.JRE\IKVM.Image.JRE.csproj" ReferenceOutputAssembly="true" />
+        <ProjectReference Include="..\IKVM.Java.Tools\IKVM.Java.Tools.ikvmproj" ReferenceOutputAssembly="true" />
         <ProjectReference Include="..\IKVM.Image.JDK.runtime.win-x64\IKVM.Image.JDK.runtime.win-x64.csproj" ReferenceOutputAssembly="true" Condition="$(_EnabledImageBinRuntimes.Contains(';win-x64;'))" />
         <ProjectReference Include="..\IKVM.Image.JDK.runtime.win-x86\IKVM.Image.JDK.runtime.win-x86.csproj" ReferenceOutputAssembly="true" Condition="$(_EnabledImageBinRuntimes.Contains(';win-x86;'))" />
         <ProjectReference Include="..\IKVM.Image.JDK.runtime.win-arm64\IKVM.Image.JDK.runtime.win-arm64.csproj" ReferenceOutputAssembly="true" Condition="$(_EnabledImageBinRuntimes.Contains(';win-arm64;'))" />
