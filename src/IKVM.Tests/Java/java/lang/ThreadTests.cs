@@ -134,6 +134,20 @@ namespace IKVM.Tests.Java.java.lang
             return thread;
         }
 
+        /// <summary>
+        /// Puts the current thread into a single-threaded COM apartment, as native code does.
+        /// </summary>
+        /// <param name="reserved"></param>
+        /// <returns></returns>
+        [DllImport("ole32.dll")]
+        static extern int CoInitialize(IntPtr reserved);
+
+        /// <summary>
+        /// Takes the current thread out of its COM apartment.
+        /// </summary>
+        [DllImport("ole32.dll")]
+        static extern void CoUninitialize();
+
         public TestContext TestContext { get; set; }
 
         [TestMethod]
@@ -234,6 +248,51 @@ namespace IKVM.Tests.Java.java.lang
             {
                 Directory.Delete(dir, true);
             }
+        }
+
+        /// <summary>
+        /// Java's own file chooser and drag and drop need this, and so do libraries that use COM.
+        /// </summary>
+        [TestMethod]
+        public void CanInitializeComInNativeCode()
+        {
+            // only Windows has COM
+            if (RuntimeInformation.IsOSPlatform(OSPlatform.Windows) == false)
+                return;
+
+            var result = -1;
+            var thread = new Thread(new TestRunnable(() =>
+            {
+                result = CoInitialize(IntPtr.Zero);
+                if (result >= 0)
+                    CoUninitialize();
+            }));
+            thread.start();
+            thread.join();
+
+            result.Should().Be(0);
+        }
+
+        /// <summary>
+        /// Code that shows windows of .NET on a Java thread needs this.
+        /// </summary>
+        [TestMethod]
+        public void CanSetApartmentStateOfCurrentThread()
+        {
+            // only Windows has COM
+            if (RuntimeInformation.IsOSPlatform(OSPlatform.Windows) == false)
+                return;
+
+            var state = global::System.Threading.ApartmentState.Unknown;
+            var thread = new Thread(new TestRunnable(() =>
+            {
+                global::System.Threading.Thread.CurrentThread.TrySetApartmentState(global::System.Threading.ApartmentState.STA);
+                state = global::System.Threading.Thread.CurrentThread.GetApartmentState();
+            }));
+            thread.start();
+            thread.join();
+
+            state.Should().Be(global::System.Threading.ApartmentState.STA);
         }
 
         [TestMethod]
