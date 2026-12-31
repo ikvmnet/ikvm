@@ -6,6 +6,10 @@ import java.io.IOException;
 import java.io.InputStream;
 import java.io.InputStreamReader;
 import java.io.RandomAccessFile;
+import java.nio.ByteBuffer;
+import java.nio.ByteOrder;
+import java.nio.file.Files;
+import java.util.Arrays;
 import java.util.Random;
 import java.util.concurrent.CountDownLatch;
 import java.util.concurrent.atomic.AtomicBoolean;
@@ -48,6 +52,31 @@ public class ZipFileTests {
             throw t;
         }
         return file;
+    }
+
+    /**
+     * Puts something in front of a zip file, without changing the offsets in it.
+     */
+    static void prepend(byte[] prefix, File file) throws IOException {
+        byte[] zip = Files.readAllBytes(file.toPath());
+        try (FileOutputStream out = new FileOutputStream(file)) {
+            out.write(prefix);
+            out.write(zip);
+        }
+    }
+
+    /**
+     * Checks that the entry holds exactly the given data.
+     */
+    static void assertEntry(byte[] data, ZipFile zip, String name) throws IOException {
+        byte[] buf = new byte[data.length + 1];
+        int count = 0;
+        try (InputStream in = zip.getInputStream(zip.getEntry(name))) {
+            for (int n; (n = in.read(buf, count, buf.length - count)) > 0; )
+                count += n;
+        }
+        if (!Arrays.equals(data, Arrays.copyOf(buf, count)))
+            throw new AssertionError("read the wrong " + count + " bytes for " + name);
     }
 
     /**
@@ -335,6 +364,89 @@ public class ZipFileTests {
                     }
                     throw new AssertionError("read() returned " + b + " from an entry whose local header is damaged");
                 }
+            }
+        } finally {
+            file.delete();
+        }
+    }
+
+    /**
+     * A jar can start with a script that runs it, or with a program. The offsets in its central
+     * directory then don't count from the start of the file.
+     */
+    @cli.Microsoft.VisualStudio.TestTools.UnitTesting.TestMethodAttribute.Annotation()
+    public void canReadEntriesOfFileWithPrefix() throws Throwable {
+        byte[] data = new byte[5000];
+        new Random(5).nextBytes(data);
+        File file = createStoredZip(data, "a", "b");
+        try {
+            prepend("#!/bin/sh\nexec java -jar \"$0\" \"$@\"\n".getBytes("US-ASCII"), file);
+            try (ZipFile zip = new ZipFile(file)) {
+                assertEntry(data, zip, "a");
+                assertEntry(data, zip, "b");
+            }
+        } finally {
+            file.delete();
+        }
+    }
+
+    /**
+     * The same for an entry whose offset is in its ZIP64 extra field. ZipOutputStream writes that
+     * only for files over 4 GB. So it writes an extra field with an unknown ID here, which the test
+     * then turns into a ZIP64 field.
+     */
+    @cli.Microsoft.VisualStudio.TestTools.UnitTesting.TestMethodAttribute.Annotation()
+    public void canReadEntryWithZip64OffsetOfFileWithPrefix() throws Throwable {
+        byte[] data = new byte[5000];
+        new Random(6).nextBytes(data);
+        File file = File.createTempFile("ZipFileTests", ".zip");
+        try {
+            try (ZipOutputStream zip = new ZipOutputStream(new FileOutputStream(file))) {
+                ZipEntry entry = new ZipEntry("entry");
+                entry.setExtra(new byte[] { 0x55, 0x55, 8, 0, 0, 0, 0, 0, 0, 0, 0, 0 });
+                zip.putNextEntry(entry);
+                zip.write(data);
+                zip.closeEntry();
+            }
+            byte[] bytes = Files.readAllBytes(file.toPath());
+            ByteBuffer zipped = ByteBuffer.wrap(bytes).order(ByteOrder.LITTLE_ENDIAN);
+            int directory = zipped.getInt(bytes.length - ZipFile.ENDHDR + ZipFile.ENDOFF);
+            zipped.putInt(directory + ZipFile.CENOFF, -1);
+            // The extra field follows the entry's name. The eight bytes in it are the offset, 0.
+            zipped.putShort(directory + ZipFile.CENHDR + "entry".length(), (short) 1);
+            Files.write(file.toPath(), bytes);
+            prepend(new byte[100], file);
+            try (ZipFile zip = new ZipFile(file)) {
+                assertEntry(data, zip, "entry");
+            }
+        } finally {
+            file.delete();
+        }
+    }
+
+    /**
+     * The offset of the central directory decides where the entries are, so one that can't be right has to be refused.
+     * It is a signed number here, but not in the file.
+     */
+    @cli.Microsoft.VisualStudio.TestTools.UnitTesting.TestMethodAttribute.Annotation()
+    public void shouldRefuseZip64DirectoryOffsetThatIsTooLarge() throws Throwable {
+        File file = createStoredZip(new byte[10], "entry");
+        try {
+            byte[] bytes = Files.readAllBytes(file.toPath());
+            int end = bytes.length - ZipFile.ENDHDR - COMMENT.length();
+            ByteBuffer zipped = ByteBuffer.allocate(bytes.length + 76).order(ByteOrder.LITTLE_ENDIAN);
+            zipped.put(bytes, 0, end);
+            // The ZIP64 END record and its locator, in front of the END record.
+            ByteBuffer old = ByteBuffer.wrap(bytes).order(ByteOrder.LITTLE_ENDIAN);
+            zipped.putInt(0x06064b50).putLong(44).putInt(0).putInt(0).putInt(0).putLong(1).putLong(1);
+            zipped.putLong(old.getInt(end + ZipFile.ENDSIZ)).putLong(-1);
+            zipped.putInt(0x07064b50).putInt(0).putLong(end).putInt(1);
+            zipped.put(bytes, end, bytes.length - end);
+            zipped.putInt(end + 76 + ZipFile.ENDOFF, -1);
+            Files.write(file.toPath(), zipped.array());
+            try (ZipFile zip = new ZipFile(file)) {
+                throw new AssertionError("expected a ZipException");
+            } catch (ZipException expected) {
             }
         } finally {
             file.delete();
