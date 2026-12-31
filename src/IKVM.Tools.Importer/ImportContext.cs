@@ -986,6 +986,18 @@ namespace IKVM.Tools.Importer
                 return false;
             }
 
+            // forwarded classes are an error when they are loaded
+            if (cf.ReferencedType != null && cf.ForwardedType == null)
+            {
+                var assemblyName = TypeNameParser.Parse(cf.ReferencedType, false).AssemblyName;
+                if (assemblyName == null)
+                    return false;
+
+                options.legacyStubReferences[assemblyName] = null;
+                diagnostics.StubsAreDeprecated(assemblyName);
+                return true;
+            }
+
             if (cf.IKVMAssemblyAttribute == null)
                 return false;
 

@@ -3,6 +3,7 @@ using System.Collections.Generic;
 using System.IO;
 using System.IO.Compression;
 using System.Linq;
+using System.Reflection;
 using System.Runtime.InteropServices;
 using System.Threading;
 using System.Threading.Tasks;
@@ -63,15 +64,7 @@ namespace IKVM.Tools.Exporter.Tests
         /// <returns></returns>
         static Dictionary<string, (string Descriptor, bool HasDefault)> ReadMethods(ZipArchive jar, string path)
         {
-            var entry = jar.GetEntry(path);
-            entry.Should().NotBeNull("{0} should be emitted", path);
-
-            using var buffer = new MemoryStream();
-            using (var stream = entry.Open())
-                stream.CopyTo(buffer);
-
-            buffer.Position = 0;
-            using var clazz = ClassFile.Read(buffer);
+            using var clazz = ReadClass(jar, path);
 
             var methods = new Dictionary<string, (string, bool)>();
             foreach (var method in clazz.Methods)
@@ -85,6 +78,24 @@ namespace IKVM.Tools.Exporter.Tests
             }
 
             return methods;
+        }
+
+        /// <summary>
+        /// Reads the specified class in the jar.
+        /// </summary>
+        /// <param name="jar"></param>
+        /// <param name="path"></param>
+        /// <returns></returns>
+        static ClassFile ReadClass(ZipArchive jar, string path)
+        {
+            var entry = jar.GetEntry(path);
+            entry.Should().NotBeNull("{0} should be emitted", path);
+
+            using var buffer = new MemoryStream();
+            using (var stream = entry.Open())
+                stream.CopyTo(buffer);
+
+            return ClassFile.Read(buffer.ToArray());
         }
 
         static ExportOptions CreateCoreLibraryExportOptions()
@@ -110,6 +121,44 @@ namespace IKVM.Tools.Exporter.Tests
 #endif
 
             return options;
+        }
+
+        /// <summary>
+        /// The stubs of an assembly that was compiled from Java name the type that they were generated from, and have the
+        /// annotations of the Java classes. javac has to know the retention of an annotation, for example.
+        /// </summary>
+        /// <param name="classForwarding"></param>
+        /// <returns></returns>
+        [TestMethod]
+        [DataRow(false)]
+        [DataRow(true)]
+        public async Task CanStubAssemblyCompiledFromJava(bool classForwarding)
+        {
+            var options = CreateCoreLibraryExportOptions();
+            options.ClassForwarding = classForwarding;
+            options.References.Add(options.Assembly);
+            options.Assembly = options.References.First(i => Path.GetFileName(i) == "IKVM.Java.dll");
+            options.Output = Path.Combine(Path.GetTempPath(), Path.GetRandomFileName() + ".jar");
+            options.Namespaces.Add("javax.xml.ws.soap");
+
+            try
+            {
+                var ret = await ExportTool.ExecuteAsync(options, new NullDiagnosticHandler(), CancellationToken.None);
+                ret.Should().Be(0);
+
+                using var jar = ZipFile.OpenRead(options.Output);
+                using var clazz = ReadClass(jar, "javax/xml/ws/soap/Addressing.class");
+                var origin = (RuntimeInvisibleAnnotationsAttribute)clazz.Attributes.Single(i => clazz.Constants.Get(i.Name).Value == "RuntimeInvisibleAnnotations");
+                origin.Annotations.Select(i => clazz.Constants.Get(i.Type).Value).Should().Equal(classForwarding ? ["Likvm/lang/ReferenceClass;", "Likvm/lang/ClassForwardedTo;"] : ["Likvm/lang/ReferenceClass;"]);
+                clazz.Constants.Where(i => i.Kind == ConstantKind.Utf8).Select(i => clazz.Constants.Get((Utf8ConstantHandle)i).Value).Should().Contain("javax.xml.ws.soap.Addressing, " + AssemblyName.GetAssemblyName(options.Assembly).FullName);
+
+                var annotations = (RuntimeVisibleAnnotationsAttribute)clazz.Attributes.Single(i => clazz.Constants.Get(i.Name).Value == "RuntimeVisibleAnnotations");
+                annotations.Annotations.Select(i => clazz.Constants.Get(i.Type).Value).Should().BeEquivalentTo("Ljava/lang/annotation/Target;", "Ljava/lang/annotation/Retention;", "Ljava/lang/annotation/Documented;", "Ljavax/xml/ws/spi/WebServiceFeatureAnnotation;");
+            }
+            finally
+            {
+                File.Delete(options.Output);
+            }
         }
 
         [TestMethod]

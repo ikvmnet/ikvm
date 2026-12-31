@@ -865,6 +865,17 @@ namespace IKVM.CoreLib.Diagnostics
         }
 
         /// <summary>
+        /// The 'ForwardedClassNotSupported' diagnostic.
+        /// </summary>
+        /// <remarks>
+/// Error: Class '{arg0}' is forwarded to a type in assembly '{arg1}' and cannot be compiled. Add a reference to that assembly instead.
+        /// </remarks>
+        public void ForwardedClassNotSupported(string arg0, string arg1)
+        {
+            
+        }
+
+        /// <summary>
         /// The 'ResponseFileDepthExceeded' diagnostic.
         /// </summary>
         /// <remarks>

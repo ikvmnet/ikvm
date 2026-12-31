@@ -102,6 +102,7 @@ namespace IKVM.Tools.Exporter
                 IncludeNonPublicMembers = commandOptions.IncludeNonPublicMembers,
                 IncludeParameterNames = commandOptions.IncludeParameterNames,
                 Forwarders = commandOptions.Forwarders,
+                ClassForwarding = commandOptions.ClassForwarding,
                 NoStdLib = commandOptions.NoStdLib,
                 Shared = commandOptions.Shared,
                 Bootstrap = commandOptions.Bootstrap,
@@ -147,6 +148,7 @@ namespace IKVM.Tools.Exporter
         readonly Option<bool> noStdLibOption;
         readonly Option<bool> sharedOption;
         readonly Option<bool> forwardersOption;
+        readonly Option<bool> classForwardingOption;
         readonly Option<bool> bootstrapOption;
         readonly Option<bool> continueOnErrorOption;
         readonly Option<string> logOption;
@@ -185,6 +187,9 @@ namespace IKVM.Tools.Exporter
                 (forwardersOption = new Option<bool>(
                     aliases: ["--forwarders", "-forwarders"],
                     description: "Export forwarded types.")),
+                (classForwardingOption = new Option<bool>(
+                    aliases: ["--class-forwarding", "-class-forwarding"],
+                    description: "Forward the classes to the types of the assembly at run time.")),
                 (noStdLibOption = new Option<bool>(
                     aliases: ["--nostdlib", "-nostdlib"],
                     description: "Do not reference standard libraries.")),
@@ -254,6 +259,7 @@ namespace IKVM.Tools.Exporter
                 IncludeNonPublicMembers = context.ParseResult.GetValueForOption(includeNonPublicMembersOption),
                 IncludeParameterNames = context.ParseResult.GetValueForOption(includeParameterNamesOption),
                 Forwarders = context.ParseResult.GetValueForOption(forwardersOption),
+                ClassForwarding = context.ParseResult.GetValueForOption(classForwardingOption),
                 NoStdLib = context.ParseResult.GetValueForOption(noStdLibOption),
                 Shared = context.ParseResult.GetValueForOption(sharedOption),
                 Bootstrap = context.ParseResult.GetValueForOption(bootstrapOption),

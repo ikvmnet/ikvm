@@ -722,6 +722,16 @@ namespace IKVM.CoreLib.Diagnostics.Tracing
         public void ExportingImportsNotSupported() => WriteEvent(4023);
 
         /// <summary>
+        /// The 'ForwardedClassNotSupported' diagnostic.
+        /// </summary>
+        /// <remarks>
+/// Error: Class '{arg0}' is forwarded to a type in assembly '{arg1}' and cannot be compiled. Add a reference to that assembly instead.
+        /// </remarks>
+        [Event(4024, Message = "Class \'{0}\' is forwarded to a type in assembly \'{1}\' and cannot be compiled. Add " +
+    "a reference to that assembly instead.", Level = EventLevel.Error)]
+        public void ForwardedClassNotSupported(string arg0, string arg1) => WriteEvent(4024, arg0, arg1);
+
+        /// <summary>
         /// The 'ResponseFileDepthExceeded' diagnostic.
         /// </summary>
         /// <remarks>

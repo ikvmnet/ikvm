@@ -70,6 +70,11 @@ namespace IKVM.Tools.Exporter
         public bool SerialVersionUID { get; set; }
 
         /// <summary>
+        /// Whether to forward the classes to the types of the assembly at run time.
+        /// </summary>
+        public bool ClassForwarding { get; set; }
+
+        /// <summary>
         /// Whether to continue execution on error.
         /// </summary>
         public bool ContinueOnError { get; set; }

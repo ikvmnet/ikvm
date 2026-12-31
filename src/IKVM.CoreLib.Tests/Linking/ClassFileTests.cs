@@ -107,6 +107,8 @@ namespace IKVM.CoreLib.Tests.Linking
         }
 
         [TestMethod]
+        [DataRow("Likvm/lang/ReferenceClass;", true)]
+        [DataRow("ikvm/lang/ReferenceClass", false)]
         [DataRow("IKVM.NET.Assembly", true)]
         [DataRow("IKVM.NET.Assembl", false)]
         [DataRow("IKVM.NET.Assembly2", false)]
@@ -122,6 +124,32 @@ namespace IKVM.CoreLib.Tests.Linking
 
             ClassFile.GetClassName(buffer, 4, bytes.Length, out var isstub).Should().Be("pkg.Subject");
             isstub.Should().Be(expected);
+        }
+
+        /// <summary>
+        /// Builds a class 'pkg.Subject' with an annotation that only the compiler and the runtime see.
+        /// </summary>
+        static byte[] BuildAnnotatedSubject(string annotation, string value)
+        {
+            var builder = new ClassFileBuilder(52, AccessFlag.Public, "pkg/Subject", "java/lang/Object");
+            var blob = new BlobBuilder();
+            new AnnotationTableEncoder(blob).Annotation(builder.Constants.GetOrAddUtf8(annotation), e => e.String(builder.Constants.GetOrAddUtf8("value"), builder.Constants.GetOrAddUtf8(value)));
+            builder.Attributes.Attribute(AttributeName.RuntimeInvisibleAnnotations, blob);
+            var buffer = new BlobBuilder();
+            builder.Serialize(buffer);
+            return buffer.ToArray();
+        }
+
+        [TestMethod]
+        [DataRow("Likvm/lang/ReferenceClass;", "Example.Type, Example", null)]
+        [DataRow("Likvm/lang/ClassForwardedTo;", null, "Example.Type, Example")]
+        [DataRow("Lexample/ClassForwardedTo;", null, null)]
+        public void TypeIsReadFromAnnotation(string annotation, string referencedType, string forwardedType)
+        {
+            using var decoder = IKVM.ByteCode.Decoding.ClassFile.Read(BuildAnnotatedSubject(annotation, "Example.Type, Example"));
+            var classFile = new ClassFile(new TestJvmTypeSystem(false), decoder, "pkg.Subject", ClassFileParseOptions.None, []);
+            classFile.ReferencedType.Should().Be(referencedType);
+            classFile.ForwardedType.Should().Be(forwardedType);
         }
 
         /// <summary>

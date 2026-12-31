@@ -169,6 +169,8 @@ namespace IKVM.CoreLib.Diagnostics
                     return GenericJniError;
                 case 4023:
                     return ExportingImportsNotSupported;
+                case 4024:
+                    return ForwardedClassNotSupported;
                 case 5000:
                     return ResponseFileDepthExceeded;
                 case 5001:
@@ -938,6 +940,15 @@ namespace IKVM.CoreLib.Diagnostics
 /// Error: Exporting previously imported assemblies is not supported.
         /// </remarks>
         public static readonly Diagnostic ExportingImportsNotSupported = new Diagnostic(4023, nameof(ExportingImportsNotSupported), "Exporting previously imported assemblies is not supported.", DiagnosticLevel.Error);
+
+        /// <summary>
+        /// The 'ForwardedClassNotSupported' diagnostic.
+        /// </summary>
+        /// <remarks>
+/// Error: Class '{arg0}' is forwarded to a type in assembly '{arg1}' and cannot be compiled. Add a reference to that assembly instead.
+        /// </remarks>
+        public static readonly Diagnostic ForwardedClassNotSupported = new Diagnostic(4024, nameof(ForwardedClassNotSupported), "Class \'{0}\' is forwarded to a type in assembly \'{1}\' and cannot be compiled. Add " +
+    "a reference to that assembly instead.", DiagnosticLevel.Error);
 
         /// <summary>
         /// The 'ResponseFileDepthExceeded' diagnostic.

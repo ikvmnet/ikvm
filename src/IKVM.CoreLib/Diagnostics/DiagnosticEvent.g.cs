@@ -633,6 +633,14 @@ namespace IKVM.CoreLib.Diagnostics
         public static DiagnosticEvent ExportingImportsNotSupported(Exception? exception = null, DiagnosticLocation location = default) => Diagnostic.ExportingImportsNotSupported.Event([], exception, location);
 
         /// <summary>
+        /// The 'ForwardedClassNotSupported' diagnostic.
+        /// </summary>
+        /// <remarks>
+/// Error: Class '{arg0}' is forwarded to a type in assembly '{arg1}' and cannot be compiled. Add a reference to that assembly instead.
+        /// </remarks>
+        public static DiagnosticEvent ForwardedClassNotSupported(string arg0, string arg1, Exception? exception = null, DiagnosticLocation location = default) => Diagnostic.ForwardedClassNotSupported.Event([arg0, arg1], exception, location);
+
+        /// <summary>
         /// The 'ResponseFileDepthExceeded' diagnostic.
         /// </summary>
         /// <remarks>

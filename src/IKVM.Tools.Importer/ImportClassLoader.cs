@@ -87,6 +87,7 @@ namespace IKVM.Tools.Importer
         List<RuntimeJavaType> javaTypes;
         FakeTypes fakeTypes;
         readonly Dictionary<Jar, JarImportStatistics> jarStatistics = new Dictionary<Jar, JarImportStatistics>();
+        readonly HashSet<string> forwardedAssemblies = new HashSet<string>();
 
         /// <summary>
         /// Tracks the outcome of compiling the classes of a single input jar.
@@ -372,6 +373,17 @@ namespace IKVM.Tools.Importer
                     {
                         Context.StaticCompiler.SuppressWarning(state, Diagnostic.ClassNotFound, name);
                         Diagnostics.WrongClassName(name, f.Name);
+                        return null;
+                    }
+
+                    if (f.ForwardedType != null)
+                    {
+                        // a jar of ikvmstub has nothing but such classes, so one error for the assembly is enough
+                        var forwardedAssembly = TypeNameParser.Parse(f.ForwardedType, false).AssemblyName ?? f.ForwardedType;
+                        if (forwardedAssemblies.Add(forwardedAssembly))
+                            Diagnostics.ForwardedClassNotSupported(name, forwardedAssembly);
+
+                        Context.StaticCompiler.SuppressWarning(state, Diagnostic.ClassNotFound, name);
                         return null;
                     }
 
