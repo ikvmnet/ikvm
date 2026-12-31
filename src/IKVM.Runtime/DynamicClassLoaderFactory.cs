@@ -24,6 +24,7 @@
 using System;
 using System.Runtime.CompilerServices;
 using System.Collections.Concurrent;
+using System.Threading;
 
 using IKVM.CoreLib.Exceptions;
 
@@ -41,6 +42,15 @@ namespace IKVM.Runtime
     /// </summary>
     class DynamicClassLoaderFactory
     {
+
+#if IMPORTER == false
+
+        /// <summary>
+        /// The number in the last name from <see cref="NumberedTypeNameImpl"/>.
+        /// </summary>
+        static int lastNumber;
+
+#endif
 
         readonly RuntimeContext context;
         internal readonly ConcurrentDictionary<string, RuntimeJavaType> dynamicTypes = new();
@@ -90,6 +100,9 @@ namespace IKVM.Runtime
                 try
                 {
                     type.Finish();
+                    if (type is RuntimeByteCodeJavaType byteCodeType)
+                        byteCodeType.CreateNestedType(name);
+
                     return type.TypeAsTBD.Assembly;
                 }
                 catch (TranslatableJavaException e)
@@ -174,6 +187,44 @@ namespace IKVM.Runtime
 
             return mangledTypeName;
         }
+
+#if IMPORTER == false
+
+        /// <summary>
+        /// Gets the Java type of a class that is compiled at run time. Other threads can use the class as soon as .NET has created it, which is a moment before the
+        /// type is finished.
+        /// </summary>
+        /// <param name="type">The .NET type.</param>
+        /// <returns>The Java type, or <c>null</c> if the runtime hasn't compiled this type.</returns>
+        internal RuntimeJavaType FindJavaType(Type type)
+        {
+            if (type.Assembly.IsDynamic == false || type.IsNested || context.AttributeHelper.IsJavaModule(type.Module) == false)
+                return null;
+
+            dynamicTypes.TryGetValue(TypeNameUtil.Unescape(type.FullName), out var javaType);
+            return javaType;
+        }
+
+        /// <summary>
+        /// Associates the given Java type with a class that the runtime puts into it. When .NET asks for such a class, it doesn't name the class around it, so each one
+        /// gets a number.
+        /// </summary>
+        /// <param name="dict">The Java types by the names of their classes.</param>
+        /// <param name="name">The name of the class.</param>
+        /// <param name="javaType">The Java type that the class is in.</param>
+        /// <returns>The name with the number.</returns>
+        public static string NumberedTypeNameImpl(ConcurrentDictionary<string, RuntimeJavaType> dict, string name, RuntimeJavaType javaType)
+        {
+            string numberedTypeName;
+
+            do
+                numberedTypeName = name + "/" + (uint)Interlocked.Increment(ref lastNumber);
+            while (dict.TryAdd(numberedTypeName, javaType) == false);
+
+            return numberedTypeName;
+        }
+
+#endif
 
     }
 

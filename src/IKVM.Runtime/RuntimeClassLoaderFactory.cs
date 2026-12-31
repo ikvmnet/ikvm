@@ -265,6 +265,11 @@ namespace IKVM.Runtime
                     // historically we've always returned null for types that don't have a corresponding TypeWrapper (or java.lang.Class)
                     return null;
                 }
+
+                // the thread that compiles a class adds it to the table, but others can use it a moment earlier
+                wrapper = context.DynamicClassLoaderFactory.FindJavaType(type);
+                if (wrapper != null)
+                    return wrapper;
 #endif
                 // if the wrapper doesn't already exist, that must mean that the type
                 // is a .NET type (or a pre-compiled Java class), which means that it

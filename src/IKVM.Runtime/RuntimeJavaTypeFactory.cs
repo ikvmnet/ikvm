@@ -53,6 +53,18 @@ namespace IKVM.Runtime
 
         internal abstract string AllocMangledName(RuntimeByteCodeJavaType tw);
 
+#if !IMPORTER
+
+        /// <summary>
+        /// Allocates the name of a class that the runtime puts into the class of the given Java type.
+        /// </summary>
+        /// <param name="name">The name of the class.</param>
+        /// <param name="javaType">The Java type that the class is in.</param>
+        /// <returns>The name with a number at the end, which no other class has.</returns>
+        internal abstract string AllocNestedTypeName(string name, RuntimeByteCodeJavaType javaType);
+
+#endif
+
         internal abstract Type DefineUnloadable(string name);
 
         internal abstract Type DefineDelegate(int parameterCount, bool returnVoid);

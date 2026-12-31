@@ -40,6 +40,7 @@ namespace IKVM.Runtime
         internal const string ThreadLocal = "__<tls>_";
         internal const string AtomicReferenceFieldUpdater = "__<ARFU>_";
         internal const string IndyCallSite = "__<>IndyCS";
+        internal const string InvokeCache = "__<>InvokeCache";
         internal const string MethodTypeConstant = "__<>MTC";
         internal const string IntrinsifiedAnonymousClass = "__<>Anon";
 

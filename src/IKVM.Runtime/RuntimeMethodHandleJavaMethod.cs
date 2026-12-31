@@ -256,7 +256,7 @@ sealed class RuntimeMethodHandleJavaMethod : RuntimeJavaMethod
         var mi = ilgen.Context.ByteCodeHelperMethods.GetDelegateForInvoke.MakeGenericMethod(delegateType);
 
         var typeofInvokeCache = _finish.Context.Resolver.ResolveRuntimeType("IKVM.Runtime.InvokeCache`1");
-        var fb = _finish.DefineMethodHandleInvokeCacheField(typeofInvokeCache.MakeGenericType(delegateType));
+        var fb = _finish.DefineInvokeCacheField(typeofInvokeCache.MakeGenericType(delegateType), [.. args, ReturnType]);
         ilgen.Emit(OpCodes.Ldloc, temps[0]);
         if (HasUnloadable(GetParameters(), ReturnType))
         {
