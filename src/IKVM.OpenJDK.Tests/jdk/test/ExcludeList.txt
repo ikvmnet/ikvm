@@ -4322,17 +4322,3 @@ java/awt/FullScreen/SetFullScreenTest.java                                      
 # certumca (2027-06-11) and certignaca (2027-06-29) are the next roots to
 # expire that are not on the list.
 sun/security/lib/cacerts/VerifyCACerts.java                                                                             generic-all
-
-# ReadZip and EndOfCenValidation test ZipFile's END header handling, which
-# 8u512 changed only in native zip_util.c (JDK-8186464, JDK-8272746,
-# JDK-8341625). Our ZipFile is the Java replacement in
-# src/IKVM.Java/local/java/util/zip/ZipFile.java. It follows the ZIP64 locator
-# only when an END field holds the magic value, and it never checks the total
-# entry count. ReadZip's new case opens a zip that zipfs writes with
-# forceZIP64End, where END carries the real values, so readEntries looks for
-# the central directory 76 bytes too far along and fails with "invalid CEN
-# header (bad signature)". EndOfCenValidation expects the new "invalid END
-# header" messages, which we never throw. Drop both entries once readEntries
-# gets the same checks.
-java/util/zip/ZipFile/EndOfCenValidation.java                                                                           generic-all
-java/util/zip/ZipFile/ReadZip.java                                                                                      generic-all
