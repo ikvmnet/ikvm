@@ -1,15 +1,17 @@
-﻿using System;
+﻿#nullable enable
+
+using System;
 using System.Collections.Generic;
 
 using IKVM.CoreLib.Diagnostics;
-using IKVM.CoreLib.Jvm;
 using IKVM.CoreLib.Linking;
 using IKVM.CoreLib.Runtime;
+using IKVM.CoreLib.Verification;
 
 namespace IKVM.CoreLib.Tests.Linking
 {
 
-    readonly struct TestJvmTypeSystem : IJvmTypeSystem<TestJavaType, TestJavaMember, TestJavaField, TestJavaMethod>
+    readonly struct TestJvmTypeSystem : IJvmLinkerSystem<TestJavaType, TestJavaMember, TestJavaField, TestJavaMethod>, IJvmVerifierSystem<TestJavaType>
     {
 
         readonly bool _importer;

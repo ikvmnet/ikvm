@@ -27,24 +27,23 @@ using System.Collections.Generic;
 
 using IKVM.ByteCode;
 using IKVM.ByteCode.Decoding;
-using IKVM.CoreLib.Jvm;
 
 namespace IKVM.CoreLib.Linking
 {
 
-    struct Code<TTypeSystem, TType, TMember, TField, TMethod>
-        where TTypeSystem : struct, IJvmTypeSystem<TType, TMember, TField, TMethod>
-        where TType : class
-        where TMember : class
-        where TField : class, TMember
-        where TMethod : class, TMember
+    struct Code<TJvmLinkerSystem, TJvmType, TJvmMember, TJvmField, TJvmMethod>
+        where TJvmLinkerSystem : struct, IJvmLinkerSystem<TJvmType, TJvmMember, TJvmField, TJvmMethod>
+        where TJvmType : class
+        where TJvmMember : class
+        where TJvmField : class, TJvmMember
+        where TJvmMethod : class, TJvmMember
     {
 
         internal bool _hasJsr;
         internal string _verifyError;
         internal ushort _maxStack;
         internal ushort _maxLocals;
-        internal Instruction<TTypeSystem, TType, TMember, TField, TMethod>[] _instructions;
+        internal Instruction[] _instructions;
         internal ExceptionTableEntry[] _exceptionTable;
         internal int[] _argmap;
         internal LineNumberTable _lineNumberTable;
@@ -59,7 +58,7 @@ namespace IKVM.CoreLib.Linking
         /// <param name="attribute"></param>
         /// <param name="options"></param>
         /// <exception cref="ClassFormatException"></exception>
-        internal void Read(ClassFile<TTypeSystem, TType, TMember, TField, TMethod> classFile, Method<TTypeSystem, TType, TMember, TField, TMethod> method, CodeAttribute attribute)
+        internal void Read(ClassFile<TJvmLinkerSystem, TJvmType, TJvmMember, TJvmField, TJvmMethod> classFile, Method<TJvmLinkerSystem, TJvmType, TJvmMember, TJvmField, TJvmMethod> method, CodeAttribute attribute)
         {
             _maxStack = attribute.MaxStack;
             _maxLocals = attribute.MaxLocals;
@@ -67,7 +66,7 @@ namespace IKVM.CoreLib.Linking
                 throw new ClassFormatException("Invalid method Code length {1} in class file {0}", classFile.Name, attribute.Code.Length);
 
             // we don't know how many instructions we will read until we read them, so first parse them into a temporary array
-            var buffer = ArrayPool<Instruction<TTypeSystem, TType, TMember, TField, TMethod>>.Shared.Rent((int)attribute.Code.Length + 1);
+            var buffer = ArrayPool<Instruction>.Shared.Rent((int)attribute.Code.Length + 1);
 
             try
             {
@@ -76,7 +75,7 @@ namespace IKVM.CoreLib.Linking
                 try
                 {
                     var decoder = new CodeDecoder(attribute.Code);
-                    var lastIns = default(Instruction);
+                    var lastIns = default(IKVM.ByteCode.Decoding.Instruction);
 
                     // read instructions and parse them into local structure
                     foreach (var instruction in decoder)
@@ -111,7 +110,7 @@ namespace IKVM.CoreLib.Linking
 
                 // copy from temporary array into properly sized array, then clear the slots used, and the one a failed
                 // read stopped at, so that the pooled array does not keep their switch tables alive
-                _instructions = new Instruction<TTypeSystem, TType, TMember, TField, TMethod>[instructionCount];
+                _instructions = new Instruction[instructionCount];
                 Array.Copy(buffer, 0, _instructions, 0, instructionCount);
                 Array.Clear(buffer, 0, Math.Min(instructionCount + 1, buffer.Length));
 
@@ -260,7 +259,7 @@ namespace IKVM.CoreLib.Linking
             }
             finally
             {
-                ArrayPool<Instruction<TTypeSystem, TType, TMember, TField, TMethod>>.Shared.Return(buffer);
+                ArrayPool<Instruction>.Shared.Return(buffer);
             }
         }
 

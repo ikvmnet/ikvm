@@ -1,17 +1,21 @@
 ﻿using System;
 
 using IKVM.CoreLib.Diagnostics;
-using IKVM.CoreLib.Jvm;
 using IKVM.CoreLib.Linking;
 using IKVM.CoreLib.Runtime;
+using IKVM.CoreLib.Verification;
 
 namespace IKVM.Runtime
 {
 
     /// <summary>
-    /// Implements <see cref="IJvmTypeSystem{TType, TMember, TField, TMethod}"/> over the runtime's Java types.
+    /// Implements what the linker and the verifier ask, over the runtime's Java types:
+    /// <see cref="IJvmLinkerSystem{TJvmType, TJvmMember, TJvmField, TJvmMethod}"/> and
+    /// <see cref="IJvmVerifierSystem{TJvmType}"/>. The other part of this struct implements what the compiler asks about
+    /// Java types and about .NET types. Because one struct implements every subsystem's interface, the runtime passes it for
+    /// each of their type parameters.
     /// </summary>
-    readonly struct RuntimeJvmTypeSystem : IJvmTypeSystem<RuntimeJavaType, RuntimeJavaMember, RuntimeJavaField, RuntimeJavaMethod>
+    readonly partial struct RuntimeJvmTypeSystem : IJvmLinkerSystem<RuntimeJavaType, RuntimeJavaMember, RuntimeJavaField, RuntimeJavaMethod>, IJvmVerifierSystem<RuntimeJavaType>
     {
 
         readonly RuntimeContext _context;
@@ -40,17 +44,8 @@ namespace IKVM.Runtime
         /// <inheritdoc />
         public IDiagnosticHandler Diagnostics => _context.Diagnostics;
 
-#if EXPORTER == false
-
         /// <inheritdoc />
         public bool AllowNonVirtualCalls => JVM.AllowNonVirtualCalls;
-
-#else
-
-        /// <inheritdoc />
-        public bool AllowNonVirtualCalls => false;
-
-#endif
 
         /// <inheritdoc />
         public RuntimeJavaType TypeOfJavaLangObject => _context.JavaBase.TypeOfJavaLangObject;
@@ -200,7 +195,7 @@ namespace IKVM.Runtime
         /// <inheritdoc />
         public bool CheckPackageAccess(RuntimeJavaType type, RuntimeJavaType target)
         {
-#if IMPORTER == false && EXPORTER == false && FIRST_PASS == false
+#if IMPORTER == false && FIRST_PASS == false
             try
             {
                 type.ClassLoader.CheckPackageAccess(target, type.ClassObject.pd);

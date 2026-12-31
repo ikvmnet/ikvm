@@ -29,7 +29,6 @@ namespace IKVM.Runtime
     {
 
         internal const string CallerID = "__<CallerID>";
-        internal const string InterfaceHelperMethods = "__<>IHM";
         internal const string PrivateInterfaceMethods = "__<>PIM";
 
         // interop types (mangled if necessary)
@@ -41,7 +40,6 @@ namespace IKVM.Runtime
         internal const string ThreadLocal = "__<tls>_";
         internal const string AtomicReferenceFieldUpdater = "__<ARFU>_";
         internal const string IndyCallSite = "__<>IndyCS";
-        internal const string MethodHandleConstant = "__<>MHC";
         internal const string MethodTypeConstant = "__<>MTC";
         internal const string IntrinsifiedAnonymousClass = "__<>Anon";
 

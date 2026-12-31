@@ -26,20 +26,19 @@ using System;
 
 using IKVM.ByteCode;
 using IKVM.ByteCode.Decoding;
-using IKVM.CoreLib.Jvm;
 
 namespace IKVM.CoreLib.Linking
 {
 
-    internal abstract class FieldOrMethod<TTypeSystem, TType, TMember, TField, TMethod> : IEquatable<FieldOrMethod<TTypeSystem, TType, TMember, TField, TMethod>>
-        where TTypeSystem : struct, IJvmTypeSystem<TType, TMember, TField, TMethod>
-        where TType : class
-        where TMember : class
-        where TField : class, TMember
-        where TMethod : class, TMember
+    internal abstract class FieldOrMethod<TJvmLinkerSystem, TJvmType, TJvmMember, TJvmField, TJvmMethod> : IEquatable<FieldOrMethod<TJvmLinkerSystem, TJvmType, TJvmMember, TJvmField, TJvmMethod>>
+        where TJvmLinkerSystem : struct, IJvmLinkerSystem<TJvmType, TJvmMember, TJvmField, TJvmMethod>
+        where TJvmType : class
+        where TJvmMember : class
+        where TJvmField : class, TJvmMember
+        where TJvmMethod : class, TJvmMember
     {
 
-        readonly ClassFile<TTypeSystem, TType, TMember, TField, TMethod> _classFile;
+        readonly ClassFile<TJvmLinkerSystem, TJvmType, TJvmMember, TJvmField, TJvmMethod> _classFile;
 
         protected ClassFileFlags flags;
         protected ClassFileAccessFlags accessFlags;
@@ -48,7 +47,6 @@ namespace IKVM.CoreLib.Linking
         protected string? signature;
         protected object[]? annotations;
         protected TypeAnnotationTable runtimeVisibleTypeAnnotations = TypeAnnotationTable.Empty;
-        protected TypeAnnotationTable runtimeInvisibleTypeAnnotations = TypeAnnotationTable.Empty;
 
         /// <summary>
         /// Initializes a new instance.
@@ -57,10 +55,10 @@ namespace IKVM.CoreLib.Linking
         /// <param name="accessFlags"></param>
         /// <param name="name"></param>
         /// <param name="descriptor"></param>
-        internal FieldOrMethod(ClassFile<TTypeSystem, TType, TMember, TField, TMethod> classFile, AccessFlag accessFlags, Utf8ConstantHandle name, Utf8ConstantHandle descriptor)
+        internal FieldOrMethod(ClassFile<TJvmLinkerSystem, TJvmType, TJvmMember, TJvmField, TJvmMethod> classFile, AccessFlag accessFlags, Utf8ConstantHandle name, Utf8ConstantHandle descriptor)
         {
             this._classFile = classFile ?? throw new ArgumentNullException(nameof(classFile));
-            this.accessFlags = ClassFile<TTypeSystem, TType, TMember, TField, TMethod>.ReadAccessFlags(accessFlags);
+            this.accessFlags = ClassFile<TJvmLinkerSystem, TJvmType, TJvmMember, TJvmField, TJvmMethod>.ReadAccessFlags(accessFlags);
             this.name = string.Intern(classFile.GetConstantPoolUtf8String(name));
             this.descriptor = classFile.GetConstantPoolUtf8String(descriptor);
 
@@ -69,11 +67,11 @@ namespace IKVM.CoreLib.Linking
         }
 
         /// <summary>
-        /// Gets the declaring <see cref="ClassFile{TTypeSystem, TType, TMember, TField, TMethod}"/>.
+        /// Gets the declaring <see cref="ClassFile{TJvmLinkerSystem, TJvmType, TJvmMember, TJvmField, TJvmMethod}"/>.
         /// </summary>
-        public ClassFile<TTypeSystem, TType, TMember, TField, TMethod> ClassFile => _classFile;
+        public ClassFile<TJvmLinkerSystem, TJvmType, TJvmMember, TJvmField, TJvmMethod> ClassFile => _classFile;
 
-        protected abstract void ValidateSig(ClassFile<TTypeSystem, TType, TMember, TField, TMethod> classFile, string descriptor);
+        protected abstract void ValidateSig(ClassFile<TJvmLinkerSystem, TJvmType, TJvmMember, TJvmField, TJvmMethod> classFile, string descriptor);
 
         internal string Name => name;
 
@@ -117,7 +115,7 @@ namespace IKVM.CoreLib.Linking
 
         public sealed override int GetHashCode() => name.GetHashCode() ^ descriptor.GetHashCode();
 
-        public bool Equals(FieldOrMethod<TTypeSystem, TType, TMember, TField, TMethod>? other) => other != null && ReferenceEquals(name, other.name) && ReferenceEquals(descriptor, other.descriptor);
+        public bool Equals(FieldOrMethod<TJvmLinkerSystem, TJvmType, TJvmMember, TJvmField, TJvmMethod>? other) => other != null && ReferenceEquals(name, other.name) && ReferenceEquals(descriptor, other.descriptor);
 
     }
 

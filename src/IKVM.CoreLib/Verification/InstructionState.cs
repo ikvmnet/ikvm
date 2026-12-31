@@ -23,78 +23,16 @@
 */
 using System;
 using System.Collections.Generic;
-using System.Runtime.CompilerServices;
 
 using IKVM.CoreLib.Linking;
 
-namespace IKVM.CoreLib.Jvm
+namespace IKVM.CoreLib.Verification
 {
 
-    struct InstructionState<TTypeSystem, TType, TMember, TField, TMethod>
-        where TTypeSystem : struct, IJvmTypeSystem<TType, TMember, TField, TMethod>
-        where TType : class
-        where TMember : class
-        where TField : class, TMember
-        where TMethod : class, TMember
+    struct InstructionState<TJvmVerifierSystem, TJvmType>
+        where TJvmVerifierSystem : struct, IJvmVerifierSystem<TJvmType>
+        where TJvmType : class
     {
-
-        struct LocalStoreSites
-        {
-
-            int[] data;
-            int count;
-            bool shared;
-
-            internal LocalStoreSites Copy()
-            {
-                var n = new LocalStoreSites();
-                n.data = data;
-                n.count = count;
-                n.shared = true;
-                return n;
-            }
-
-            internal static LocalStoreSites Alloc()
-            {
-                var n = new LocalStoreSites();
-                n.data = new int[4];
-                return n;
-            }
-
-            internal void Add(int store)
-            {
-                for (int i = 0; i < count; i++)
-                    if (data[i] == store)
-                        return;
-
-                if (count == data.Length)
-                {
-                    var newarray = new int[data.Length * 2];
-                    Buffer.BlockCopy(data, 0, newarray, 0, data.Length * 4);
-                    data = newarray;
-                    shared = false;
-                }
-
-                if (shared)
-                {
-                    shared = false;
-                    data = (int[])data.Clone();
-                }
-
-                data[count++] = store;
-            }
-
-            internal int this[int index] => data[index];
-
-            internal int Count => count;
-
-            internal static void MarkShared(LocalStoreSites[] localStoreSites)
-            {
-                for (int i = 0; i < localStoreSites.Length; i++)
-                    localStoreSites[i].shared = true;
-            }
-
-        }
 
         enum ShareFlags : byte
         {
@@ -108,19 +46,19 @@ namespace IKVM.CoreLib.Jvm
         /// What the states of a method share. A state holds a reference to it instead of the type system and the states
         /// themselves, because there is a state for every instruction.
         /// </summary>
-        sealed class MethodStates(TTypeSystem typeSystem, InstructionState<TTypeSystem, TType, TMember, TField, TMethod>[] states)
+        sealed class MethodStates(TJvmVerifierSystem typeSystem, InstructionState<TJvmVerifierSystem, TJvmType>[] states)
         {
 
-            internal readonly TTypeSystem TypeSystem = typeSystem;
-            internal readonly InstructionState<TTypeSystem, TType, TMember, TField, TMethod>[] States = states ?? throw new ArgumentNullException(nameof(states));
+            internal readonly TJvmVerifierSystem TypeSystem = typeSystem;
+            internal readonly InstructionState<TJvmVerifierSystem, TJvmType>[] States = states ?? throw new ArgumentNullException(nameof(states));
 
         }
 
         readonly MethodStates _method;
-        VerificationType<TType>[] _stack;
+        VerificationType<TJvmType>[] _stack;
         int _stackLen;
         int _stackEnd;
-        VerificationType<TType>[] _locals;
+        VerificationType<TJvmType>[] _locals;
         bool _uninitializedThis;
         internal bool _changed = true;
         ShareFlags _flags;
@@ -135,7 +73,7 @@ namespace IKVM.CoreLib.Jvm
         /// <param name="stackEnd"></param>
         /// <param name="locals"></param>
         /// <param name="uninitializedThis"></param>
-        InstructionState(MethodStates method, VerificationType<TType>[] stack, int stackLen, int stackEnd, VerificationType<TType>[] locals, bool uninitializedThis)
+        InstructionState(MethodStates method, VerificationType<TJvmType>[] stack, int stackLen, int stackEnd, VerificationType<TJvmType>[] locals, bool uninitializedThis)
         {
             _method = method;
             _flags = ShareFlags.All;
@@ -155,28 +93,28 @@ namespace IKVM.CoreLib.Jvm
         /// <param name="maxLocals"></param>
         /// <param name="maxStack"></param>
         /// <exception cref="ArgumentNullException"></exception>
-        internal InstructionState(TTypeSystem typeSystem, InstructionState<TTypeSystem, TType, TMember, TField, TMethod>[] states, int maxLocals, int maxStack)
+        internal InstructionState(TJvmVerifierSystem typeSystem, InstructionState<TJvmVerifierSystem, TJvmType>[] states, int maxLocals, int maxStack)
         {
             _method = new MethodStates(typeSystem, states);
             _flags = ShareFlags.None;
-            _stack = new VerificationType<TType>[maxStack];
+            _stack = new VerificationType<TJvmType>[maxStack];
             _stackEnd = maxStack;
-            _locals = new VerificationType<TType>[maxLocals];
+            _locals = new VerificationType<TJvmType>[maxLocals];
             _initialized = true;
         }
 
         /// <summary>
         /// Gets the type system.
         /// </summary>
-        internal readonly TTypeSystem TypeSystem => _method.TypeSystem;
+        internal readonly TJvmVerifierSystem TypeSystem => _method.TypeSystem;
 
         /// <summary>
         /// Creates a copy of this instance.
         /// </summary>
         /// <returns></returns>
-        internal InstructionState<TTypeSystem, TType, TMember, TField, TMethod> Copy()
+        internal InstructionState<TJvmVerifierSystem, TJvmType> Copy()
         {
-            return new InstructionState<TTypeSystem, TType, TMember, TField, TMethod>(_method, _stack, _stackLen, _stackEnd, _locals, _uninitializedThis);
+            return new InstructionState<TJvmVerifierSystem, TJvmType>(_method, _stack, _stackLen, _stackEnd, _locals, _uninitializedThis);
         }
 
         /// <summary>
@@ -185,9 +123,9 @@ namespace IKVM.CoreLib.Jvm
         /// </summary>
         /// <param name="exceptionStack">A stack that holds only the exception.</param>
         /// <returns></returns>
-        internal InstructionState<TTypeSystem, TType, TMember, TField, TMethod> EnterHandler(VerificationType<TType>[] exceptionStack)
+        internal InstructionState<TJvmVerifierSystem, TJvmType> EnterHandler(VerificationType<TJvmType>[] exceptionStack)
         {
-            return new InstructionState<TTypeSystem, TType, TMember, TField, TMethod>(_method, exceptionStack, 1, exceptionStack.Length, _locals, _uninitializedThis);
+            return new InstructionState<TJvmVerifierSystem, TJvmType>(_method, exceptionStack, 1, exceptionStack.Length, _locals, _uninitializedThis);
         }
 
         /// <summary>
@@ -197,7 +135,7 @@ namespace IKVM.CoreLib.Jvm
         /// <param name="s2"></param>
         /// <returns></returns>
         /// <exception cref="VerifyException"></exception>
-        public static InstructionState<TTypeSystem, TType, TMember, TField, TMethod> operator +(InstructionState<TTypeSystem, TType, TMember, TField, TMethod> s1, InstructionState<TTypeSystem, TType, TMember, TField, TMethod> s2)
+        public static InstructionState<TJvmVerifierSystem, TJvmType> operator +(InstructionState<TJvmVerifierSystem, TJvmType> s1, InstructionState<TJvmVerifierSystem, TJvmType> s2)
         {
             if (s1._initialized == false)
                 return s2.Copy();
@@ -267,7 +205,14 @@ namespace IKVM.CoreLib.Jvm
             return s;
         }
 
-        internal void SetUnitializedThis(bool state)
+        /// <summary>
+        /// Sets whether the object under construction is still uninitialized, because the constructor has not called
+        /// another constructor on it yet.
+        /// </summary>
+        /// <remarks>
+        /// A constructor can't return in this state, which <see cref="CheckUninitializedThis"/> checks.
+        /// </remarks>
+        internal void SetUninitializedThis(bool state)
         {
             _uninitializedThis = state;
         }
@@ -284,7 +229,7 @@ namespace IKVM.CoreLib.Jvm
         /// </summary>
         /// <param name="states"></param>
         /// <param name="handlerIndex"></param>
-        static void ClearFaultBlockException(InstructionState<TTypeSystem, TType, TMember, TField, TMethod>[] states, int handlerIndex)
+        static void ClearFaultBlockException(InstructionState<TJvmVerifierSystem, TJvmType>[] states, int handlerIndex)
         {
             states[handlerIndex].ClearFaultBlockException();
         }
@@ -299,7 +244,7 @@ namespace IKVM.CoreLib.Jvm
         /// <param name="type1"></param>
         /// <param name="type2"></param>
         /// <returns></returns>
-        internal static VerificationType<TType> FindCommonBaseType(TTypeSystem typeSystem, InstructionState<TTypeSystem, TType, TMember, TField, TMethod>[] states, VerificationType<TType> type1, VerificationType<TType> type2)
+        internal static VerificationType<TJvmType> FindCommonBaseType(TJvmVerifierSystem typeSystem, InstructionState<TJvmVerifierSystem, TJvmType>[] states, VerificationType<TJvmType> type1, VerificationType<TJvmType> type2)
         {
             // types are equal
             if (type1 == type2)
@@ -307,18 +252,18 @@ namespace IKVM.CoreLib.Jvm
 
             // only references have a common type, null among them; an object whose constructor has not run is not one yet
             if (!(type1.IsReference || type1.IsNull) || !(type2.IsReference || type2.IsNull))
-                return VerificationType<TType>.Top;
+                return VerificationType<TJvmType>.Top;
 
             if (type1.IsFaultBlockException)
             {
                 ClearFaultBlockException(states, type1.Index);
-                return FindCommonBaseType(typeSystem, states, VerificationType<TType>.Reference(typeSystem.TypeOfJavaLangThrowable), type2);
+                return FindCommonBaseType(typeSystem, states, VerificationType<TJvmType>.Reference(typeSystem.TypeOfJavaLangThrowable), type2);
             }
 
             if (type2.IsFaultBlockException)
             {
                 ClearFaultBlockException(states, type2.Index);
-                return FindCommonBaseType(typeSystem, states, type1, VerificationType<TType>.Reference(typeSystem.TypeOfJavaLangThrowable));
+                return FindCommonBaseType(typeSystem, states, type1, VerificationType<TJvmType>.Reference(typeSystem.TypeOfJavaLangThrowable));
             }
 
             // null merged with a reference gives that reference, but without the 'this' flag: the compiler takes a
@@ -331,7 +276,7 @@ namespace IKVM.CoreLib.Jvm
                 return type1.WithoutFlags();
 
             // merging java.lang.Object with another reference can only result in java.lang.Object
-            var obj = VerificationType<TType>.Reference(typeSystem.TypeOfJavaLangObject);
+            var obj = VerificationType<TJvmType>.Reference(typeSystem.TypeOfJavaLangObject);
             if (type1 == obj || type2 == obj)
                 return obj;
 
@@ -340,7 +285,7 @@ namespace IKVM.CoreLib.Jvm
 
             // unloadable types cannot be merged
             if (typeSystem.IsUnloadable(tw1) || typeSystem.IsUnloadable(tw2))
-                return VerificationType<TType>.Reference(typeSystem.TypeOfVerifierUnloadable);
+                return VerificationType<TJvmType>.Reference(typeSystem.TypeOfVerifierUnloadable);
 
             // unpack array types into underlying element
             if (typeSystem.GetArrayRank(tw1) > 0 && typeSystem.GetArrayRank(tw2) > 0)
@@ -363,13 +308,13 @@ namespace IKVM.CoreLib.Jvm
                 // NOTE we don't have to test for the case where the element types are the same, because that
                 // is only relevant if the ranks are the same, but if that is the case the types are completely
                 // identical, in which case the identity test at the top of this method already returned.
-                TType baseType;
+                TJvmType baseType;
                 if (typeSystem.IsPrimitive(elem1) || typeSystem.IsPrimitive(elem2) || typeSystem.IsNonPrimitiveValueType(elem1) || typeSystem.IsNonPrimitiveValueType(elem2))
                 {
                     baseType = typeSystem.TypeOfJavaLangObject;
                     rank--;
                     if (rank == 0)
-                        return VerificationType<TType>.Reference(baseType);
+                        return VerificationType<TJvmType>.Reference(baseType);
                 }
                 else
                 {
@@ -377,13 +322,13 @@ namespace IKVM.CoreLib.Jvm
                 }
 
                 // rebuild array type
-                return VerificationType<TType>.Reference(typeSystem.MakeArrayType(baseType, rank));
+                return VerificationType<TJvmType>.Reference(typeSystem.MakeArrayType(baseType, rank));
             }
 
-            return VerificationType<TType>.Reference(FindCommonBaseTypeHelper(typeSystem, tw1, tw2));
+            return VerificationType<TJvmType>.Reference(FindCommonBaseTypeHelper(typeSystem, tw1, tw2));
         }
 
-        static TType FindCommonBaseTypeHelper(TTypeSystem typeSystem, TType type1, TType type2)
+        static TJvmType FindCommonBaseTypeHelper(TJvmVerifierSystem typeSystem, TJvmType type1, TJvmType type2)
         {
             if (type1 == type2)
                 return type1;
@@ -407,12 +352,12 @@ namespace IKVM.CoreLib.Jvm
             if (typeSystem.IsInterface(type2))
                 return typeSystem.ImplementsInterface(type1, type2) ? type2 : typeSystem.TypeOfJavaLangObject;
 
-            var st1 = new Stack<TType>();
-            for (TType? t = type1; t != null; t = typeSystem.GetBaseType(t))
+            var st1 = new Stack<TJvmType>();
+            for (TJvmType? t = type1; t != null; t = typeSystem.GetBaseType(t))
                 st1.Push(t);
 
-            var st2 = new Stack<TType>();
-            for (TType? t = type2; t != null; t = typeSystem.GetBaseType(t))
+            var st2 = new Stack<TJvmType>();
+            for (TJvmType? t = type2; t != null; t = typeSystem.GetBaseType(t))
                 st2.Push(t);
 
             // pop each item off of the stacks until they do not match
@@ -426,13 +371,13 @@ namespace IKVM.CoreLib.Jvm
             return type;
         }
 
-        void SetLocal1(int index, VerificationType<TType> type)
+        void SetLocal1(int index, VerificationType<TJvmType> type)
         {
             try
             {
                 LocalsCopyOnWrite();
                 if (index > 0 && _locals[index - 1].IsCategory2)
-                    _locals[index - 1] = VerificationType<TType>.Top;
+                    _locals[index - 1] = VerificationType<TJvmType>.Top;
 
                 _locals[index] = type;
             }
@@ -442,16 +387,16 @@ namespace IKVM.CoreLib.Jvm
             }
         }
 
-        void SetLocal2(int index, VerificationType<TType> type)
+        void SetLocal2(int index, VerificationType<TJvmType> type)
         {
             try
             {
                 LocalsCopyOnWrite();
                 if (index > 0 && _locals[index - 1].IsCategory2)
-                    _locals[index - 1] = VerificationType<TType>.Top;
+                    _locals[index - 1] = VerificationType<TJvmType>.Top;
 
                 _locals[index] = type;
-                _locals[index + 1] = VerificationType<TType>.Top;
+                _locals[index + 1] = VerificationType<TJvmType>.Top;
             }
             catch (IndexOutOfRangeException)
             {
@@ -461,49 +406,49 @@ namespace IKVM.CoreLib.Jvm
 
         internal void GetLocalInt(int index)
         {
-            if (GetLocalType(index) != VerificationType<TType>.Int)
+            if (GetLocalType(index) != VerificationType<TJvmType>.Int)
                 throw new VerifyException("Invalid local type");
         }
 
-        internal void SetLocalInt(int index, int instructionIndex)
+        internal void SetLocalInt(int index)
         {
-            SetLocal1(index, VerificationType<TType>.Int);
+            SetLocal1(index, VerificationType<TJvmType>.Int);
         }
 
         internal void GetLocalLong(int index)
         {
-            if (GetLocalType(index) != VerificationType<TType>.Long)
+            if (GetLocalType(index) != VerificationType<TJvmType>.Long)
                 throw new VerifyException("incorrect local type, not long");
         }
 
-        internal void SetLocalLong(int index, int instructionIndex)
+        internal void SetLocalLong(int index)
         {
-            SetLocal2(index, VerificationType<TType>.Long);
+            SetLocal2(index, VerificationType<TJvmType>.Long);
         }
 
         internal void GetLocalFloat(int index)
         {
-            if (GetLocalType(index) != VerificationType<TType>.Float)
+            if (GetLocalType(index) != VerificationType<TJvmType>.Float)
                 throw new VerifyException("incorrect local type, not float");
         }
 
-        internal void SetLocalFloat(int index, int instructionIndex)
+        internal void SetLocalFloat(int index)
         {
-            SetLocal1(index, VerificationType<TType>.Float);
+            SetLocal1(index, VerificationType<TJvmType>.Float);
         }
 
         internal void GetLocalDouble(int index)
         {
-            if (GetLocalType(index) != VerificationType<TType>.Double)
+            if (GetLocalType(index) != VerificationType<TJvmType>.Double)
                 throw new VerifyException("incorrect local type, not double");
         }
 
-        internal void SetLocalDouble(int index, int instructionIndex)
+        internal void SetLocalDouble(int index)
         {
-            SetLocal2(index, VerificationType<TType>.Double);
+            SetLocal2(index, VerificationType<TJvmType>.Double);
         }
 
-        internal VerificationType<TType> GetLocalType(int index)
+        internal VerificationType<TJvmType> GetLocalType(int index)
         {
             try
             {
@@ -518,12 +463,12 @@ namespace IKVM.CoreLib.Jvm
         // this is used by the compiler (indirectly, through CodeInfo.GetLocalType),
         // we've already verified the code so we know we won't run outside the array boundary,
         // and we don't need to record the fact that we're reading the local.
-        internal VerificationType<TType> GetLocalTypeEx(int index)
+        internal VerificationType<TJvmType> GetLocalTypeEx(int index)
         {
             return _locals[index];
         }
 
-        internal void SetLocalType(int index, VerificationType<TType> type, int instructionIndex)
+        internal void SetLocalType(int index, VerificationType<TJvmType> type)
         {
             if (type.IsCategory2)
                 SetLocal2(index, type);
@@ -531,44 +476,44 @@ namespace IKVM.CoreLib.Jvm
                 SetLocal1(index, type);
         }
 
-        internal void PushType(TType type)
+        internal void PushType(TJvmType type)
         {
             PushHelper(GetVerificationType(_method.TypeSystem, type));
         }
 
-        internal void PushType(VerificationType<TType> type)
+        internal void PushType(VerificationType<TJvmType> type)
         {
             PushHelper(type);
         }
 
         internal void PushInt()
         {
-            PushHelper(VerificationType<TType>.Int);
+            PushHelper(VerificationType<TJvmType>.Int);
         }
 
         internal void PushLong()
         {
-            PushHelper(VerificationType<TType>.Long);
+            PushHelper(VerificationType<TJvmType>.Long);
         }
 
         internal void PushFloat()
         {
-            PushHelper(VerificationType<TType>.Float);
+            PushHelper(VerificationType<TJvmType>.Float);
         }
 
         internal void PushExtendedFloat()
         {
-            PushHelper(VerificationType<TType>.ExtendedFloat);
+            PushHelper(VerificationType<TJvmType>.ExtendedFloat);
         }
 
         internal void PushDouble()
         {
-            PushHelper(VerificationType<TType>.Double);
+            PushHelper(VerificationType<TJvmType>.Double);
         }
 
         internal void PushExtendedDouble()
         {
-            PushHelper(VerificationType<TType>.ExtendedDouble);
+            PushHelper(VerificationType<TJvmType>.ExtendedDouble);
         }
 
         internal void PopInt()
@@ -576,7 +521,7 @@ namespace IKVM.CoreLib.Jvm
             PopIntImpl(PopAnyType());
         }
 
-        internal static void PopIntImpl(VerificationType<TType> type)
+        internal static void PopIntImpl(VerificationType<TJvmType> type)
         {
             if (!type.IsInt)
                 throw new VerifyException("Int expected on stack");
@@ -589,7 +534,7 @@ namespace IKVM.CoreLib.Jvm
             return tw.IsExtended;
         }
 
-        internal static void PopFloatImpl(VerificationType<TType> tw)
+        internal static void PopFloatImpl(VerificationType<TJvmType> tw)
         {
             if (!tw.IsFloat)
                 throw new VerifyException("Float expected on stack");
@@ -602,7 +547,7 @@ namespace IKVM.CoreLib.Jvm
             return tw.IsExtended;
         }
 
-        internal static void PopDoubleImpl(VerificationType<TType> tw)
+        internal static void PopDoubleImpl(VerificationType<TJvmType> tw)
         {
             if (!tw.IsDouble)
                 throw new VerifyException("Double expected on stack");
@@ -613,7 +558,7 @@ namespace IKVM.CoreLib.Jvm
             PopLongImpl(PopAnyType());
         }
 
-        internal static void PopLongImpl(VerificationType<TType> tw)
+        internal static void PopLongImpl(VerificationType<TJvmType> tw)
         {
             if (!tw.IsLong)
             {
@@ -621,12 +566,12 @@ namespace IKVM.CoreLib.Jvm
             }
         }
 
-        internal VerificationType<TType> PopArrayType()
+        internal VerificationType<TJvmType> PopArrayType()
         {
             return PopArrayTypeImpl(_method.TypeSystem, PopAnyType());
         }
 
-        internal static VerificationType<TType> PopArrayTypeImpl(TTypeSystem typeSystem, VerificationType<TType> type)
+        internal static VerificationType<TJvmType> PopArrayTypeImpl(TJvmVerifierSystem typeSystem, VerificationType<TJvmType> type)
         {
             if (!type.IsNull && !IsUnloadable(typeSystem, type) && !(type.IsReference && typeSystem.GetArrayRank(type.Type) > 0))
                 throw new VerifyException("Array reference expected on stack");
@@ -635,12 +580,12 @@ namespace IKVM.CoreLib.Jvm
         }
 
         // null or an initialized object reference
-        internal VerificationType<TType> PopObjectType()
+        internal VerificationType<TJvmType> PopObjectType()
         {
             return PopObjectTypeImpl(PopType());
         }
 
-        internal static VerificationType<TType> PopObjectTypeImpl(VerificationType<TType> type)
+        internal static VerificationType<TJvmType> PopObjectTypeImpl(VerificationType<TJvmType> type)
         {
             if (!type.IsReference && !type.IsNull)
                 throw new VerifyException("Expected object reference on stack");
@@ -649,12 +594,12 @@ namespace IKVM.CoreLib.Jvm
         }
 
         // null or an initialized object reference derived from baseType (or baseType)
-        internal VerificationType<TType> PopObjectType(TType baseType)
+        internal VerificationType<TJvmType> PopObjectType(TJvmType baseType)
         {
             return PopObjectTypeImpl(_method.TypeSystem, baseType, PopObjectType());
         }
 
-        internal static VerificationType<TType> PopObjectTypeImpl(TTypeSystem typeSystem, TType baseType, VerificationType<TType> type)
+        internal static VerificationType<TJvmType> PopObjectTypeImpl(TJvmVerifierSystem typeSystem, TJvmType baseType, VerificationType<TJvmType> type)
         {
             // HACK because of the way interfaces references works, if baseType
             // is an interface or array of interfaces, any reference will be accepted
@@ -671,7 +616,7 @@ namespace IKVM.CoreLib.Jvm
         /// <param name="type"></param>
         /// <param name="baseType"></param>
         /// <returns></returns>
-        static bool IsAssignableTo(TTypeSystem typeSystem, VerificationType<TType> type, TType baseType)
+        static bool IsAssignableTo(TJvmVerifierSystem typeSystem, VerificationType<TJvmType> type, TJvmType baseType)
         {
             // verifier null can be assigned to anything
             if (type.IsNull)
@@ -686,7 +631,7 @@ namespace IKVM.CoreLib.Jvm
         /// <param name="typeSystem"></param>
         /// <param name="type"></param>
         /// <returns></returns>
-        static bool IsUnloadable(TTypeSystem typeSystem, VerificationType<TType> type)
+        static bool IsUnloadable(TJvmVerifierSystem typeSystem, VerificationType<TJvmType> type)
         {
             return type.IsReference && typeSystem.IsUnloadable(type.Type);
         }
@@ -700,7 +645,7 @@ namespace IKVM.CoreLib.Jvm
         /// <returns></returns>
         /// <exception cref="ArgumentNullException"></exception>
         /// <exception cref="ArgumentException">The type is 'void', which no value has.</exception>
-        internal static VerificationType<TType> GetVerificationType(TTypeSystem typeSystem, TType type)
+        internal static VerificationType<TJvmType> GetVerificationType(TJvmVerifierSystem typeSystem, TJvmType type)
         {
             if (type == null)
                 throw new ArgumentNullException(nameof(type));
@@ -708,25 +653,25 @@ namespace IKVM.CoreLib.Jvm
             if (typeSystem.IsPrimitive(type))
             {
                 if (type == typeSystem.TypeOfLong)
-                    return VerificationType<TType>.Long;
+                    return VerificationType<TJvmType>.Long;
                 if (type == typeSystem.TypeOfFloat)
-                    return VerificationType<TType>.Float;
+                    return VerificationType<TJvmType>.Float;
                 if (type == typeSystem.TypeOfDouble)
-                    return VerificationType<TType>.Double;
+                    return VerificationType<TJvmType>.Double;
                 if (type == typeSystem.TypeOfVoid)
                     throw new ArgumentException($"No value can have the type {typeSystem.GetName(type)}.", nameof(type));
 
                 // boolean, byte, char, short and int are all ints on the stack
-                return VerificationType<TType>.Int;
+                return VerificationType<TJvmType>.Int;
             }
 
             if (type == typeSystem.TypeOfVerifierNull)
-                return VerificationType<TType>.Null;
+                return VerificationType<TJvmType>.Null;
 
-            return VerificationType<TType>.Reference(type);
+            return VerificationType<TJvmType>.Reference(type);
         }
 
-        internal VerificationType<TType> PeekType()
+        internal VerificationType<TJvmType> PeekType()
         {
             if (_stackLen == 0)
                 throw new VerifyException("Unable to pop operand off an empty stack");
@@ -740,12 +685,12 @@ namespace IKVM.CoreLib.Jvm
                 PopAnyType();
         }
 
-        internal VerificationType<TType> PopFaultBlockException()
+        internal VerificationType<TJvmType> PopFaultBlockException()
         {
             return _stack[--_stackLen];
         }
 
-        internal VerificationType<TType> PopAnyType()
+        internal VerificationType<TJvmType> PopAnyType()
         {
             if (_stackLen == 0)
                 throw new VerifyException("Unable to pop operand off an empty stack");
@@ -765,7 +710,7 @@ namespace IKVM.CoreLib.Jvm
         /// <param name="states"></param>
         /// <param name="type"></param>
         /// <returns></returns>
-        internal static VerificationType<TType> Unwrap(TTypeSystem typeSystem, InstructionState<TTypeSystem, TType, TMember, TField, TMethod>[] states, VerificationType<TType> type)
+        internal static VerificationType<TJvmType> Unwrap(TJvmVerifierSystem typeSystem, InstructionState<TJvmVerifierSystem, TJvmType>[] states, VerificationType<TJvmType> type)
         {
             if (type.IsThis)
                 type = type.WithoutFlags();
@@ -773,19 +718,19 @@ namespace IKVM.CoreLib.Jvm
             if (type.IsFaultBlockException)
             {
                 ClearFaultBlockException(states, type.Index);
-                type = VerificationType<TType>.Reference(typeSystem.TypeOfJavaLangThrowable);
+                type = VerificationType<TJvmType>.Reference(typeSystem.TypeOfJavaLangThrowable);
             }
 
             return type;
         }
 
         // NOTE this can *not* be used to pop double or long
-        internal VerificationType<TType> PopType()
+        internal VerificationType<TJvmType> PopType()
         {
             return PopTypeImpl(PopAnyType());
         }
 
-        internal static VerificationType<TType> PopTypeImpl(VerificationType<TType> type)
+        internal static VerificationType<TJvmType> PopTypeImpl(VerificationType<TJvmType> type)
         {
             if (type.IsCategory2)
                 throw new VerifyException("Attempt to split long or double on the stack");
@@ -796,12 +741,12 @@ namespace IKVM.CoreLib.Jvm
         // this will accept null, a primitive type of the specified type or an initialized reference of the
         // specified type or derived from it
         // NOTE this can also be used to pop double or long
-        internal VerificationType<TType> PopType(TType baseType)
+        internal VerificationType<TJvmType> PopType(TJvmType baseType)
         {
             return PopTypeImpl(_method.TypeSystem, baseType, PopAnyType());
         }
 
-        internal static VerificationType<TType> PopTypeImpl(TTypeSystem typeSystem, TType baseType, VerificationType<TType> type)
+        internal static VerificationType<TJvmType> PopTypeImpl(TJvmVerifierSystem typeSystem, TJvmType baseType, VerificationType<TJvmType> type)
         {
             if (type.IsUninitialized)
                 throw new VerifyException("Expecting to find object/array on stack");
@@ -849,7 +794,7 @@ namespace IKVM.CoreLib.Jvm
         /// </summary>
         /// <param name="pos"></param>
         /// <returns></returns>
-        internal VerificationType<TType> GetStackSlot(int pos)
+        internal VerificationType<TJvmType> GetStackSlot(int pos)
         {
             var tw = _stack[_stackLen - 1 - pos];
             if (tw.IsExtended)
@@ -858,17 +803,17 @@ namespace IKVM.CoreLib.Jvm
             return tw;
         }
 
-        internal VerificationType<TType> GetStackSlotEx(int pos)
+        internal VerificationType<TJvmType> GetStackSlotEx(int pos)
         {
             return _stack[_stackLen - 1 - pos];
         }
 
-        internal VerificationType<TType> GetStackByIndex(int index)
+        internal VerificationType<TJvmType> GetStackByIndex(int index)
         {
             return _stack[index];
         }
 
-        void PushHelper(VerificationType<TType> type)
+        void PushHelper(VerificationType<TJvmType> type)
         {
             if (type.IsCategory2)
                 _stackEnd--;
@@ -880,7 +825,7 @@ namespace IKVM.CoreLib.Jvm
             _stack[_stackLen++] = type;
         }
 
-        internal void MarkInitialized(VerificationType<TType> type, VerificationType<TType> initType, int instructionIndex)
+        internal void MarkInitialized(VerificationType<TJvmType> type, VerificationType<TJvmType> initType)
         {
             global::System.Diagnostics.Debug.Assert(type.IsUninitialized && initType.IsReference);
 
@@ -933,7 +878,7 @@ namespace IKVM.CoreLib.Jvm
             {
                 StackCopyOnWrite();
                 _changed = true;
-                _stack[0] = VerificationType<TType>.Reference(_method.TypeSystem.TypeOfJavaLangThrowable);
+                _stack[0] = VerificationType<TJvmType>.Reference(_method.TypeSystem.TypeOfJavaLangThrowable);
             }
         }
 

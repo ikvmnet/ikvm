@@ -24,20 +24,19 @@
 using IKVM.ByteCode;
 using IKVM.ByteCode.Decoding;
 using IKVM.CoreLib.Runtime;
-using IKVM.CoreLib.Jvm;
 
 namespace IKVM.CoreLib.Linking
 {
 
-    internal sealed partial class Method<TTypeSystem, TType, TMember, TField, TMethod> : FieldOrMethod<TTypeSystem, TType, TMember, TField, TMethod>
-        where TTypeSystem : struct, IJvmTypeSystem<TType, TMember, TField, TMethod>
-        where TType : class
-        where TMember : class
-        where TField : class, TMember
-        where TMethod : class, TMember
+    internal sealed partial class Method<TJvmLinkerSystem, TJvmType, TJvmMember, TJvmField, TJvmMethod> : FieldOrMethod<TJvmLinkerSystem, TJvmType, TJvmMember, TJvmField, TJvmMethod>
+        where TJvmLinkerSystem : struct, IJvmLinkerSystem<TJvmType, TJvmMember, TJvmField, TJvmMethod>
+        where TJvmType : class
+        where TJvmMember : class
+        where TJvmField : class, TJvmMember
+        where TJvmMethod : class, TJvmMember
     {
 
-        Code<TTypeSystem, TType, TMember, TField, TMethod> code;
+        Code<TJvmLinkerSystem, TJvmType, TJvmMember, TJvmField, TJvmMethod> code;
         string[] exceptions;
         LowFreqData? low;
         MethodParametersEntry[] parameters;
@@ -50,7 +49,7 @@ namespace IKVM.CoreLib.Linking
         /// <param name="attribute"></param>
         /// <returns></returns>
         /// <exception cref="ClassFormatException"></exception>
-        static CodeAttribute ReadCodeAttribute(ClassFile<TTypeSystem, TType, TMember, TField, TMethod> classFile, IKVM.ByteCode.Decoding.Attribute attribute)
+        static CodeAttribute ReadCodeAttribute(ClassFile<TJvmLinkerSystem, TJvmType, TJvmMember, TJvmField, TJvmMethod> classFile, IKVM.ByteCode.Decoding.Attribute attribute)
         {
             if (classFile.MajorVersion > 45 || classFile.MinorVersion > 2)
                 return (CodeAttribute)attribute;
@@ -76,7 +75,7 @@ namespace IKVM.CoreLib.Linking
         /// <param name="options"></param>
         /// <param name="reader"></param>
         /// <exception cref="ClassFormatException"></exception>
-        internal Method(ClassFile<TTypeSystem, TType, TMember, TField, TMethod> classFile, IKVM.ByteCode.Decoding.Method reader) :
+        internal Method(ClassFile<TJvmLinkerSystem, TJvmType, TJvmMember, TJvmField, TJvmMethod> classFile, IKVM.ByteCode.Decoding.Method reader) :
             base(classFile, reader.AccessFlags, reader.Name, reader.Descriptor)
         {
             // vmspec 4.6 says that all flags, except ACC_STRICT are ignored on <clinit>
@@ -143,7 +142,7 @@ namespace IKVM.CoreLib.Linking
                             goto default;
 
                         var runtimeVisibleAnnotationsAttribute = (RuntimeVisibleAnnotationsAttribute)attribute;
-                        annotations = ClassFile<TTypeSystem, TType, TMember, TField, TMethod>.ReadAnnotations(runtimeVisibleAnnotationsAttribute.Annotations, classFile);
+                        annotations = ClassFile<TJvmLinkerSystem, TJvmType, TJvmMember, TJvmField, TJvmMethod>.ReadAnnotations(runtimeVisibleAnnotationsAttribute.Annotations, classFile);
                         if ((classFile.Options & ClassFileParseOptions.TrustedAnnotations) != 0)
                         {
                             foreach (object[] annot in annotations)
@@ -178,7 +177,7 @@ namespace IKVM.CoreLib.Linking
                             var parameter = runtimeVisibleParameterAnnotationsAttribute.ParameterAnnotations[j];
                             low.parameterAnnotations[j] = new object[parameter.Annotations.Count];
                             for (int k = 0; k < parameter.Annotations.Count; k++)
-                                low.parameterAnnotations[j][k] = ClassFile<TTypeSystem, TType, TMember, TField, TMethod>.ReadAnnotation(parameter.Annotations[k], classFile);
+                                low.parameterAnnotations[j][k] = ClassFile<TJvmLinkerSystem, TJvmType, TJvmMember, TJvmField, TJvmMethod>.ReadAnnotation(parameter.Annotations[k], classFile);
                         }
 
                         break;
@@ -188,7 +187,7 @@ namespace IKVM.CoreLib.Linking
 
                         var annotationDefaultAttribute = (AnnotationDefaultAttribute)attribute;
                         low ??= new LowFreqData();
-                        low.annotationDefault = ClassFile<TTypeSystem, TType, TMember, TField, TMethod>.ReadAnnotationElementValue(annotationDefaultAttribute.DefaultValue, classFile);
+                        low.annotationDefault = ClassFile<TJvmLinkerSystem, TJvmType, TJvmMember, TJvmField, TJvmMethod>.ReadAnnotationElementValue(annotationDefaultAttribute.DefaultValue, classFile);
 
                         break;
                     case AttributeName.RuntimeInvisibleAnnotations when ClassFile.TypeSystem.IsImporter:
@@ -197,7 +196,7 @@ namespace IKVM.CoreLib.Linking
 
                         var runtimeInvisibleAnnotationsAttribute = (RuntimeInvisibleAnnotationsAttribute)attribute;
 
-                        foreach (object[] annot in ClassFile<TTypeSystem, TType, TMember, TField, TMethod>.ReadAnnotations(runtimeInvisibleAnnotationsAttribute.Annotations, classFile))
+                        foreach (object[] annot in ClassFile<TJvmLinkerSystem, TJvmType, TJvmMember, TJvmField, TJvmMethod>.ReadAnnotations(runtimeInvisibleAnnotationsAttribute.Annotations, classFile))
                         {
                             if (annot[1].Equals("Likvm/lang/Internal;"))
                             {
@@ -254,7 +253,7 @@ namespace IKVM.CoreLib.Linking
                             goto default;
 
                         classFile.Constants.CreateUtf8ConstantPoolItems();
-                        runtimeVisibleTypeAnnotations = ClassFile<TTypeSystem, TType, TMember, TField, TMethod>.ReadTypeAnnotations(attribute);
+                        runtimeVisibleTypeAnnotations = ClassFile<TJvmLinkerSystem, TJvmType, TJvmMember, TJvmField, TJvmMethod>.ReadTypeAnnotations(attribute);
                         break;
                     default:
                         break;
@@ -298,9 +297,9 @@ namespace IKVM.CoreLib.Linking
             return l;
         }
 
-        protected override void ValidateSig(ClassFile<TTypeSystem, TType, TMember, TField, TMethod> classFile, string descriptor)
+        protected override void ValidateSig(ClassFile<TJvmLinkerSystem, TJvmType, TJvmMember, TJvmField, TJvmMethod> classFile, string descriptor)
         {
-            if (!ClassFile<TTypeSystem, TType, TMember, TField, TMethod>.IsValidMethodDescriptor(descriptor))
+            if (!ClassFile<TJvmLinkerSystem, TJvmType, TJvmMember, TJvmField, TJvmMethod>.IsValidMethodDescriptor(descriptor))
                 throw new ClassFormatException("{0} (Method \"{1}\" has invalid signature \"{2}\")", classFile.Name, this.Name, descriptor);
         }
 
@@ -338,7 +337,7 @@ namespace IKVM.CoreLib.Linking
 
         internal int MaxLocals => code._maxLocals;
 
-        internal Instruction<TTypeSystem, TType, TMember, TField, TMethod>[] Instructions
+        internal Instruction[] Instructions
         {
             get => code._instructions;
             set => code._instructions = value;

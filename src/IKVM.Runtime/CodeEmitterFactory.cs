@@ -33,6 +33,10 @@ using System.Reflection.Emit;
 
 namespace IKVM.Runtime;
 
+/// <summary>
+/// Creates the instances of <see cref="CodeEmitter"/> for a <see cref="RuntimeContext"/>, and looks up the methods that an
+/// emitter uses by itself, such as <see cref="System.Threading.Monitor.Enter(object)"/>.
+/// </summary>
 class CodeEmitterFactory
 {
 
@@ -53,17 +57,39 @@ class CodeEmitterFactory
         _context = context ?? throw new ArgumentNullException(nameof(context));
     }
 
+    /// <summary>
+    /// Gets the method <see cref="object.ToString"/>.
+    /// </summary>
     public MethodInfo ObjectToStringMethod => _objectToString ??= _context.Types.Object.GetMethod("ToString", BindingFlags.Public | BindingFlags.Instance, null, [], null);
 
-    // read once, because the method is wanted for every checkcast and is usually null, which the field cannot cache
+    /// <summary>
+    /// Whether the environment variable IKVM_VERBOSE_CAST is set.
+    /// </summary>
+    /// <remarks>
+    /// Read once, because <see cref="VerboseCastFailureMethod"/> is wanted for every checkcast and is usually <c>null</c>, which
+    /// its field cannot cache.
+    /// </remarks>
     readonly bool verboseCast = JVM.SafeGetEnvironmentVariable("IKVM_VERBOSE_CAST") != null;
 
+    /// <summary>
+    /// Gets the method of the runtime that throws the exception for a failed cast, with a message that tells more than that of
+    /// .NET, or <c>null</c> unless the environment variable IKVM_VERBOSE_CAST is set.
+    /// </summary>
     public MethodInfo VerboseCastFailureMethod => verboseCast ? _verboseCastFailure ??= _context.ByteCodeHelperMethods.VerboseCastFailure : null;
 
+    /// <summary>
+    /// Gets the method <see cref="System.Threading.Monitor.Enter(object)"/>.
+    /// </summary>
     public MethodInfo MonitorEnterMethod => _monitorEnter ??= _context.Resolver.ResolveCoreType(typeof(System.Threading.Monitor).FullName).GetMethod("Enter", BindingFlags.Public | BindingFlags.Static, null, [_context.Types.Object], null);
 
+    /// <summary>
+    /// Gets the method <see cref="System.Threading.Monitor.Exit(object)"/>.
+    /// </summary>
     public MethodInfo MonitorExitMethod => _monitorExit ??= _context.Resolver.ResolveCoreType(typeof(System.Threading.Monitor).FullName).GetMethod("Exit", BindingFlags.Public | BindingFlags.Static, null, [_context.Types.Object], null);
 
+    /// <summary>
+    /// Gets the method <see cref="System.Threading.Thread.MemoryBarrier"/>.
+    /// </summary>
     public MethodInfo MemoryBarrierMethod => _memoryBarrier ??= _context.Resolver.ResolveCoreType(typeof(System.Threading.Thread).FullName).GetMethod("MemoryBarrier", []);
 
     /// <summary>

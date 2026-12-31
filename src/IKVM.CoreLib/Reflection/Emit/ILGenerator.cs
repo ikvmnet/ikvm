@@ -2128,9 +2128,15 @@ namespace IKVM.Reflection.Emit
         // array of documents
         REDocument[] _documents;
 
-        // the arrays are kept until the module is written, and the code of a method nearly always comes from a single
-        // document, so unlike System.Reflection.Emit the array starts with room for one
+        /// <summary>
+        /// The number of documents that the array has room for at first.
+        /// </summary>
+        /// <remarks>
+        /// The arrays are kept until the module is written, and the code of a method nearly always comes from a single
+        /// document, so unlike in <c>System.Reflection.Emit</c> it is one.
+        /// </remarks>
         const int InitialSize = 1;
+
         int _lastFound;
 
     }
@@ -2279,7 +2285,13 @@ namespace IKVM.Reflection.Emit
         // how many entries in the arrays are occupied
         int _lineNumberCount;
 
-        // the arrays are kept until the module is written, so unlike System.Reflection.Emit they start small
+        /// <summary>
+        /// The number of sequence points that the arrays have room for at first.
+        /// </summary>
+        /// <remarks>
+        /// The arrays are kept until the module is written, so unlike in <c>System.Reflection.Emit</c> they start
+        /// small.
+        /// </remarks>
         const int InitialSize = 4;
 
     }

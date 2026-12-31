@@ -315,6 +315,10 @@ namespace IKVM.Tests.Runtime
             return InvokeInstance(type, null, name, args);
         }
 
+        /// <summary>
+        /// Calls the method with the given name on <paramref name="instance"/>, or as a static method if that is null.
+        /// An exception of the method is thrown as it is, without the one that reflection wraps it in.
+        /// </summary>
         static object InvokeInstance(Type type, object instance, string name, params object[] args)
         {
             try
@@ -327,6 +331,10 @@ namespace IKVM.Tests.Runtime
             }
         }
 
+        /// <summary>
+        /// Calling a method on a reference that is null on one path and 'this' on the other throws if it is null,
+        /// whether the method is private, final or can be overridden.
+        /// </summary>
         [TestMethod]
         [DataRow("callPrivate")]
         [DataRow("callFinal")]
@@ -341,6 +349,10 @@ namespace IKVM.Tests.Runtime
             FluentActions.Invoking(() => InvokeInstance(nullOrThisType, o, name, true)).Should().Throw<NullReferenceException>();
         }
 
+        /// <summary>
+        /// Calling a method of a final class, which can't be overridden either, on a reference that is null on one path
+        /// and 'this' on the other throws if it is null.
+        /// </summary>
         [TestMethod]
         public void CallOnNullOrThisOfFinalClassChecksForNull()
         {
@@ -349,6 +361,10 @@ namespace IKVM.Tests.Runtime
             FluentActions.Invoking(() => InvokeInstance(nullOrThisFinalType, o, "call", true)).Should().Throw<NullReferenceException>();
         }
 
+        /// <summary>
+        /// Assigning a field of a reference that is null on one path and 'this' on the other throws if it is null, and
+        /// then does not change the field of 'this'.
+        /// </summary>
         [TestMethod]
         [DataRow("assignField", "field", 7)]
         [DataRow("assignLongField", "longField", 7L)]
@@ -364,6 +380,11 @@ namespace IKVM.Tests.Runtime
             f.GetValue(o).Should().Be(value);
         }
 
+        /// <summary>
+        /// A reference that is null on one path and 'this' on the other is passed to a method as it is, also after an
+        /// argument of a ghost interface type. That is an interface which the runtime compiles to a value type, here
+        /// 'java.lang.CharSequence'.
+        /// </summary>
         [TestMethod]
         [DataRow(false, "called")]
         [DataRow(true, "null")]
@@ -374,6 +395,10 @@ namespace IKVM.Tests.Runtime
             InvokeInstance(nullOrThisType, o, "passAfterGhost", b).Should().Be(expected);
         }
 
+        /// <summary>
+        /// A reference that is null on one path and 'this' on the other is passed to a method as it is if the type of
+        /// the parameter is a ghost interface, here 'java.lang.CharSequence', which its class implements.
+        /// </summary>
         [TestMethod]
         [DataRow(false, "called")]
         [DataRow(true, "null")]
@@ -384,6 +409,9 @@ namespace IKVM.Tests.Runtime
             InvokeInstance(nullOrThisSequenceType, o, "pass", b).Should().Be(expected);
         }
 
+        /// <summary>
+        /// Calling a method on local 0 throws if null has been stored there in place of 'this'.
+        /// </summary>
         [TestMethod]
         [DataRow(false)]
         [DataRow(true)]
@@ -661,11 +689,18 @@ namespace IKVM.Tests.Runtime
             var c = new TestClassBuilder("CompilerVerifyError");
             c.AddMethod("m", "()V", 1, 0, (code, handlers) => code.Pop().Return());
 
+            using var listener = new WarningListener();
             var clazz = c.Load();
             var type = clazz.GetRuntimeType();
             FluentActions.Invoking(() => Invoke(type, "m")).Should().Throw<java.lang.VerifyError>();
+            FluentActions.Invoking(() => clazz.JavaClass.getDeclaredMethods()).Should().Throw<java.lang.VerifyError>();
+            listener.About("CompilerVerifyError.m()V").Should().Equal("EmittedVerificationError");
         }
 
+        /// <summary>
+        /// If a method of a class does not verify, 'getDeclaredMethods' and 'getDeclaredConstructors' throw a
+        /// VerifyError whose message is the name of the class.
+        /// </summary>
         [TestMethod]
         public void VerifyErrorFromReflectionNamesTheClass()
         {
@@ -680,6 +715,10 @@ namespace IKVM.Tests.Runtime
                 .Which.getMessage().Should().Be("CompilerVerifyErrorReflection");
         }
 
+        /// <summary>
+        /// A catch-any handler can share the code that throws its exception again with a path that throws another
+        /// reference, or null. Each of them throws what it has stored.
+        /// </summary>
         [TestMethod]
         [DataRow(false)]
         [DataRow(true)]
@@ -727,6 +766,10 @@ namespace IKVM.Tests.Runtime
                 FluentActions.Invoking(() => Invoke(type, "m", true, e)).Should().Throw<java.lang.IllegalStateException>().Which.Should().BeSameAs(e);
         }
 
+        /// <summary>
+        /// A catch-any handler whose own code gets back to its start can still throw the exception that it has stored
+        /// before.
+        /// </summary>
         [TestMethod]
         [DataRow(false, false)]
         [DataRow(false, true)]
@@ -817,11 +860,14 @@ namespace IKVM.Tests.Runtime
                 handlers.Add(((ushort)(start + 1), end, handler, c.Class("java/lang/Exception")));
             });
 
+            using var listener = new WarningListener();
             var clazz = c.Load();
             var type = clazz.GetRuntimeType();
             Invoke(type, "f").Should().BeNull();
             FluentActions.Invoking(() => Invoke(type, "m")).Should().Throw<java.lang.ClassFormatError>()
                 .Which.getMessage().Should().StartWith("Illegal exception table");
+            FluentActions.Invoking(() => clazz.JavaClass.getDeclaredMethods()).Should().Throw<java.lang.ClassFormatError>();
+            listener.About(c.Name + ".m()I").Should().Equal("EmittedClassFormatError");
         }
 
         [TestMethod]

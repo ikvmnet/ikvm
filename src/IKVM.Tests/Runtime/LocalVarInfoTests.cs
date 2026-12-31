@@ -4,14 +4,16 @@ using FluentAssertions;
 
 using IKVM.ByteCode;
 using IKVM.CoreLib.Linking;
+using IKVM.CoreLib.Verification;
 using IKVM.Runtime;
 
 using Microsoft.VisualStudio.TestTools.UnitTesting;
 
-using VerificationType = IKVM.CoreLib.Jvm.VerificationType<IKVM.Runtime.RuntimeJavaType>;
-
 namespace IKVM.Tests.Runtime
 {
+
+    using LocalVarInfo = LocalVarInfo<RuntimeJvmTypeSystem, RuntimeJvmTypeSystem, RuntimeJavaType, RuntimeJavaMember, RuntimeJavaField, RuntimeJavaMethod>;
+    using VerificationType = VerificationType<RuntimeJavaType>;
 
     /// <summary>
     /// Tests for <see cref="LocalVarInfo"/>, which maps each load and store of a Java local to the .NET local the

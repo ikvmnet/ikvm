@@ -3,11 +3,11 @@ using System.Collections.Generic;
 
 using FluentAssertions;
 
-using IKVM.CoreLib.Jvm;
+using IKVM.CoreLib.Verification;
 
 using Microsoft.VisualStudio.TestTools.UnitTesting;
 
-namespace IKVM.CoreLib.Tests.Jvm
+namespace IKVM.CoreLib.Tests.Verification
 {
 
     [TestClass]

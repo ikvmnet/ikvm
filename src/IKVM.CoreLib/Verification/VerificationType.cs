@@ -2,11 +2,11 @@
 using System.Diagnostics.CodeAnalysis;
 using System.Runtime.CompilerServices;
 
-namespace IKVM.CoreLib.Jvm
+namespace IKVM.CoreLib.Verification
 {
 
     /// <summary>
-    /// The kind of a <see cref="VerificationType{TType}"/>. These are the verification types of the JVM specification
+    /// The kind of a <see cref="VerificationType{TJvmType}"/>. These are the verification types of the JVM specification
     /// (4.10.1.2), with <see cref="Int"/> standing for every type that is an int on the stack.
     /// </summary>
     internal enum VerificationTypeKind : byte
@@ -68,7 +68,7 @@ namespace IKVM.CoreLib.Jvm
 
         /// <summary>
         /// A <see cref="VerificationTypeKind.Reference"/> to the exception caught by a catch-any handler that may turn
-        /// out to be a fault block. <see cref="VerificationType{TType}.Index"/> holds the handler's instruction index.
+        /// out to be a fault block. <see cref="VerificationType{TJvmType}.Index"/> holds the handler's instruction index.
         /// </summary>
         FaultBlock = 4,
 
@@ -78,39 +78,39 @@ namespace IKVM.CoreLib.Jvm
     /// The type of a value in a local variable or on the operand stack, as tracked by the verifier. This is a value, so it
     /// can be compared and copied freely and needs no allocation.
     /// </summary>
-    /// <typeparam name="TType">The representation of a type in the type system.</typeparam>
-    internal readonly struct VerificationType<TType> : IEquatable<VerificationType<TType>>
-        where TType : class
+    /// <typeparam name="TJvmType">The representation of a JVM type in the type system.</typeparam>
+    internal readonly struct VerificationType<TJvmType> : IEquatable<VerificationType<TJvmType>>
+        where TJvmType : class
     {
 
         /// <summary>
-        /// The <see cref="VerificationType{TType}.Index"/> of the uninitialized 'this' of a constructor.
+        /// The <see cref="VerificationType{TJvmType}.Index"/> of the uninitialized 'this' of a constructor.
         /// </summary>
         const int UninitializedThisIndex = -1;
 
         /// <summary>
         /// Gets the top type, which is also the default value.
         /// </summary>
-        public static VerificationType<TType> Top => default;
+        public static VerificationType<TJvmType> Top => default;
 
-        public static VerificationType<TType> Int => new(VerificationTypeKind.Int);
+        public static VerificationType<TJvmType> Int => new(VerificationTypeKind.Int);
 
-        public static VerificationType<TType> Float => new(VerificationTypeKind.Float);
+        public static VerificationType<TJvmType> Float => new(VerificationTypeKind.Float);
 
-        public static VerificationType<TType> ExtendedFloat => new(VerificationTypeKind.Float, VerificationTypeFlags.Extended);
+        public static VerificationType<TJvmType> ExtendedFloat => new(VerificationTypeKind.Float, VerificationTypeFlags.Extended);
 
-        public static VerificationType<TType> Long => new(VerificationTypeKind.Long);
+        public static VerificationType<TJvmType> Long => new(VerificationTypeKind.Long);
 
-        public static VerificationType<TType> Double => new(VerificationTypeKind.Double);
+        public static VerificationType<TJvmType> Double => new(VerificationTypeKind.Double);
 
-        public static VerificationType<TType> ExtendedDouble => new(VerificationTypeKind.Double, VerificationTypeFlags.Extended);
+        public static VerificationType<TJvmType> ExtendedDouble => new(VerificationTypeKind.Double, VerificationTypeFlags.Extended);
 
-        public static VerificationType<TType> Null => new(VerificationTypeKind.Null);
+        public static VerificationType<TJvmType> Null => new(VerificationTypeKind.Null);
 
         /// <summary>
         /// Gets the type of the receiver of a constructor before it has called another constructor.
         /// </summary>
-        public static VerificationType<TType> UninitializedThis => new(VerificationTypeKind.Uninitialized, VerificationTypeFlags.None, null, UninitializedThisIndex);
+        public static VerificationType<TJvmType> UninitializedThis => new(VerificationTypeKind.Uninitialized, VerificationTypeFlags.None, null, UninitializedThisIndex);
 
         /// <summary>
         /// Gets a reference to an initialized object of the given type.
@@ -118,7 +118,7 @@ namespace IKVM.CoreLib.Jvm
         /// <param name="type"></param>
         /// <returns></returns>
         /// <exception cref="ArgumentNullException"></exception>
-        public static VerificationType<TType> Reference(TType type) => new(VerificationTypeKind.Reference, VerificationTypeFlags.None, type ?? throw new ArgumentNullException(nameof(type)), 0);
+        public static VerificationType<TJvmType> Reference(TJvmType type) => new(VerificationTypeKind.Reference, VerificationTypeFlags.None, type ?? throw new ArgumentNullException(nameof(type)), 0);
 
         /// <summary>
         /// Gets the 'this' reference of an instance method of the given type.
@@ -126,7 +126,7 @@ namespace IKVM.CoreLib.Jvm
         /// <param name="type"></param>
         /// <returns></returns>
         /// <exception cref="ArgumentNullException"></exception>
-        public static VerificationType<TType> This(TType type) => new(VerificationTypeKind.Reference, VerificationTypeFlags.This, type ?? throw new ArgumentNullException(nameof(type)), 0);
+        public static VerificationType<TJvmType> This(TJvmType type) => new(VerificationTypeKind.Reference, VerificationTypeFlags.This, type ?? throw new ArgumentNullException(nameof(type)), 0);
 
         /// <summary>
         /// Gets the type of the object created by the 'new' instruction at the given instruction index.
@@ -136,7 +136,7 @@ namespace IKVM.CoreLib.Jvm
         /// <returns></returns>
         /// <exception cref="ArgumentNullException"></exception>
         /// <exception cref="ArgumentOutOfRangeException"></exception>
-        public static VerificationType<TType> Uninitialized(TType type, int instructionIndex)
+        public static VerificationType<TJvmType> Uninitialized(TJvmType type, int instructionIndex)
         {
             if (type is null)
                 throw new ArgumentNullException(nameof(type));
@@ -155,7 +155,7 @@ namespace IKVM.CoreLib.Jvm
         /// <returns></returns>
         /// <exception cref="ArgumentNullException"></exception>
         /// <exception cref="ArgumentOutOfRangeException"></exception>
-        public static VerificationType<TType> FaultBlockException(TType throwable, int handlerIndex)
+        public static VerificationType<TJvmType> FaultBlockException(TJvmType throwable, int handlerIndex)
         {
             if (throwable is null)
                 throw new ArgumentNullException(nameof(throwable));
@@ -165,7 +165,7 @@ namespace IKVM.CoreLib.Jvm
             return new(VerificationTypeKind.Reference, VerificationTypeFlags.FaultBlock, throwable, handlerIndex);
         }
 
-        readonly TType? _type;
+        readonly TJvmType? _type;
         readonly int _index;
         readonly VerificationTypeKind _kind;
         readonly VerificationTypeFlags _flags;
@@ -177,7 +177,7 @@ namespace IKVM.CoreLib.Jvm
         /// <param name="flags"></param>
         /// <param name="type"></param>
         /// <param name="index"></param>
-        VerificationType(VerificationTypeKind kind, VerificationTypeFlags flags = VerificationTypeFlags.None, TType? type = null, int index = 0)
+        VerificationType(VerificationTypeKind kind, VerificationTypeFlags flags = VerificationTypeFlags.None, TJvmType? type = null, int index = 0)
         {
             _kind = kind;
             _flags = flags;
@@ -198,7 +198,7 @@ namespace IKVM.CoreLib.Jvm
         /// <summary>
         /// Gets the class type of a reference, or the type being constructed by an uninitialized 'new', or <c>null</c>.
         /// </summary>
-        public TType? Type => _type;
+        public TJvmType? Type => _type;
 
         /// <summary>
         /// Gets the instruction index of the 'new' of an uninitialized object, or of the handler of a fault block
@@ -275,7 +275,7 @@ namespace IKVM.CoreLib.Jvm
         /// Returns this type without IKVM's annotations: a plain float or double, or a plain reference.
         /// </summary>
         /// <returns></returns>
-        public VerificationType<TType> WithoutFlags()
+        public VerificationType<TJvmType> WithoutFlags()
         {
             if (_flags == VerificationTypeFlags.None)
                 return this;
@@ -284,7 +284,7 @@ namespace IKVM.CoreLib.Jvm
         }
 
         /// <inheritdoc />
-        public bool Equals(VerificationType<TType> other)
+        public bool Equals(VerificationType<TJvmType> other)
         {
             return _kind == other._kind && _flags == other._flags && _index == other._index && ReferenceEquals(_type, other._type);
         }
@@ -292,7 +292,7 @@ namespace IKVM.CoreLib.Jvm
         /// <inheritdoc />
         public override bool Equals(object? obj)
         {
-            return obj is VerificationType<TType> other && Equals(other);
+            return obj is VerificationType<TJvmType> other && Equals(other);
         }
 
         /// <inheritdoc />
@@ -322,9 +322,9 @@ namespace IKVM.CoreLib.Jvm
             };
         }
 
-        public static bool operator ==(VerificationType<TType> left, VerificationType<TType> right) => left.Equals(right);
+        public static bool operator ==(VerificationType<TJvmType> left, VerificationType<TJvmType> right) => left.Equals(right);
 
-        public static bool operator !=(VerificationType<TType> left, VerificationType<TType> right) => !left.Equals(right);
+        public static bool operator !=(VerificationType<TJvmType> left, VerificationType<TJvmType> right) => !left.Equals(right);
 
     }
 

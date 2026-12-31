@@ -24,18 +24,15 @@
 
 using IKVM.CoreLib.Linking;
 
-namespace IKVM.CoreLib.Jvm
+namespace IKVM.CoreLib.Verification
 {
 
-    struct StackState<TTypeSystem, TType, TMember, TField, TMethod>
-        where TTypeSystem : struct, IJvmTypeSystem<TType, TMember, TField, TMethod>
-        where TType : class
-        where TMember : class
-        where TField : class, TMember
-        where TMethod : class, TMember
+    struct StackState<TJvmVerifierSystem, TJvmType>
+        where TJvmVerifierSystem : struct, IJvmVerifierSystem<TJvmType>
+        where TJvmType : class
     {
 
-        readonly InstructionState<TTypeSystem, TType, TMember, TField, TMethod>[] _state;
+        readonly InstructionState<TJvmVerifierSystem, TJvmType>[] _state;
         readonly int _pc;
         int _sp;
 
@@ -44,7 +41,7 @@ namespace IKVM.CoreLib.Jvm
         /// </summary>
         /// <param name="state"></param>
         /// <param name="pc"></param>
-        internal StackState(InstructionState<TTypeSystem, TType, TMember, TField, TMethod>[] state, int pc)
+        internal StackState(InstructionState<TJvmVerifierSystem, TJvmType>[] state, int pc)
         {
             _state = state;
             _pc = pc;
@@ -54,9 +51,9 @@ namespace IKVM.CoreLib.Jvm
         /// <summary>
         /// Gets the type system.
         /// </summary>
-        readonly TTypeSystem TypeSystem => _state[_pc].TypeSystem;
+        readonly TJvmVerifierSystem TypeSystem => _state[_pc].TypeSystem;
 
-        internal VerificationType<TType> PeekType()
+        internal VerificationType<TJvmType> PeekType()
         {
             if (_sp == 0)
                 throw new VerifyException("Unable to pop operand off an empty stack");
@@ -68,57 +65,57 @@ namespace IKVM.CoreLib.Jvm
             return type;
         }
 
-        internal VerificationType<TType> PopAnyType()
+        internal VerificationType<TJvmType> PopAnyType()
         {
             if (_sp == 0)
                 throw new VerifyException("Unable to pop operand off an empty stack");
 
-            return InstructionState<TTypeSystem, TType, TMember, TField, TMethod>.Unwrap(TypeSystem, _state, _state[_pc].GetStackByIndex(--_sp));
+            return InstructionState<TJvmVerifierSystem, TJvmType>.Unwrap(TypeSystem, _state, _state[_pc].GetStackByIndex(--_sp));
         }
 
-        internal VerificationType<TType> PopType(TType baseType)
+        internal VerificationType<TJvmType> PopType(TJvmType baseType)
         {
-            return InstructionState<TTypeSystem, TType, TMember, TField, TMethod>.PopTypeImpl(TypeSystem, baseType, PopAnyType());
+            return InstructionState<TJvmVerifierSystem, TJvmType>.PopTypeImpl(TypeSystem, baseType, PopAnyType());
         }
 
         // NOTE this can *not* be used to pop double or long
-        internal VerificationType<TType> PopType()
+        internal VerificationType<TJvmType> PopType()
         {
-            return InstructionState<TTypeSystem, TType, TMember, TField, TMethod>.PopTypeImpl(PopAnyType());
+            return InstructionState<TJvmVerifierSystem, TJvmType>.PopTypeImpl(PopAnyType());
         }
 
         internal void PopInt()
         {
-            InstructionState<TTypeSystem, TType, TMember, TField, TMethod>.PopIntImpl(PopAnyType());
+            InstructionState<TJvmVerifierSystem, TJvmType>.PopIntImpl(PopAnyType());
         }
 
         internal void PopFloat()
         {
-            InstructionState<TTypeSystem, TType, TMember, TField, TMethod>.PopFloatImpl(PopAnyType());
+            InstructionState<TJvmVerifierSystem, TJvmType>.PopFloatImpl(PopAnyType());
         }
 
         internal void PopDouble()
         {
-            InstructionState<TTypeSystem, TType, TMember, TField, TMethod>.PopDoubleImpl(PopAnyType());
+            InstructionState<TJvmVerifierSystem, TJvmType>.PopDoubleImpl(PopAnyType());
         }
 
         internal void PopLong()
         {
-            InstructionState<TTypeSystem, TType, TMember, TField, TMethod>.PopLongImpl(PopAnyType());
+            InstructionState<TJvmVerifierSystem, TJvmType>.PopLongImpl(PopAnyType());
         }
 
-        internal VerificationType<TType> PopArrayType()
+        internal VerificationType<TJvmType> PopArrayType()
         {
-            return InstructionState<TTypeSystem, TType, TMember, TField, TMethod>.PopArrayTypeImpl(TypeSystem, PopAnyType());
+            return InstructionState<TJvmVerifierSystem, TJvmType>.PopArrayTypeImpl(TypeSystem, PopAnyType());
         }
 
         /// <summary>
         /// Null or an initialized object reference.
         /// </summary>
         /// <returns></returns>
-        internal VerificationType<TType> PopObjectType()
+        internal VerificationType<TJvmType> PopObjectType()
         {
-            return InstructionState<TTypeSystem, TType, TMember, TField, TMethod>.PopObjectTypeImpl(PopAnyType());
+            return InstructionState<TJvmVerifierSystem, TJvmType>.PopObjectTypeImpl(PopAnyType());
         }
 
         /// <summary>
@@ -126,9 +123,9 @@ namespace IKVM.CoreLib.Jvm
         /// </summary>
         /// <param name="baseType"></param>
         /// <returns></returns>
-        internal VerificationType<TType> PopObjectType(TType baseType)
+        internal VerificationType<TJvmType> PopObjectType(TJvmType baseType)
         {
-            return InstructionState<TTypeSystem, TType, TMember, TField, TMethod>.PopObjectTypeImpl(TypeSystem, baseType, PopObjectType());
+            return InstructionState<TJvmVerifierSystem, TJvmType>.PopObjectTypeImpl(TypeSystem, baseType, PopObjectType());
         }
 
     }

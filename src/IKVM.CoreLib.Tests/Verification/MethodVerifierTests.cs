@@ -7,21 +7,21 @@ using FluentAssertions;
 using IKVM.ByteCode;
 using IKVM.ByteCode.Buffers;
 using IKVM.ByteCode.Encoding;
-using IKVM.CoreLib.Jvm;
 using IKVM.CoreLib.Linking;
 using IKVM.CoreLib.Runtime;
 using IKVM.CoreLib.Tests.Linking;
+using IKVM.CoreLib.Verification;
 
 using Microsoft.VisualStudio.TestTools.UnitTesting;
 
 using ClassFile = IKVM.CoreLib.Linking.ClassFile<IKVM.CoreLib.Tests.Linking.TestJvmTypeSystem, IKVM.CoreLib.Tests.Linking.TestJavaType, IKVM.CoreLib.Tests.Linking.TestJavaMember, IKVM.CoreLib.Tests.Linking.TestJavaField, IKVM.CoreLib.Tests.Linking.TestJavaMethod>;
-using CodeInfo = IKVM.CoreLib.Jvm.CodeInfo<IKVM.CoreLib.Tests.Linking.TestJvmTypeSystem, IKVM.CoreLib.Tests.Linking.TestJavaType, IKVM.CoreLib.Tests.Linking.TestJavaMember, IKVM.CoreLib.Tests.Linking.TestJavaField, IKVM.CoreLib.Tests.Linking.TestJavaMethod>;
+using CodeInfo = IKVM.CoreLib.Verification.CodeInfo<IKVM.CoreLib.Tests.Linking.TestJvmTypeSystem, IKVM.CoreLib.Tests.Linking.TestJavaType>;
 using ConstantPoolItemMI = IKVM.CoreLib.Linking.ConstantPoolItemMI<IKVM.CoreLib.Tests.Linking.TestJvmTypeSystem, IKVM.CoreLib.Tests.Linking.TestJavaType, IKVM.CoreLib.Tests.Linking.TestJavaMember, IKVM.CoreLib.Tests.Linking.TestJavaField, IKVM.CoreLib.Tests.Linking.TestJavaMethod>;
-using InstructionState = IKVM.CoreLib.Jvm.InstructionState<IKVM.CoreLib.Tests.Linking.TestJvmTypeSystem, IKVM.CoreLib.Tests.Linking.TestJavaType, IKVM.CoreLib.Tests.Linking.TestJavaMember, IKVM.CoreLib.Tests.Linking.TestJavaField, IKVM.CoreLib.Tests.Linking.TestJavaMethod>;
+using InstructionState = IKVM.CoreLib.Verification.InstructionState<IKVM.CoreLib.Tests.Linking.TestJvmTypeSystem, IKVM.CoreLib.Tests.Linking.TestJavaType>;
 using Method = IKVM.CoreLib.Linking.Method<IKVM.CoreLib.Tests.Linking.TestJvmTypeSystem, IKVM.CoreLib.Tests.Linking.TestJavaType, IKVM.CoreLib.Tests.Linking.TestJavaMember, IKVM.CoreLib.Tests.Linking.TestJavaField, IKVM.CoreLib.Tests.Linking.TestJavaMethod>;
-using MethodVerifier = IKVM.CoreLib.Jvm.MethodVerifier<IKVM.CoreLib.Tests.Linking.TestJvmTypeSystem, IKVM.CoreLib.Tests.Linking.TestJavaType, IKVM.CoreLib.Tests.Linking.TestJavaMember, IKVM.CoreLib.Tests.Linking.TestJavaField, IKVM.CoreLib.Tests.Linking.TestJavaMethod>;
+using MethodVerifier = IKVM.CoreLib.Verification.MethodVerifier<IKVM.CoreLib.Tests.Linking.TestJvmTypeSystem, IKVM.CoreLib.Tests.Linking.TestJvmTypeSystem, IKVM.CoreLib.Tests.Linking.TestJavaType, IKVM.CoreLib.Tests.Linking.TestJavaMember, IKVM.CoreLib.Tests.Linking.TestJavaField, IKVM.CoreLib.Tests.Linking.TestJavaMethod>;
 
-namespace IKVM.CoreLib.Tests.Jvm
+namespace IKVM.CoreLib.Tests.Verification
 {
 
     /// <summary>
@@ -285,6 +285,10 @@ namespace IKVM.CoreLib.Tests.Jvm
             info.GetRawStackType(5, 0).Type.Should().BeSameAs(TestTypes.Number);
         }
 
+        /// <summary>
+        /// If one branch leaves 'this' and the other leaves null, the value is a plain reference after they meet, on
+        /// the stack as well as in a local variable.
+        /// </summary>
         [TestMethod]
         public void BranchesMergingThisAndNullGiveAPlainReference()
         {
@@ -352,6 +356,10 @@ namespace IKVM.CoreLib.Tests.Jvm
             });
         }
 
+        /// <summary>
+        /// A method does not verify if one branch leaves a reference or null in a stack slot and the other an 'int' or
+        /// a 'float'.
+        /// </summary>
         [TestMethod]
         public void BranchesMergingReferenceAndPrimitiveOnStackFail()
         {
@@ -365,6 +373,10 @@ namespace IKVM.CoreLib.Tests.Jvm
             }
         }
 
+        /// <summary>
+        /// If one branch stores a reference or null in a local variable and the other a primitive value, neither can be
+        /// loaded after they meet. The method verifies if it doesn't load the variable.
+        /// </summary>
         [TestMethod]
         public void BranchesMergingReferenceAndPrimitiveLeaveUnusableLocal()
         {
@@ -390,6 +402,10 @@ namespace IKVM.CoreLib.Tests.Jvm
             }
         }
 
+        /// <summary>
+        /// A reference or null that only one of two branches stores in a local variable can't be loaded after they
+        /// meet.
+        /// </summary>
         [TestMethod]
         public void BranchThatDoesNotStoreLeavesUnusableLocal()
         {
@@ -611,6 +627,9 @@ namespace IKVM.CoreLib.Tests.Jvm
             Verifying("([I)I", 2, 1, code => code.Aload0().Iconst0().Baload().Ireturn()).Should().Throw<VerifyException>().WithMessage("Expecting to find array of bytes on stack *");
         }
 
+        /// <summary>
+        /// 'bastore' does not verify with an array of 'int', because it stores into an array of 'byte' or 'boolean'.
+        /// </summary>
         [TestMethod]
         public void BastoreOnIntArrayFails()
         {
@@ -708,6 +727,10 @@ namespace IKVM.CoreLib.Tests.Jvm
             exception.Index.Should().Be(4);
         }
 
+        /// <summary>
+        /// A catch-any handler can't become a fault block if its exception is merged with another reference, or with
+        /// null, before it is thrown again.
+        /// </summary>
         [TestMethod]
         public void CatchAnyExceptionThatMeetsAnotherReferenceIsNotAFaultBlockException()
         {
@@ -751,6 +774,10 @@ namespace IKVM.CoreLib.Tests.Jvm
             }
         }
 
+        /// <summary>
+        /// A catch-any handler can't become a fault block if its own code gets back to its start, because there it can
+        /// read the exception that it has stored before.
+        /// </summary>
         [TestMethod]
         [DataRow(false, false)]
         [DataRow(false, true)]
@@ -801,6 +828,10 @@ namespace IKVM.CoreLib.Tests.Jvm
             info.GetRawStackType(runsIntoIt ? 5 : 4, 0).Should().Be(VerificationType<TestJavaType>.Reference(TestTypes.Throwable));
         }
 
+        /// <summary>
+        /// The handler that javac writes for a 'synchronized' block can become a fault block, although it covers its
+        /// own start.
+        /// </summary>
         [TestMethod]
         public void CatchAnyHandlerOfSynchronizedBlockStartsWithFaultBlockException()
         {
@@ -1043,6 +1074,10 @@ namespace IKVM.CoreLib.Tests.Jvm
             return new MethodVerifier(typeSystem, null, Subject, classFile, GetMethod(classFile, "m", "()V"), null, null).Verify;
         }
 
+        /// <summary>
+        /// If the method is not known, its code can store null in a static field of a reference type, but no other
+        /// reference.
+        /// </summary>
         [TestMethod]
         public void UnknownMethodCanOnlyStoreNullInReferenceField()
         {
@@ -1052,11 +1087,48 @@ namespace IKVM.CoreLib.Tests.Jvm
                 .Should().Throw<VerifyException>().WithMessage("Bad type in putfield/putstatic *");
         }
 
+        /// <summary>
+        /// If the method is not known, its code can't load a static field of a reference type.
+        /// </summary>
         [TestMethod]
         public void UnknownMethodCannotLoadReferenceField()
         {
             VerifyingUnknown((c, code) => code.GetStatic(c.Constants.GetOrAddFieldref("Subject", "o", "Ljava/lang/Object;")).Pop().Return())
                 .Should().Throw<VerifyException>().WithMessage("Primitive static field expected *");
+        }
+
+        /// <summary>
+        /// An instruction does not verify if its operand is not the index of a constant that it can take: if it is
+        /// zero, the second slot of a 'long', past the end of the constant pool, or the index of another kind of
+        /// constant.
+        /// </summary>
+        [TestMethod]
+        public void InstructionsWithAWrongConstantFail()
+        {
+            // no constant, the second slot of a long, two constants of a kind that no instruction takes, and a slot past the end
+            static ushort[] Slots(ConstantBuilder c) => [0, (ushort)(c.GetOrAddLong(1).Slot + 1), c.GetOrAddUtf8("text").Slot, c.GetOrAddNameAndType("f", "I").Slot, ushort.MaxValue];
+
+            var instructions = new Action<CodeBuilder, ConstantHandle>[]
+            {
+                (code, constant) => code.LdcW(constant),
+                (code, constant) => code.GetStatic(constant),
+                (code, constant) => code.InvokeStatic(constant),
+                (code, constant) => code.InvokeDynamic(constant, 0, 0),
+                (code, constant) => code.New(constant),
+                (code, constant) => code.AconstNull().Checkcast(constant),
+                (code, constant) => code.AconstNull().InstanceOf(constant),
+            };
+
+            foreach (var instruction in instructions)
+            {
+                for (int i = 0; i < 5; i++)
+                {
+                    var builder = new SubjectBuilder();
+                    var constant = new ConstantHandle(ConstantKind.Unknown, Slots(builder.Constants)[i]);
+                    builder.AddStatic("m", "()V", 1, 0, code => { instruction(code, constant); code.Return(); });
+                    builder.Invoking(b => Verify(b, "m", "()V")).Should().Throw<VerifyException>().WithMessage("Illegal constant pool index *");
+                }
+            }
         }
 
         [TestMethod]

@@ -7,11 +7,11 @@ using IKVM.CoreLib.Tests.Linking;
 
 using Microsoft.VisualStudio.TestTools.UnitTesting;
 
-namespace IKVM.CoreLib.Tests.Jvm
+namespace IKVM.CoreLib.Tests.Verification
 {
 
-    using State = IKVM.CoreLib.Jvm.InstructionState<TestJvmTypeSystem, TestJavaType, TestJavaMember, TestJavaField, TestJavaMethod>;
-    using VT = IKVM.CoreLib.Jvm.VerificationType<TestJavaType>;
+    using State = IKVM.CoreLib.Verification.InstructionState<TestJvmTypeSystem, TestJavaType>;
+    using VT = IKVM.CoreLib.Verification.VerificationType<TestJavaType>;
 
     [TestClass]
     public class InstructionStateTests
@@ -179,6 +179,9 @@ namespace IKVM.CoreLib.Tests.Jvm
             Merge(VT.This(TestTypes.String), Ref(TestTypes.String)).Should().Be(Ref(TestTypes.String));
         }
 
+        /// <summary>
+        /// If 'this' is merged with null, the result is a plain reference of the same type, and no longer 'this'.
+        /// </summary>
         [TestMethod]
         public void MergingThisWithNullGivesThePlainType()
         {
@@ -187,17 +190,21 @@ namespace IKVM.CoreLib.Tests.Jvm
             Merge(VT.This(TestTypes.Object), VT.Null).Should().Be(Ref(TestTypes.Object));
         }
 
+        /// <summary>
+        /// If two states are merged, and a stack slot or a local variable holds 'this' in one and null in the other,
+        /// the result has a plain reference there and counts as changed.
+        /// </summary>
         [TestMethod]
         public void MergingThisWithNullInAStateGivesThePlainType()
         {
             // the receiver of '(b ? null : this).m()', and local 0 after one path stores null into it
             var withThis = NewState();
             withThis.PushType(VT.This(TestTypes.String));
-            withThis.SetLocalType(0, VT.This(TestTypes.String), -1);
+            withThis.SetLocalType(0, VT.This(TestTypes.String));
             withThis._changed = false;
             var withNull = NewState();
             withNull.PushType(VT.Null);
-            withNull.SetLocalType(0, VT.Null, 2);
+            withNull.SetLocalType(0, VT.Null);
             withNull._changed = false;
 
             foreach (var s in new[] { withThis + withNull, withNull + withThis })
@@ -332,11 +339,11 @@ namespace IKVM.CoreLib.Tests.Jvm
         public void MergingDifferentLocalsGivesTop()
         {
             var s1 = NewState();
-            s1.SetLocalType(0, VT.Int, 0);
-            s1.SetLocalType(1, Ref(TestTypes.Integer), 0);
+            s1.SetLocalType(0, VT.Int);
+            s1.SetLocalType(1, Ref(TestTypes.Integer));
             var s2 = NewState();
-            s2.SetLocalType(0, VT.Float, 0);
-            s2.SetLocalType(1, Ref(TestTypes.Double), 0);
+            s2.SetLocalType(0, VT.Float);
+            s2.SetLocalType(1, Ref(TestTypes.Double));
 
             var s = s1 + s2;
             s.GetLocalType(0).Should().Be(VT.Top);
@@ -349,7 +356,7 @@ namespace IKVM.CoreLib.Tests.Jvm
             var s1 = NewState();
             s1._changed = false;
             var s2 = NewState();
-            s2.SetUnitializedThis(true);
+            s2.SetUninitializedThis(true);
 
             var s = s1 + s2;
             s._changed.Should().BeTrue();
@@ -622,9 +629,9 @@ namespace IKVM.CoreLib.Tests.Jvm
         public void Category2LocalsTakeTwoSlots()
         {
             var s = NewState();
-            s.SetLocalType(0, VT.Int, 0);
-            s.SetLocalType(1, VT.Int, 0);
-            s.SetLocalLong(0, 0);
+            s.SetLocalType(0, VT.Int);
+            s.SetLocalType(1, VT.Int);
+            s.SetLocalLong(0);
             s.GetLocalType(0).Should().Be(VT.Long);
             s.GetLocalType(1).Should().Be(VT.Top);
             s.GetLocalLong(0);
@@ -634,13 +641,13 @@ namespace IKVM.CoreLib.Tests.Jvm
         public void OverwritingTheSecondHalfOfACategory2LocalInvalidatesIt()
         {
             var s = NewState();
-            s.SetLocalDouble(0, 0);
-            s.SetLocalInt(1, 0);
+            s.SetLocalDouble(0);
+            s.SetLocalInt(1);
             s.GetLocalType(0).Should().Be(VT.Top);
             s.GetLocalType(1).Should().Be(VT.Int);
 
-            s.SetLocalLong(1, 0);
-            s.SetLocalLong(2, 0);
+            s.SetLocalLong(1);
+            s.SetLocalLong(2);
             s.GetLocalType(1).Should().Be(VT.Top);
             s.GetLocalType(2).Should().Be(VT.Long);
         }
@@ -650,15 +657,15 @@ namespace IKVM.CoreLib.Tests.Jvm
         {
             var s = NewState(maxLocals: 2);
             FluentActions.Invoking(() => s.GetLocalType(2)).Should().Throw<VerifyException>().WithMessage("Illegal local variable number");
-            FluentActions.Invoking(() => s.SetLocalInt(2, 0)).Should().Throw<VerifyException>().WithMessage("Illegal local variable number");
-            FluentActions.Invoking(() => s.SetLocalLong(1, 0)).Should().Throw<VerifyException>().WithMessage("Illegal local variable number");
+            FluentActions.Invoking(() => s.SetLocalInt(2)).Should().Throw<VerifyException>().WithMessage("Illegal local variable number");
+            FluentActions.Invoking(() => s.SetLocalLong(1)).Should().Throw<VerifyException>().WithMessage("Illegal local variable number");
         }
 
         [TestMethod]
         public void ReadingALocalOfTheWrongTypeFails()
         {
             var s = NewState();
-            s.SetLocalFloat(0, 0);
+            s.SetLocalFloat(0);
             FluentActions.Invoking(() => s.GetLocalInt(0)).Should().Throw<VerifyException>();
             FluentActions.Invoking(() => s.GetLocalDouble(0)).Should().Throw<VerifyException>();
             FluentActions.Invoking(() => s.GetLocalLong(0)).Should().Throw<VerifyException>();
@@ -670,12 +677,12 @@ namespace IKVM.CoreLib.Tests.Jvm
         {
             var s = NewState();
             s.PushInt();
-            s.SetLocalInt(0, 0);
+            s.SetLocalInt(0);
 
             var copy = s.Copy();
             copy.PopInt();
             copy.PushFloat();
-            copy.SetLocalFloat(0, 0);
+            copy.SetLocalFloat(0);
 
             s.GetStackSlotEx(0).Should().Be(VT.Int);
             s.GetLocalType(0).Should().Be(VT.Int);
@@ -688,7 +695,7 @@ namespace IKVM.CoreLib.Tests.Jvm
         {
             var s = NewState();
             s.PushInt();
-            s.SetLocalInt(0, 0);
+            s.SetLocalInt(0);
 
             var stack = new VT[4];
             stack[0] = Ref(TestTypes.Exception);
@@ -700,7 +707,7 @@ namespace IKVM.CoreLib.Tests.Jvm
 
             handler.PopAnyType();
             handler.PushFloat();
-            handler.SetLocalFloat(0, 0);
+            handler.SetLocalFloat(0);
             stack[0].Should().Be(Ref(TestTypes.Exception), "a state copies a shared stack before it writes to it");
             s.GetLocalType(0).Should().Be(VT.Int);
         }
@@ -714,12 +721,12 @@ namespace IKVM.CoreLib.Tests.Jvm
             s.PushType(uninitialized);
             s.PushType(uninitialized);
             s.PushType(other);
-            s.SetLocalType(0, uninitialized, 0);
-            s.SetLocalType(1, other, 0);
+            s.SetLocalType(0, uninitialized);
+            s.SetLocalType(1, other);
 
             var original = s;
             s = s.Copy();
-            s.MarkInitialized(uninitialized, Ref(TestTypes.String), 0);
+            s.MarkInitialized(uninitialized, Ref(TestTypes.String));
 
             s.GetStackByIndex(0).Should().Be(Ref(TestTypes.String));
             s.GetStackByIndex(1).Should().Be(Ref(TestTypes.String));

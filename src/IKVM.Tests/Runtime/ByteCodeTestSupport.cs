@@ -9,15 +9,16 @@ using IKVM.Runtime;
 
 using IKVM.CoreLib.Linking;
 using IKVM.CoreLib.Runtime;
-
-using ClassFile = IKVM.CoreLib.Linking.ClassFile<IKVM.Runtime.RuntimeJvmTypeSystem, IKVM.Runtime.RuntimeJavaType, IKVM.Runtime.RuntimeJavaMember, IKVM.Runtime.RuntimeJavaField, IKVM.Runtime.RuntimeJavaMethod>;
-using Instruction = IKVM.CoreLib.Linking.Instruction<IKVM.Runtime.RuntimeJvmTypeSystem, IKVM.Runtime.RuntimeJavaType, IKVM.Runtime.RuntimeJavaMember, IKVM.Runtime.RuntimeJavaField, IKVM.Runtime.RuntimeJavaMethod>;
-using Method = IKVM.CoreLib.Linking.Method<IKVM.Runtime.RuntimeJvmTypeSystem, IKVM.Runtime.RuntimeJavaType, IKVM.Runtime.RuntimeJavaMember, IKVM.Runtime.RuntimeJavaField, IKVM.Runtime.RuntimeJavaMethod>;
-using CodeInfo = IKVM.CoreLib.Jvm.CodeInfo<IKVM.Runtime.RuntimeJvmTypeSystem, IKVM.Runtime.RuntimeJavaType, IKVM.Runtime.RuntimeJavaMember, IKVM.Runtime.RuntimeJavaField, IKVM.Runtime.RuntimeJavaMethod>;
-using VerificationType = IKVM.CoreLib.Jvm.VerificationType<IKVM.Runtime.RuntimeJavaType>;
+using IKVM.CoreLib.Verification;
 
 namespace IKVM.Tests.Runtime
 {
+
+    using ClassFile = ClassFile<RuntimeJvmTypeSystem, RuntimeJavaType, RuntimeJavaMember, RuntimeJavaField, RuntimeJavaMethod>;
+    using CodeInfo = CodeInfo<RuntimeJvmTypeSystem, RuntimeJavaType>;
+    using LocalVarInfo = LocalVarInfo<RuntimeJvmTypeSystem, RuntimeJvmTypeSystem, RuntimeJavaType, RuntimeJavaMember, RuntimeJavaField, RuntimeJavaMethod>;
+    using Method = Method<RuntimeJvmTypeSystem, RuntimeJavaType, RuntimeJavaMember, RuntimeJavaField, RuntimeJavaMethod>;
+    using VerificationType = VerificationType<RuntimeJavaType>;
 
     /// <summary>
     /// Simple <see cref="java.lang.ClassLoader"/> implementation that defines a class from bytes.
@@ -177,7 +178,7 @@ namespace IKVM.Tests.Runtime
             var javaClass = loader.Define(name, bytes);
             var type = RuntimeJavaType.FromClass(javaClass);
             using var decoder = IKVM.ByteCode.Decoding.ClassFile.Read(bytes);
-            var classFile = new ClassFile(new RuntimeJvmTypeSystem(JVM.Context), decoder, name, type.ClassLoader.ClassFileParseOptions | options, []);
+            var classFile = new ClassFile(JVM.Context.TypeSystem, decoder, name, type.ClassLoader.ClassFileParseOptions | options, []);
             classFile.Link(type, LoadMode.Link);
             return new LoadedClass(javaClass, type, classFile);
         }

@@ -25,7 +25,6 @@ using System;
 
 using IKVM.ByteCode.Decoding;
 using IKVM.CoreLib.Runtime;
-using IKVM.CoreLib.Jvm;
 
 namespace IKVM.CoreLib.Linking
 {
@@ -33,21 +32,21 @@ namespace IKVM.CoreLib.Linking
     /// <summary>
     /// Type-model representation of a class constant.
     /// </summary>
-    internal sealed class ConstantPoolItemClass<TTypeSystem, TType, TMember, TField, TMethod> :
-        ConstantPoolItem<TTypeSystem, TType, TMember, TField, TMethod>,
-        IEquatable<ConstantPoolItemClass<TTypeSystem, TType, TMember, TField, TMethod>>
-        where TTypeSystem : struct, IJvmTypeSystem<TType, TMember, TField, TMethod>
-        where TType : class
-        where TMember : class
-        where TField : class, TMember
-        where TMethod : class, TMember
+    internal sealed class ConstantPoolItemClass<TJvmLinkerSystem, TJvmType, TJvmMember, TJvmField, TJvmMethod> :
+        ConstantPoolItem<TJvmLinkerSystem, TJvmType, TJvmMember, TJvmField, TJvmMethod>,
+        IEquatable<ConstantPoolItemClass<TJvmLinkerSystem, TJvmType, TJvmMember, TJvmField, TJvmMethod>>
+        where TJvmLinkerSystem : struct, IJvmLinkerSystem<TJvmType, TJvmMember, TJvmField, TJvmMethod>
+        where TJvmType : class
+        where TJvmMember : class
+        where TJvmField : class, TJvmMember
+        where TJvmMethod : class, TJvmMember
     {
 
         static readonly char[] InvalidJava15Characters = ['.', ';', '[', ']'];
 
         readonly ClassConstantData _data;
         string? _name;
-        TType? _javaType;
+        TJvmType? _javaType;
 
         /// <summary>
         /// Initializes a new instance.
@@ -55,7 +54,7 @@ namespace IKVM.CoreLib.Linking
         /// <param name="context"></param>
         /// <param name="data"></param>
         /// <exception cref="ArgumentNullException"></exception>
-        public ConstantPoolItemClass(ClassFile<TTypeSystem, TType, TMember, TField, TMethod> context, ClassConstantData data) :
+        public ConstantPoolItemClass(ClassFile<TJvmLinkerSystem, TJvmType, TJvmMember, TJvmField, TJvmMethod> context, ClassConstantData data) :
             base(context)
         {
             _data = data;
@@ -67,7 +66,7 @@ namespace IKVM.CoreLib.Linking
         /// <param name="classFile"></param>
         /// <param name="name"></param>
         /// <param name="javaType"></param>
-        public ConstantPoolItemClass(ClassFile<TTypeSystem, TType, TMember, TField, TMethod> classFile, string name, TType? javaType) :
+        public ConstantPoolItemClass(ClassFile<TJvmLinkerSystem, TJvmType, TJvmMember, TJvmField, TJvmMethod> classFile, string name, TJvmType? javaType) :
             base(classFile)
         {
             _name = name;
@@ -96,7 +95,7 @@ namespace IKVM.CoreLib.Linking
                         int end = _name.Length;
                         if (prev == '[')
                         {
-                            if (!ClassFile<TTypeSystem, TType, TMember, TField, TMethod>.IsValidFieldDescriptor(_name))
+                            if (!ClassFile<TJvmLinkerSystem, TJvmType, TJvmMember, TJvmField, TJvmMethod>.IsValidFieldDescriptor(_name))
                                 throw new ClassFormatException("Invalid class name \"{0}\"", _name);
 
                             while (_name[skip] == '[')
@@ -126,7 +125,7 @@ namespace IKVM.CoreLib.Linking
                     int end = _name.Length;
                     if (_name[0] == '[')
                     {
-                        if (!ClassFile<TTypeSystem, TType, TMember, TField, TMethod>.IsValidFieldDescriptor(_name))
+                        if (!ClassFile<TJvmLinkerSystem, TJvmType, TJvmMember, TJvmField, TJvmMethod>.IsValidFieldDescriptor(_name))
                             throw new ClassFormatException("Invalid class name \"{0}\"", _name);
 
                         // the semicolon is only allowed at the end and IsValidFieldSig enforces this,
@@ -155,13 +154,13 @@ namespace IKVM.CoreLib.Linking
             _javaType ??= ClassFile.TypeSystem.TypeOfVerifierNull;
         }
 
-        internal void LinkSelf(TType thisType)
+        internal void LinkSelf(TJvmType thisType)
         {
             _javaType = thisType;
         }
 
         /// <inheritdoc />
-        public override void Link(TType thisType, LoadMode mode)
+        public override void Link(TJvmType thisType, LoadMode mode)
         {
             var ts = ClassFile.TypeSystem;
 
@@ -186,7 +185,7 @@ namespace IKVM.CoreLib.Linking
         /// Gets the resulved runtime type of the class constant.
         /// </summary>
         /// <returns></returns>
-        public TType? GetClassType()
+        public TJvmType? GetClassType()
         {
             return _javaType;
         }
@@ -199,7 +198,7 @@ namespace IKVM.CoreLib.Linking
         /// </summary>
         /// <param name="other"></param>
         /// <returns></returns>
-        public bool Equals(ConstantPoolItemClass<TTypeSystem, TType, TMember, TField, TMethod>? other)
+        public bool Equals(ConstantPoolItemClass<TJvmLinkerSystem, TJvmType, TJvmMember, TJvmField, TJvmMethod>? other)
         {
             return other != null && ReferenceEquals(_name, other._name);
         }
