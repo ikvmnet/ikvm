@@ -536,7 +536,10 @@ namespace IKVM.Java.Externs.sun.reflect
                 invocationTargetExceptionWithCauseCtor = typeof(global::java.lang.reflect.InvocationTargetException).GetConstructor(new[] { typeof(Exception) });
             }
 
-            sealed class RunClassInit
+            /// <summary>
+            /// Makes the first call of an accessor, and lets the calls after it go directly to the generated code.
+            /// </summary>
+            sealed class FirstCall
             {
 
                 readonly FastMethodAccessorImpl outer;
@@ -547,33 +550,81 @@ namespace IKVM.Java.Externs.sun.reflect
                 /// Initializes a new instance.
                 /// </summary>
                 /// <param name="outer"></param>
-                /// <param name="tw"></param>
+                /// <param name="tw">The class to initialize before the call, or <c>null</c> if the call itself does that.</param>
                 /// <param name="invoker"></param>
-                internal RunClassInit(FastMethodAccessorImpl outer, RuntimeJavaType tw, Invoker invoker)
+                internal FirstCall(FastMethodAccessorImpl outer, RuntimeJavaType tw, Invoker invoker)
                 {
                     this.outer = outer;
                     this.tw = tw;
                     this.invoker = invoker;
                 }
 
+                /// <summary>
+                /// Calls the method.
+                /// </summary>
+                /// <param name="obj"></param>
+                /// <param name="args"></param>
+                /// <param name="callerID"></param>
+                /// <returns></returns>
                 [IKVM.Attributes.HideFromJava]
                 internal object invoke(object obj, object[] args, global::ikvm.@internal.CallerID callerID)
                 {
                     // FXBUG pre-SP1 a DynamicMethod that calls a static method doesn't trigger the cctor, so we do that explicitly.
                     // even on .NET 2.0 SP2, interface method invocations don't run the interface cctor
                     // NOTE when testing, please test both the x86 and x64 CLR JIT, because they have different bugs (even on .NET 2.0 SP2)
-                    tw.RunClassInit();
+                    tw?.RunClassInit();
                     outer.invoker = invoker;
-                    return invoker(obj, args, callerID);
+
+                    try
+                    {
+                        return invoker(obj, args, callerID);
+                    }
+                    catch (MethodAccessException e)
+                    {
+                        // this can happen if we're calling a non-public method and the call stack doesn't have ReflectionPermission.MemberAccess
+                        // the generated code couldn't be compiled, so the next call has to fail in the same way
+                        outer.invoker = invoke;
+                        throw new global::java.lang.IllegalAccessException().initCause(e);
+                    }
                 }
 
             }
 
             /// <summary>
-            /// Initializes a new instance.
+            /// Emits the call of the method, so that the JIT can't inline it. The arguments are on the stack.
+            /// </summary>
+            /// <remarks>
+            /// An inlined method is missing in stack traces, and for everybody else who looks at the stack. The JIT inlines direct
+            /// calls, and virtual calls of a method that can't be overridden. It doesn't inline a call through a pointer.
+            /// </remarks>
+            /// <param name="il"></param>
+            /// <param name="mw"></param>
+            static void EmitCallWithoutInlining(CodeEmitter il, RuntimeJavaMethod mw)
+            {
+                // the other kinds of methods have code of their own for a call
+                if (mw is RuntimeTypicalJavaMethod && mw.GetMethod() is MethodInfo mi && (mi.IsStatic || !mi.DeclaringType.IsValueType && (!mi.IsVirtual || mi.IsFinal || mi.DeclaringType.IsSealed)))
+                {
+                    il.Emit(OpCodes.Ldftn, mi);
+                    il.EmitCalli(OpCodes.Calli, mi.CallingConvention, mi.ReturnType, Array.ConvertAll(mi.GetParameters(), p => p.ParameterType));
+                }
+                else if (mw.IsStatic)
+                {
+                    // static Java method is always a call
+                    mw.EmitCall(il);
+                }
+                else
+                {
+                    // reflection virt may be static (remapped) or non-static
+                    mw.EmitCallvirtReflect(il);
+                }
+            }
+
+            /// <summary>
+            /// Creates the accessor of a method.
             /// </summary>
             /// <param name="mw"></param>
-            internal unsafe FastMethodAccessorImpl(RuntimeJavaMethod mw)
+            /// <returns></returns>
+            internal static FastMethodAccessorImpl Create(RuntimeJavaMethod mw)
             {
                 try
                 {
@@ -590,8 +641,9 @@ namespace IKVM.Java.Externs.sun.reflect
                     mw.ResolveMethod();
 
                     // generate new dynamic method
+                    // the first parameter isn't used, but it lets us bind the delegate to an object: calling an unbound one is slower, because .NET then has to move every argument
                     var np = !mw.IsPublic || !mw.DeclaringType.IsPublic;
-                    var dm = DynamicMethodUtil.Create($"__<FastMethodAccessor>__{mw.DeclaringType.Name.Replace(".", "_")}__{mw.Name}", mw.DeclaringType.TypeAsBaseType, np, typeof(object), new[] { typeof(object), typeof(object[]), typeof(global::ikvm.@internal.CallerID) });
+                    var dm = DynamicMethodUtil.Create($"__<FastMethodAccessor>__{mw.DeclaringType.Name.Replace(".", "_")}__{mw.Name}", mw.DeclaringType.TypeAsBaseType, np, typeof(object), new[] { typeof(object), typeof(object), typeof(object[]), typeof(global::ikvm.@internal.CallerID) });
                     var il = JVM.Context.CodeEmitterFactory.Create(dm);
 
                     // labels
@@ -610,7 +662,7 @@ namespace IKVM.Java.Externs.sun.reflect
 
                         // explicit null check for target
                         var endIsNullLabel = il.DefineLabel();
-                        il.Emit(OpCodes.Ldarg_0);
+                        il.Emit(OpCodes.Ldarg_1);
                         il.Emit(OpCodes.Ldnull);
                         il.EmitBne_Un(endIsNullLabel);
                         il.Emit(OpCodes.Ldstr, "object is not an instance of declaring class");
@@ -624,7 +676,7 @@ namespace IKVM.Java.Externs.sun.reflect
                         // cast target to appropriate type
                         var endConvSelf = il.DefineLabel();
                         il.BeginExceptionBlock();
-                        il.Emit(OpCodes.Ldarg_0);
+                        il.Emit(OpCodes.Ldarg_1);
                         mw.DeclaringType.EmitCheckcast(il);
                         mw.DeclaringType.EmitConvStackTypeToSignatureType(il, null);
                         il.Emit(OpCodes.Stloc, s);
@@ -655,13 +707,13 @@ namespace IKVM.Java.Externs.sun.reflect
                     // zero length array may be null
                     if (parameters.Length == 0)
                     {
-                        il.Emit(OpCodes.Ldarg_1);
+                        il.Emit(OpCodes.Ldarg_2);
                         il.EmitBrfalse(convArgsLabel);
                     }
 
                     // check that arguments array is not null
                     var chckArgsLabel = il.DefineLabel();
-                    il.Emit(OpCodes.Ldarg_1);
+                    il.Emit(OpCodes.Ldarg_2);
                     il.Emit(OpCodes.Ldnull);
                     il.EmitBne_Un(chckArgsLabel);
                     il.Emit(OpCodes.Ldstr, "wrong number of arguments");
@@ -670,7 +722,7 @@ namespace IKVM.Java.Externs.sun.reflect
 
                     // parameters length must match number of parameters on array
                     il.MarkLabel(chckArgsLabel);
-                    il.Emit(OpCodes.Ldarg_1);
+                    il.Emit(OpCodes.Ldarg_2);
                     il.Emit(OpCodes.Ldlen);
                     il.EmitLdc_I4(parameters.Length);
                     il.EmitBeq(convArgsLabel);
@@ -695,7 +747,7 @@ namespace IKVM.Java.Externs.sun.reflect
                         // load and convert argument
                         var endConvArgn = il.DefineLabel();
                         il.BeginExceptionBlock();
-                        il.Emit(OpCodes.Ldarg_1);
+                        il.Emit(OpCodes.Ldarg_2);
                         il.EmitLdc_I4(i);
                         il.Emit(OpCodes.Ldelem_Ref);
                         BoxUtil.EmitUnboxArg(il, tw);
@@ -753,13 +805,9 @@ namespace IKVM.Java.Externs.sun.reflect
 
                     // method requires caller ID passed as final argument
                     if (mw.HasCallerID)
-                        il.Emit(OpCodes.Ldarg_2);
+                        il.Emit(OpCodes.Ldarg_3);
 
-                    // static Java method is always a call
-                    if (s == null)
-                        mw.EmitCall(il);
-                    else
-                        mw.EmitCallvirtReflect(il); // reflection virt may be static (remapped) or non-static
+                    EmitCallWithoutInlining(il, mw);
 
                     // handle return value
                     mw.ReturnType.EmitConvSignatureTypeToStackType(il);
@@ -782,12 +830,12 @@ namespace IKVM.Java.Externs.sun.reflect
                     il.Emit(OpCodes.Ret);
                     il.DoEmit();
 
-                    // generate invoker
-                    invoker = (Invoker)dm.CreateDelegate(typeof(Invoker));
+                    // invoker may need to run clinit first
+                    var runClassInit = (mw.IsStatic || mw.DeclaringType.IsInterface) && mw.DeclaringType.HasStaticInitializer;
 
-                    // invoker needs to run clinit, wrap in an invoker that does so
-                    if ((mw.IsStatic || mw.DeclaringType.IsInterface) && mw.DeclaringType.HasStaticInitializer)
-                        invoker = new Invoker(new RunClassInit(this, mw.DeclaringType, invoker).invoke);
+                    // every call reads the invoker and the accessor. Allocated one after the other, they are next to each other in memory, which makes a call faster
+                    var invoker = (Invoker)dm.CreateDelegate(typeof(Invoker), mw);
+                    return new FastMethodAccessorImpl(invoker, runClassInit ? mw.DeclaringType : null);
                 }
                 catch (TranslatableJavaException e)
                 {
@@ -795,23 +843,28 @@ namespace IKVM.Java.Externs.sun.reflect
                 }
             }
 
+            /// <summary>
+            /// Initializes a new instance.
+            /// </summary>
+            /// <param name="invoker">The generated code.</param>
+            /// <param name="tw">The class to initialize before the first call, or <c>null</c> if the call itself does that.</param>
+            FastMethodAccessorImpl(Invoker invoker, RuntimeJavaType tw)
+            {
+                this.invoker = new FirstCall(this, tw, invoker).invoke;
+            }
+
+            /// <summary>
+            /// Calls the method.
+            /// </summary>
+            /// <param name="obj"></param>
+            /// <param name="args"></param>
+            /// <param name="callerID"></param>
+            /// <returns></returns>
             [IKVM.Attributes.HideFromJava]
             public object invoke(object obj, object[] args, global::ikvm.@internal.CallerID callerID)
             {
-                try
-                {
-                    return invoker(obj, args, callerID);
-                }
-                catch (MethodAccessException x)
-                {
-                    // this can happen if we're calling a non-public method and the call stack doesn't have ReflectionPermission.MemberAccess
-                    throw new global::java.lang.IllegalAccessException().initCause(x);
-                }
-                catch (NullReferenceException e)
-                {
-                    global::java.lang.System.err.println("got NRE " + e);
-                    throw;
-                }
+                // an exception handler here would keep the JIT from inlining this method
+                return invoker(obj, args, callerID);
             }
 
         }
@@ -2264,7 +2317,7 @@ namespace IKVM.Java.Externs.sun.reflect
 #if !NO_REF_EMIT
             if (!mw.IsDynamicOnly)
             {
-                return new FastMethodAccessorImpl(mw);
+                return FastMethodAccessorImpl.Create(mw);
             }
 #endif
             return new MethodAccessorImpl(mw);

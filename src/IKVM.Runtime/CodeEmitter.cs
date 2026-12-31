@@ -27,8 +27,10 @@ using System.Runtime.InteropServices;
 using System.Diagnostics;
 
 #if IMPORTER
+using IKVM.Reflection;
 using IKVM.Reflection.Emit;
 #else
+using System.Reflection;
 using System.Reflection.Emit;
 #endif
 
@@ -199,6 +201,11 @@ namespace IKVM.Runtime
             }
 
         }
+
+        /// <summary>
+        /// The operand of a call through a pointer to a managed method.
+        /// </summary>
+        sealed record ManagedCalliOperand(CallingConventions CallingConvention, TClrType ReturnType, TClrType[] ParameterTypes);
 
         /// <summary>
         /// Gets the type <see cref="long"/>.
@@ -388,6 +395,10 @@ namespace IKVM.Runtime
             else if (arg is CalliWrapper args)
             {
                 sink.EmitCalli(opcode, args.unmanagedCallConv, args.returnType, args.parameterTypes);
+            }
+            else if (arg is ManagedCalliOperand managed)
+            {
+                sink.EmitCalli(opcode, managed.CallingConvention, managed.ReturnType, managed.ParameterTypes);
             }
             else
             {
@@ -1179,6 +1190,18 @@ namespace IKVM.Runtime
         internal void EmitCalli(OpCode opcode, CallingConvention unmanagedCallConv, TClrType returnType, TClrType[] parameterTypes)
         {
             EmitOpCode(opcode, new CalliWrapper(unmanagedCallConv, returnType, parameterTypes));
+        }
+
+        /// <summary>
+        /// Emits a call through a pointer to a managed method.
+        /// </summary>
+        /// <param name="opcode"></param>
+        /// <param name="callingConvention"></param>
+        /// <param name="returnType"></param>
+        /// <param name="parameterTypes">The types of the parameters, without the one of <c>this</c>.</param>
+        internal void EmitCalli(OpCode opcode, CallingConventions callingConvention, TClrType returnType, TClrType[] parameterTypes)
+        {
+            EmitOpCode(opcode, new ManagedCalliOperand(callingConvention, returnType, parameterTypes));
         }
 
         internal void EndExceptionBlock()

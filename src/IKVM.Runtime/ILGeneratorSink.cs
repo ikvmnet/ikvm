@@ -104,6 +104,9 @@ readonly struct ILGeneratorSink : ICodeSink<Type, FieldInfo, MethodBase>
     }
 
     /// <inheritdoc />
+    public void EmitCalli(OpCode opcode, CallingConventions callingConvention, Type returnType, Type[] parameterTypes) => _il.EmitCalli(opcode, callingConvention, returnType, parameterTypes, null);
+
+    /// <inheritdoc />
     public void EmitCalli(OpCode opcode, CallingConvention unmanagedCallConv, Type returnType, Type[] parameterTypes) => _il.EmitCalli(opcode, unmanagedCallConv, returnType, parameterTypes);
 
     /// <inheritdoc />

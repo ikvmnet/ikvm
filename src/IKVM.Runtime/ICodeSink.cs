@@ -1,8 +1,10 @@
 ﻿using System.Runtime.InteropServices;
 
 #if IMPORTER
+using IKVM.Reflection;
 using IKVM.Reflection.Emit;
 #else
+using System.Reflection;
 using System.Reflection.Emit;
 #endif
 
@@ -116,6 +118,11 @@ internal interface ICodeSink<TClrType, TClrField, TClrMethod>
     /// Writes a call through a pointer to an unmanaged function.
     /// </summary>
     void EmitCalli(OpCode opcode, CallingConvention unmanagedCallConv, TClrType returnType, TClrType[] parameterTypes);
+
+    /// <summary>
+    /// Writes a call through a pointer to a managed method.
+    /// </summary>
+    void EmitCalli(OpCode opcode, CallingConventions callingConvention, TClrType returnType, TClrType[] parameterTypes);
 
     /// <summary>
     /// Declares a local at the position where it was declared on the emitter.
