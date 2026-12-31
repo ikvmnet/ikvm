@@ -134,15 +134,33 @@ public class AnnotationType {
         // of the corresponding annotation types breaks infinite recursion.
         if (annotationClass != Retention.class &&
             annotationClass != Inherited.class) {
-            Retention ret = (Retention) annotationClass.getDeclaredAnnotation(Retention.class);
+            Map<Class<? extends Annotation>, Annotation> metaAnnotations =
+                getSelectAnnotations(
+                    annotationClass,
+                    Retention.class, Inherited.class
+                );
+            Retention ret = (Retention) metaAnnotations.get(Retention.class);
             retention = (ret == null ? RetentionPolicy.CLASS : ret.value());
-            inherited = annotationClass.isAnnotationPresent(Inherited.class);
+            inherited = metaAnnotations.containsKey(Inherited.class);
         }
         else {
             retention = RetentionPolicy.RUNTIME;
             inherited = false;
         }
     }
+
+    /**
+     * Returns the annotations of the specified types that are declared on the
+     * specified class. The others are skipped without decoding them, because
+     * that takes the AnnotationType of their types, which would never end for
+     * annotation types that annotate each other.<p>
+     * This takes the place of {@code AnnotationParser.parseSelectAnnotations},
+     * since IKVM doesn't have the bytes that it parses.
+     */
+    @SafeVarargs
+    private static native Map<Class<? extends Annotation>, Annotation> getSelectAnnotations(
+        Class<?> container,
+        Class<? extends Annotation> ... selectAnnotationClasses);
 
     /**
      * Returns the type that must be returned by the invocation handler

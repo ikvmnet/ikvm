@@ -859,6 +859,12 @@ namespace IKVM.Runtime
             return DecodeAnnotations(impl.GetDeclaredAnnotations());
         }
 
+        /// <inheritdoc />
+        internal override object[] GetDeclaredAnnotations(java.lang.Class[] annotationTypes)
+        {
+            return DecodeAnnotations(Annotation.Select(impl.GetDeclaredAnnotations(), annotationTypes));
+        }
+
         internal override object[] GetMethodAnnotations(RuntimeJavaMethod mw)
         {
             RuntimeJavaMethod[] methods = GetMethods();

@@ -1562,6 +1562,19 @@ namespace IKVM.Runtime
             return null;
         }
 
+        /// <summary>
+        /// Gets those annotations declared on this type that are of one of the specified annotation types.
+        /// </summary>
+        /// <remarks>
+        /// The others aren't decoded. That would need the <c>AnnotationType</c> of their types, which calls this method.
+        /// </remarks>
+        /// <param name="annotationTypes">The annotation types to look for.</param>
+        /// <returns></returns>
+        internal virtual object[] GetDeclaredAnnotations(java.lang.Class[] annotationTypes)
+        {
+            return Annotation.Select(GetDeclaredAnnotations(), annotationTypes);
+        }
+
         internal virtual object[] GetMethodAnnotations(RuntimeJavaMethod mw)
         {
             return null;
