@@ -1,34 +1,34 @@
 .method System.Int32 $this::m(System.Int32, System.Int32)
 .maxstack 2
 .initlocals true
-.try IL_0006 to IL_001b catch java.lang.IllegalStateException handler IL_001b to IL_0025
-.try IL_0032 to IL_0047 catch java.lang.IllegalStateException handler IL_0047 to IL_0051
+.try IL_0003 to IL_0012 catch java.lang.IllegalStateException handler IL_0012 to IL_0019
+.try IL_0020 to IL_002f catch java.lang.IllegalStateException handler IL_002f to IL_0036
 IL_0000: ldarg.0
-IL_0001: brfalse IL_0032
-IL_0006: ldc.i4.0
-IL_0007: call System.Void $this::thrower(System.Int32)
-IL_000c: br IL_0011
-IL_0011: leave IL_0027
-IL_0016: leave IL_0025
-IL_001b: leave IL_002c
-IL_0020: leave IL_0025
-IL_0025: br.s IL_0025
-IL_0027: br IL_0032
-IL_002c: ldnull
-IL_002d: br IL_0060
-IL_0032: ldarg.1
-IL_0033: call System.Void $this::thrower(System.Int32)
-IL_0038: br IL_003d
-IL_003d: leave IL_0053
-IL_0042: leave IL_0051
-IL_0047: leave IL_0058
-IL_004c: leave IL_0051
-IL_0051: br.s IL_0051
-IL_0053: br IL_005e
-IL_0058: ldnull
-IL_0059: br IL_0060
-IL_005e: ldc.i4.1
-IL_005f: ret
-IL_0060: pop
-IL_0061: ldc.i4.m1
-IL_0062: ret
+IL_0001: brfalse.s IL_0020
+IL_0003: ldc.i4.0
+IL_0004: call System.Void $this::thrower(System.Int32)
+IL_0009: br.s IL_000b
+IL_000b: leave.s IL_001b
+IL_000d: leave IL_0019
+IL_0012: leave.s IL_001d
+IL_0014: leave IL_0019
+IL_0019: br.s IL_0019
+IL_001b: br.s IL_0020
+IL_001d: ldnull
+IL_001e: br.s IL_003f
+IL_0020: ldarg.1
+IL_0021: call System.Void $this::thrower(System.Int32)
+IL_0026: br.s IL_0028
+IL_0028: leave.s IL_0038
+IL_002a: leave IL_0036
+IL_002f: leave.s IL_003a
+IL_0031: leave IL_0036
+IL_0036: br.s IL_0036
+IL_0038: br.s IL_003d
+IL_003a: ldnull
+IL_003b: br.s IL_003f
+IL_003d: ldc.i4.1
+IL_003e: ret
+IL_003f: pop
+IL_0040: ldc.i4.m1
+IL_0041: ret
