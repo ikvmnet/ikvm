@@ -835,7 +835,12 @@ namespace IKVM.Runtime.JNI
                     list.Add(iface);
         }
 
-        static List<RuntimeJavaType> TransitiveInterfaces(RuntimeJavaType tw)
+        /// <summary>
+        /// Gets all interfaces that a type implements or extends, directly or not, each of them once.
+        /// </summary>
+        /// <param name="tw">The type.</param>
+        /// <returns>The interfaces.</returns>
+        internal static List<RuntimeJavaType> TransitiveInterfaces(RuntimeJavaType tw)
         {
             var list = new List<RuntimeJavaType>();
 

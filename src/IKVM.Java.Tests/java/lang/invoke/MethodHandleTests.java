@@ -238,4 +238,40 @@ public class MethodHandleTests {
         return true;
     }
 
+    interface Greeter {
+
+        String name();
+
+        default String greet() {
+            return "Hello from " + name();
+        }
+
+    }
+
+    interface PoliteGreeter extends Greeter { }
+
+    static class Robot implements Greeter, PoliteGreeter {
+
+        public String name() {
+            return "Robot";
+        }
+
+        public String greet() {
+            return "Beep";
+        }
+
+        static MethodHandle findSuper(Class<?> type, String name) throws Throwable {
+            return MethodHandles.lookup().findSpecial(type, name, MethodType.methodType(String.class), Robot.class);
+        }
+
+    }
+
+    @cli.Microsoft.VisualStudio.TestTools.UnitTesting.TestMethodAttribute.Annotation()
+    public void canInvokeInheritedDefaultMethod() throws Throwable {
+        String s = (String)Robot.findSuper(PoliteGreeter.class, "greet").invokeExact(new Robot());
+        if (!s.equals("Hello from Robot")) {
+            throw new Exception(s);
+        }
+    }
+
 }

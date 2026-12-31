@@ -22,10 +22,12 @@
   
 */
 using System;
+using System.Linq;
 using System.Reflection;
 using System.Threading;
 
 using IKVM.Runtime;
+using IKVM.Runtime.JNI;
 
 namespace IKVM.Java.Externs.java.lang.invoke
 {
@@ -215,7 +217,11 @@ namespace IKVM.Java.Externs.java.lang.invoke
             bool invokeSpecial = self.getReferenceKind() == global::java.lang.invoke.MethodHandleNatives.Constants.REF_invokeSpecial;
             bool newInvokeSpecial = self.getReferenceKind() == global::java.lang.invoke.MethodHandleNatives.Constants.REF_newInvokeSpecial;
             bool searchBaseClasses = !newInvokeSpecial;
-            RuntimeJavaMethod mw = RuntimeJavaType.FromClass(self.getDeclaringClass()).GetMethod(self.getName(), self.getSignature().Replace('/', '.'), searchBaseClasses);
+            RuntimeJavaType type = RuntimeJavaType.FromClass(self.getDeclaringClass());
+            string sig = self.getSignature().Replace('/', '.');
+            RuntimeJavaMethod mw = invokeSpecial && type.IsInterface
+                ? FindSpecialInterfaceMethod(type, self.getName(), sig)
+                : type.GetMethod(self.getName(), sig, searchBaseClasses);
             if (mw == null)
             {
                 if (self.getReferenceKind() == global::java.lang.invoke.MethodHandleNatives.Constants.REF_invokeInterface)
@@ -279,6 +285,40 @@ namespace IKVM.Java.Externs.java.lang.invoke
             {
                 self._flags(self._flags() | global::java.lang.invoke.MemberName.CALLER_SENSITIVE);
             }
+        }
+
+        /// <summary>
+        /// Finds the method of an interface that is called without virtual dispatch: one that the interface declares, a public one of
+        /// <c>java.lang.Object</c>, or else the most specific one that the interface inherits (JVMS 5.4.3.4).
+        /// </summary>
+        /// <param name="type">The interface.</param>
+        /// <param name="name">The name of the method.</param>
+        /// <param name="sig">The signature, with dots in the names of classes.</param>
+        /// <returns>The method, or <c>null</c> if there is none.</returns>
+        /// <exception cref="global::java.lang.IncompatibleClassChangeError">The interface inherits several default methods, and none of them overrides the others.</exception>
+        internal static RuntimeJavaMethod FindSpecialInterfaceMethod(RuntimeJavaType type, string name, string sig)
+        {
+            // the runtime adds hidden methods for those that the interface inherits from one that isn't public. They are passed over, so that these are found
+            var declared = type.GetMethod(name, sig, false);
+            if (declared != null && !declared.IsHideFromReflection)
+                return declared;
+
+            var objectMethod = type.Context.JavaBase.TypeOfJavaLangObject.GetMethod(name, sig, false);
+            if (objectMethod != null && objectMethod.IsPublic && !objectMethod.IsStatic)
+                return objectMethod;
+
+            var inherited = JNIEnv.TransitiveInterfaces(type)
+                .Select(i => i.GetMethod(name, sig, false))
+                .Where(i => i != null && i.IsVirtual && !i.IsHideFromReflection)
+                .ToArray();
+
+            // a method isn't the most specific one if a subinterface of its interface has one, too
+            var mostSpecific = inherited.Where(i => !inherited.Any(j => j.DeclaringType.ImplementsInterface(i.DeclaringType))).ToArray();
+            var defaults = mostSpecific.Where(i => !i.IsAbstract).ToArray();
+            if (defaults.Length > 1)
+                throw new global::java.lang.IncompatibleClassChangeError("Conflicting default methods: " + string.Join(" ", defaults.Select(i => i.DeclaringType.Name + "." + i.Name)));
+
+            return defaults.Concat(mostSpecific).FirstOrDefault();
         }
 
         private static void ResolveField(global::java.lang.invoke.MemberName self)

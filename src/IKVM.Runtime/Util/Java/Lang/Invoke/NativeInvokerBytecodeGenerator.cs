@@ -1142,7 +1142,11 @@ namespace IKVM.Runtime.Util.Java.Lang.Invoke
 
         private RuntimeJavaMethod GetMethodWrapper(java.lang.invoke.MemberName member)
         {
-            return RuntimeJavaType.FromClass(member.getDeclaringClass()).GetMethod(member.getName(), member.getSignature().Replace('/', '.'), true);
+            var type = RuntimeJavaType.FromClass(member.getDeclaringClass());
+            var sig = member.getSignature().Replace('/', '.');
+            return type.IsInterface && member.getReferenceKind() == MethodHandleNatives.Constants.REF_invokeSpecial
+                ? global::IKVM.Java.Externs.java.lang.invoke.MethodHandleNatives.FindSpecialInterfaceMethod(type, member.getName(), sig)
+                : type.GetMethod(member.getName(), sig, true);
         }
 
         private bool IsStaticallyInvocable(RuntimeJavaMethod mw)
