@@ -65,6 +65,13 @@ namespace IKVM.Runtime
         /// On .NET Framework only some dynamic assemblies can be unloaded, and a weak table is slower when several threads use it.
         /// </remarks>
         internal readonly Dictionary<Type, RuntimeJavaType> globalTypeToTypeWrapper = new Dictionary<Type, RuntimeJavaType>();
+
+#if !IMPORTER && !EXPORTER
+        /// <summary>
+        /// Maps the types that can be unloaded to existing <see cref="RuntimeJavaType"/> instances.
+        /// </summary>
+        readonly ConditionalWeakTable<Type, RuntimeJavaType> collectibleTypeToTypeWrapper = new ConditionalWeakTable<Type, RuntimeJavaType>();
+#endif
 #else
         /// <summary>
         /// Maps types to existing <see cref="RuntimeJavaType"/> instances. Allows the assemblies of the types to be unloaded.
@@ -215,6 +222,11 @@ namespace IKVM.Runtime
 #endif
                 globalTypeToTypeWrapper.TryGetValue(type, out wrapper);
 
+#if NETFRAMEWORK && !IMPORTER && !EXPORTER
+            if (wrapper == null)
+                collectibleTypeToTypeWrapper.TryGetValue(type, out wrapper);
+#endif
+
             if (wrapper != null)
                 return wrapper;
 
@@ -253,6 +265,12 @@ namespace IKVM.Runtime
                 {
                     var typeToTypeWrapper = globalTypeToTypeWrapper;
                     var tw = new RuntimeAnonymousJavaType(context, type);
+
+#if NETFRAMEWORK
+                    if (tw.IsCollectible)
+                        return GetOrAddCollectible(type, tw);
+#endif
+
                     lock (typeToTypeWrapper)
                         if (!typeToTypeWrapper.TryGetValue(type, out wrapper))
                             typeToTypeWrapper.Add(type, wrapper = tw);
@@ -277,6 +295,11 @@ namespace IKVM.Runtime
                 wrapper = context.AssemblyClassLoaderFactory.FromAssembly(asm).GetJavaTypeFromAssemblyType(type);
             }
 
+#if NETFRAMEWORK && !IMPORTER && !EXPORTER
+            if (wrapper != null && wrapper.IsCollectible)
+                return GetOrAddCollectible(type, wrapper);
+#endif
+
             lock (globalTypeToTypeWrapper)
             {
                 try
@@ -295,6 +318,36 @@ namespace IKVM.Runtime
 
             return wrapper;
         }
+
+#if NETFRAMEWORK && !IMPORTER && !EXPORTER
+
+        /// <summary>
+        /// Remembers the <see cref="RuntimeJavaType"/> of a type that can be unloaded, unless there is one already.
+        /// </summary>
+        /// <remarks>
+        /// This isn't part of <see cref="GetJavaTypeFromType"/>, because then every call of that method would allocate an object for the
+        /// lambda, even if it finds the type in the first table.
+        /// </remarks>
+        /// <param name="type">The type.</param>
+        /// <param name="wrapper">Its <see cref="RuntimeJavaType"/>.</param>
+        /// <returns>The one that is remembered, which another thread can have added.</returns>
+        RuntimeJavaType GetOrAddCollectible(Type type, RuntimeJavaType wrapper)
+        {
+            RuntimeJavaType existing;
+
+            try
+            {
+                // critical code in the finally block, because a thread that is aborted while it changes the table makes it unusable
+            }
+            finally
+            {
+                existing = collectibleTypeToTypeWrapper.GetValue(type, _ => wrapper);
+            }
+
+            return existing;
+        }
+
+#endif
 
         internal RuntimeClassLoader GetGenericClassLoader(RuntimeJavaType wrapper)
         {
@@ -452,6 +505,22 @@ namespace IKVM.Runtime
         {
 #if !IMPORTER
             RuntimeJavaType.AssertFinished(type);
+#endif
+
+#if NETFRAMEWORK && !IMPORTER && !EXPORTER
+            if (wrapper.IsCollectible)
+            {
+                try
+                {
+                    // critical code in the finally block, because a thread that is aborted while it changes the table makes it unusable
+                }
+                finally
+                {
+                    collectibleTypeToTypeWrapper.Add(type, wrapper);
+                }
+
+                return;
+            }
 #endif
 
             lock (globalTypeToTypeWrapper)

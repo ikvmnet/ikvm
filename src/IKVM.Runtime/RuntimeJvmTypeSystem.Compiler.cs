@@ -184,7 +184,13 @@ readonly partial struct RuntimeJvmTypeSystem :
     }
 
     /// <inheritdoc />
-    public bool EmitIntrinsic(RuntimeJavaMethod method, RuntimeByteCodeJavaType.FinishContext compilingClass, CodeEmitter il, CodeInfo codeInfo, int opcodeIndex, RuntimeJavaMethod caller, ClassFile classFile, PassInstructions code, InstructionFlags[] flags) => method.EmitIntrinsic(new EmitIntrinsicContext(method, compilingClass, il, codeInfo, opcodeIndex, caller, classFile, code, flags));
+    public bool EmitIntrinsic(RuntimeJavaMethod method, RuntimeByteCodeJavaType.FinishContext compilingClass, CodeEmitter il, CodeInfo codeInfo, int opcodeIndex, RuntimeJavaMethod caller, ClassFile classFile, PassInstructions code, InstructionFlags[] flags, out bool callsOthers)
+    {
+        var context = new EmitIntrinsicContext(method, compilingClass, il, codeInfo, opcodeIndex, caller, classFile, code, flags);
+        var emitted = method.EmitIntrinsic(context);
+        callsOthers = context.CallsOthers;
+        return emitted;
+    }
 
     /// <inheritdoc />
     public void EmitCall(RuntimeJavaMethod method, CodeEmitter il) => method.EmitCall(il);

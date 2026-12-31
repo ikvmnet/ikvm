@@ -44,6 +44,11 @@ namespace IKVM.Runtime
         internal const string MethodTypeConstant = "__<>MTC";
         internal const string IntrinsifiedAnonymousClass = "__<>Anon";
 
+        /// <summary>
+        /// Start of the names of the types for the P/Invokes of classes that can be unloaded, which only .NET Framework needs.
+        /// </summary>
+        internal const string PInvoke = "__<>PInvoke";
+
     }
 
 }

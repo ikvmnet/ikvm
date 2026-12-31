@@ -45,6 +45,7 @@ using DynamicOrAotTypeWrapper = IKVM.Tools.Importer.RuntimeImportByteCodeJavaTyp
 #else
 using System.Reflection;
 using System.Reflection.Emit;
+using System.Runtime.InteropServices;
 
 using DynamicOrAotTypeWrapper = IKVM.Runtime.RuntimeByteCodeJavaType;
 #endif
@@ -231,8 +232,29 @@ namespace IKVM.Runtime
                 return tb;
             }
 
+            /// <summary>
+            /// Lets the class use the members in its constant pool, whatever assemblies the types in their signatures are in.
+            /// </summary>
+            void ReferenceSignatures()
+            {
+                var factory = wrapper.ClassLoader.GetTypeWrapperFactory();
+                if (factory.IsCollectible == false)
+                    return;
+
+                for (int slot = 1; slot < classFile.Constants.SlotCount; slot++)
+                {
+                    factory.ReferenceSignature(classFile.SafeGetFieldref((ushort)slot)?.GetField());
+
+                    var method = classFile.SafeGetMethodref(slot);
+                    factory.ReferenceSignature(method?.GetMethod());
+                    factory.ReferenceSignature(method?.GetMethodForInvokespecial());
+                }
+            }
+
             internal Type FinishImpl()
             {
+                ReferenceSignatures();
+
                 var methods = wrapper.GetMethods();
                 var fields = wrapper.GetFields();
 #if IMPORTER
@@ -304,7 +326,7 @@ namespace IKVM.Runtime
                                     MethodBuilder mb = mw.GetDefineMethodHelper().DefineMethod(wrapper, typeBuilder, name, attr);
                                     if (needRename)
                                     {
-                                        typeBuilder.DefineMethodOverride(mb, mi);
+                                        ReflectUtil.DefineMethodOverride(typeBuilder, mb, mi);
                                     }
                                     context.AttributeHelper.HideFromJava(mb);
                                     CodeEmitter ilgen = context.CodeEmitterFactory.Create(mb);
@@ -393,6 +415,14 @@ namespace IKVM.Runtime
                                 ReflectUtil.SetImplementationFlags(mb, mb.GetMethodImplementationFlags() | MethodImplAttributes.Runtime);
                                 continue;
                             }
+
+#if NETFRAMEWORK && !IMPORTER
+                            if (IsPInvokeForwarder(m))
+                            {
+                                EmitPInvokeForwarder(methods[i], mb);
+                                continue;
+                            }
+#endif
 
                             Profiler.Enter("JavaTypeImpl.Finish.Native");
                             try
@@ -664,20 +694,13 @@ namespace IKVM.Runtime
                     if (mb == null)
                         continue;
 
-                    if (m.Annotations != null)
-                    {
-                        ParameterBuilder returnParameter = null;
-                        foreach (object[] def in m.Annotations)
-                        {
-                            var annotation = Annotation.Load(wrapper, def);
-                            if (annotation != null)
-                            {
-                                annotation.Apply(wrapper.ClassLoader, mb, def);
-                                annotation.ApplyReturnValue(wrapper.ClassLoader, mb, ref returnParameter, def);
-                            }
-                        }
-                    }
+#if NETFRAMEWORK && !IMPORTER
+                    // the attributes are on the method that does the P/Invoke
+                    if (IsPInvokeForwarder(m))
+                        continue;
+#endif
 
+                    ApplyMethodAnnotations(m, mb);
                     AddMethodParameterInfo(m, methods[i], mb, out var parameterNames);
 
 #if IMPORTER
@@ -733,7 +756,7 @@ namespace IKVM.Runtime
 
                 try
                 {
-                    type = typeBuilder.CreateType();
+                    type = ReflectUtil.CreateType(typeBuilder);
 #if IMPORTER
                     if (nestedTypeBuilders != null)
                     {
@@ -994,6 +1017,246 @@ namespace IKVM.Runtime
             }
 #endif
 
+#if NETFRAMEWORK && !IMPORTER
+
+            /// <summary>
+            /// The number of types that <see cref="DefinePInvokeType"/> has made so far, which gives each a name of its own.
+            /// </summary>
+            static int pinvokeCount;
+
+            /// <summary>
+            /// The addresses of the methods that do the P/Invokes of the class, or <c>null</c> as long as nobody has needed one.
+            /// </summary>
+            Dictionary<RuntimeJavaMethod, IntPtr> pinvokeAddresses;
+
+            /// <summary>
+            /// The structures that those methods have in their signatures, by the structures of Java.
+            /// </summary>
+            Dictionary<RuntimeJavaType, Type> pinvokeStructures;
+
+            /// <summary>
+            /// Gets whether the method is a P/Invoke method that the class itself can't have.
+            /// </summary>
+            /// <param name="m">The method.</param>
+            /// <returns><c>true</c> if a method of another class has to do the P/Invoke.</returns>
+            bool IsPInvokeForwarder(Method m)
+            {
+                return m.IsNative && m.IsStatic && wrapper.SupportsPInvoke == false && wrapper.IsPInvokeMethod(m);
+            }
+
+            /// <summary>
+            /// Implements a P/Invoke method with a call to one in an assembly that stays loaded.
+            /// </summary>
+            /// <param name="mw">The method.</param>
+            /// <param name="mb">The method, which gets the code.</param>
+            void EmitPInvokeForwarder(RuntimeJavaMethod mw, MethodBuilder mb)
+            {
+                if (GetPInvokeError(mw) is { } error)
+                {
+                    var ilgen = context.CodeEmitterFactory.Create(mb);
+                    context.ClassLoaderFactory.LoadClassCritical("java.lang.UnsatisfiedLinkError").EmitThrow(ilgen, $"{wrapper.Name}.{mw.Name}{mw.Signature} {error}");
+                    ilgen.DoEmit();
+                    return;
+                }
+
+                // Java has to find the method on the stack, although it ends with a call
+                ReflectUtil.SetImplementationFlags(mb, mb.GetMethodImplementationFlags() | MethodImplAttributes.NoInlining);
+
+                // a CodeEmitter can't call a .NET method by its address
+                var il = mb.GetILGenerator();
+                var parameterTypes = mw.GetParametersForDefineMethod();
+                for (int i = 0; i < parameterTypes.Length; i++)
+                    il.Emit(OpCodes.Ldarg, (short)i);
+
+                // .NET Framework finds a type of another assembly by its name, which fails now and then while other threads add types to
+                // that assembly. The other method never goes away, so its address is enough, and nobody has to look for it.
+                pinvokeAddresses ??= DefinePInvokeMethods();
+                il.Emit(OpCodes.Ldc_I8, pinvokeAddresses[mw].ToInt64());
+                il.Emit(OpCodes.Conv_I);
+                lock (ReflectUtil.GetSyncRoot(mb.Module))
+                    il.EmitCalli(OpCodes.Calli, CallingConventions.Standard, mw.ReturnTypeForDefineMethod, parameterTypes, null);
+                il.Emit(OpCodes.Ret);
+            }
+
+            /// <summary>
+            /// Gets why a method of another class can't do the P/Invoke.
+            /// </summary>
+            /// <param name="mw">The method.</param>
+            /// <returns>The end of a sentence that begins with the name of the method, or <c>null</c> if the other method can do it.</returns>
+            static string GetPInvokeError(RuntimeJavaMethod mw)
+            {
+                // nobody knows what native code expects for it
+                if (mw.ReturnType.IsUnloadable || Array.Exists(mw.GetParameters(), i => i.IsUnloadable))
+                    return "has a class in its signature that wasn't found";
+
+                // .NET would have to make the object, so it needs the class itself
+                if (CanUnload(mw.ReturnType))
+                    return "returns an object of a class that can be unloaded, which .NET Framework doesn't support for a P/Invoke method";
+
+                // such a structure is passed by value, so no other type can stand for it; .NET doesn't marshal generic types anyway
+                if (Array.Exists(mw.GetParameters(), i => CanUnload(i) && (i.IsArray ? i.GetUltimateElementTypeWrapper() : i).IsNonPrimitiveValueType))
+                    return "takes a generic structure with a class that can be unloaded, which .NET Framework doesn't support for a P/Invoke method";
+
+                return null;
+            }
+
+            /// <summary>
+            /// Defines the methods that do the P/Invokes of the class, in an assembly that stays loaded.
+            /// </summary>
+            /// <remarks>
+            /// Every type in that assembly makes it slower to add another one, so a class only gets one for all of its methods. Two of them can
+            /// have the same name and the same signature there, if the methods of Java only differ in a type that can be unloaded. .NET allows that
+            /// for methods with <see cref="MethodAttributes.PrivateScope"/>, because nothing refers to them by name. IKVM hides them from Java.
+            /// </remarks>
+            /// <returns>The address of each method.</returns>
+            Dictionary<RuntimeJavaMethod, IntPtr> DefinePInvokeMethods()
+            {
+                pinvokeStructures = new();
+                var tb = DefinePInvokeType();
+
+                // these attributes of a class are about its P/Invokes
+                if (classFile.Annotations != null)
+                    foreach (object[] def in classFile.Annotations)
+                        if (def[1] is "Lcli/System/Security/SuppressUnmanagedCodeSecurityAttribute$Annotation;" or "Lcli/System/Runtime/InteropServices/BestFitMappingAttribute$Annotation;")
+                            Annotation.Load(wrapper, def)?.Apply(wrapper.ClassLoader, tb, def);
+
+                var methods = wrapper.GetMethods();
+                var targets = new Dictionary<RuntimeJavaMethod, MethodBuilder>();
+                for (int i = 0; i < classFile.Methods.Length; i++)
+                {
+                    var m = classFile.Methods[i];
+                    if (IsPInvokeForwarder(m) == false || GetPInvokeError(methods[i]) != null)
+                        continue;
+
+                    var parameterTypes = Array.ConvertAll(methods[i].GetParameters(), GetPInvokeType);
+                    var target = tb.DefineMethod(m.Name, MethodAttributes.PrivateScope | MethodAttributes.Static | MethodAttributes.PinvokeImpl, methods[i].ReturnTypeForDefineMethod, parameterTypes);
+                    ApplyMethodAnnotations(m, target);
+                    AddMethodParameterInfo(m, methods[i], target, out _);
+                    targets.Add(methods[i], target);
+                }
+
+                var module = ReflectUtil.CreateType(tb).Module.ModuleHandle;
+                var addresses = new Dictionary<RuntimeJavaMethod, IntPtr>();
+                foreach (var target in targets)
+                    addresses.Add(target.Key, module.ResolveMethodHandle(target.Value.GetToken().Token).GetFunctionPointer());
+
+                return addresses;
+            }
+
+            /// <summary>
+            /// Defines a type for P/Invokes in an assembly that stays loaded.
+            /// </summary>
+            /// <returns>The type, which nobody makes objects of.</returns>
+            TypeBuilder DefinePInvokeType()
+            {
+                var factory = context.ClassLoaderFactory.GetBootstrapClassLoader().GetTypeWrapperFactory();
+                return factory.ModuleBuilder.DefineType(NestedTypeName.PInvoke + System.Threading.Interlocked.Increment(ref pinvokeCount), TypeAttributes.Abstract | TypeAttributes.Sealed);
+            }
+
+            /// <summary>
+            /// Gets whether an assembly that stays loaded can't refer to the type.
+            /// </summary>
+            /// <param name="type">The type.</param>
+            /// <returns><c>true</c> if the type can be unloaded.</returns>
+            static bool CanUnload(RuntimeJavaType type) => type.IsUnloadable == false && type.IsCollectible;
+
+            /// <summary>
+            /// Gets the type that stands for a type of Java in the signature of a method that does a P/Invoke for the class.
+            /// </summary>
+            /// <remarks>
+            /// .NET doesn't check that an object has the type in the signature. So a structure can be declared once more in the assembly that
+            /// stays loaded, and native code still gets the objects of Java. But both must have the same layout. If .NET passes a copy, it
+            /// takes the size of the copy from the type in the signature and the fields from the class of the object, and it writes over other
+            /// memory if they don't fit.
+            /// </remarks>
+            /// <param name="type">The type of a parameter, or of a field of a structure.</param>
+            /// <returns>The type itself if it stays loaded, and otherwise one that .NET treats in the same way.</returns>
+            Type GetPInvokeType(RuntimeJavaType type)
+            {
+                if (CanUnload(type) == false)
+                    return type.TypeAsSignatureType;
+
+                if (type.IsArray)
+                    return GetPInvokeType(type.ElementTypeWrapper).MakeArrayType();
+
+                if (pinvokeStructures.TryGetValue(type, out var other))
+                    return other;
+
+                // only a class that extends cli.System.Object itself and has this attribute has a layout
+                if (type is RuntimeByteCodeJavaType structure && structure.BaseTypeWrapper?.TypeAsBaseType == typeof(object))
+                    foreach (object[] def in structure.impl.GetDeclaredAnnotations() ?? [])
+                        if (def[1] is "Lcli/System/Runtime/InteropServices/StructLayoutAttribute$Annotation;")
+                            return DefinePInvokeStructure(structure, def);
+
+                // handles and delegates are special for .NET
+                for (var baseType = type.BaseTypeWrapper; baseType != null; baseType = baseType.BaseTypeWrapper)
+                    if (baseType.TypeAsBaseType is var t && (t == typeof(SafeHandle) || t == typeof(CriticalHandle) || t == typeof(MulticastDelegate)))
+                        return t;
+
+                // all other classes are the same for .NET, also one that extends a structure: it refuses their objects at the call
+                return context.JavaBase.TypeOfJavaLangObject.TypeAsBaseType;
+            }
+
+            /// <summary>
+            /// Declares a structure once more in an assembly that stays loaded.
+            /// </summary>
+            /// <param name="structure">The structure of Java, a class that extends <c>cli.System.Object</c>.</param>
+            /// <param name="layout">The annotation with its layout.</param>
+            /// <returns>A class with the same layout and the same fields.</returns>
+            Type DefinePInvokeStructure(RuntimeByteCodeJavaType structure, object[] layout)
+            {
+                var tb = DefinePInvokeType();
+                pinvokeStructures.Add(structure, tb);
+                Annotation.Load(structure, layout)?.Apply(structure.ClassLoader, tb, layout);
+
+                var fields = structure.GetFields();
+                for (int i = 0; i < fields.Length; i++)
+                {
+                    // a property is no field for .NET
+                    if (fields[i].IsStatic || fields[i].GetField() == null)
+                        continue;
+
+                    var fb = tb.DefineField(fields[i].Name, GetPInvokeType(fields[i].FieldTypeWrapper), FieldAttributes.Public);
+                    foreach (object[] def in structure.impl.GetFieldAnnotations(i) ?? [])
+                        Annotation.Load(structure, def)?.Apply(structure.ClassLoader, fb, def);
+                }
+
+                try
+                {
+                    return pinvokeStructures[structure] = ReflectUtil.CreateType(tb);
+                }
+                catch (TypeLoadException)
+                {
+                    // .NET refuses the layout. It also refuses the structure of Java then, so there are no objects of it, and whoever tries to make one
+                    // gets an exception with the right name. The other methods of the class still work.
+                    return pinvokeStructures[structure] = context.JavaBase.TypeOfJavaLangObject.TypeAsBaseType;
+                }
+            }
+
+#endif
+
+            /// <summary>
+            /// Gives a method the .NET attributes that annotations stand for.
+            /// </summary>
+            /// <param name="m">The method of Java with the annotations.</param>
+            /// <param name="mb">The method that gets the attributes.</param>
+            void ApplyMethodAnnotations(Method m, MethodBuilder mb)
+            {
+                if (m.Annotations != null)
+                {
+                    ParameterBuilder returnParameter = null;
+                    foreach (object[] def in m.Annotations)
+                    {
+                        var annotation = Annotation.Load(wrapper, def);
+                        if (annotation != null)
+                        {
+                            annotation.Apply(wrapper.ClassLoader, mb, def);
+                            annotation.ApplyReturnValue(wrapper.ClassLoader, mb, ref returnParameter, def);
+                        }
+                    }
+                }
+            }
+
             void AddMethodParameterInfo(Method m, RuntimeJavaMethod mw, MethodBuilder mb, out string[] parameterNames)
             {
                 parameterNames = null;
@@ -1043,7 +1306,7 @@ namespace IKVM.Runtime
                         {
                             var annotation = Annotation.Load(wrapper, def);
                             if (annotation != null)
-                                annotation.Apply(wrapper.ClassLoader, parameterBuilders[j], def);
+                                annotation.Apply(wrapper.ClassLoader, mb.Module, parameterBuilders[j], def);
                         }
                     }
                 }
@@ -1515,7 +1778,7 @@ namespace IKVM.Runtime
                             var ilgen = context.CodeEmitterFactory.Create(mb);
                             context.ClassLoaderFactory.LoadClassCritical("java.lang.LinkageError").EmitThrow(ilgen, wrapper.Name + "." + ifmethod.Name + ifmethod.Signature);
                             ilgen.DoEmit();
-                            typeBuilder.DefineMethodOverride(mb, (MethodInfo)ifmethod.GetMethod());
+                            ReflectUtil.DefineMethodOverride(typeBuilder, mb, (MethodInfo)ifmethod.GetMethod());
                             return;
                         }
                     }
@@ -1532,7 +1795,7 @@ namespace IKVM.Runtime
                         var ilgen = context.CodeEmitterFactory.Create(mb);
                         context.ClassLoaderFactory.LoadClassCritical("java.lang.IllegalAccessError").EmitThrow(ilgen, wrapper.Name + "." + ifmethod.Name + ifmethod.Signature);
                         ilgen.DoEmit();
-                        typeBuilder.DefineMethodOverride(mb, (MethodInfo)ifmethod.GetMethod());
+                        ReflectUtil.DefineMethodOverride(typeBuilder, mb, (MethodInfo)ifmethod.GetMethod());
                         wrapper.SetHasIncompleteInterfaceImplementation();
                     }
                     else if (mce.GetMethod() == null || mce.RealName != ifmethod.RealName || mce.IsInternal || !ReflectUtil.IsSameAssembly(mce.DeclaringType.TypeAsTBD, typeBuilder) || CheckRequireOverrideStub(mce, ifmethod))
@@ -1544,7 +1807,7 @@ namespace IKVM.Runtime
                     }
                     else if (baseClassInterface && mce.DeclaringType == wrapper)
                     {
-                        typeBuilder.DefineMethodOverride((MethodInfo)mce.GetMethod(), (MethodInfo)ifmethod.GetMethod());
+                        ReflectUtil.DefineMethodOverride(typeBuilder, (MethodInfo)mce.GetMethod(), (MethodInfo)ifmethod.GetMethod());
                     }
                 }
                 else
@@ -1558,7 +1821,7 @@ namespace IKVM.Runtime
                         var ilgen = context.CodeEmitterFactory.Create(mb);
                         context.ClassLoaderFactory.LoadClassCritical("java.lang.AbstractMethodError").EmitThrow(ilgen, wrapper.Name + "." + ifmethod.Name + ifmethod.Signature);
                         ilgen.DoEmit();
-                        typeBuilder.DefineMethodOverride(mb, (MethodInfo)ifmethod.GetMethod());
+                        ReflectUtil.DefineMethodOverride(typeBuilder, mb, (MethodInfo)ifmethod.GetMethod());
                         wrapper.SetHasIncompleteInterfaceImplementation();
                         wrapper.EmitLevel4Warning(HardError.AbstractMethodError, wrapper.Name + "." + ifmethod.Name + ifmethod.Signature);
                     }
@@ -1937,7 +2200,7 @@ namespace IKVM.Runtime
                                         // FXBUG we're using the same method name as the C# compiler here because both the .NET and Mono implementations of Xml serialization depend on this method name
                                         var mb = typeBuilder.DefineMethod("System.Collections.IEnumerable.GetEnumerator", MethodAttributes.Private | MethodAttributes.Virtual | MethodAttributes.NewSlot | MethodAttributes.Final | MethodAttributes.SpecialName, context.Resolver.ResolveCoreType(typeof(System.Collections.IEnumerator).FullName), Type.EmptyTypes);
                                         context.AttributeHelper.HideFromJava(mb);
-                                        typeBuilder.DefineMethodOverride(mb, context.Resolver.ResolveCoreType(typeof(System.Collections.IEnumerable).FullName).GetMethod("GetEnumerator"));
+                                        ReflectUtil.DefineMethodOverride(typeBuilder, mb, context.Resolver.ResolveCoreType(typeof(System.Collections.IEnumerable).FullName).GetMethod("GetEnumerator"));
                                         var ilgen = context.CodeEmitterFactory.Create(mb);
                                         ilgen.Emit(OpCodes.Ldarg_0);
                                         var mw = enumeratorType.GetMethod("<init>", "(Ljava.lang.Iterable;)V", false);
@@ -2014,7 +2277,7 @@ namespace IKVM.Runtime
                 var ilgen = context.CodeEmitterFactory.Create(m);
                 context.ClassLoaderFactory.LoadClassCritical("java.lang.AbstractMethodError").EmitThrow(ilgen, "Method " + mb.DeclaringType.FullName + "." + mb.Name + " is unsupported by IKVM.");
                 ilgen.DoEmit();
-                typeBuilder.DefineMethodOverride(m, (MethodInfo)mb);
+                ReflectUtil.DefineMethodOverride(typeBuilder, m, (MethodInfo)mb);
             }
 
             void CopyGenericArguments(MethodBase mi, MethodBuilder mb)
@@ -2034,6 +2297,22 @@ namespace IKVM.Runtime
 
                     genParamBuilders[i].SetGenericParameterAttributes(genericParameters[i].GenericParameterAttributes);
                 }
+            }
+
+            /// <summary>
+            /// Makes sure that a method which calls others is on the stack while it waits for them, if its class can be unloaded.
+            /// </summary>
+            /// <remarks>
+            /// Stack traces need the method, and so does code that looks for its caller. .NET optimizes a class that can be unloaded at
+            /// the first call. It would put a small method into its caller, and turn the last call of a method into a jump.
+            /// </remarks>
+            /// <param name="mb">The method.</param>
+            void KeepOnStack(MethodBuilder mb)
+            {
+#if NET && !IMPORTER
+                if (wrapper.IsCollectible)
+                    ReflectUtil.SetImplementationFlags(mb, mb.GetMethodImplementationFlags() | MethodImplAttributes.NoInlining);
+#endif
             }
 
             /// <summary>
@@ -2072,6 +2351,8 @@ namespace IKVM.Runtime
                 }
 
                 ilGenerator.DoEmit();
+                if (result.CallsOthers)
+                    KeepOnStack(mb);
 #if IMPORTER
                 ilGenerator.EmitLineNumberTable(mb);
 #else // IMPORTER

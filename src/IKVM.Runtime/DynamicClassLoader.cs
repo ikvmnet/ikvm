@@ -22,8 +22,10 @@
   
 */
 using System;
+using System.Collections.Concurrent;
 using System.Collections.Generic;
 using System.Runtime.Serialization;
+using System.Threading;
 
 using IKVM.CoreLib.Diagnostics;
 
@@ -51,13 +53,41 @@ namespace IKVM.Runtime
     {
 
 #if !IMPORTER
+
+        /// <summary>
+        /// Name of the assemblies that aren't made for the internals of a certain assembly. They are friends of each other,
+        /// so that what the classes in them can use doesn't depend on which of them it is in.
+        /// </summary>
+        const string DefaultAssemblyName = "ikvm_dynamic_assembly";
+
         static AssemblyBuilder jniProxyAssemblyBuilder;
+
+        /// <summary>
+        /// The number of assemblies made so far, which gives each a version of its own.
+        /// </summary>
+        static int assemblyCount;
+
 #endif
 
         readonly RuntimeContext context;
         readonly IDiagnosticHandler diagnostics;
         readonly ModuleBuilder moduleBuilder;
         readonly bool hasInternalAccess;
+
+        /// <summary>
+        /// Whether the assembly can be unloaded.
+        /// </summary>
+        readonly bool isCollectible;
+
+        /// <summary>
+        /// Names in use, with the types that have to be finished when the CLR asks for them.
+        /// </summary>
+        readonly ConcurrentDictionary<string, RuntimeJavaType> dynamicTypes;
+
+        /// <summary>
+        /// Full names of the assemblies that <see cref="ReferenceSignature"/> has referred to.
+        /// </summary>
+        readonly ConcurrentDictionary<string, bool> signatureAssemblies = new();
 
 #if IMPORTER
         TypeBuilder proxiesContainer;
@@ -75,13 +105,22 @@ namespace IKVM.Runtime
         /// <param name="diagnostics"></param>
         /// <param name="moduleBuilder"></param>
         /// <param name="hasInternalAccess"></param>
-        internal DynamicClassLoader(RuntimeContext context, IDiagnosticHandler diagnostics, ModuleBuilder moduleBuilder, bool hasInternalAccess)
+        /// <param name="isCollectible">Whether the assembly can be unloaded.</param>
+        /// <param name="dynamicTypes">Names in use, with the types that have to be finished when the CLR asks for them.</param>
+        internal DynamicClassLoader(RuntimeContext context, IDiagnosticHandler diagnostics, ModuleBuilder moduleBuilder, bool hasInternalAccess, bool isCollectible, ConcurrentDictionary<string, RuntimeJavaType> dynamicTypes)
         {
             this.context = context ?? throw new ArgumentNullException(nameof(context));
             this.diagnostics = diagnostics ?? throw new ArgumentNullException(nameof(diagnostics));
             this.moduleBuilder = moduleBuilder;
             this.hasInternalAccess = hasInternalAccess;
+            this.isCollectible = isCollectible;
+            this.dynamicTypes = dynamicTypes ?? throw new ArgumentNullException(nameof(dynamicTypes));
         }
+
+        /// <summary>
+        /// Gets the names in use, with the types that have to be finished when the CLR asks for them.
+        /// </summary>
+        internal ConcurrentDictionary<string, RuntimeJavaType> DynamicTypes => dynamicTypes;
 
         /// <summary>
         /// Attempts to preallocate a mangled type name.
@@ -90,7 +129,7 @@ namespace IKVM.Runtime
         /// <returns></returns>
         internal override bool ReserveName(string name)
         {
-            return context.DynamicClassLoaderFactory.ReserveName(name);
+            return dynamicTypes.TryAdd(name, null);
         }
 
         /// <summary>
@@ -100,7 +139,7 @@ namespace IKVM.Runtime
         /// <returns></returns>
         internal override string AllocMangledName(RuntimeByteCodeJavaType javaType)
         {
-            return DynamicClassLoaderFactory.TypeNameMangleImpl(context.DynamicClassLoaderFactory.dynamicTypes, javaType.Name, javaType);
+            return DynamicClassLoaderFactory.TypeNameMangleImpl(dynamicTypes, javaType.Name, javaType);
         }
 
 #if !IMPORTER
@@ -108,7 +147,7 @@ namespace IKVM.Runtime
         /// <inheritdoc />
         internal override string AllocNestedTypeName(string name, RuntimeByteCodeJavaType javaType)
         {
-            return DynamicClassLoaderFactory.NumberedTypeNameImpl(context.DynamicClassLoaderFactory.dynamicTypes, name, javaType);
+            return DynamicClassLoaderFactory.NumberedTypeNameImpl(dynamicTypes, name, javaType);
         }
 
 #endif
@@ -249,6 +288,8 @@ namespace IKVM.Runtime
                 ReflectUtil.SetImplementationFlags(cb, MethodImplAttributes.Runtime);
                 MethodBuilder mb = tb.DefineMethod("Invoke", MethodAttributes.Public | MethodAttributes.NewSlot | MethodAttributes.Virtual, returnVoid ? context.Types.Void : genericParameters[genericParameters.Length - 1], parameterTypes);
                 ReflectUtil.SetImplementationFlags(mb, MethodImplAttributes.Runtime);
+
+                // .NET needs no other type of ours for this one. ReflectUtil.CreateType would take a lock whose owner can be waiting for this object.
                 type = tb.CreateType();
                 delegates[index] = type;
                 return type;
@@ -260,6 +301,75 @@ namespace IKVM.Runtime
             get { return hasInternalAccess; }
         }
 
+        /// <inheritdoc />
+        internal override bool IsCollectible => isCollectible;
+
+        /// <inheritdoc />
+        /// <remarks>
+        /// Reflection.Emit copies the signature of such a member, which has the types only as names of types and assemblies.
+        /// The CLR doesn't find a dynamic assembly by its name. It only knows those that Reflection.Emit has referred to for
+        /// a type itself, and nothing does that if the classes pass on a value without naming its class. Classes that stay do
+        /// without this. They share one assembly, except for those that are added to a compiled assembly at run time.
+        /// </remarks>
+        internal override void ReferenceSignature(RuntimeJavaMember member)
+        {
+            if (isCollectible == false)
+                return;
+
+            if (member is RuntimeJavaField field)
+            {
+                ReferenceAssembly(field.FieldTypeWrapper);
+            }
+            else if (member is RuntimeJavaMethod method)
+            {
+                ReferenceAssembly(method.ReturnType);
+                foreach (var type in method.GetParameters())
+                    ReferenceAssembly(type);
+
+                // code that creates a delegate also uses the method of the interface that its constructor takes
+                if (method.IsConstructor && method.DeclaringType.BaseTypeWrapper?.TypeAsTBD == context.Types.MulticastDelegate)
+                {
+                    var invoke = method.GetParameters()[0].GetMethods()[0];
+                    invoke.Link();
+                    ReferenceSignature(invoke);
+                }
+            }
+        }
+
+        /// <summary>
+        /// Refers to the assembly of a type in a signature.
+        /// </summary>
+        /// <param name="javaType">The type.</param>
+        void ReferenceAssembly(RuntimeJavaType javaType)
+        {
+            // a class that wasn't found is only in the signature as a custom modifier
+            var type = javaType is RuntimeUnloadableJavaType unloadable ? unloadable.CustomModifier : javaType.TypeAsSignatureType;
+            if (type != null)
+                ReferenceAssembly(type);
+        }
+
+        /// <summary>
+        /// Refers to the assembly of a .NET type and to those of its type arguments, unless that has been done before.
+        /// </summary>
+        /// <param name="type">The type.</param>
+        void ReferenceAssembly(Type type)
+        {
+            while (type.HasElementType)
+                type = type.GetElementType();
+
+            if (type.IsGenericType)
+                foreach (var argument in type.GetGenericArguments())
+                    ReferenceAssembly(argument);
+
+            var name = type.Assembly.FullName;
+            if (signatureAssemblies.ContainsKey(name))
+                return;
+
+            // the name is added last, because other threads that find it rely on the reference
+            SignatureHelper.GetLocalVarSigHelper(moduleBuilder).AddArgument(type);
+            signatureAssemblies.TryAdd(name, true);
+        }
+
         internal void FinishAll()
         {
             var done = new Dictionary<RuntimeJavaType, RuntimeJavaType>();
@@ -268,7 +378,7 @@ namespace IKVM.Runtime
             while (more)
             {
                 more = false;
-                var l = context.DynamicClassLoaderFactory.dynamicTypes.ToArray();
+                var l = dynamicTypes.ToArray();
                 foreach (var i in l)
                 {
                     var tw = i.Value;
@@ -377,19 +487,32 @@ namespace IKVM.Runtime
 
 #endif
 
-        public static ModuleBuilder CreateModuleBuilder(RuntimeContext context)
+        /// <summary>
+        /// Makes an assembly for classes that don't need the internals of a certain other assembly.
+        /// </summary>
+        /// <param name="context">The context of the runtime.</param>
+        /// <param name="collectible">Whether the assembly can be unloaded.</param>
+        /// <returns>The only module of the assembly.</returns>
+        public static ModuleBuilder CreateModuleBuilder(RuntimeContext context, bool collectible)
         {
-            AssemblyName name = new AssemblyName();
-            name.Name = "ikvm_dynamic_assembly__" + (uint)Environment.TickCount;
-            return CreateModuleBuilder(context, name);
+            return CreateModuleBuilder(context, new AssemblyName(DefaultAssemblyName), collectible);
         }
 
-        public static ModuleBuilder CreateModuleBuilder(RuntimeContext context, AssemblyName name)
+        /// <summary>
+        /// Makes an assembly for classes that are compiled at run time.
+        /// </summary>
+        /// <param name="context">The context of the runtime.</param>
+        /// <param name="name">The name of the assembly. This method sets its version.</param>
+        /// <param name="collectible">Whether the assembly can be unloaded.</param>
+        /// <returns>The only module of the assembly.</returns>
+        public static ModuleBuilder CreateModuleBuilder(RuntimeContext context, AssemblyName name, bool collectible)
         {
-            var now = DateTime.Now;
-            name.Version = new Version(now.Year, (now.Month * 100) + now.Day, (now.Hour * 100) + now.Minute, (now.Second * 1000) + now.Millisecond);
+            // assemblies can have the same name, so each needs a version of its own for others to refer to it
+            var number = Interlocked.Increment(ref assemblyCount);
+            name.Version = new Version(1, 0, number >> 15, number & 0x7FFF);
+
             var attribs = new List<CustomAttributeBuilder>();
-            AssemblyBuilderAccess access = AssemblyBuilderAccess.Run;
+            AssemblyBuilderAccess access = collectible ? AssemblyBuilderAccess.RunAndCollect : AssemblyBuilderAccess.Run;
 
 #if NETFRAMEWORK
             if (!AppDomain.CurrentDomain.IsFullyTrusted)
@@ -398,6 +521,9 @@ namespace IKVM.Runtime
 
             var assemblyBuilder = DefineDynamicAssembly(name, access, attribs);
             context.AttributeHelper.SetRuntimeCompatibilityAttribute(assemblyBuilder);
+
+            if (name.Name == DefaultAssemblyName)
+                context.AttributeHelper.SetInternalsVisibleToAttribute(assemblyBuilder, DefaultAssemblyName);
 
             // determine debugging mode
             var debugMode = System.Diagnostics.DebuggableAttribute.DebuggingModes.Default | System.Diagnostics.DebuggableAttribute.DebuggingModes.IgnoreSymbolStoreSequencePoints;

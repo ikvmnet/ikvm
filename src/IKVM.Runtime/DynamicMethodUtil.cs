@@ -89,8 +89,9 @@ namespace IKVM.Runtime
     {
         if (ReflectUtil.CanOwnDynamicMethod(owner))
             return new DynamicMethod(name, returnType, paramTypes, owner);
-        else
-            return new DynamicMethod(name, MethodAttributes.Public | MethodAttributes.Static, CallingConventions.Standard, returnType, paramTypes, owner.Module, true);
+
+        var module = owner.IsCollectible ? typeof(DynamicMethodUtil).Module : owner.Module;
+        return new DynamicMethod(name, MethodAttributes.Public | MethodAttributes.Static, CallingConventions.Standard, returnType, paramTypes, module, true);
     }
 
 #endif

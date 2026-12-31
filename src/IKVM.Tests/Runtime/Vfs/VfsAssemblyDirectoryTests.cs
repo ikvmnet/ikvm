@@ -1,8 +1,10 @@
 ﻿using System;
+using System.Collections.Concurrent;
 using System.Collections.Generic;
 using System.IO;
 using System.Linq;
 using System.Reflection;
+using System.Reflection.Emit;
 using System.Runtime.CompilerServices;
 #if NET
 using System.Runtime.Loader;
@@ -99,6 +101,137 @@ namespace IKVM.Tests.Runtime.Vfs
             new BinaryReader(((VfsFile)ent).Open(FileMode.Open, FileAccess.Read)).ReadUInt32().Should().Be(0xBEBAFECA);
         }
 
+        /// <summary>
+        /// An application can load an assembly from memory again after it has changed. On .NET Framework, both are in the same place and have the same name.
+        /// </summary>
+        [TestMethod]
+        public void FindsEachAssemblyOfTheSameName()
+        {
+            var first = LoadCopy();
+            var second = LoadCopy();
+            second.FullName.Should().Be(first.FullName);
+            second.ManifestModule.ModuleVersionId.Should().NotBe(first.ManifestModule.ModuleVersionId);
+
+            foreach (var assembly in new[] { first, second })
+                JVM.Vfs.GetEntry(VfsTable.GetAssemblyClassesPath(JVM.Vfs.Context, assembly, JVM.Properties.HomePath)).Should().BeAssignableTo<VfsDirectory>();
+        }
+
+        /// <summary>
+        /// Loads a copy of this assembly from memory, which has an MVID of its own.
+        /// </summary>
+        /// <returns>The copy.</returns>
+        static Assembly LoadCopy()
+        {
+            var assembly = typeof(VfsAssemblyDirectoryTests).Assembly;
+            var image = File.ReadAllBytes(assembly.Location);
+            var mvid = assembly.ManifestModule.ModuleVersionId.ToByteArray();
+            var position = image.AsSpan().IndexOf(mvid);
+            Guid.NewGuid().ToByteArray().CopyTo(image, position);
+            return Assembly.Load(image);
+        }
+
+        /// <summary>
+        /// There can be a dynamic assembly for each class loader. .NET asks the handlers of the application for each one that is loaded by its name.
+        /// </summary>
+        [TestMethod]
+        public void SearchByMvidDoesNotLoadDynamicAssembliesByName()
+        {
+            var name = "IKVM.Tests.VfsAssemblyDirectoryTests." + Guid.NewGuid().ToString("N");
+            AssemblyBuilder.DefineDynamicAssembly(new AssemblyName(name), AssemblyBuilderAccess.Run);
+
+            var asked = new ConcurrentBag<string>();
+            ResolveEventHandler handler = (_, args) =>
+            {
+                asked.Add(new AssemblyName(args.Name).Name);
+                return null;
+            };
+
+            AppDomain.CurrentDomain.AssemblyResolve += handler;
+
+            try
+            {
+                JVM.Vfs.Context.GetAssembly(Guid.NewGuid()).Should().BeNull();
+            }
+            finally
+            {
+                AppDomain.CurrentDomain.AssemblyResolve -= handler;
+            }
+
+            asked.Should().NotContain(name);
+        }
+
+#if NETFRAMEWORK
+
+        /// <summary>
+        /// An application can write an assembly with Reflection.Emit and load it. The builder stays in the process, and has the same name.
+        /// </summary>
+        [TestMethod]
+        public void FindsAssemblyNextToItsBuilder()
+        {
+            var name = "IKVM.Tests." + Guid.NewGuid().ToString("N");
+            var builder = AppDomain.CurrentDomain.DefineDynamicAssembly(new AssemblyName(name), AssemblyBuilderAccess.RunAndSave, Path.GetTempPath());
+            builder.DefineDynamicModule(name, name + ".dll");
+            builder.Save(name + ".dll");
+
+            var assembly = Assembly.LoadFrom(Path.Combine(Path.GetTempPath(), name + ".dll"));
+            JVM.Vfs.GetEntry(VfsTable.GetAssemblyClassesPath(JVM.Vfs.Context, assembly, JVM.Properties.HomePath)).Should().BeAssignableTo<VfsDirectory>();
+        }
+
+#endif
+
+        /// <summary>
+        /// A search can go through all assemblies of the process, so the directory remembers what it has found.
+        /// </summary>
+        /// <param name="byMvid">Whether the directory has the MVID of the assembly as its name instead of the full name.</param>
+        [TestMethod]
+        [DataRow(true)]
+        [DataRow(false)]
+        public void SearchesOnlyOnceForEachAssembly(bool byMvid)
+        {
+            var context = new CountingVfsContext();
+            var directory = new VfsAssemblyDirectory(context);
+            var assembly = typeof(VfsAssemblyDirectoryTests).Assembly;
+            var name = byMvid ? assembly.ManifestModule.ModuleVersionId.ToString("N") : VfsTable.GetAssemblyDirectoryName(JVM.Vfs.Context, assembly);
+
+            var entry = directory.GetEntry(name);
+            entry.Should().BeAssignableTo<VfsDirectory>();
+            var searches = context.Searches;
+            searches.Should().BeGreaterThan(0);
+
+            directory.GetEntry(name).Should().BeSameAs(entry);
+            context.Searches.Should().Be(searches);
+        }
+
+        /// <summary>
+        /// Provides the assemblies of the runtime, and counts how often it is asked for one.
+        /// </summary>
+        sealed class CountingVfsContext : VfsContext
+        {
+
+            /// <summary>
+            /// Gets the number of searches so far.
+            /// </summary>
+            public int Searches { get; private set; }
+
+            /// <inheritdoc />
+            public override RuntimeContext Context => JVM.Vfs.Context.Context;
+
+            /// <inheritdoc />
+            public override Assembly GetAssembly(AssemblyName name)
+            {
+                Searches++;
+                return JVM.Vfs.Context.GetAssembly(name);
+            }
+
+            /// <inheritdoc />
+            public override Assembly GetAssembly(Guid mvid)
+            {
+                Searches++;
+                return JVM.Vfs.Context.GetAssembly(mvid);
+            }
+
+        }
+
         [TestMethod]
         public void KeepsDirectoryAsLongAsAssemblyIsLoaded()
         {
@@ -126,6 +259,56 @@ namespace IKVM.Tests.Runtime.Vfs
         }
 
 #if NET
+
+        /// <summary>
+        /// A handler of the application can give the runtime an assembly of another load context for a name. After a plugin was loaded again, that can be a newer
+        /// one, although the old one still exists.
+        /// </summary>
+        [TestMethod]
+        public void SearchesAgainForAssemblyOfOtherLoadContext()
+        {
+            var location = typeof(VfsAssemblyDirectoryTests).Assembly.Location;
+            var first = new AssemblyLoadContext("First", isCollectible: true).LoadFromAssemblyPath(location);
+            var second = new AssemblyLoadContext("Second", isCollectible: true).LoadFromAssemblyPath(location);
+
+            var context = new HandlerVfsContext() { Assembly = first };
+            var directory = new VfsAssemblyDirectory(context);
+            var name = VfsTable.GetAssemblyDirectoryName(context, first);
+            var entry = directory.GetEntry(name);
+            entry.Should().BeAssignableTo<VfsDirectory>();
+            directory.GetEntry(name).Should().BeSameAs(entry);
+
+            context.Assembly = second;
+            directory.GetEntry(name).Should().BeAssignableTo<VfsDirectory>().And.NotBeSameAs(entry);
+
+            context.Assembly = first;
+            directory.GetEntry(name).Should().BeSameAs(entry);
+        }
+
+        /// <summary>
+        /// Provides what a handler of the application gives the runtime for a name.
+        /// </summary>
+        sealed class HandlerVfsContext : VfsContext
+        {
+
+            /// <summary>
+            /// Gets or sets the assembly that the handler gives.
+            /// </summary>
+            public Assembly Assembly { get; set; }
+
+            /// <inheritdoc />
+            public override RuntimeContext Context => JVM.Vfs.Context.Context;
+
+            /// <inheritdoc />
+            public override Assembly GetAssembly(AssemblyName name) => Assembly;
+
+            /// <inheritdoc />
+            public override Assembly GetAssembly(Guid mvid) => null;
+
+            /// <inheritdoc />
+            public override bool IsFixed(Assembly assembly) => JVM.Vfs.Context.IsFixed(assembly);
+
+        }
 
         [TestMethod]
         public void DoesNotKeepAssemblyFromBeingUnloaded()
@@ -219,7 +402,7 @@ namespace IKVM.Tests.Runtime.Vfs
             public override RuntimeContext Context => JVM.Vfs.Context.Context;
 
             /// <inheritdoc />
-            public override IEnumerable<AssemblyName> GetAssemblyNames() => GetAssemblies().Select(i => i.GetName());
+            public override Assembly GetAssembly(Guid mvid) => GetAssemblies().FirstOrDefault(i => i.ManifestModule.ModuleVersionId == mvid);
 
             /// <inheritdoc />
             public override Assembly GetAssembly(AssemblyName name) => GetAssemblies().FirstOrDefault(i => i.GetName().Name == name.Name);

@@ -352,7 +352,16 @@ namespace IKVM.Runtime
         internal abstract void Apply(RuntimeClassLoader loader, TypeBuilder tb, object annotation);
         internal abstract void Apply(RuntimeClassLoader loader, MethodBuilder mb, object annotation);
         internal abstract void Apply(RuntimeClassLoader loader, FieldBuilder fb, object annotation);
-        internal abstract void Apply(RuntimeClassLoader loader, ParameterBuilder pb, object annotation);
+
+        /// <summary>
+        /// Applies the annotation to a parameter of a method.
+        /// </summary>
+        /// <param name="loader">The class loader of the class that is being compiled.</param>
+        /// <param name="module">The module of the method.</param>
+        /// <param name="pb">The parameter.</param>
+        /// <param name="annotation">The annotation.</param>
+        internal abstract void Apply(RuntimeClassLoader loader, Module module, ParameterBuilder pb, object annotation);
+
         internal abstract void Apply(RuntimeClassLoader loader, AssemblyBuilder ab, object annotation);
         internal abstract void Apply(RuntimeClassLoader loader, PropertyBuilder pb, object annotation);
 

@@ -583,6 +583,31 @@ namespace IKVM.Runtime
 
         internal Assembly MainAssembly => assemblyLoader.Assembly;
 
+#if !IMPORTER && !EXPORTER
+
+        /// <inheritdoc />
+        internal override bool NeedsCollectibleAssembly
+        {
+            get
+            {
+#if NET
+                if (MainAssembly.IsCollectible)
+                    return true;
+#endif
+
+#if FIRST_PASS
+                return false;
+#else
+                // a custom class loader can find classes that others have loaded at run time, except for the ones of IKVM, which
+                // only add the class path or the classes of compiled assemblies
+                var type = GetCustomClassLoaderType();
+                return type != null && type != typeof(ikvm.runtime.ClassPathAssemblyClassLoader) && type != typeof(ikvm.runtime.AppDomainAssemblyClassLoader);
+#endif
+            }
+        }
+
+#endif
+
         internal Assembly GetAssembly(RuntimeJavaType wrapper)
         {
             Debug.Assert(wrapper.ClassLoader == this);
@@ -1155,7 +1180,7 @@ namespace IKVM.Runtime
 #else
                 // we're OK if the type being accessed (wrapper) is a dynamic type
                 // or if the dynamic assembly has internal access
-                return GetAssembly(wrapper).Equals(GetTypeWrapperFactory().ModuleBuilder.Assembly)
+                return ReflectUtil.IsSameAssembly(GetAssembly(wrapper), GetTypeWrapperFactory().ModuleBuilder.Assembly)
                     || GetTypeWrapperFactory().HasInternalAccess;
 #endif
             }

@@ -24,10 +24,12 @@
 using System;
 
 #if IMPORTER || EXPORTER
+using IKVM.Reflection;
 using IKVM.Reflection.Emit;
 
 using Type = IKVM.Reflection.Type;
 #else
+using System.Reflection;
 using System.Reflection.Emit;
 #endif
 
@@ -134,12 +136,13 @@ namespace IKVM.Runtime
                         }
                     }
 
-                    internal override void Apply(RuntimeClassLoader loader, ParameterBuilder pb, object annotation)
+                    /// <inheritdoc />
+                    internal override void Apply(RuntimeClassLoader loader, Module module, ParameterBuilder pb, object annotation)
                     {
                         Annotation annot = type.Annotation;
                         foreach (object ann in UnwrapArray(annotation))
                         {
-                            annot.Apply(loader, pb, ann);
+                            annot.Apply(loader, module, pb, ann);
                         }
                     }
 

@@ -66,9 +66,6 @@ namespace IKVM.Runtime.Vfs
         IEnumerable<Assembly> GetAssemblies() => LoadContext?.Assemblies.Where(i => i.IsDynamic == false) ?? [];
 
         /// <inheritdoc />
-        public override IEnumerable<AssemblyName> GetAssemblyNames() => GetAssemblies().Select(i => i.GetName());
-
-        /// <inheritdoc />
         public override Assembly GetAssembly(AssemblyName name) => GetAssemblies().FirstOrDefault(i => VfsRuntimeContext.IsMatch(i.GetName(), name));
 
         /// <inheritdoc />

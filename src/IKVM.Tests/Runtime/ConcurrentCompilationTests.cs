@@ -56,7 +56,7 @@ public class ConcurrentCompilationTests
     /// Runs all actions at the same time, each on a thread of its own.
     /// </summary>
     /// <param name="actions">The actions.</param>
-    static void RunTogether(params Action[] actions)
+    internal static void RunTogether(params Action[] actions)
     {
         var start = new Barrier(actions.Length);
         Exception exception = null;
@@ -100,6 +100,19 @@ public class ConcurrentCompilationTests
         }
 
         thread.Join(TimeSpan.FromSeconds(20)).Should().BeTrue("the lock is free again");
+    }
+
+    /// <summary>
+    /// Code can refer to a member of a finished type, whose module is another object than the builder. Both need the same lock.
+    /// </summary>
+    [TestMethod]
+    public void FindsSameLockForFinishedTypes()
+    {
+        var module = DefineModule();
+        var type = module.DefineType("Type").CreateType();
+
+        type.Module.Should().NotBeSameAs(module);
+        ReflectUtil.GetSyncRoot(type.Module).Should().BeSameAs(ReflectUtil.GetSyncRoot(module));
     }
 
     /// <summary>
@@ -186,6 +199,43 @@ public class ConcurrentCompilationTests
             }
 
             RunTogether(() => Array.ForEach(methods, JVM.Context.AttributeHelper.HideFromJava), ilgen.DoEmit);
+        }
+    }
+
+    /// <summary>
+    /// A method can override one in another module, which gets its token at that moment. That needs the lock of the other module, too, while another thread writes
+    /// to it.
+    /// </summary>
+    [TestMethod]
+    public void CanOverrideMethodsOfAnotherModuleWhileOthersDefineThem()
+    {
+        for (int round = 0; round < Rounds; round++)
+        {
+            var module = DefineModule();
+            var otherModule = DefineModule();
+            var types = new TypeBuilder[100];
+            var bodies = new MethodBuilder[types.Length];
+            var declarations = new MethodBuilder[types.Length];
+
+            for (int i = 0; i < types.Length; i++)
+            {
+                var type = otherModule.DefineType("Base" + i, TypeAttributes.Public | TypeAttributes.Abstract);
+
+                // the last method gets its token after all others of the type, so this takes a while
+                for (int j = 0; j < 20; j++)
+                    declarations[i] = type.DefineMethod("Method" + j, MethodAttributes.Public | MethodAttributes.Virtual | MethodAttributes.Abstract, typeof(void), [typeof(string), typeof(Version)]);
+
+                types[i] = module.DefineType("Class" + i, TypeAttributes.Public | TypeAttributes.Abstract, type);
+                bodies[i] = types[i].DefineMethod("Body", MethodAttributes.Private | MethodAttributes.Virtual | MethodAttributes.NewSlot, typeof(void), [typeof(string), typeof(Version)]);
+            }
+
+            void Override()
+            {
+                for (int i = 0; i < types.Length; i++)
+                    ReflectUtil.DefineMethodOverride(types[i], bodies[i], declarations[i]);
+            }
+
+            RunTogether(() => Array.ForEach(declarations, JVM.Context.AttributeHelper.HideFromJava), Override);
         }
     }
 

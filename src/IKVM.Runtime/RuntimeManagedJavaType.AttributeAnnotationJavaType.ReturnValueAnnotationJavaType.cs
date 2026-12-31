@@ -126,10 +126,10 @@ namespace IKVM.Runtime
 
                                 var value = (object[])arr[i + 1];
                                 if (value[0].Equals(AnnotationDefaultAttribute.TAG_ANNOTATION))
-                                    ann.Apply(loader, pb, value);
+                                    ann.Apply(loader, mb.Module, pb, value);
                                 else
                                     for (int j = 1; j < value.Length; j++)
-                                        ann.Apply(loader, pb, value[j]);
+                                        ann.Apply(loader, mb.Module, pb, value[j]);
 
                                 break;
                             }
@@ -151,7 +151,8 @@ namespace IKVM.Runtime
 
                     }
 
-                    internal override void Apply(RuntimeClassLoader loader, ParameterBuilder pb, object annotation)
+                    /// <inheritdoc />
+                    internal override void Apply(RuntimeClassLoader loader, Module module, ParameterBuilder pb, object annotation)
                     {
 
                     }

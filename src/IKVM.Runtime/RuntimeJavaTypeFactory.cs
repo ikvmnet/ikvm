@@ -71,6 +71,17 @@ namespace IKVM.Runtime
 
         internal abstract bool HasInternalAccess { get; }
 
+        /// <summary>
+        /// Gets whether the types are in an assembly that can be unloaded.
+        /// </summary>
+        internal abstract bool IsCollectible { get; }
+
+        /// <summary>
+        /// Lets the types use a member of another assembly, whatever assemblies the types in its signature are in.
+        /// </summary>
+        /// <param name="member">The method or field, or <c>null</c>.</param>
+        internal abstract void ReferenceSignature(RuntimeJavaMember member);
+
     }
 
 #endif

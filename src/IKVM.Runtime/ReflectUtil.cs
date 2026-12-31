@@ -22,6 +22,7 @@
   
 */
 using System;
+using System.Collections.Generic;
 using System.Runtime.CompilerServices;
 
 #if IMPORTER || EXPORTER
@@ -51,12 +52,29 @@ namespace IKVM.Runtime
 
         internal static bool IsSameAssembly(Type type1, Type type2)
         {
-            return type1.Assembly.Equals(type2.Assembly);
+            return IsSameAssembly(type1.Assembly, type2.Assembly);
+        }
+
+        /// <summary>
+        /// Gets whether both objects stand for the same assembly.
+        /// </summary>
+        /// <param name="assembly1">One of them.</param>
+        /// <param name="assembly2">The other one.</param>
+        /// <returns><c>true</c> if they stand for the same assembly.</returns>
+        internal static bool IsSameAssembly(Assembly assembly1, Assembly assembly2)
+        {
+#if IMPORTER || EXPORTER
+            return assembly1.Equals(assembly2);
+#else
+            // the builder of a dynamic assembly and the assembly of its finished types are different objects,
+            // which are not equal since .NET 8, but both have the same module
+            return assembly1.ManifestModule.Equals(assembly2.ManifestModule);
+#endif
         }
 
         internal static bool IsFromAssembly(Type type, Assembly assembly)
         {
-            return type.Assembly.Equals(assembly);
+            return IsSameAssembly(type.Assembly, assembly);
         }
 
         internal static Assembly GetAssembly(Type type)
@@ -186,8 +204,52 @@ namespace IKVM.Runtime
             // only one thread writes to the module
             return module;
 #else
-            return syncRoots.GetValue(module, static m => m.GetType().GetProperty("SyncRoot", BindingFlags.Instance | BindingFlags.NonPublic)?.GetValue(m) ?? new object());
+            // the module of finished types has no lock of its own, but its assembly has the one that the builder uses
+            return syncRoots.GetValue(module, static m =>
+            {
+                var owner = m is ModuleBuilder ? (object)m : m.Assembly;
+                return owner.GetType().GetProperty("SyncRoot", BindingFlags.Instance | BindingFlags.NonPublic)?.GetValue(owner) ?? new object();
+            });
 #endif
+        }
+
+        /// <summary>
+        /// Creates a type, holding the lock for those who need several modules.
+        /// </summary>
+        /// <remarks>
+        /// .NET can ask the runtime to finish other types meanwhile, which can be in other modules, see <see cref="ModuleLock"/>.
+        /// </remarks>
+        /// <param name="tb">The type.</param>
+        /// <returns>The finished type.</returns>
+        internal static Type CreateType(TypeBuilder tb)
+        {
+#if IMPORTER || EXPORTER
+            return tb.CreateType();
+#else
+            lock (ModuleLock.Several)
+                return tb.CreateType();
+#endif
+        }
+
+        /// <summary>
+        /// Lets a method override another one, holding the locks of the modules of both.
+        /// </summary>
+        /// <param name="tb">The type.</param>
+        /// <param name="body">The method of the type.</param>
+        /// <param name="declaration">The method that it overrides, which can be in another module.</param>
+        internal static void DefineMethodOverride(TypeBuilder tb, MethodInfo body, MethodInfo declaration)
+        {
+#if !IMPORTER && !EXPORTER
+            List<object> locks = null;
+            ModuleLock.Add(ref locks, tb.Module, declaration);
+            if (locks != null)
+            {
+                ModuleLock.Hold(locks, () => tb.DefineMethodOverride(body, declaration));
+                return;
+            }
+#endif
+
+            tb.DefineMethodOverride(body, declaration);
         }
 
         /// <summary>
@@ -238,14 +300,14 @@ namespace IKVM.Runtime
         /// Sets a custom attribute on a parameter, holding the lock of its module.
         /// </summary>
         /// <param name="pb">The parameter, which doesn't know its module.</param>
-        /// <param name="loader">The class loader of the class that is being compiled.</param>
+        /// <param name="module">The module of the method.</param>
         /// <param name="cab">The attribute.</param>
-        internal static void SetCustomAttribute(ParameterBuilder pb, RuntimeClassLoader loader, CustomAttributeBuilder cab)
+        internal static void SetCustomAttribute(ParameterBuilder pb, Module module, CustomAttributeBuilder cab)
         {
 #if IMPORTER || EXPORTER
             pb.SetCustomAttribute(cab);
 #else
-            lock (GetSyncRoot(loader.GetTypeWrapperFactory().ModuleBuilder))
+            lock (GetSyncRoot(module))
                 pb.SetCustomAttribute(cab);
 #endif
         }
@@ -326,6 +388,17 @@ namespace IKVM.Runtime
         /// <returns></returns>
         internal static bool CanOwnDynamicMethod(Type type)
         {
+#if NET && !IMPORTER && !EXPORTER
+            // up to .NET 9, the CLR can crash when it unloads an assembly that owns a dynamic method together with one it refers to
+            // (dotnet/runtime#116953); we don't unload classes there, but a host can do it with assemblies of its own
+            if (type != null && type.IsCollectible)
+                return false;
+#elif NETFRAMEWORK && !IMPORTER && !EXPORTER && !FIRST_PASS
+            // .NET Framework never frees an assembly that has owned a dynamic method, although nothing refers to its types any more
+            if (type != null && JVM.Context.DynamicClassLoaderFactory.IsCollectible(type))
+                return false;
+#endif
+
             return type != null && !type.IsInterface && !type.HasElementType && !type.IsGenericTypeDefinition && !type.IsGenericParameter;
         }
 

@@ -443,6 +443,7 @@ namespace IKVM.Runtime
                         ArgEquals(arg, "-Xmixed") ||
                         ArgEquals(arg, "-Xint") ||
                         ArgEquals(arg, "-Xincgc") ||
+                        ArgEquals(arg, "-Xnoclassgc") ||
                         ArgEquals(arg, "-Xbatch") ||
                         ArgEquals(arg, "-Xfuture") ||
                         ArgEquals(arg, "-Xrs") ||
@@ -664,7 +665,6 @@ namespace IKVM.Runtime
         /// </summary>
         static void PrintXHelp()
         {
-            Console.Error.WriteLine("    -Xnoclassgc    disable class garbage collection");
             Console.Error.WriteLine("    -Xtime         time the execution");
             Console.Error.WriteLine("    -Xwait         keep process hanging around after exit");
             Console.Error.WriteLine("    -Xbreak        trigger a user defined breakpoint at startup");

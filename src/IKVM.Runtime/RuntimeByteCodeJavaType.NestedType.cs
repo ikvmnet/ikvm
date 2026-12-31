@@ -48,7 +48,7 @@ partial class RuntimeByteCodeJavaType
                 finally
                 {
                     // returns the class if another thread was faster, and null if that has failed before
-                    created = builder.CreateType();
+                    created = ReflectUtil.CreateType(builder);
                 }
 
                 if (created == null)

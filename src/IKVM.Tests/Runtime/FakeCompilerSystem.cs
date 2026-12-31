@@ -355,7 +355,7 @@ readonly struct FakeCompilerSystem :
     }
 
     /// <inheritdoc />
-    public bool EmitIntrinsic(TestJavaMethod method, FakeCompilingClass compilingClass, CodeEmitter il, CodeInfo codeInfo, int opcodeIndex, TestJavaMethod caller, ClassFile classFile, PassInstructions code, InstructionFlags[] flags) => throw Unsupported();
+    public bool EmitIntrinsic(TestJavaMethod method, FakeCompilingClass compilingClass, CodeEmitter il, CodeInfo codeInfo, int opcodeIndex, TestJavaMethod caller, ClassFile classFile, PassInstructions code, InstructionFlags[] flags, out bool callsOthers) => throw Unsupported();
 
     /// <inheritdoc />
     public void EmitCall(TestJavaMethod method, CodeEmitter il) => throw Unsupported();

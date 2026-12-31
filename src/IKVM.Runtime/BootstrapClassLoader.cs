@@ -78,6 +78,13 @@ namespace IKVM.Runtime
 
         }
 
+#if !IMPORTER && !EXPORTER
+
+        /// <inheritdoc />
+        internal override bool NeedsCollectibleAssembly => false;
+
+#endif
+
 #if !FIRST_PASS && !IMPORTER && !EXPORTER
 
         internal override java.lang.ClassLoader GetJavaClassLoader()

@@ -44,12 +44,26 @@ namespace IKVM.Java.Externs.java.lang.@ref
         {
 #if FIRST_PASS
             throw new NotImplementedException();
-#elif NETFRAMEWORK
-            // only some dynamic assemblies can be unloaded, and the class loader factory holds on to their types
-            return false;
 #else
             // a class literal knows its type before the class is loaded, which a reference is no reason to do
-            return c.typeWrapper is RuntimeJavaType t ? t.IsCollectible : c.type != null && c.type.IsCollectible;
+            return c.typeWrapper is RuntimeJavaType t ? t.IsCollectible : c.type != null && JVM.Context.DynamicClassLoaderFactory.IsCollectible(c.type);
+#endif
+        }
+
+        /// <summary>
+        /// Implements the native method 'newSoftReference'.
+        /// </summary>
+        /// <param name="classOrLoader">The class or class loader that the soft reference is for.</param>
+        /// <returns>A reference that keeps it for some time after its last use, unless it is in a load context.</returns>
+        public static WeakReference newSoftReference(object classOrLoader)
+        {
+#if FIRST_PASS
+            throw new NotImplementedException();
+#else
+            var loader = classOrLoader is global::java.lang.Class c ? RuntimeJavaType.FromClass(c).ClassLoader : ((global::java.lang.ClassLoader)classOrLoader).wrapper;
+
+            // an assembly in a load context goes away when its host unloads it, and must not wait for a cache
+            return loader is RuntimeAssemblyClassLoader or RuntimeGenericClassLoader ? new WeakReference(classOrLoader) : new SoftClassReference(classOrLoader);
 #endif
         }
 

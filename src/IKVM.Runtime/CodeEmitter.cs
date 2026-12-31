@@ -890,6 +890,18 @@ namespace IKVM.Runtime
         }
 
         /// <summary>
+        /// Gets the number of buffered instructions.
+        /// </summary>
+        protected int InstructionCount => code.Count;
+
+        /// <summary>
+        /// Gets the field or method that a buffered instruction refers to.
+        /// </summary>
+        /// <param name="index">The position of the instruction.</param>
+        /// <returns>A <typeparamref name="TClrField"/> or a <typeparamref name="TClrMethod"/>, or <c>null</c> if it refers to neither.</returns>
+        protected object GetMember(int index) => code[index].pseudo == CodeType.OpCode && code[index].data is TClrField or TClrMethod ? code[index].data : null;
+
+        /// <summary>
         /// Replays the instructions into <paramref name="sink"/> after <see cref="Optimize"/>. They are gone afterwards.
         /// </summary>
         /// <typeparam name="TSink">The sink's type: a struct, so that every call on the sink is direct and nothing is boxed.</typeparam>

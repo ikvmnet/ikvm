@@ -174,13 +174,20 @@ namespace IKVM.Runtime
         bool InPracticeInternalsVisibleTo(RuntimeJavaType caller)
         {
 #if !IMPORTER
-            if (DeclaringType.TypeAsTBD.Assembly.Equals(caller.TypeAsTBD.Assembly))
+            if (ReflectUtil.IsSameAssembly(DeclaringType.TypeAsTBD, caller.TypeAsTBD))
             {
                 // both the caller and the declaring type are in the same assembly
                 // so we know that the internals are visible
                 // (this handles the case where we're running in dynamic mode)
                 return true;
             }
+#endif
+
+#if !IMPORTER && !EXPORTER
+            // classes compiled at run time are in assemblies that are friends, unless they belong to the internals of another assembly
+            if (DeclaringType.IsDynamic && !DeclaringType.ClassLoader.GetTypeWrapperFactory().HasInternalAccess &&
+                caller.IsDynamic && !caller.ClassLoader.GetTypeWrapperFactory().HasInternalAccess)
+                return true;
 #endif
 
             return DeclaringType.InternalsVisibleTo(caller);

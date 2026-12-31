@@ -1211,9 +1211,10 @@ namespace IKVM.Runtime
                 ReflectUtil.SetCustomAttribute(fb, MakeCustomAttributeBuilder(loader, annotation));
             }
 
-            internal override void Apply(RuntimeClassLoader loader, ParameterBuilder pb, object annotation)
+            /// <inheritdoc />
+            internal override void Apply(RuntimeClassLoader loader, Module module, ParameterBuilder pb, object annotation)
             {
-                ReflectUtil.SetCustomAttribute(pb, loader, MakeCustomAttributeBuilder(loader, annotation));
+                ReflectUtil.SetCustomAttribute(pb, module, MakeCustomAttributeBuilder(loader, annotation));
             }
 
             internal override void Apply(RuntimeClassLoader loader, AssemblyBuilder ab, object annotation)

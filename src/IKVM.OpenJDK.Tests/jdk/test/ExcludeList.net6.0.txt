@@ -1,0 +1,5 @@
+# These tests wait for a class loader to go away. .NET 6 to 9 can crash when that happens, so IKVM doesn't unload classes there.
+java/io/Serializable/subclassGC/SubclassGC.java                                                                         generic-all
+javax/management/Introspector/ClassLeakTest.java                                                                        generic-all
+javax/management/mxbean/LeakTest.java                                                                                   generic-all
+javax/management/mxbean/MXBeanLoadingTest1.java                                                                         generic-all

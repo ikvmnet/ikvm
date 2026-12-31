@@ -22,6 +22,7 @@
   
 */
 using System;
+using System.Collections.Generic;
 using System.Diagnostics.SymbolStore;
 
 #if IMPORTER
@@ -45,29 +46,31 @@ sealed class CodeEmitter : CodeEmitter<Type, FieldInfo, MethodBase>
 
     readonly RuntimeContext _context;
     readonly ILGenerator _il;
-    readonly bool _isDynamicMethod;
-    readonly object _syncRoot;
+
+    /// <summary>
+    /// The module that the method belongs to, or <c>null</c> for a dynamic method.
+    /// </summary>
+    readonly Module _module;
+
     ISymbolDocumentWriter _symbols;
 
     /// <summary>
     /// Initializes a new instance.
     /// </summary>
-    /// <param name="context"></param>
+    /// <param name="context">The context of the runtime or the importer.</param>
     /// <param name="il">The generator that <see cref="DoEmit()"/> writes to.</param>
-    /// <param name="isDynamicMethod">Whether the code belongs to a dynamic method instead of a method in a module.</param>
-    /// <param name="syncRoot">The lock of the module that the method belongs to, see <see cref="ReflectUtil.GetSyncRoot"/>.</param>
-    public CodeEmitter(RuntimeContext context, ILGenerator il, bool isDynamicMethod, object syncRoot)
+    /// <param name="module">The module that the method belongs to, or <c>null</c> for a dynamic method.</param>
+    public CodeEmitter(RuntimeContext context, ILGenerator il, Module module)
     {
         _context = context;
         _il = il;
-        _isDynamicMethod = isDynamicMethod;
-        _syncRoot = syncRoot;
+        _module = module;
     }
 
     /// <summary>
     /// Gets whether the code belongs to a dynamic method instead of a method in a module.
     /// </summary>
-    public bool IsDynamicMethod => _isDynamicMethod;
+    public bool IsDynamicMethod => _module == null;
 
     /// <summary>
     /// Gets the <see cref="RuntimeContext"/> that hosts this code emitter.
@@ -112,12 +115,52 @@ sealed class CodeEmitter : CodeEmitter<Type, FieldInfo, MethodBase>
     {
         Optimize();
 
-        var sink = new ILGeneratorSink(_il, _symbols);
+        // a dynamic method isn't part of a module that others write to
+        if (_module == null)
+        {
+            Write();
+            return;
+        }
+
+#if !IMPORTER
+        if (GetLocks() is { } locks)
+        {
+            ModuleLock.Hold(locks, Write);
+            return;
+        }
+#endif
 
         // the members that the code refers to are added to the module, for some of them without a lock of .NET
-        lock (_syncRoot)
-            Replay(ref sink);
+        lock (ReflectUtil.GetSyncRoot(_module))
+            Write();
     }
+
+    /// <summary>
+    /// Writes the optimized instructions to this emitter's <see cref="ILGenerator"/>. The caller holds the locks that are needed for that.
+    /// </summary>
+    void Write()
+    {
+        var sink = new ILGeneratorSink(_il, _symbols);
+        Replay(ref sink);
+    }
+
+#if !IMPORTER
+
+    /// <summary>
+    /// Gets the locks that are needed to write the code if it refers to members in other dynamic modules. The classes of other class loaders can be there.
+    /// </summary>
+    /// <returns>The locks, or <c>null</c> if the lock of the method's own module is enough.</returns>
+    List<object> GetLocks()
+    {
+        List<object> locks = null;
+        for (int i = 0; i < InstructionCount; i++)
+            if (GetMember(i) is MemberInfo member)
+                ModuleLock.Add(ref locks, _module, member);
+
+        return locks;
+    }
+
+#endif
 
     /// <summary>
     /// Sets the source file of the code, so that the debugging symbols say which line each instruction comes from.

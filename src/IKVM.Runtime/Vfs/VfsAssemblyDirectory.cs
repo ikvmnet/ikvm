@@ -22,6 +22,7 @@
   
 */
 using System;
+using System.Collections.Concurrent;
 using System.Linq;
 using System.Reflection;
 using System.Runtime.CompilerServices;
@@ -41,6 +42,12 @@ namespace IKVM.Runtime.Vfs
         /// not keep it from being unloaded.
         /// </summary>
         readonly ConditionalWeakTable<Assembly, VfsDirectory> directories = new();
+
+        /// <summary>
+        /// The assemblies that were found so far, by the names of their directories. A search can go through all assemblies of the process, and there can be one for
+        /// each class loader. Those that another search might not find again are left out.
+        /// </summary>
+        readonly ConcurrentDictionary<string, WeakReference<Assembly>> assemblies = new();
 
         /// <summary>
         /// Initializes a new instance.
@@ -139,27 +146,40 @@ namespace IKVM.Runtime.Vfs
             if (Context.GetContextDirectory(name) is VfsDirectory contextDirectory)
                 return contextDirectory;
 
-            // search for a directory by MVID
+            if (assemblies.TryGetValue(name, out var reference) == false || reference.TryGetTarget(out var assembly) == false)
+            {
+                assembly = FindAssembly(name);
+                if (assembly == null)
+                    return null;
+
+                if (Context.IsFixed(assembly))
+                    assemblies[name] = new WeakReference<Assembly>(assembly);
+            }
+
+            return directories.GetValue(assembly, CreateAssemblyDirectory);
+        }
+
+        /// <summary>
+        /// Searches for the assembly that has the directory with the given name.
+        /// </summary>
+        /// <param name="name">The name of the directory.</param>
+        /// <returns>The assembly, or <c>null</c> if there is none.</returns>
+        Assembly FindAssembly(string name)
+        {
+            // search by MVID
             if (Guid.TryParse(name, out var guid))
-            {
-                if (Context.GetAssembly(guid) is Assembly assembly)
-                    return directories.GetValue(assembly, CreateAssemblyDirectory);
+                return Context.GetAssembly(guid);
 
-                return null;
-            }
-            else
+            // search by full name
+            var assemblyName = ParseDirectoryName(name);
+            if (assemblyName != null)
             {
-                // search for a directory for the given full name
-                var assemblyName = ParseDirectoryName(name);
-                if (assemblyName != null)
-                {
-                    var assembly = Context.GetAssembly(assemblyName);
-                    if (assembly != null && assembly.IsDynamic == false && name == VfsTable.GetAssemblyDirectoryName(Context, assembly))
-                        return directories.GetValue(assembly, CreateAssemblyDirectory);
-                }
-
-                return null;
+                var assembly = Context.GetAssembly(assemblyName);
+                if (assembly != null && assembly.IsDynamic == false && name == VfsTable.GetAssemblyDirectoryName(Context, assembly))
+                    return assembly;
             }
+
+            return null;
         }
 
         /// <summary>

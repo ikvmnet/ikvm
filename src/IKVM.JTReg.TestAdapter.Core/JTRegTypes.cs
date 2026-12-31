@@ -1,5 +1,4 @@
 ﻿using System.IO;
-using System.Linq;
 
 using java.lang;
 using java.lang.reflect;
@@ -17,7 +16,32 @@ namespace IKVM.JTReg.TestAdapter.Core
     {
 
         static readonly string[] libs = Directory.GetFiles(Path.Combine(Path.GetDirectoryName(typeof(JTRegTestManager).Assembly.Location), "jtreg"), "*.jar");
-        public static readonly URLClassLoader ClassLoader = new URLClassLoader(libs.Select(i => new java.io.File(i).toURI().toURL()).ToArray());
+
+        /// <summary>
+        /// The class loader of the JTReg types.
+        /// </summary>
+        /// <remarks>
+        /// JTReg is on the class path here, as when it runs on its own, so its classes stay for good. Those of a class
+        /// loader made for JTReg could be unloaded. The proxies for its types then couldn't refer to them, because .NET
+        /// only lets an assembly refer to one that can be unloaded if it can be unloaded itself.
+        /// </remarks>
+        public static readonly ClassLoader ClassLoader = AddToClassPath(libs);
+
+        /// <summary>
+        /// Adds the given libraries to the class path.
+        /// </summary>
+        /// <param name="paths">The JAR files.</param>
+        /// <returns>The class loader that finds their classes.</returns>
+        static ClassLoader AddToClassPath(string[] paths)
+        {
+            var loader = ClassLoader.getSystemClassLoader();
+            var addURL = ((Class)typeof(URLClassLoader)).getDeclaredMethod("addURL", typeof(URL));
+            addURL.setAccessible(true);
+            foreach (var path in paths)
+                addURL.invoke(loader, new java.io.File(path).toURI().toURL());
+
+            return loader;
+        }
 
         public static class TestEnvironment
         {

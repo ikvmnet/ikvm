@@ -99,7 +99,7 @@ class CodeEmitterFactory
     /// <returns></returns>
     public CodeEmitter Create(MethodBuilder mb)
     {
-        return new CodeEmitter(_context, mb.GetILGenerator(), false, ReflectUtil.GetSyncRoot(mb.Module));
+        return new CodeEmitter(_context, mb.GetILGenerator(), mb.Module);
     }
 
 #if IMPORTER == false
@@ -111,8 +111,7 @@ class CodeEmitterFactory
     /// <returns></returns>
     public CodeEmitter Create(DynamicMethod dm)
     {
-        // a dynamic method isn't part of a module that others write to, so any object does
-        return new CodeEmitter(_context, dm.GetILGenerator(), true, dm);
+        return new CodeEmitter(_context, dm.GetILGenerator(), null);
     }
 
 #endif

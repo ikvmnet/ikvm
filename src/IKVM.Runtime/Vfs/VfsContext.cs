@@ -1,5 +1,4 @@
 ﻿using System;
-using System.Collections.Generic;
 using System.Reflection;
 
 namespace IKVM.Runtime.Vfs
@@ -17,12 +16,6 @@ namespace IKVM.Runtime.Vfs
         public abstract RuntimeContext Context { get; }
 
         /// <summary>
-        /// Gets all of the assemblies known by the VFS.
-        /// </summary>
-        /// <returns></returns>
-        public abstract IEnumerable<AssemblyName> GetAssemblyNames();
-
-        /// <summary>
         /// Gets an assembly by name.
         /// </summary>
         /// <param name="name"></param>
@@ -32,17 +25,16 @@ namespace IKVM.Runtime.Vfs
         /// <summary>
         /// Gets an assembly by MVID.
         /// </summary>
-        /// <param name="mvid"></param>
-        /// <returns></returns>
-        public virtual Assembly GetAssembly(Guid mvid)
-        {
-            foreach (var name in GetAssemblyNames())
-                if (GetAssembly(name) is Assembly assembly)
-                    if (assembly.ManifestModule.ModuleVersionId == mvid && assembly.IsDynamic == false)
-                        return assembly;
+        /// <param name="mvid">The MVID of the assembly.</param>
+        /// <returns>The assembly, or <c>null</c> if there is none.</returns>
+        public abstract Assembly GetAssembly(Guid mvid);
 
-            return null;
-        }
+        /// <summary>
+        /// Gets whether a search for the name of an assembly that this context has found always finds it again, as long as it is loaded.
+        /// </summary>
+        /// <param name="assembly">The assembly.</param>
+        /// <returns><c>false</c> if the next search can find another assembly with the same name.</returns>
+        public virtual bool IsFixed(Assembly assembly) => true;
 
         /// <summary>
         /// Gets the name of the directory that holds the assemblies of this context, or <c>null</c> if they are at the top level.

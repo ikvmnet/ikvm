@@ -90,6 +90,11 @@ namespace IKVM.Runtime
         int[] scopeBegin;
         int[] scopeClose;
 
+        /// <summary>
+        /// Whether the method calls others, see <see cref="CompileResult.CallsOthers"/>.
+        /// </summary>
+        bool callsOthers;
+
         readonly TJvmMethod[] replacedMethodWrappers;
 
         /// <summary>
@@ -597,6 +602,9 @@ namespace IKVM.Runtime
                     c.Compile(b, 0);
                     b.Leave();
                 }
+
+                // a synchronized method waits for its lock
+                result = new CompileResult(null, c.callsOthers || m.IsSynchronized);
             }
             finally
             {
@@ -1069,12 +1077,22 @@ namespace IKVM.Runtime
                     }
                 }
 
+                // these wait for a lock, create an exception, or call a method of the runtime that can throw one
+                if (instr.NormalizedOpCode is NormalizedOpCode.MonitorEnter or NormalizedOpCode.StaticError or NormalizedOpCode.CloneArray or NormalizedOpCode.Multianewarray)
+                    callsOthers = true;
+
                 switch (instr.NormalizedOpCode)
                 {
                     case NormalizedOpCode.GetStatic:
                         {
                             var cpi = classFile.GetFieldref(checked((ushort)instr.Arg1));
                             var field = cpi.GetField();
+
+                            // we may trigger a static initializer, which is equivalent to a call; that includes the initializer of an
+                            // interface from which this class inherits the field, because it doesn't run together with ours
+                            if (cpi.GetClassType() != clazz || (system.GetDeclaringType(field) != clazz && system.IsInterface(system.GetDeclaringType(field))))
+                                callsOthers = true;
+
                             system.EmitGet(field, ilGenerator);
                             system.EmitConvSignatureTypeToStackType(system.GetFieldType(field), ilGenerator);
                             break;
@@ -1103,6 +1121,8 @@ namespace IKVM.Runtime
                     case NormalizedOpCode.PutStatic:
                         {
                             var cpi = classFile.GetFieldref(checked((ushort)instr.Arg1));
+                            if (cpi.GetClassType() != clazz)
+                                callsOthers = true; // we may trigger a static initializer, which is equivalent to a call
                             TJvmField field = cpi.GetField();
                             TJvmType tw = system.GetFieldType(field);
                             system.EmitConvStackTypeToSignatureType(tw, ilGenerator, GetStackTypeWrapper(i, 0));
@@ -1157,6 +1177,7 @@ namespace IKVM.Runtime
                     case NormalizedOpCode.DynamicPutStatic:
                     case NormalizedOpCode.DynamicGetField:
                     case NormalizedOpCode.DynamicPutField:
+                        callsOthers = true;
                         DynamicGetPutField(instr, i);
                         break;
                     case NormalizedOpCode.AconstNull:
@@ -1198,6 +1219,7 @@ namespace IKVM.Runtime
                                 EmitInvokeDynamic(cpi);
                                 EmitReturnTypeConversion(cpi.GetRetType());
                             }
+                            callsOthers = true;
                             break;
                         }
                     case NormalizedOpCode.DynamicInvokeStatic:
@@ -1206,8 +1228,11 @@ namespace IKVM.Runtime
                     case NormalizedOpCode.MethodHandleLink:
                         {
                             var method = GetMethodCallEmitter(instr.NormalizedOpCode, instr.Arg1);
-                            if (system.IsIntrinsic(method) && system.EmitIntrinsic(method, compilingClass, ilGenerator, ma, i, mw, classFile, code, flags))
+                            if (system.IsIntrinsic(method) && system.EmitIntrinsic(method, compilingClass, ilGenerator, ma, i, mw, classFile, code, flags, out var intrinsicCallsOthers))
+                            {
+                                callsOthers |= intrinsicCallsOthers;
                                 break;
+                            }
 
                             // if the stack values don't match the argument types (for interface argument types)
                             // we must emit code to cast the stack value to the interface type
@@ -1217,6 +1242,7 @@ namespace IKVM.Runtime
 
                             system.EmitCall(method, ilGenerator);
                             EmitReturnTypeConversion(system.GetReturnType(method));
+                            callsOthers = true;
                             break;
                         }
                     case NormalizedOpCode.DynamicInvokeInterface:
@@ -1237,8 +1263,15 @@ namespace IKVM.Runtime
                             var type = ma.GetRawStackType(i, argcount);
                             var thisType = ComputeThisType(type, method, instr.NormalizedOpCode);
 
-                            if (system.IsIntrinsic(method) && system.EmitIntrinsic(method, compilingClass, ilGenerator, ma, i, mw, classFile, code, flags))
+                            if (system.IsIntrinsic(method) && system.EmitIntrinsic(method, compilingClass, ilGenerator, ma, i, mw, classFile, code, flags, out var intrinsicCallsOthers))
+                            {
+                                callsOthers |= intrinsicCallsOthers;
                                 break;
+                            }
+
+                            // the constructor of java.lang.Object does nothing, and nearly every class calls it
+                            if (system.IsConstructor(method) == false || system.GetDeclaringType(method) != system.TypeOfJavaLangObject)
+                                callsOthers = true;
 
                             // HACK this code is duplicated in MethodHandleNatives and MethodHandleUtil
                             if (system.IsFinalizeOrClone(method))
@@ -2566,6 +2599,7 @@ namespace IKVM.Runtime
 
         void EmitDynamicClassLiteral(TJvmType tw)
         {
+            callsOthers = true; // this asks the class loader for the class
             compilingClass.EmitDynamicClassLiteral(ilGenerator, tw, m.IsLambdaFormCompiled);
         }
 
@@ -2574,6 +2608,7 @@ namespace IKVM.Runtime
             if (system.IsUnloadable(tw))
             {
                 Profiler.Count("EmitDynamicClassLiteral");
+                callsOthers = true; // this asks the class loader for the class
                 compilingClass.EmitDynamicClassLiteral(ilgen, tw, m.IsLambdaFormCompiled);
             }
             else

@@ -1375,6 +1375,9 @@ namespace IKVM.Runtime
             if (cache.Type == methodHandle_.type() && (del = (methodHandle_.isVarargsCollector() ? cache.varArg : cache.fixedArg)) != null)
                 return del;
 
+            if (cache.TryGetWeak(methodHandle_.type(), methodHandle_.isVarargsCollector(), out del))
+                return del;
+
             del = methodHandle_.form.vmentry.vmtarget as T;
             if (del == null)
             {
@@ -1388,7 +1391,11 @@ namespace IKVM.Runtime
 
                 adapter = adapter.asType(JVM.Context.MethodHandleUtil.GetDelegateMethodType(typeof(T)));
                 del = GetDelegateForInvokeExact<T>(adapter);
-                if (cache.TrySetType(methodHandle_.type()))
+                if (IsCollectible(methodHandle_.type()))
+                {
+                    cache.SetWeak(methodHandle_.type(), methodHandle_.isVarargsCollector(), del);
+                }
+                else if (cache.TrySetType(methodHandle_.type()))
                 {
                     if (methodHandle_.isVarargsCollector())
                         cache.varArg = del;
@@ -1400,6 +1407,24 @@ namespace IKVM.Runtime
             return del;
 #endif
         }
+
+#if !FIRST_PASS
+
+        /// <summary>
+        /// Gets whether the type has a class that goes away when its assembly is unloaded.
+        /// </summary>
+        /// <param name="type">The type of a method handle.</param>
+        /// <returns><c>true</c> if a parameter or the return value has such a class.</returns>
+        static bool IsCollectible(global::java.lang.invoke.MethodType type)
+        {
+            for (int i = 0; i < type.parameterCount(); i++)
+                if (global::IKVM.Java.Externs.java.lang.@ref.Reference.isCollectible(type.parameterType(i)))
+                    return true;
+
+            return global::IKVM.Java.Externs.java.lang.@ref.Reference.isCollectible(type.returnType());
+        }
+
+#endif
 
         public static T GetDelegateForInvokeBasic<T>(global::java.lang.invoke.MethodHandle h)
             where T : class, Delegate
@@ -1567,14 +1592,53 @@ namespace IKVM.Runtime
 
     }
 
+    /// <summary>
+    /// Remembers the delegates a call site needs for the method handles it calls.
+    /// </summary>
+    /// <typeparam name="T">The type of the delegates.</typeparam>
     public struct InvokeCache<T>
         where T : class
     {
+
+        /// <summary>
+        /// The delegates for a type with classes that can be unloaded.
+        /// </summary>
+        /// <param name="type">The type.</param>
+        sealed class WeakEntry(global::java.lang.invoke.MethodType type)
+        {
+
+            /// <summary>
+            /// The type that the delegates are for.
+            /// </summary>
+            internal readonly global::java.lang.invoke.MethodType Type = type;
+
+            /// <summary>
+            /// The delegate for a method handle with a fixed number of arguments, or <c>null</c> if none was called yet.
+            /// </summary>
+            internal T FixedArg;
+
+            /// <summary>
+            /// The delegate for a method handle that puts its last arguments into an array, or <c>null</c> if none was called yet.
+            /// </summary>
+            internal T VarArg;
+
+        }
 
         internal T fixedArg;
         internal T varArg;
 
         global::java.lang.invoke.MethodType type;
+
+        /// <summary>
+        /// The delegates for types with classes that can be unloaded, or <c>null</c> as long as the call site hasn't seen such a type. The call
+        /// site can live longer than these classes, so an entry only lives as long as its type.
+        /// </summary>
+        ConditionalWeakTable<global::java.lang.invoke.MethodType, WeakEntry> weakEntries;
+
+        /// <summary>
+        /// One of these entries, which is tried before the table. Most call sites only see one type.
+        /// </summary>
+        WeakReference<WeakEntry> firstWeakEntry;
 
         internal global::java.lang.invoke.MethodType Type => type;
 
@@ -1582,6 +1646,81 @@ namespace IKVM.Runtime
         {
             Interlocked.CompareExchange(ref type, newType, null);
             return type == newType;
+        }
+
+        /// <summary>
+        /// Finds the delegate for a type with classes that can be unloaded.
+        /// </summary>
+        /// <param name="type">The type of the method handle.</param>
+        /// <param name="isVarArg">Whether the method handle puts its last arguments into an array.</param>
+        /// <param name="del">The delegate, or <c>null</c> if there is none yet.</param>
+        /// <returns><c>true</c> if there is one.</returns>
+        internal bool TryGetWeak(global::java.lang.invoke.MethodType type, bool isVarArg, out T del)
+        {
+            del = null;
+
+            // most call sites never see such a type
+            var entries = weakEntries;
+            var first = firstWeakEntry;
+            if (entries == null || first == null)
+                return false;
+
+            if (first.TryGetTarget(out var entry) == false || entry.Type != type)
+            {
+                try
+                {
+                    if (entries.TryGetValue(type, out entry) == false)
+                        return false;
+                }
+                catch (Exception e) when (IsFinalized(e))
+                {
+                    return false;
+                }
+            }
+
+            del = isVarArg ? entry.VarArg : entry.FixedArg;
+            return del != null;
+        }
+
+        /// <summary>
+        /// Gets whether the table of weak entries can't be used any more, because it was finalized.
+        /// </summary>
+        /// <remarks>
+        /// The table goes away together with the class that has the call site. The finalizers of the objects of that class can run after
+        /// that of the table, and still call the method handle. They do without the table then.
+        /// </remarks>
+        /// <param name="e">What the table has thrown. .NET doesn't say more than that.</param>
+        /// <returns>Whether that is what a finalized table throws.</returns>
+        static bool IsFinalized(Exception e) => e is NullReferenceException or InvalidOperationException;
+
+        /// <summary>
+        /// Remembers the delegate for a type with classes that can be unloaded.
+        /// </summary>
+        /// <param name="type">The type of the method handle.</param>
+        /// <param name="isVarArg">Whether the method handle puts its last arguments into an array.</param>
+        /// <param name="del">The delegate.</param>
+        internal void SetWeak(global::java.lang.invoke.MethodType type, bool isVarArg, T del)
+        {
+            if (weakEntries == null)
+                Interlocked.CompareExchange(ref weakEntries, new(), null);
+
+            WeakEntry entry;
+            try
+            {
+                entry = weakEntries.GetValue(type, static type => new WeakEntry(type));
+            }
+            catch (Exception e) when (IsFinalized(e))
+            {
+                return;
+            }
+
+            if (isVarArg)
+                entry.VarArg = del;
+            else
+                entry.FixedArg = del;
+
+            if (firstWeakEntry == null || firstWeakEntry.TryGetTarget(out _) == false)
+                firstWeakEntry = new WeakReference<WeakEntry>(entry);
         }
 
     }

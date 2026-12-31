@@ -656,14 +656,15 @@ namespace IKVM.Runtime
                     ReflectUtil.SetCustomAttribute(fb, MakeCustomAttributeBuilder(loader, annotation));
                 }
 
-                internal override void Apply(RuntimeClassLoader loader, ParameterBuilder pb, object annotation)
+                /// <inheritdoc />
+                internal override void Apply(RuntimeClassLoader loader, Module module, ParameterBuilder pb, object annotation)
                 {
                     // TODO with the current custom attribute annotation restrictions it is impossible to use this CA,
                     // but if we make it possible, we should also implement it here
                     if (type == loader.Context.Resolver.ResolveCoreType(typeof(System.Runtime.InteropServices.DefaultParameterValueAttribute).FullName))
                         throw new NotImplementedException();
                     else
-                        ReflectUtil.SetCustomAttribute(pb, loader, MakeCustomAttributeBuilder(loader, annotation));
+                        ReflectUtil.SetCustomAttribute(pb, module, MakeCustomAttributeBuilder(loader, annotation));
                 }
 
                 internal override void Apply(RuntimeClassLoader loader, AssemblyBuilder ab, object annotation)
