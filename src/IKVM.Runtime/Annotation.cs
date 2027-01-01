@@ -227,41 +227,6 @@ namespace IKVM.Runtime
             return false;
         }
 
-#if !IMPORTER && !EXPORTER
-
-        /// <summary>
-        /// Selects the annotations that are of one of the specified annotation types, without decoding any or loading the
-        /// types of the others.
-        /// </summary>
-        /// <param name="annotations">Annotations, or the definitions that they are created from.</param>
-        /// <param name="annotationTypes">The annotation types to select.</param>
-        /// <returns>The selected elements of <paramref name="annotations"/>, or <c>null</c> if that is <c>null</c>.</returns>
-        internal static object[] Select(object[] annotations, java.lang.Class[] annotationTypes)
-        {
-#if FIRST_PASS
-            throw new NotImplementedException();
-#else
-            if (annotations == null)
-                return null;
-
-            return Array.FindAll(annotations, annotation =>
-            {
-                var type = annotation switch
-                {
-                    java.lang.annotation.Annotation a => a.annotationType(),
-                    DynamicAnnotationAttribute a => a.Definition[1],
-                    object[] definition => definition[1],
-                    _ => null,
-                };
-
-                // a definition has the descriptor of its type, which newAnnotation replaces with the class
-                return Array.Exists(annotationTypes, i => type is string descriptor ? descriptor == "L" + i.getName().Replace('.', '/') + ";" : ReferenceEquals(type, i));
-            });
-#endif
-        }
-
-#endif
-
         protected static object QualifyClassNames(RuntimeClassLoader loader, object annotation)
         {
             bool copy = false;

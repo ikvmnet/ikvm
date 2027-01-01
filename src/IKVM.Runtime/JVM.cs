@@ -299,53 +299,6 @@ namespace IKVM.Runtime
 #endif
         }
 
-#if !IMPORTER && !EXPORTER
-
-        internal static object NewAnnotation(java.lang.ClassLoader classLoader, object definition)
-        {
-#if FIRST_PASS
-            throw new NotImplementedException();
-#else
-            java.lang.annotation.Annotation ann = null;
-            try
-            {
-                ann = (java.lang.annotation.Annotation)ikvm.@internal.AnnotationAttributeBase.newAnnotation(classLoader, definition);
-            }
-            catch (java.lang.TypeNotPresentException)
-            {
-
-            }
-
-            if (ann != null && sun.reflect.annotation.AnnotationType.getInstance(ann.annotationType()).retention() == java.lang.annotation.RetentionPolicy.RUNTIME)
-                return ann;
-
-            return null;
-#endif
-        }
-
-#endif
-
-#if !IMPORTER && !EXPORTER
-
-        internal static object NewAnnotationElementValue(java.lang.ClassLoader classLoader, java.lang.Class expectedClass, object definition)
-        {
-#if FIRST_PASS
-            throw new NotImplementedException();
-#else
-            try
-            {
-                return ikvm.@internal.AnnotationAttributeBase.decodeElementValue(definition, expectedClass, classLoader);
-            }
-            catch (java.lang.IllegalAccessException)
-            {
-                // TODO this shouldn't be here
-                return null;
-            }
-#endif
-        }
-
-#endif
-
     }
 
 }

@@ -198,7 +198,7 @@ namespace IKVM.Runtime
 
             internal static object[] GetMethodAnnotations(Metadata m, int index)
             {
-                if (m != null && m.annotations != null && m.annotations[1] != null)
+                if (m != null && m.annotations != null && m.annotations[1] != null && index < m.annotations[1].Length)
                     return (object[])m.annotations[1][index];
 
                 return null;
@@ -206,7 +206,7 @@ namespace IKVM.Runtime
 
             internal static object[][] GetMethodParameterAnnotations(Metadata m, int index)
             {
-                if (m != null && m.annotations != null && m.annotations[2] != null)
+                if (m != null && m.annotations != null && m.annotations[2] != null && index < m.annotations[2].Length)
                     return (object[][])m.annotations[2][index];
 
                 return null;
@@ -222,7 +222,7 @@ namespace IKVM.Runtime
 
             internal static object GetMethodDefaultValue(Metadata m, int index)
             {
-                if (m != null && m.annotations != null && m.annotations[3] != null)
+                if (m != null && m.annotations != null && m.annotations[3] != null && index < m.annotations[3].Length)
                     return m.annotations[3][index];
 
                 return null;
@@ -231,7 +231,7 @@ namespace IKVM.Runtime
             // note that unlike GetGenericFieldSignature, the index is simply the field index 
             internal static object[] GetFieldAnnotations(Metadata m, int index)
             {
-                if (m != null && m.annotations != null && m.annotations[4] != null)
+                if (m != null && m.annotations != null && m.annotations[4] != null && index < m.annotations[4].Length)
                     return (object[])m.annotations[4][index];
 
                 return null;

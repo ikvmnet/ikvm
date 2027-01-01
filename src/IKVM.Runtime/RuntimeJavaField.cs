@@ -184,7 +184,7 @@ namespace IKVM.Runtime
                     (int)(Modifiers & ReflectionFieldModifiersMask) | (IsInternal ? 0x40000000 : 0),
                     fieldIndex ?? Array.IndexOf(DeclaringType.GetFields(), this),
                     DeclaringType.GetGenericFieldSignature(this),
-                    null
+                    AnnotationWriter.WriteAnnotations(DeclaringType.AnnotationConstantPool, DeclaringType.GetFieldAnnotations(this))
                 );
             }
 

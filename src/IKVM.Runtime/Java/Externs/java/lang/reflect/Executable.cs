@@ -22,7 +22,6 @@
   
 */
 using System;
-using System.Collections.Generic;
 
 using IKVM.CoreLib.Runtime;
 using IKVM.Runtime;
@@ -58,48 +57,6 @@ namespace IKVM.Java.Externs.java.lang.reflect
         {
             var mw = RuntimeJavaMethod.FromExecutable(_this);
             return mw.DeclaringType.GetMethodRawTypeAnnotations(mw);
-        }
-
-        public static object declaredAnnotationsImpl(global::java.lang.reflect.Executable executable)
-        {
-            var mw = RuntimeJavaMethod.FromExecutable(executable);
-            return IKVM.Java.Externs.java.lang.Class.AnnotationsToMap(mw.DeclaringType.ClassLoader, mw.DeclaringType.GetMethodAnnotations(mw));
-        }
-
-        public static object[][] sharedGetParameterAnnotationsImpl(global::java.lang.reflect.Executable executable)
-        {
-#if FIRST_PASS
-            throw new NotImplementedException();
-#else
-            var mw = RuntimeJavaMethod.FromExecutable(executable);
-            var objAnn = mw.DeclaringType.GetParameterAnnotations(mw);
-            if (objAnn == null)
-                return null;
-
-            var ann = new global::java.lang.annotation.Annotation[objAnn.Length][];
-            for (int i = 0; i < ann.Length; i++)
-            {
-                var list = new List<global::java.lang.annotation.Annotation>();
-                foreach (var obj in objAnn[i])
-                {
-                    var a = obj as global::java.lang.annotation.Annotation;
-                    if (a != null)
-                    {
-                        list.Add(IKVM.Java.Externs.java.lang.Class.FreezeOrWrapAttribute(a));
-                    }
-                    else if (obj is IKVM.Attributes.DynamicAnnotationAttribute)
-                    {
-                        a = (global::java.lang.annotation.Annotation)JVM.NewAnnotation(mw.DeclaringType.ClassLoader.GetJavaClassLoader(), ((IKVM.Attributes.DynamicAnnotationAttribute)obj).Definition);
-                        if (a != null)
-                            list.Add(a);
-                    }
-                }
-
-                ann[i] = list.ToArray();
-            }
-
-            return ann;
-#endif
         }
 
     }

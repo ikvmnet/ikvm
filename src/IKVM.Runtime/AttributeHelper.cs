@@ -977,6 +977,10 @@ namespace IKVM.Runtime
         internal ThrowsAttribute GetThrows(MethodBase mb)
         {
 #if !IMPORTER && !EXPORTER
+            // most methods have none, and .NET says so faster than it returns nothing
+            if (mb.IsDefined(typeof(ThrowsAttribute), false) == false)
+                return null;
+
             var attribs = mb.GetCustomAttributes(typeof(ThrowsAttribute), false);
             return attribs.Length == 1 ? (ThrowsAttribute)attribs[0] : null;
 #else
@@ -1040,6 +1044,10 @@ namespace IKVM.Runtime
         internal IKVM.Attributes.SignatureAttribute GetSignature(MemberInfo member)
         {
 #if !IMPORTER && !EXPORTER
+            // most members have none, and .NET says so faster than it returns nothing
+            if (member.IsDefined(typeof(IKVM.Attributes.SignatureAttribute), false) == false)
+                return null;
+
             var attribs = member.GetCustomAttributes(typeof(IKVM.Attributes.SignatureAttribute), false);
             return attribs.Length == 1 ? (IKVM.Attributes.SignatureAttribute)attribs[0] : null;
 #else

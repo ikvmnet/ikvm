@@ -22,6 +22,7 @@
   
 */
 using System;
+using System.Collections.Generic;
 
 using IKVM.Attributes;
 
@@ -52,6 +53,61 @@ namespace IKVM.Runtime
             internal sealed override bool IsFastClassLiteralSafe => true;
 
             internal abstract AttributeTargets AttributeTargets { get; }
+
+            /// <inheritdoc />
+            /// <remarks>
+            /// <see cref="AttributeUsageAttribute.Inherited"/> doesn't mean the same as <c>java.lang.annotation.Inherited</c>.
+            /// </remarks>
+            internal sealed override object[] GetDeclaredAnnotations()
+            {
+                var annotations = new List<object>
+                {
+                    new object[]
+                    {
+                        AnnotationDefaultAttribute.TAG_ANNOTATION, "Ljava/lang/annotation/Retention;",
+                        "value", new object[] { AnnotationDefaultAttribute.TAG_ENUM, "Ljava/lang/annotation/RetentionPolicy;", "RUNTIME" }
+                    },
+                    new object[] { AnnotationDefaultAttribute.TAG_ANNOTATION, "Ljava/lang/annotation/Target;", "value", GetTargets(AttributeTargets) }
+                };
+
+                foreach (var innerClass in InnerClasses)
+                {
+                    if (innerClass.Name == Name + AttributeAnnotationMultipleSuffix)
+                    {
+                        annotations.Add(new object[]
+                        {
+                            AnnotationDefaultAttribute.TAG_ANNOTATION, "Ljava/lang/annotation/Repeatable;",
+                            "value", new object[] { AnnotationDefaultAttribute.TAG_CLASS, innerClass.SignatureName.Replace('.', '/') }
+                        });
+                    }
+                }
+
+                return annotations.ToArray();
+            }
+
+            /// <summary>
+            /// Gets the kinds of Java elements that an attribute can be applied to.
+            /// </summary>
+            /// <param name="validOn">The kinds of .NET elements that the attribute can be applied to.</param>
+            /// <returns>The value of the Target annotation in the format that <see cref="AnnotationDefaultAttribute"/> describes.</returns>
+            static object[] GetTargets(AttributeTargets validOn)
+            {
+                var targets = new List<object> { AnnotationDefaultAttribute.TAG_ARRAY };
+
+                void Add(AttributeTargets attributeTargets, string elementType)
+                {
+                    if ((validOn & attributeTargets) != 0)
+                        targets.Add(new object[] { AnnotationDefaultAttribute.TAG_ENUM, "Ljava/lang/annotation/ElementType;", elementType });
+                }
+
+                Add(AttributeTargets.Class | AttributeTargets.Interface | AttributeTargets.Struct | AttributeTargets.Enum | AttributeTargets.Delegate | AttributeTargets.Assembly, "TYPE");
+                Add(AttributeTargets.Constructor, "CONSTRUCTOR");
+                Add(AttributeTargets.Field, "FIELD");
+                Add(AttributeTargets.Method | AttributeTargets.ReturnValue, "METHOD");
+                Add(AttributeTargets.Parameter, "PARAMETER");
+
+                return targets.ToArray();
+            }
 
         }
 

@@ -215,14 +215,7 @@ public abstract class AnnotationAttributeBase
         definition = array;
     }
 
-    @ikvm.lang.Internal
-    public final Map getValues()
-    {
-        return values;
-    }
-
-    @ikvm.lang.Internal
-    public final synchronized void freeze()
+    private synchronized void freeze()
     {
         if(!frozen)
         {
@@ -385,8 +378,7 @@ public abstract class AnnotationAttributeBase
         }
     }
 
-    @ikvm.lang.Internal
-    public static Object newAnnotation(ClassLoader loader, Object definition)
+    private static Object newAnnotation(ClassLoader loader, Object definition)
     {
         Object[] array = (Object[])definition;
         byte tag = CIL.unbox_byte(array[0]);
@@ -426,8 +418,7 @@ public abstract class AnnotationAttributeBase
         });
     }
 
-    @ikvm.lang.Internal
-    public static Object decodeElementValue(Object obj, Class type, ClassLoader loader)
+    private static Object decodeElementValue(Object obj, Class type, ClassLoader loader)
         throws IllegalAccessException
     {
         if (obj instanceof Object[] && CIL.unbox_byte(((Object[])obj)[0]) == '?')

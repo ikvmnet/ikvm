@@ -134,50 +134,6 @@ namespace IKVM.Java.Externs.java.lang
             return RuntimeJavaType.FromClass(thisClass).GetRawTypeAnnotations();
         }
 
-#if !FIRST_PASS
-
-        sealed class ConstantPoolImpl : global::sun.reflect.ConstantPool
-        {
-
-            readonly object[] constantPool;
-
-            /// <summary>
-            /// Initialzes a new instance.
-            /// </summary>
-            /// <param name="constantPool"></param>
-            internal ConstantPoolImpl(object[] constantPool)
-            {
-                this.constantPool = constantPool;
-            }
-
-            public override string getUTF8At(int index)
-            {
-                return (string)constantPool[index];
-            }
-
-            public override int getIntAt(int index)
-            {
-                return (int)constantPool[index];
-            }
-
-            public override long getLongAt(int index)
-            {
-                return (long)constantPool[index];
-            }
-
-            public override float getFloatAt(int index)
-            {
-                return (float)constantPool[index];
-            }
-
-            public override double getDoubleAt(int index)
-            {
-                return (double)constantPool[index];
-            }
-        }
-
-#endif
-
         /// <summary>
         /// Implements the native method 'getConstantPool'.
         /// </summary>
@@ -185,11 +141,7 @@ namespace IKVM.Java.Externs.java.lang
         /// <returns></returns>
         public static object getConstantPool(global::java.lang.Class self)
         {
-#if FIRST_PASS
-            throw new NotImplementedException();
-#else
-            return new ConstantPoolImpl(RuntimeJavaType.FromClass(self).GetConstantPool());
-#endif
+            return RuntimeJavaType.FromClass(self).AnnotationConstantPool;
         }
 
         /// <summary>
@@ -464,54 +416,12 @@ namespace IKVM.Java.Externs.java.lang
             return type.GetGenericSignature();
         }
 
-        internal static object AnnotationsToMap(RuntimeClassLoader loader, object[] objAnn)
-        {
-#if FIRST_PASS
-            throw new NotImplementedException();
-#else
-            var map = new global::java.util.LinkedHashMap();
-            if (objAnn != null)
-            {
-                foreach (object obj in objAnn)
-                {
-                    var a = obj as global::java.lang.annotation.Annotation;
-                    if (a != null)
-                    {
-                        map.put(a.annotationType(), FreezeOrWrapAttribute(a));
-                    }
-                    else if (obj is DynamicAnnotationAttribute)
-                    {
-                        a = (global::java.lang.annotation.Annotation)JVM.NewAnnotation(loader.GetJavaClassLoader(), ((DynamicAnnotationAttribute)obj).Definition);
-                        if (a != null)
-                            map.put(a.annotationType(), a);
-                    }
-                }
-            }
-
-            return map;
-#endif
-        }
-
-#if !FIRST_PASS
-
-        internal static global::java.lang.annotation.Annotation FreezeOrWrapAttribute(global::java.lang.annotation.Annotation ann)
-        {
-            var attr = ann as global::ikvm.@internal.AnnotationAttributeBase;
-            if (attr != null)
-            {
-#if DONT_WRAP_ANNOTATION_ATTRIBUTES
-			    attr.freeze();
-#else
-                // freeze to make sure the defaults are set
-                attr.freeze();
-                ann = global::sun.reflect.annotation.AnnotationParser.annotationForMap(attr.annotationType(), attr.getValues());
-#endif
-            }
-            return ann;
-        }
-#endif
-
-        public static object getDeclaredAnnotationsImpl(global::java.lang.Class thisClass)
+        /// <summary>
+        /// Implements the native method 'getRawAnnotations'.
+        /// </summary>
+        /// <param name="thisClass"></param>
+        /// <returns>The contents of the RuntimeVisibleAnnotations attribute of the class, or <c>null</c> if there are no annotations.</returns>
+        public static byte[] getRawAnnotations(global::java.lang.Class thisClass)
         {
 #if FIRST_PASS
             throw new NotImplementedException();
@@ -527,7 +437,7 @@ namespace IKVM.Java.Externs.java.lang
                 throw JVM.Context.ExceptionHelper.MapException<Exception>(e, true, false);
             }
 
-            return AnnotationsToMap(type.ClassLoader, type.GetDeclaredAnnotations());
+            return AnnotationWriter.WriteAnnotations(type.AnnotationConstantPool, type.GetDeclaredAnnotations());
 #endif
         }
 

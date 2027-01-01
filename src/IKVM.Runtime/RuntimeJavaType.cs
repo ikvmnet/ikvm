@@ -24,8 +24,10 @@
 using System;
 using System.Collections.Generic;
 using System.Diagnostics;
+using System.Threading;
 
 using IKVM.Attributes;
+using IKVM.ByteCode;
 using IKVM.CoreLib.Diagnostics;
 using IKVM.CoreLib.Runtime;
 using IKVM.CoreLib.Linking;
@@ -68,6 +70,7 @@ namespace IKVM.Runtime
         RuntimeJavaField[] fields;
 #if !IMPORTER && !EXPORTER
         java.lang.Class classObject;
+        IConstantPool annotationConstantPool;
 #endif
 
         /// <summary>
@@ -1550,42 +1553,76 @@ namespace IKVM.Runtime
             return null;
         }
 
-#if !IMPORTER && !EXPORTER
-
-        internal virtual string[] GetEnclosingMethod()
-        {
-            return null;
-        }
-
+        /// <summary>
+        /// Gets the annotations that this type declares.
+        /// </summary>
+        /// <returns>The annotations in the format that <see cref="AnnotationDefaultAttribute"/> describes, or <c>null</c> if there are none.</returns>
         internal virtual object[] GetDeclaredAnnotations()
         {
             return null;
         }
 
         /// <summary>
-        /// Gets those annotations declared on this type that are of one of the specified annotation types.
+        /// Gets the annotations of a method.
         /// </summary>
-        /// <remarks>
-        /// The others aren't decoded. That would need the <c>AnnotationType</c> of their types, which calls this method.
-        /// </remarks>
-        /// <param name="annotationTypes">The annotation types to look for.</param>
-        /// <returns></returns>
-        internal virtual object[] GetDeclaredAnnotations(java.lang.Class[] annotationTypes)
-        {
-            return Annotation.Select(GetDeclaredAnnotations(), annotationTypes);
-        }
-
+        /// <param name="mw">The method.</param>
+        /// <returns>The annotations in the format that <see cref="AnnotationDefaultAttribute"/> describes, or <c>null</c> if there are none.</returns>
         internal virtual object[] GetMethodAnnotations(RuntimeJavaMethod mw)
         {
             return null;
         }
 
+        /// <summary>
+        /// Gets the annotations of the parameters of a method.
+        /// </summary>
+        /// <param name="mw">The method.</param>
+        /// <returns>The annotations of each parameter in the format that <see cref="AnnotationDefaultAttribute"/> describes, or <c>null</c> if there are none.</returns>
         internal virtual object[][] GetParameterAnnotations(RuntimeJavaMethod mw)
         {
             return null;
         }
 
+        /// <summary>
+        /// Gets the annotations of a field.
+        /// </summary>
+        /// <param name="fw">The field.</param>
+        /// <returns>The annotations in the format that <see cref="AnnotationDefaultAttribute"/> describes, or <c>null</c> if there are none.</returns>
         internal virtual object[] GetFieldAnnotations(RuntimeJavaField fw)
+        {
+            return null;
+        }
+
+        /// <summary>
+        /// Gets the default value of an element, if this type is an annotation type.
+        /// </summary>
+        /// <param name="mw">The method of the element.</param>
+        /// <returns>The value in the format that <see cref="AnnotationDefaultAttribute"/> describes, or <c>null</c> if there is none.</returns>
+        internal virtual object GetAnnotationDefault(RuntimeJavaMethod mw)
+        {
+            return null;
+        }
+
+#if !IMPORTER && !EXPORTER
+
+        /// <summary>
+        /// Gets the constant pool with which reflection reads the annotations of this type and its members.
+        /// </summary>
+        internal IConstantPool AnnotationConstantPool
+        {
+            get
+            {
+#if FIRST_PASS
+                throw new NotImplementedException();
+#else
+                if (annotationConstantPool == null)
+                    Interlocked.CompareExchange(ref annotationConstantPool, new AnnotationConstantPool(this), null);
+
+                return annotationConstantPool;
+#endif
+            }
+        }
+
+        internal virtual string[] GetEnclosingMethod()
         {
             return null;
         }
@@ -1598,19 +1635,6 @@ namespace IKVM.Runtime
         internal virtual int GetSourceLineNumber(MethodBase mb, int ilOffset)
         {
             return -1;
-        }
-
-        internal virtual object GetAnnotationDefault(RuntimeJavaMethod mw)
-        {
-            var mb = mw.GetMethod();
-            if (mb != null)
-            {
-                var attr = mb.GetCustomAttributes(typeof(AnnotationDefaultAttribute), false);
-                if (attr.Length == 1)
-                    return JVM.NewAnnotationElementValue(mw.DeclaringType.ClassLoader.GetJavaClassLoader(), mw.ReturnType.ClassObject, ((AnnotationDefaultAttribute)attr[0]).Value);
-            }
-
-            return null;
         }
 
 #endif // !IMPORTER && !EXPORTER

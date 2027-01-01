@@ -1123,23 +1123,20 @@ namespace IKVM.Runtime
             return null;
         }
 
+        /// <inheritdoc />
         internal override object[] GetDeclaredAnnotations()
         {
-            return type.GetCustomAttributes(false);
+            return AnnotationReader.GetAnnotations(this, type);
         }
 
+        /// <inheritdoc />
         internal override object[] GetMethodAnnotations(RuntimeJavaMethod mw)
         {
-            var mb = mw.GetMethod();
-            if (mb == null)
-            {
-                // delegate constructor
-                return null;
-            }
-
-            return mb.GetCustomAttributes(false);
+            // the constructor of a delegate has no method
+            return AnnotationReader.GetAnnotations(this, mw.GetMethod());
         }
 
+        /// <inheritdoc />
         internal override object[][] GetParameterAnnotations(RuntimeJavaMethod mw)
         {
             var mb = mw.GetMethod();
@@ -1158,23 +1155,25 @@ namespace IKVM.Runtime
             if (mw.HasCallerID)
                 skipEnd = 1;
 
-            var attribs = new object[parameters.Length - skip - skipEnd][];
-            for (int i = skip; i < parameters.Length - skipEnd; i++)
-                attribs[i - skip] = parameters[i].GetCustomAttributes(false);
-
-            return attribs;
+            return AnnotationReader.GetParameterAnnotations(this, parameters.AsSpan(skip, parameters.Length - skip - skipEnd));
         }
 
+        /// <inheritdoc />
         internal override object[] GetFieldAnnotations(RuntimeJavaField fw)
         {
-            var field = fw.GetField();
-            if (field != null)
-                return field.GetCustomAttributes(false);
+            if (fw.GetField() is { } field)
+                return AnnotationReader.GetAnnotations(this, field);
 
             if (fw is RuntimeManagedByteCodePropertyJavaField prop)
-                return prop.GetProperty().GetCustomAttributes(false);
+                return AnnotationReader.GetAnnotations(this, prop.GetProperty());
 
-            return Array.Empty<object>();
+            return null;
+        }
+
+        /// <inheritdoc />
+        internal override object GetAnnotationDefault(RuntimeJavaMethod mw)
+        {
+            return (Modifiers & Modifiers.Annotation) != 0 ? AnnotationReader.GetAnnotationDefault(this, mw.GetMethod()) : null;
         }
 
 #endif

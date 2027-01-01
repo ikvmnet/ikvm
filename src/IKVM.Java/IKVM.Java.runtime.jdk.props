@@ -46,9 +46,6 @@
         <OpenJdkSource Remove="$(OpenJdkDir)jdk\src\share\classes\java\lang\ref\SoftReference.java" />
         <OpenJdkSource Remove="$(OpenJdkDir)jdk\src\share\classes\java\lang\ref\FinalizerHistogram.java" />
         <OpenJdkSource Include="$(OpenJdkDir)jdk\src\share\classes\java\lang\reflect\**\*.java" PackagePath="java\lang\reflect" />
-        <OpenJdkSource Remove="$(OpenJdkDir)jdk\src\share\classes\java\lang\reflect\Constructor.java" />
-        <OpenJdkSource Remove="$(OpenJdkDir)jdk\src\share\classes\java\lang\reflect\Executable.java" />
-        <OpenJdkSource Remove="$(OpenJdkDir)jdk\src\share\classes\java\lang\reflect\Field.java" />
         <OpenJdkSource Remove="$(OpenJdkDir)jdk\src\share\classes\java\lang\reflect\Method.java" />
         <OpenJdkSource Remove="$(OpenJdkDir)jdk\src\share\classes\java\lang\reflect\Proxy.java" />
         <OpenJdkSource Include="$(OpenJdkDir)jdk\src\share\classes\java\math\**\*.java" PackagePath="java\math" />
@@ -86,7 +83,6 @@
         <OpenJdkSource Include="$(OpenJdkDir)jdk\src\share\classes\sun\nio\**\*.java" PackagePath="sun\nio" />
         <OpenJdkSource Include="$(OpenJdkDir)jdk\src\share\classes\sun\print\**\*.java" PackagePath="sun\print" />
         <OpenJdkSource Include="$(OpenJdkDir)jdk\src\share\classes\sun\reflect\**\*.java" PackagePath="sun\reflect" />
-        <OpenJdkSource Remove="$(OpenJdkDir)jdk\src\share\classes\sun\reflect\annotation\AnnotationType.java" />
         <OpenJdkSource Remove="$(OpenJdkDir)jdk\src\share\classes\sun\reflect\DelegatingMethodAccessorImpl.java" />
         <OpenJdkSource Remove="$(OpenJdkDir)jdk\src\share\classes\sun\reflect\MethodAccessor.java" />
         <OpenJdkSource Remove="$(OpenJdkDir)jdk\src\share\classes\sun\reflect\NativeConstructorAccessorImpl.java" />

@@ -172,6 +172,9 @@ namespace IKVM.Runtime
                     parameterTypes[i] = argTypes[i].EnsureLoadable(loader).ClassObject;
 
                 var checkedExceptions = GetExceptions();
+                var constantPool = DeclaringType.AnnotationConstantPool;
+                var annotations = AnnotationWriter.WriteAnnotations(constantPool, DeclaringType.GetMethodAnnotations(this));
+                var parameterAnnotations = argTypes.Length > 0 ? AnnotationWriter.WriteParameterAnnotations(constantPool, DeclaringType.GetParameterAnnotations(this)) : null;
                 if (IsConstructor)
                 {
                     method = new java.lang.reflect.Constructor(
@@ -181,8 +184,8 @@ namespace IKVM.Runtime
                         (int)Modifiers | (IsInternal ? 0x40000000 : 0),
                         Array.IndexOf(DeclaringType.GetMethods(), this),
                         DeclaringType.GetGenericMethodSignature(this),
-                        null,
-                        null
+                        annotations,
+                        parameterAnnotations
                     );
                 }
                 else
@@ -196,9 +199,9 @@ namespace IKVM.Runtime
                         (int)Modifiers | (IsInternal ? 0x40000000 : 0),
                         Array.IndexOf(DeclaringType.GetMethods(), this),
                         DeclaringType.GetGenericMethodSignature(this),
-                        null,
-                        null,
-                        null
+                        annotations,
+                        parameterAnnotations,
+                        AnnotationWriter.WriteAnnotationDefault(constantPool, DeclaringType.GetAnnotationDefault(this))
                     );
                 }
 

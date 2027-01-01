@@ -24,6 +24,7 @@
 using System;
 using System.Collections.Generic;
 
+using IKVM.Attributes;
 using IKVM.CoreLib.Diagnostics;
 
 #if IMPORTER || EXPORTER
@@ -363,67 +364,50 @@ namespace IKVM.Runtime
                 methods.Add(method);
             }
 
-#if !IMPORTER && !FIRST_PASS && !EXPORTER
-
+            /// <inheritdoc />
             internal override object GetAnnotationDefault(RuntimeJavaMethod mw)
             {
-                if (mw.IsOptionalAttributeAnnotationValue)
-                {
-                    if (mw.ReturnType == Context.PrimitiveJavaTypeFactory.BOOLEAN)
-                    {
-                        return java.lang.Boolean.FALSE;
-                    }
-                    else if (mw.ReturnType == Context.PrimitiveJavaTypeFactory.BYTE)
-                    {
-                        return java.lang.Byte.valueOf((byte)0);
-                    }
-                    else if (mw.ReturnType == Context.PrimitiveJavaTypeFactory.CHAR)
-                    {
-                        return java.lang.Character.valueOf((char)0);
-                    }
-                    else if (mw.ReturnType == Context.PrimitiveJavaTypeFactory.SHORT)
-                    {
-                        return java.lang.Short.valueOf((short)0);
-                    }
-                    else if (mw.ReturnType == Context.PrimitiveJavaTypeFactory.INT)
-                    {
-                        return java.lang.Integer.valueOf(0);
-                    }
-                    else if (mw.ReturnType == Context.PrimitiveJavaTypeFactory.FLOAT)
-                    {
-                        return java.lang.Float.valueOf(0F);
-                    }
-                    else if (mw.ReturnType == Context.PrimitiveJavaTypeFactory.LONG)
-                    {
-                        return java.lang.Long.valueOf(0L);
-                    }
-                    else if (mw.ReturnType == Context.PrimitiveJavaTypeFactory.DOUBLE)
-                    {
-                        return java.lang.Double.valueOf(0D);
-                    }
-                    else if (mw.ReturnType == Context.JavaBase.TypeOfJavaLangString)
-                    {
-                        return "";
-                    }
-                    else if (mw.ReturnType == Context.JavaBase.TypeOfJavaLangClass)
-                    {
-                        return (java.lang.Class)typeof(ikvm.@internal.__unspecified);
-                    }
-                    else if (mw.ReturnType is EnumEnumJavaType)
-                    {
-                        EnumEnumJavaType eetw = (EnumEnumJavaType)mw.ReturnType;
-                        return eetw.GetUnspecifiedValue();
-                    }
-                    else if (mw.ReturnType.IsArray)
-                    {
-                        return Array.CreateInstance(mw.ReturnType.TypeAsArrayType, 0);
-                    }
-                }
-
-                return null;
+                return mw.IsOptionalAttributeAnnotationValue ? GetUnspecifiedValue(mw.ReturnType) : null;
             }
 
-#endif // !IMPORTER && !FIRST_PASS && !EXPORTER
+            /// <summary>
+            /// Gets the value of an element that isn't specified, so that the attribute keeps its own.
+            /// </summary>
+            /// <param name="type">The type of the element.</param>
+            /// <returns>The value in the format that <see cref="AnnotationDefaultAttribute"/> describes.</returns>
+            object GetUnspecifiedValue(RuntimeJavaType type)
+            {
+                if (type == Context.PrimitiveJavaTypeFactory.BOOLEAN)
+                    return false;
+                else if (type == Context.PrimitiveJavaTypeFactory.BYTE)
+                    return (byte)0;
+                else if (type == Context.PrimitiveJavaTypeFactory.CHAR)
+                    return (char)0;
+                else if (type == Context.PrimitiveJavaTypeFactory.SHORT)
+                    return (short)0;
+                else if (type == Context.PrimitiveJavaTypeFactory.INT)
+                    return 0;
+                else if (type == Context.PrimitiveJavaTypeFactory.FLOAT)
+                    return 0F;
+                else if (type == Context.PrimitiveJavaTypeFactory.LONG)
+                    return 0L;
+                else if (type == Context.PrimitiveJavaTypeFactory.DOUBLE)
+                    return 0D;
+                else if (type == Context.JavaBase.TypeOfJavaLangString)
+                    return "";
+                else if (type == Context.JavaBase.TypeOfJavaLangClass)
+                    return new object[] { AnnotationDefaultAttribute.TAG_CLASS, "Likvm/internal/__unspecified;" };
+                else if (type.IsArray)
+                    return new object[] { AnnotationDefaultAttribute.TAG_ARRAY };
+                else if (type is EnumEnumJavaType)
+                {
+                    // OpenJDK looks for the enum with the class loader of the attribute, which might not find its assembly
+                    ClassLoader.RegisterInitiatingLoader(type);
+                    return new object[] { AnnotationDefaultAttribute.TAG_ENUM, type.SignatureName.Replace('.', '/'), "__unspecified" };
+                }
+                else
+                    throw new InvalidOperationException();
+            }
 
             internal override RuntimeJavaType DeclaringTypeWrapper => Context.ClassLoaderFactory.GetJavaTypeFromType(attributeType);
 
@@ -479,43 +463,6 @@ namespace IKVM.Runtime
                 attr.Inherited = inherited;
                 return attr;
             }
-
-#if !IMPORTER && !FIRST_PASS && !EXPORTER
-            internal override object[] GetDeclaredAnnotations()
-            {
-                // note that AttributeUsageAttribute.Inherited does not map to java.lang.annotation.Inherited
-                AttributeTargets validOn = GetAttributeUsage().ValidOn;
-                List<java.lang.annotation.ElementType> targets = new List<java.lang.annotation.ElementType>();
-                if ((validOn & (AttributeTargets.Class | AttributeTargets.Interface | AttributeTargets.Struct | AttributeTargets.Enum | AttributeTargets.Delegate | AttributeTargets.Assembly)) != 0)
-                {
-                    targets.Add(java.lang.annotation.ElementType.TYPE);
-                }
-                if ((validOn & AttributeTargets.Constructor) != 0)
-                {
-                    targets.Add(java.lang.annotation.ElementType.CONSTRUCTOR);
-                }
-                if ((validOn & AttributeTargets.Field) != 0)
-                {
-                    targets.Add(java.lang.annotation.ElementType.FIELD);
-                }
-                if ((validOn & AttributeTargets.Method) != 0)
-                {
-                    targets.Add(java.lang.annotation.ElementType.METHOD);
-                }
-                if ((validOn & AttributeTargets.Parameter) != 0)
-                {
-                    targets.Add(java.lang.annotation.ElementType.PARAMETER);
-                }
-                java.util.HashMap targetMap = new java.util.HashMap();
-                targetMap.put("value", targets.ToArray());
-                java.util.HashMap retentionMap = new java.util.HashMap();
-                retentionMap.put("value", java.lang.annotation.RetentionPolicy.RUNTIME);
-                return new object[] {
-                    java.lang.reflect.Proxy.newProxyInstance(null, new java.lang.Class[] { typeof(java.lang.annotation.Target) }, new sun.reflect.annotation.AnnotationInvocationHandler(typeof(java.lang.annotation.Target), targetMap)),
-                    java.lang.reflect.Proxy.newProxyInstance(null, new java.lang.Class[] { typeof(java.lang.annotation.Retention) }, new sun.reflect.annotation.AnnotationInvocationHandler(typeof(java.lang.annotation.Retention), retentionMap))
-                };
-            }
-#endif
 
             sealed class AttributeAnnotation : Annotation
             {

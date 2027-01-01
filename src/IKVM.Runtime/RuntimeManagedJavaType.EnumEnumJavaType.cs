@@ -67,15 +67,6 @@ namespace IKVM.Runtime
 #endif
             }
 
-#if !IMPORTER && !EXPORTER && !FIRST_PASS
-
-            internal object GetUnspecifiedValue()
-            {
-                return GetFieldWrapper("__unspecified", this.SignatureName).GetValue(null);
-            }
-
-#endif
-
             sealed class EnumJavaField : RuntimeJavaField
             {
 
