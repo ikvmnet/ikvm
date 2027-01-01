@@ -167,8 +167,7 @@ public class JitErrorTests
     /// <returns></returns>
     static string GetInstructions(MethodInfo method)
     {
-        var lines = ILFormatter.Format(method, method.DeclaringType, offset => -1).Split('\n');
-        return string.Join(" ", lines.Where(i => i.StartsWith("IL_")).Select(i => i.Split(' ')[1]));
+        return string.Join(" ", ILFormatter.GetInstructionNames(method));
     }
 
     /// <summary>
@@ -296,7 +295,7 @@ public class JitErrorTests
     public void NopStandsBetweenConditionAndTryBlocks(string name, int argument, int expected)
     {
         GetMethod(name).Invoke(null, [argument]).Should().Be(expected);
-        GetInstructions(name).Should().Contain(" ble nop ");
+        GetInstructions(name).Should().Contain(" ble.s nop ");
     }
 
     /// <summary>
@@ -305,7 +304,7 @@ public class JitErrorTests
     [TestMethod]
     public void NoNopStandsBeforeOneTryBlock()
     {
-        GetInstructions("emptyIfBeforeOneTry").Should().StartWith("ldarg.0 ldc.i4.0 ble ").And.NotContain("nop");
+        GetInstructions("emptyIfBeforeOneTry").Should().StartWith("ldarg.0 ldc.i4.0 ble.s ").And.NotContain("nop");
     }
 
 }

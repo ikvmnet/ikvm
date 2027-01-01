@@ -839,6 +839,19 @@ namespace IKVM.Reflection.Emit
         );
 
         /// <summary>
+        /// Transfers control to a target instruction (short form) if value is true, not null, or non-zero.
+        /// </summary>
+        public static readonly OpCode Brtrue_S = new(OpCodeValues.Brtrue_S,
+            ((int)OperandType.ShortInlineBrTarget) |
+            ((int)FlowControl.Cond_Branch << OpCode.FlowControlShift) |
+            ((int)OpCodeType.Macro << OpCode.OpCodeTypeShift) |
+            ((int)StackBehaviour.Popi << OpCode.StackBehaviourPopShift) |
+            ((int)StackBehaviour.Push0 << OpCode.StackBehaviourPushShift) |
+            (1 << OpCode.SizeShift) |
+            (-1 << OpCode.StackChangeShift)
+        );
+
+        /// <summary>
         /// Transfers control to a target instruction if value is true, not null, or non-zero.
         /// </summary>
         public static readonly OpCode Brtrue = new(OpCodeValues.Brtrue,
@@ -852,10 +865,37 @@ namespace IKVM.Reflection.Emit
         );
 
         /// <summary>
+        /// Transfers control to a target instruction (short form) if two values are equal.
+        /// </summary>
+        public static readonly OpCode Beq_S = new(OpCodeValues.Beq_S,
+            ((int)OperandType.ShortInlineBrTarget) |
+            ((int)FlowControl.Cond_Branch << OpCode.FlowControlShift) |
+            ((int)OpCodeType.Macro << OpCode.OpCodeTypeShift) |
+            ((int)StackBehaviour.Pop1_pop1 << OpCode.StackBehaviourPopShift) |
+            ((int)StackBehaviour.Push0 << OpCode.StackBehaviourPushShift) |
+            (1 << OpCode.SizeShift) |
+            (-2 << OpCode.StackChangeShift)
+        );
+
+        /// <summary>
         /// Transfers control to a target instruction if two values are equal.
         /// </summary>
         public static readonly OpCode Beq = new(OpCodeValues.Beq,
             ((int)OperandType.InlineBrTarget) |
+            ((int)FlowControl.Cond_Branch << OpCode.FlowControlShift) |
+            ((int)OpCodeType.Macro << OpCode.OpCodeTypeShift) |
+            ((int)StackBehaviour.Pop1_pop1 << OpCode.StackBehaviourPopShift) |
+            ((int)StackBehaviour.Push0 << OpCode.StackBehaviourPushShift) |
+            (1 << OpCode.SizeShift) |
+            (-2 << OpCode.StackChangeShift)
+        );
+
+        /// <summary>
+        /// Transfers control to a target instruction (short form) if the first value is greater than or equal to the
+        /// second value.
+        /// </summary>
+        public static readonly OpCode Bge_S = new(OpCodeValues.Bge_S,
+            ((int)OperandType.ShortInlineBrTarget) |
             ((int)FlowControl.Cond_Branch << OpCode.FlowControlShift) |
             ((int)OpCodeType.Macro << OpCode.OpCodeTypeShift) |
             ((int)StackBehaviour.Pop1_pop1 << OpCode.StackBehaviourPopShift) |
@@ -878,10 +918,37 @@ namespace IKVM.Reflection.Emit
         );
 
         /// <summary>
+        /// Transfers control to a target instruction (short form) if the first value is greater than the second value.
+        /// </summary>
+        public static readonly OpCode Bgt_S = new(OpCodeValues.Bgt_S,
+            ((int)OperandType.ShortInlineBrTarget) |
+            ((int)FlowControl.Cond_Branch << OpCode.FlowControlShift) |
+            ((int)OpCodeType.Macro << OpCode.OpCodeTypeShift) |
+            ((int)StackBehaviour.Pop1_pop1 << OpCode.StackBehaviourPopShift) |
+            ((int)StackBehaviour.Push0 << OpCode.StackBehaviourPushShift) |
+            (1 << OpCode.SizeShift) |
+            (-2 << OpCode.StackChangeShift)
+        );
+
+        /// <summary>
         /// Transfers control to a target instruction if the first value is greater than the second value.
         /// </summary>
         public static readonly OpCode Bgt = new(OpCodeValues.Bgt,
             ((int)OperandType.InlineBrTarget) |
+            ((int)FlowControl.Cond_Branch << OpCode.FlowControlShift) |
+            ((int)OpCodeType.Macro << OpCode.OpCodeTypeShift) |
+            ((int)StackBehaviour.Pop1_pop1 << OpCode.StackBehaviourPopShift) |
+            ((int)StackBehaviour.Push0 << OpCode.StackBehaviourPushShift) |
+            (1 << OpCode.SizeShift) |
+            (-2 << OpCode.StackChangeShift)
+        );
+
+        /// <summary>
+        /// Transfers control to a target instruction (short form) if the first value is less than or equal to the second
+        /// value.
+        /// </summary>
+        public static readonly OpCode Ble_S = new(OpCodeValues.Ble_S,
+            ((int)OperandType.ShortInlineBrTarget) |
             ((int)FlowControl.Cond_Branch << OpCode.FlowControlShift) |
             ((int)OpCodeType.Macro << OpCode.OpCodeTypeShift) |
             ((int)StackBehaviour.Pop1_pop1 << OpCode.StackBehaviourPopShift) |
@@ -904,10 +971,37 @@ namespace IKVM.Reflection.Emit
         );
 
         /// <summary>
+        /// Transfers control to a target instruction (short form) if the first value is less than the second value.
+        /// </summary>
+        public static readonly OpCode Blt_S = new(OpCodeValues.Blt_S,
+            ((int)OperandType.ShortInlineBrTarget) |
+            ((int)FlowControl.Cond_Branch << OpCode.FlowControlShift) |
+            ((int)OpCodeType.Macro << OpCode.OpCodeTypeShift) |
+            ((int)StackBehaviour.Pop1_pop1 << OpCode.StackBehaviourPopShift) |
+            ((int)StackBehaviour.Push0 << OpCode.StackBehaviourPushShift) |
+            (1 << OpCode.SizeShift) |
+            (-2 << OpCode.StackChangeShift)
+        );
+
+        /// <summary>
         /// Transfers control to a target instruction if the first value is less than the second value.
         /// </summary>
         public static readonly OpCode Blt = new(OpCodeValues.Blt,
             ((int)OperandType.InlineBrTarget) |
+            ((int)FlowControl.Cond_Branch << OpCode.FlowControlShift) |
+            ((int)OpCodeType.Macro << OpCode.OpCodeTypeShift) |
+            ((int)StackBehaviour.Pop1_pop1 << OpCode.StackBehaviourPopShift) |
+            ((int)StackBehaviour.Push0 << OpCode.StackBehaviourPushShift) |
+            (1 << OpCode.SizeShift) |
+            (-2 << OpCode.StackChangeShift)
+        );
+
+        /// <summary>
+        /// Transfers control to a target instruction (short form) when two unsigned integer values or unordered float
+        /// values are not equal.
+        /// </summary>
+        public static readonly OpCode Bne_Un_S = new(OpCodeValues.Bne_Un_S,
+            ((int)OperandType.ShortInlineBrTarget) |
             ((int)FlowControl.Cond_Branch << OpCode.FlowControlShift) |
             ((int)OpCodeType.Macro << OpCode.OpCodeTypeShift) |
             ((int)StackBehaviour.Pop1_pop1 << OpCode.StackBehaviourPopShift) |
@@ -931,11 +1025,39 @@ namespace IKVM.Reflection.Emit
         );
 
         /// <summary>
+        /// Transfers control to a target instruction (short form) if the first value is greater than or equal to the
+        /// second value, when comparing unsigned integer values or unordered float values.
+        /// </summary>
+        public static readonly OpCode Bge_Un_S = new(OpCodeValues.Bge_Un_S,
+            ((int)OperandType.ShortInlineBrTarget) |
+            ((int)FlowControl.Cond_Branch << OpCode.FlowControlShift) |
+            ((int)OpCodeType.Macro << OpCode.OpCodeTypeShift) |
+            ((int)StackBehaviour.Pop1_pop1 << OpCode.StackBehaviourPopShift) |
+            ((int)StackBehaviour.Push0 << OpCode.StackBehaviourPushShift) |
+            (1 << OpCode.SizeShift) |
+            (-2 << OpCode.StackChangeShift)
+        );
+
+        /// <summary>
         /// Transfers control to a target instruction if the first value is greater than or equal to the second value,
         /// when comparing unsigned integer values or unordered float values.
         /// </summary>
         public static readonly OpCode Bge_Un = new(OpCodeValues.Bge_Un,
             ((int)OperandType.InlineBrTarget) |
+            ((int)FlowControl.Cond_Branch << OpCode.FlowControlShift) |
+            ((int)OpCodeType.Macro << OpCode.OpCodeTypeShift) |
+            ((int)StackBehaviour.Pop1_pop1 << OpCode.StackBehaviourPopShift) |
+            ((int)StackBehaviour.Push0 << OpCode.StackBehaviourPushShift) |
+            (1 << OpCode.SizeShift) |
+            (-2 << OpCode.StackChangeShift)
+        );
+
+        /// <summary>
+        /// Transfers control to a target instruction (short form) if the first value is greater than the second value,
+        /// when comparing unsigned integer values or unordered float values.
+        /// </summary>
+        public static readonly OpCode Bgt_Un_S = new(OpCodeValues.Bgt_Un_S,
+            ((int)OperandType.ShortInlineBrTarget) |
             ((int)FlowControl.Cond_Branch << OpCode.FlowControlShift) |
             ((int)OpCodeType.Macro << OpCode.OpCodeTypeShift) |
             ((int)StackBehaviour.Pop1_pop1 << OpCode.StackBehaviourPopShift) |
@@ -959,11 +1081,39 @@ namespace IKVM.Reflection.Emit
         );
 
         /// <summary>
+        /// Transfers control to a target instruction (short form) if the first value is less than or equal to the second
+        /// value, when comparing unsigned integer values or unordered float values.
+        /// </summary>
+        public static readonly OpCode Ble_Un_S = new(OpCodeValues.Ble_Un_S,
+            ((int)OperandType.ShortInlineBrTarget) |
+            ((int)FlowControl.Cond_Branch << OpCode.FlowControlShift) |
+            ((int)OpCodeType.Macro << OpCode.OpCodeTypeShift) |
+            ((int)StackBehaviour.Pop1_pop1 << OpCode.StackBehaviourPopShift) |
+            ((int)StackBehaviour.Push0 << OpCode.StackBehaviourPushShift) |
+            (1 << OpCode.SizeShift) |
+            (-2 << OpCode.StackChangeShift)
+        );
+
+        /// <summary>
         /// Transfers control to a target instruction if the first value is less than or equal to the second value, when
         /// comparing unsigned integer values or unordered float values.
         /// </summary>
         public static readonly OpCode Ble_Un = new(OpCodeValues.Ble_Un,
             ((int)OperandType.InlineBrTarget) |
+            ((int)FlowControl.Cond_Branch << OpCode.FlowControlShift) |
+            ((int)OpCodeType.Macro << OpCode.OpCodeTypeShift) |
+            ((int)StackBehaviour.Pop1_pop1 << OpCode.StackBehaviourPopShift) |
+            ((int)StackBehaviour.Push0 << OpCode.StackBehaviourPushShift) |
+            (1 << OpCode.SizeShift) |
+            (-2 << OpCode.StackChangeShift)
+        );
+
+        /// <summary>
+        /// Transfers control to a target instruction (short form) if the first value is less than the second value, when
+        /// comparing unsigned integer values or unordered float values.
+        /// </summary>
+        public static readonly OpCode Blt_Un_S = new(OpCodeValues.Blt_Un_S,
+            ((int)OperandType.ShortInlineBrTarget) |
             ((int)FlowControl.Cond_Branch << OpCode.FlowControlShift) |
             ((int)OpCodeType.Macro << OpCode.OpCodeTypeShift) |
             ((int)StackBehaviour.Pop1_pop1 << OpCode.StackBehaviourPopShift) |

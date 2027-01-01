@@ -20,6 +20,9 @@ using IKVM.Tests.Util;
 
 using Microsoft.VisualStudio.TestTools.UnitTesting;
 
+using OpCodes = System.Reflection.Emit.OpCodes;
+using OperandType = System.Reflection.Emit.OperandType;
+
 namespace IKVM.Tools.Importer.Tests
 {
 
@@ -740,6 +743,126 @@ namespace IKVM.Tools.Importer.Tests
             md.GetString(md.GetModuleDefinition().Name).Should().Be(Path.GetFileName(module));
             md.TypeDefinitions.Select(md.GetTypeDefinition).Should().Contain(i => md.GetString(i.Namespace) == "test" && md.GetString(i.Name) == "Hello");
             File.Exists(Path.ChangeExtension(j, ".pdb")).Should().Be(debug == "portable");
+        }
+
+        /// <summary>
+        /// Every branch gets its short form if its target is near. The opcodes for that come from IKVM.Reflection.
+        /// </summary>
+        /// <returns></returns>
+        [TestMethod]
+        public async Task NearBranchesAreShort()
+        {
+            var c = new InMemoryCompiler([new InMemoryCodeUnit("test.Branches", """
+                package test;
+
+                public class Branches {
+
+                    static int count;
+
+                    static void compareInts(int a, int b) {
+                        if (a == 0) count++;
+                        if (a != 0) count++;
+                        if (a == b) count++;
+                        if (a != b) count++;
+                        if (a < b) count++;
+                        if (a <= b) count++;
+                        if (a > b) count++;
+                        if (a >= b) count++;
+                    }
+
+                    static void compareDoubles(double a, double b) {
+                        if (a == b) count++;
+                        if (a < b) count++;
+                        if (a <= b) count++;
+                        if (a > b) count++;
+                        if (a >= b) count++;
+                    }
+
+                    static void loop(int a) {
+                        while (a-- > 0) count++;
+                    }
+
+                    static void leaveTryBlock() {
+                        try { count++; } catch (RuntimeException e) { count = 0; }
+                    }
+
+                }
+                """)]);
+            c.Compile();
+            var j = WriteJar(new() { ["test/Branches.class"] = c.GetClassBytes("test.Branches") });
+
+            var (ret, _) = await ImportWithDiagnosticsAsync(j);
+            ret.Should().Be(0);
+
+            var branches = ReadBranches(Path.ChangeExtension(j, ".dll"), "Branches");
+            branches["compareInts"].Should().Equal("brtrue.s", "brfalse.s", "brfalse.s", "beq.s", "bge.s", "bgt.s", "ble.s", "blt.s");
+            branches["compareDoubles"].Should().Equal("bne.un.s", "bge.un.s", "bgt.un.s", "ble.un.s", "blt.un.s");
+            branches["loop"].Should().Equal("ble.s", "br.s");
+            branches["leaveTryBlock"].Should().Contain("leave.s");
+        }
+
+        /// <summary>
+        /// With debugging symbols, the code of every line begins with a <c>nop</c>. A line of these methods takes 7 bytes with it, so a short branch reaches over 18 lines.
+        /// </summary>
+        /// <returns></returns>
+        [TestMethod]
+        public async Task LinesCountForTheLengthOfBranches()
+        {
+            var methods = Enumerable.Range(16, 6).Select(i => $"static void lines{i}(boolean b) {{ if (b) {{ {string.Concat(Enumerable.Repeat("\n count = 1;", i))} }} }}");
+            var c = new InMemoryCompiler([new InMemoryCodeUnit("test.Branches", $"package test; public class Branches {{ static int count; {string.Join("\n", methods)} }}")]);
+            c.Compile();
+            var j = WriteJar(new() { ["test/Branches.class"] = c.GetClassBytes("test.Branches") });
+
+            var (ret, _) = await ImportWithDiagnosticsAsync(j, "-debug:portable");
+            ret.Should().Be(0);
+
+            var branches = ReadBranches(Path.ChangeExtension(j, ".dll"), "Branches");
+            for (int i = 16; i < 22; i++)
+                branches["lines" + i].Should().Equal(i <= 18 ? "brfalse.s" : "brfalse");
+        }
+
+        /// <summary>
+        /// Reads the names of the branch instructions of every method of a class. The methods must not have a switch.
+        /// </summary>
+        /// <param name="path"></param>
+        /// <param name="className"></param>
+        /// <returns></returns>
+        static Dictionary<string, List<string>> ReadBranches(string path, string className)
+        {
+            var opcodes = typeof(OpCodes).GetFields().Select(i => (System.Reflection.Emit.OpCode)i.GetValue(null)).ToDictionary(i => i.Value);
+            var branches = new Dictionary<string, List<string>>();
+
+            using var pe = new PEReader(File.OpenRead(path));
+            var md = pe.GetMetadataReader();
+            var type = md.TypeDefinitions.Select(md.GetTypeDefinition).Single(i => md.GetString(i.Name) == className);
+
+            foreach (var method in type.GetMethods().Select(md.GetMethodDefinition))
+            {
+                var names = branches[md.GetString(method.Name)] = [];
+                var il = pe.GetMethodBody(method.RelativeVirtualAddress).GetILReader();
+
+                while (il.RemainingBytes > 0)
+                {
+                    int value = il.ReadByte();
+                    if (value == 0xFE)
+                        value = 0xFE00 | il.ReadByte();
+
+                    var opcode = opcodes[unchecked((short)value)];
+                    if (opcode.OperandType is OperandType.InlineBrTarget or OperandType.ShortInlineBrTarget)
+                        names.Add(opcode.Name);
+
+                    il.Offset += opcode.OperandType switch
+                    {
+                        OperandType.InlineNone => 0,
+                        OperandType.ShortInlineBrTarget or OperandType.ShortInlineI or OperandType.ShortInlineVar => 1,
+                        OperandType.InlineVar => 2,
+                        OperandType.InlineI8 or OperandType.InlineR => 8,
+                        _ => 4,
+                    };
+                }
+            }
+
+            return branches;
         }
 
         /// <summary>

@@ -12,32 +12,32 @@ IL_0006: mul
 IL_0007: ldarg.1
 IL_0008: dup
 IL_0009: ldc.i4.m1
-IL_000a: bne.un IL_0016
-IL_000f: pop
-IL_0010: neg
-IL_0011: br IL_0017
-IL_0016: div
-IL_0017: ldc.i4 7
-IL_001c: dup
-IL_001d: ldc.i4.m1
-IL_001e: bne.un IL_002b
-IL_0023: pop
-IL_0024: pop
-IL_0025: ldc.i4.0
-IL_0026: br IL_002c
-IL_002b: rem
-IL_002c: ldc.i4 2
-IL_0031: shl
-IL_0032: ldc.i4 1
-IL_0037: shr
-IL_0038: ldc.i4 1
-IL_003d: shr.un
-IL_003e: ldarg.0
-IL_003f: xor
-IL_0040: ldarg.1
-IL_0041: ldarg.0
-IL_0042: ldc.i4 -1
-IL_0047: xor
-IL_0048: and
-IL_0049: or
-IL_004a: ret
+IL_000a: bne.un.s IL_0010
+IL_000c: pop
+IL_000d: neg
+IL_000e: br.s IL_0011
+IL_0010: div
+IL_0011: ldc.i4 7
+IL_0016: dup
+IL_0017: ldc.i4.m1
+IL_0018: bne.un.s IL_001f
+IL_001a: pop
+IL_001b: pop
+IL_001c: ldc.i4.0
+IL_001d: br.s IL_0020
+IL_001f: rem
+IL_0020: ldc.i4 2
+IL_0025: shl
+IL_0026: ldc.i4 1
+IL_002b: shr
+IL_002c: ldc.i4 1
+IL_0031: shr.un
+IL_0032: ldarg.0
+IL_0033: xor
+IL_0034: ldarg.1
+IL_0035: ldarg.0
+IL_0036: ldc.i4 -1
+IL_003b: xor
+IL_003c: and
+IL_003d: or
+IL_003e: ret

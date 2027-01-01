@@ -40,19 +40,19 @@ IL_0064: add
 IL_0065: ldarg.3
 IL_0066: ldc.i4 0
 IL_006b: ldelem.i1
-IL_006c: brfalse IL_007b
-IL_0071: ldc.i4 1
-IL_0076: br IL_0080
-IL_007b: ldc.i4 0
-IL_0080: add
-IL_0081: ldarg.s 4
-IL_0083: ldc.i4 0
-IL_0088: ldelem.r4
-IL_0089: call System.Int32 IKVM.Runtime.ByteCodeHelper::f2i(System.Single)
-IL_008e: add
-IL_008f: ldarg.s 5
-IL_0091: ldc.i4 0
-IL_0096: ldelem.r8
-IL_0097: call System.Int32 IKVM.Runtime.ByteCodeHelper::d2i(System.Double)
-IL_009c: add
-IL_009d: ret
+IL_006c: brfalse.s IL_0075
+IL_006e: ldc.i4 1
+IL_0073: br.s IL_007a
+IL_0075: ldc.i4 0
+IL_007a: add
+IL_007b: ldarg.s 4
+IL_007d: ldc.i4 0
+IL_0082: ldelem.r4
+IL_0083: call System.Int32 IKVM.Runtime.ByteCodeHelper::f2i(System.Single)
+IL_0088: add
+IL_0089: ldarg.s 5
+IL_008b: ldc.i4 0
+IL_0090: ldelem.r8
+IL_0091: call System.Int32 IKVM.Runtime.ByteCodeHelper::d2i(System.Double)
+IL_0096: add
+IL_0097: ret

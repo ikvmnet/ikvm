@@ -13,48 +13,48 @@ IL_0009: call System.Int32 java.lang.String::instancehelper_hashCode(System.Stri
 IL_000e: dup
 IL_000f: ldc.i4 97
 IL_0014: ceq
-IL_0016: brfalse.s IL_001e
+IL_0016: brfalse.s IL_001b
 IL_0018: pop
-IL_0019: br IL_0034
-IL_001e: dup
-IL_001f: ldc.i4 98
-IL_0024: ceq
-IL_0026: brfalse.s IL_002e
+IL_0019: br.s IL_002b
+IL_001b: dup
+IL_001c: ldc.i4 98
+IL_0021: ceq
+IL_0023: brfalse.s IL_0028
+IL_0025: pop
+IL_0026: br.s IL_0040
 IL_0028: pop
-IL_0029: br IL_004f
-IL_002e: pop
-IL_002f: br IL_0065
-IL_0034: ldloc.0
-IL_0035: ldstr "a"
-IL_003a: call System.Boolean java.lang.String::instancehelper_equals(System.String, System.Object)
-IL_003f: brfalse IL_0065
-IL_0044: ldc.i4 0
-IL_0049: stloc.1
-IL_004a: br IL_0065
-IL_004f: ldloc.0
-IL_0050: ldstr "b"
-IL_0055: call System.Boolean java.lang.String::instancehelper_equals(System.String, System.Object)
-IL_005a: brfalse IL_0065
-IL_005f: ldc.i4 1
-IL_0064: stloc.1
-IL_0065: ldloc.1
-IL_0066: dup
-IL_0067: ldc.i4 0
-IL_006c: ceq
-IL_006e: brfalse.s IL_0076
-IL_0070: pop
-IL_0071: br IL_008c
-IL_0076: dup
-IL_0077: ldc.i4 1
-IL_007c: ceq
-IL_007e: brfalse.s IL_0086
-IL_0080: pop
-IL_0081: br IL_0092
-IL_0086: pop
-IL_0087: br IL_0098
-IL_008c: ldc.i4 1
-IL_0091: ret
-IL_0092: ldc.i4 2
-IL_0097: ret
-IL_0098: ldc.i4 0
-IL_009d: ret
+IL_0029: br.s IL_0053
+IL_002b: ldloc.0
+IL_002c: ldstr "a"
+IL_0031: call System.Boolean java.lang.String::instancehelper_equals(System.String, System.Object)
+IL_0036: brfalse.s IL_0053
+IL_0038: ldc.i4 0
+IL_003d: stloc.1
+IL_003e: br.s IL_0053
+IL_0040: ldloc.0
+IL_0041: ldstr "b"
+IL_0046: call System.Boolean java.lang.String::instancehelper_equals(System.String, System.Object)
+IL_004b: brfalse.s IL_0053
+IL_004d: ldc.i4 1
+IL_0052: stloc.1
+IL_0053: ldloc.1
+IL_0054: dup
+IL_0055: ldc.i4 0
+IL_005a: ceq
+IL_005c: brfalse.s IL_0061
+IL_005e: pop
+IL_005f: br.s IL_0071
+IL_0061: dup
+IL_0062: ldc.i4 1
+IL_0067: ceq
+IL_0069: brfalse.s IL_006e
+IL_006b: pop
+IL_006c: br.s IL_0077
+IL_006e: pop
+IL_006f: br.s IL_007d
+IL_0071: ldc.i4 1
+IL_0076: ret
+IL_0077: ldc.i4 2
+IL_007c: ret
+IL_007d: ldc.i4 0
+IL_0082: ret
