@@ -122,11 +122,15 @@ public class ReferenceQueue<T>
         return remove(0);
     }
 
+    /**
+     * Marks a reference that the program clears, so that scanActiveList doesn't enqueue it. It stays registered with this
+     * queue, because the program can still enqueue it.
+     */
     final void clear(Reference<T> ref)
     {
         synchronized (lock) {
-            if (ref.queue != ENQUEUED) {
-                ref.queue = NULL;
+            if (ref.queue != ENQUEUED && ref.queue != NULL) {
+                ref.next = ref;
             }
         }
     }
@@ -137,34 +141,39 @@ public class ReferenceQueue<T>
             if (ref.queue != ENQUEUED && ref.queue != NULL) {
                 ref.queue = ENQUEUED;
                 
-                if (ref.isStrongOrNullRef()) {
-                    ref.next = head;
-                    head = ref;
-                    lock.notifyAll();
-                    return true;
+                if (!ref.isStrongOrNullRef()) {
+                    removeFromActiveList(ref);
                 }
 
-                Link<T> prev = null;
-                Link<T> curr = activeHead;
-            
-                while (curr != null) {
-                    if (curr.get() == ref) {
-                        if (prev == null) {
-                            activeHead = curr.next;
-                        } else {
-                            prev.next = curr.next;
-                        }
-                        ref.next = head;
-                        head = ref;
-                        lock.notifyAll();
-                        return true;
-                    }
-                    prev = curr;
-                    curr = curr.next;
-                }
+                ref.next = head;
+                head = ref;
+                lock.notifyAll();
+                return true;
             }
         }
         return false;
+    }
+
+    /**
+     * Removes a reference from the active list. A reference that the program has cleared may not be in there any more.
+     */
+    private void removeFromActiveList(Reference<T> ref)
+    {
+        Link<T> prev = null;
+        Link<T> curr = activeHead;
+    
+        while (curr != null) {
+            if (curr.get() == ref) {
+                if (prev == null) {
+                    activeHead = curr.next;
+                } else {
+                    prev.next = curr.next;
+                }
+                return;
+            }
+            prev = curr;
+            curr = curr.next;
+        }
     }
 
     final void addToActiveList(Reference<T> ref)
@@ -193,7 +202,7 @@ public class ReferenceQueue<T>
                 } else {
                     prev.next = next;
                 }
-                if (ref != null) {
+                if (ref != null && !ref.isClearedByProgram()) {
                     ref.next = head;
                     ref.queue = ENQUEUED;
                     head = ref;

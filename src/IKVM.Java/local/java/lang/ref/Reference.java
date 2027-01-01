@@ -34,9 +34,9 @@ public abstract class Reference<T>
     volatile ReferenceQueue queue;
     
     /* When active:   NULL
-     *     pending:   this
-     *    Enqueued:   next reference in queue (or this if last)
-     *    Inactive:   this
+     *     cleared:   this, if the program has called clear() before the garbage collector found the referent
+     *    Enqueued:   next reference in queue (or NULL if last)
+     *    Inactive:   NULL
      */
     @SuppressWarnings("rawtypes")
     volatile Reference<T> next;
@@ -47,7 +47,7 @@ public abstract class Reference<T>
         {
             if (isActive()) {
                 cli.System.GC.ReRegisterForFinalize(this);
-            } else {
+            } else if (!isClearedByProgram()) {
                 ((Cleaner)Reference.this).clean();
             }
         }
@@ -61,6 +61,34 @@ public abstract class Reference<T>
     final boolean isStrongOrNullRef()
     {
         return weakRef == null;
+    }
+
+    /**
+     * Returns whether the program has cleared this reference before the garbage collector did. Such a reference isn't
+     * active either, but only enqueue() puts it into its queue.
+     */
+    final boolean isClearedByProgram()
+    {
+        return next == this;
+    }
+
+    /**
+     * Returns whether .NET has finalized the weak reference. It does that when only finalizers can still get at this
+     * reference. From then on, the weak reference doesn't know whether the referent is alive. Only call this if isActive()
+     * returns false, because it sets the target to find out.
+     */
+    private boolean isWeakRefFinalized()
+    {
+        try
+        {
+            if (false) throw new cli.System.InvalidOperationException();
+            weakRef.set_Target(null);
+            return false;
+        }
+        catch (cli.System.InvalidOperationException x)
+        {
+            return true;
+        }
     }
 
     /**
@@ -103,7 +131,16 @@ public abstract class Reference<T>
             try
             {
                 if (false) throw new cli.System.InvalidOperationException();
-                weakRef.set_Target(null);
+                if (weakRef.get_IsAlive())
+                {
+                    // The queue has to know first. Otherwise it could already take this for a reference that the garbage
+                    // collector has cleared.
+                    if (queue != ReferenceQueue.NULL)
+                    {
+                        queue.clear(this);
+                    }
+                    weakRef.set_Target(null);
+                }
             }
             catch (cli.System.InvalidOperationException x)
             {
@@ -111,7 +148,6 @@ public abstract class Reference<T>
             }
         }
         strongRef = null;
-        queue.clear(this);
     }
     
     /**
@@ -131,7 +167,7 @@ public abstract class Reference<T>
         if (queue == ReferenceQueue.NULL) {
             return false;
         }
-        if (isStrongOrNullRef() || isActive()) {
+        if (isStrongOrNullRef() || isActive() || isClearedByProgram() || isWeakRefFinalized()) {
             return false;
         }
         queue.enqueue((Reference<T>)this);
