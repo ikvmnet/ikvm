@@ -1,12 +1,4 @@
-using System;
-using System.Collections.Generic;
-using System.Linq;
-using System.Reflection;
-using System.Reflection.Emit;
-
 using FluentAssertions;
-
-using IKVM.Java.Tests.Util;
 
 using Microsoft.VisualStudio.TestTools.UnitTesting;
 
@@ -20,8 +12,6 @@ namespace IKVM.Tests.Runtime
     public class LambdaMetafactoryTests
     {
 
-        const BindingFlags AllDeclared = BindingFlags.DeclaredOnly | BindingFlags.Public | BindingFlags.NonPublic | BindingFlags.Static | BindingFlags.Instance;
-
         const string ClassName = "LambdaMetafactoryTest";
 
         const string Source = """
@@ -30,7 +20,9 @@ namespace IKVM.Tests.Runtime
             import java.util.Arrays;
             import java.util.function.BiFunction;
             import java.util.function.Function;
+            import java.util.function.IntFunction;
             import java.util.function.IntSupplier;
+            import java.util.function.IntUnaryOperator;
             import java.util.function.Predicate;
             import java.util.function.Supplier;
             import java.util.function.ToIntFunction;
@@ -43,6 +35,35 @@ namespace IKVM.Tests.Runtime
                 }
 
                 interface Text extends CharSequence {
+                }
+
+                interface Bounded<T extends CharSequence> {
+                    int apply(T t);
+                }
+
+                interface TextToText {
+                    CharSequence apply(CharSequence cs);
+                }
+
+                interface TextToObject {
+                    Object apply(CharSequence cs);
+                }
+
+                interface TextSource {
+                    CharSequence get();
+                }
+
+                interface SerializableSource {
+                    Serializable get();
+                }
+
+                // a lambda has to implement two methods for this one, because it inherits them from different interfaces
+
+                interface Step<T> {
+                    T apply(T t);
+                }
+
+                interface BothTexts extends Step<CharSequence>, TextToText {
                 }
 
                 static final class Chars implements Text {
@@ -60,6 +81,19 @@ namespace IKVM.Tests.Runtime
                     public String toString() { return s; }
 
                 }
+
+                static String abc() { return "abc"; }
+
+                static CharSequence text() { return "abc"; }
+
+                static int length(CharSequence cs) { return cs.length(); }
+
+                static <T> T same(T t) { return t; }
+
+                static <T extends Serializable> T sameSerializable(T t) { return t; }
+
+                @SuppressWarnings("unchecked")
+                static <T> T number() { return (T) (Object) 42; }
 
                 // each case returns its method reference when run is false, so that the test can check the class that
                 // implements it before calling it, and the result of calling it when run is true
@@ -136,132 +170,107 @@ namespace IKVM.Tests.Runtime
                     return run ? f.get() : f;
                 }
 
+                // arguments and results
+
+                public static Object classToGhost(boolean run) {
+                    Function<String, Integer> f = LambdaMetafactoryTest::length;
+                    return run ? f.apply("abc") : f;
+                }
+
+                public static Object ghostToObject(boolean run) {
+                    Function<CharSequence, Object> f = LambdaMetafactoryTest::same;
+                    return run ? f.apply("abc") : f;
+                }
+
+                public static Object ghostArgumentToObject(boolean run) {
+                    TextToObject f = LambdaMetafactoryTest::same;
+                    return run ? f.apply("abc") : f;
+                }
+
+                public static Object ghostArgumentToClass(boolean run) {
+                    Bounded<String> f = String::length;
+                    return run ? f.apply("abc") : f;
+                }
+
+                @SuppressWarnings({ "rawtypes", "unchecked" })
+                public static Object wrongGhostArgumentToClass(boolean run) {
+                    Bounded f = (Bounded<String>) String::length;
+                    if (!run)
+                        return f;
+
+                    try {
+                        return f.apply(new StringBuilder("abc"));
+                    } catch (ClassCastException e) {
+                        return "ClassCastException";
+                    }
+                }
+
+                public static Object primitiveToGhost(boolean run) {
+                    IntFunction<Object> f = LambdaMetafactoryTest::sameSerializable;
+                    return run ? f.apply(7) : f;
+                }
+
+                public static Object classAsGhost(boolean run) {
+                    TextSource f = LambdaMetafactoryTest::abc;
+                    return run ? f.get() : f;
+                }
+
+                public static Object ghostAsObject(boolean run) {
+                    Supplier<Object> f = LambdaMetafactoryTest::text;
+                    return run ? f.get() : f;
+                }
+
+                public static Object objectAsGhost(boolean run) {
+                    TextToText f = LambdaMetafactoryTest::same;
+                    return run ? f.apply("abc") : f;
+                }
+
+                public static Object wrongObjectAsGhost(boolean run) {
+                    TextSource f = LambdaMetafactoryTest::number;
+                    if (!run)
+                        return f;
+
+                    try {
+                        return f.get();
+                    } catch (ClassCastException e) {
+                        return "ClassCastException";
+                    }
+                }
+
+                public static Object primitiveAsGhost(boolean run) {
+                    SerializableSource f = "abc"::length;
+                    return run ? f.get() : f;
+                }
+
+                public static Object bothMethods(boolean run) {
+                    BothTexts f = cs -> cs.subSequence(1, 3);
+                    Step<CharSequence> g = f;
+                    TextToText h = f;
+                    return run ? g.apply("abc") + " " + h.apply("abc") : f;
+                }
+
+                public static Object primitiveThroughGhost(boolean run) {
+                    IntUnaryOperator f = LambdaMetafactoryTest::sameSerializable;
+                    return run ? f.applyAsInt(7) : f;
+                }
+
             }
             """;
 
-        static readonly Dictionary<short, OpCode> opcodes = typeof(OpCodes)
-            .GetFields(BindingFlags.Public | BindingFlags.Static)
-            .Select(i => (OpCode)i.GetValue(null))
-            .ToDictionary(i => i.Value);
+        /// <summary>
+        /// The compiled class with the cases.
+        /// </summary>
+        static LambdaTestClass tests;
 
-        static Type type;
-
+        /// <summary>
+        /// Compiles the class with the cases.
+        /// </summary>
+        /// <param name="context"></param>
         [ClassInitialize]
         public static void ClassInitialize(TestContext context)
         {
-            var compiler = new InMemoryCompiler([new InMemoryCodeUnit(ClassName, Source)]);
-            compiler.Compile();
-            type = global::ikvm.runtime.Util.getRuntimeTypeFromClass(compiler.GetClass(ClassName));
+            tests = new LambdaTestClass(ClassName, Source);
         }
-
-        static object Invoke(string name, bool run)
-        {
-            try
-            {
-                return type.GetMethod(name, AllDeclared).Invoke(null, [run]);
-            }
-            catch (TargetInvocationException e)
-            {
-                throw e.InnerException;
-            }
-        }
-
-        /// <summary>
-        /// Asserts that the methods of the given class pass an address exactly where the method they call takes one: as
-        /// the receiver of an instance method of a value type, such as the wrapper value of a ghost interface, and for a
-        /// by-reference parameter. The CLR doesn't verify the IL, so a ghost interface's method that gets its wrapper
-        /// value or an object instead of an address reads the object's method table pointer as the reference, and the
-        /// crash that follows cannot be caught. The tests check this before they call the method reference, so that a
-        /// failure doesn't end the whole test run. The methods of these classes have no branches, so the stack is simply
-        /// followed from the first instruction to the return.
-        /// </summary>
-        static void ShouldPassAddressesWhereTaken(Type lambda)
-        {
-            var errors = new List<string>();
-            foreach (var method in lambda.GetMethods(AllDeclared))
-            {
-                var il = method.GetMethodBody().GetILAsByteArray();
-
-                // whether each value on the stack is an address
-                var stack = new Stack<bool>();
-
-                for (int pos = 0; pos < il.Length;)
-                {
-                    var b = il[pos++];
-                    var opcode = b == 0xFE ? opcodes[unchecked((short)(0xFE00 | il[pos++]))] : opcodes[b];
-                    var operand = pos;
-                    pos += opcode.OperandType switch
-                    {
-                        OperandType.InlineNone => 0,
-                        OperandType.ShortInlineBrTarget or OperandType.ShortInlineI or OperandType.ShortInlineVar => 1,
-                        OperandType.InlineVar => 2,
-                        OperandType.InlineI8 or OperandType.InlineR => 8,
-                        OperandType.InlineSwitch => 4 + 4 * BitConverter.ToInt32(il, pos),
-                        _ => 4,
-                    };
-
-                    opcode.FlowControl.Should().BeOneOf([FlowControl.Next, FlowControl.Call, FlowControl.Return], "{0} should have no branches", method);
-                    if (opcode == OpCodes.Ret)
-                        break;
-
-                    if (opcode == OpCodes.Dup)
-                    {
-                        stack.Push(stack.Peek());
-                    }
-                    else if (opcode == OpCodes.Call || opcode == OpCodes.Callvirt || opcode == OpCodes.Newobj)
-                    {
-                        var callee = method.Module.ResolveMethod(BitConverter.ToInt32(il, operand));
-                        var parameters = callee.GetParameters();
-                        for (int i = parameters.Length - 1; i >= 0; i--)
-                        {
-                            var address = stack.Pop();
-                            if (address != parameters[i].ParameterType.IsByRef)
-                                errors.Add($"{lambda.Name}.{method.Name} passes {(address ? "an address" : "a value")} as argument {i} of {callee.DeclaringType}.{callee.Name}");
-                        }
-
-                        if (callee.IsStatic == false && opcode != OpCodes.Newobj)
-                        {
-                            var address = stack.Pop();
-                            if (address != callee.DeclaringType.IsValueType)
-                                errors.Add($"{lambda.Name}.{method.Name} passes {(address ? "an address" : "a value")} as the receiver of {callee.DeclaringType}.{callee.Name}");
-                        }
-
-                        if (opcode == OpCodes.Newobj)
-                            stack.Push(false);
-                        else if (callee is MethodInfo m && m.ReturnType != typeof(void))
-                            stack.Push(m.ReturnType.IsByRef);
-                    }
-                    else
-                    {
-                        for (int i = Pops(opcode.StackBehaviourPop); i > 0; i--)
-                            stack.Pop();
-
-                        var address = opcode == OpCodes.Ldloca || opcode == OpCodes.Ldloca_S || opcode == OpCodes.Ldarga || opcode == OpCodes.Ldarga_S || opcode == OpCodes.Ldflda || opcode == OpCodes.Ldsflda || opcode == OpCodes.Ldelema;
-                        for (int i = Pushes(opcode.StackBehaviourPush); i > 0; i--)
-                            stack.Push(address);
-                    }
-                }
-            }
-
-            errors.Should().BeEmpty();
-        }
-
-        static int Pops(StackBehaviour behaviour) => behaviour switch
-        {
-            StackBehaviour.Pop0 => 0,
-            StackBehaviour.Pop1 or StackBehaviour.Popi or StackBehaviour.Popref => 1,
-            StackBehaviour.Pop1_pop1 or StackBehaviour.Popi_pop1 or StackBehaviour.Popi_popi or StackBehaviour.Popi_popi8 or StackBehaviour.Popi_popr4 or StackBehaviour.Popi_popr8 or StackBehaviour.Popref_pop1 or StackBehaviour.Popref_popi => 2,
-            StackBehaviour.Popi_popi_popi or StackBehaviour.Popref_popi_popi or StackBehaviour.Popref_popi_popi8 or StackBehaviour.Popref_popi_popr4 or StackBehaviour.Popref_popi_popr8 or StackBehaviour.Popref_popi_popref or StackBehaviour.Popref_popi_pop1 => 3,
-            _ => throw new NotSupportedException(behaviour.ToString()),
-        };
-
-        static int Pushes(StackBehaviour behaviour) => behaviour switch
-        {
-            StackBehaviour.Push0 => 0,
-            StackBehaviour.Push1 or StackBehaviour.Pushi or StackBehaviour.Pushi8 or StackBehaviour.Pushr4 or StackBehaviour.Pushr8 or StackBehaviour.Pushref => 1,
-            StackBehaviour.Push1_push1 => 2,
-            _ => throw new NotSupportedException(behaviour.ToString()),
-        };
 
         [TestMethod]
         [DataRow("unboundGhostMethod", "3")]
@@ -281,8 +290,30 @@ namespace IKVM.Tests.Runtime
         {
             // the methods of a ghost interface take their wrapper value by reference, and the methods of
             // java.lang.Object the object itself
-            ShouldPassAddressesWhereTaken(Invoke(name, false).GetType());
-            global::java.lang.String.valueOf(Invoke(name, true)).Should().Be(expected);
+            tests.Run(name).Should().Be(expected);
+        }
+
+        /// <summary>
+        /// A wrapper value of a ghost interface is unwrapped before a cast or a conversion to a primitive type, and an object
+        /// is wrapped after it.
+        /// </summary>
+        [TestMethod]
+        [DataRow("classToGhost", "3")]
+        [DataRow("ghostToObject", "abc")]
+        [DataRow("ghostArgumentToObject", "abc")]
+        [DataRow("ghostArgumentToClass", "3")]
+        [DataRow("wrongGhostArgumentToClass", "ClassCastException")]
+        [DataRow("primitiveToGhost", "7")]
+        [DataRow("classAsGhost", "abc")]
+        [DataRow("ghostAsObject", "abc")]
+        [DataRow("objectAsGhost", "abc")]
+        [DataRow("wrongObjectAsGhost", "ClassCastException")]
+        [DataRow("primitiveAsGhost", "3")]
+        [DataRow("primitiveThroughGhost", "7")]
+        [DataRow("bothMethods", "bc bc")]
+        public void MethodReferenceWithGhostInterfaceArgumentOrResult(string name, string expected)
+        {
+            tests.Run(name).Should().Be(expected);
         }
 
     }

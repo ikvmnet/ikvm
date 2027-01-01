@@ -483,7 +483,7 @@ namespace IKVM.Runtime
             {
                 capturedTypes[i] = args[i].TypeAsSignatureType;
                 var attr = FieldAttributes.Private;
-                if (i > 0 || !args[0].IsGhost)
+                if (i > 0 || !(args[0].IsGhost || args[0].IsNonPrimitiveValueType))
                     attr |= FieldAttributes.InitOnly;
 
                 capturedFields[i] = tb.DefineField("arg$" + (i + 1), capturedTypes[i], attr);
@@ -567,7 +567,7 @@ namespace IKVM.Runtime
                     {
                         context.Context.Boxer.EmitBox(ilgen, args[i]);
                     }
-                    else if (args[i].IsGhost)
+                    else
                     {
                         args[i].EmitConvSignatureTypeToStackType(ilgen);
                     }
@@ -617,19 +617,25 @@ namespace IKVM.Runtime
             // when nothing is captured, and it has to be converted to what the method takes (see EmitConvReceiver)
             var receiverType = implMethod.Kind is MethodHandleKind.InvokeVirtual or MethodHandleKind.InvokeInterface or MethodHandleKind.InvokeSpecial ? implParameters[0] : null;
 
+            // the methods of a ghost interface take their wrapper value by reference, and those of a value type the value, so
+            // a receiver that already has that type is passed in place
+            var receiverByRef = receiverType != null && (receiverType.IsGhost || receiverType.IsNonPrimitiveValueType);
+
             for (int i = 0; i < capturedFields.Length; i++)
             {
                 ilgen.EmitLdarg(0);
-                if (i == 0 && receiverType != null && receiverType.IsGhost && args[0] == receiverType)
+                if (i == 0 && receiverByRef && args[0] == receiverType)
                 {
-                    // the methods of a ghost interface take their wrapper value by reference, so pass the captured one in place
                     ilgen.Emit(OpCodes.Ldflda, capturedFields[i]);
                 }
                 else
                 {
                     ilgen.Emit(OpCodes.Ldfld, capturedFields[i]);
                     if (i == 0 && receiverType != null)
+                    {
+                        args[0].EmitConvSignatureTypeToStackType(ilgen);
                         EmitConvReceiver(ilgen, args[0], receiverType);
+                    }
                 }
             }
 
@@ -639,78 +645,42 @@ namespace IKVM.Runtime
             // Aj represents the outgoing type on the implementation, to which we need to convert the argument to before calling
             for (int i = 0, count = interfaceMethod.GetParameters().Length, k = capturedFields.Length; i < count; i++)
             {
-                ilgen.EmitLdarg(i + 1);
                 var Ui = interfaceMethod.GetParameters()[i];
                 var Ti = instantiatedMethodType.GetArgTypes()[i];
                 var Aj = implParameters[i + k];
+                var isReceiver = i + k == 0 && receiverType != null;
 
-                // incoming byte arguments are first converted to integers
-                if (Ui == context.Context.PrimitiveJavaTypeFactory.BYTE)
-                    ilgen.Emit(OpCodes.Conv_I1);
+                // an argument that has the same type everywhere is passed on unchanged
+                if (Ti == Ui && Aj == Ti)
+                {
+                    if (isReceiver && receiverByRef)
+                        ilgen.EmitLdarga(i + 1);
+                    else
+                        ilgen.EmitLdarg(i + 1);
+
+                    continue;
+                }
+
+                // the conversions work on the stack type: a byte is signed, a value type is boxed and a ghost interface is
+                // the object itself
+                ilgen.EmitLdarg(i + 1);
+                Ui.EmitConvSignatureTypeToStackType(ilgen);
 
                 // instantiation type does not equal interface type
-                if (Ti != Ui)
-                {
-                    if (Ti.IsGhost)
-                    {
-                        Ti.EmitConvStackTypeToSignatureType(ilgen, Ui);
-                    }
-                    else if (Ui.IsGhost)
-                    {
-                        Ui.EmitConvSignatureTypeToStackType(ilgen);
-                    }
-                    else
-                    {
-                        Ti.EmitCheckcast(ilgen);
-                    }
-                }
+                // (a ghost interface isn't checked here, because its methods check the object when they are called)
+                if (Ti != Ui && !Ti.IsGhost)
+                    Ti.EmitCheckcast(ilgen);
 
                 // implementation type does not equal instantiation type
-                if (Aj != Ti)
-                {
-                    if (Ti.IsPrimitive && !Aj.IsPrimitive)
-                    {
-                        // box primitive
-                        context.Context.Boxer.EmitBox(ilgen, Ti);
-                    }
-                    else if (!Ti.IsPrimitive && Aj.IsPrimitive)
-                    {
-                        // unbox primitive
-                        var primitive = GetUnboxedPrimitiveType(Ti);
-                        context.Context.Boxer.EmitUnbox(ilgen, primitive, false);
-                        if (primitive == context.Context.PrimitiveJavaTypeFactory.BYTE)
-                            ilgen.Emit(OpCodes.Conv_I1);
-                    }
-                    else if (Aj == context.Context.PrimitiveJavaTypeFactory.LONG)
-                    {
-                        // long is i8
-                        ilgen.Emit(OpCodes.Conv_I8);
-                    }
-                    else if (Aj == context.Context.PrimitiveJavaTypeFactory.FLOAT)
-                    {
-                        // float is r4
-                        ilgen.Emit(OpCodes.Conv_R4);
-                    }
-                    else if (Aj == context.Context.PrimitiveJavaTypeFactory.DOUBLE)
-                    {
-                        // double is r8
-                        ilgen.Emit(OpCodes.Conv_R8);
-                    }
-                    else if (Aj.IsGhost)
-                    {
-                        // convert to ghost type
-                        Aj.EmitConvStackTypeToSignatureType(ilgen, Ti);
-                    }
-                    else if (Ti.IsGhost)
-                    {
-                        // FIX: ghost signature type -> Object (unwrap __<ref>)
-                        Ti.EmitConvSignatureTypeToStackType(ilgen);
-                    }
-                }
+                if (Aj.IsPrimitive)
+                    EmitConvPrimitive(ilgen, Ti, Aj);
+                else if (Ti.IsPrimitive)
+                    context.Context.Boxer.EmitBox(ilgen, Ti);
 
-                // the conversions above leave the receiver as a value of the method's declaring type
-                if (i == 0 && k == 0 && receiverType != null)
-                    EmitConvReceiver(ilgen, Aj, receiverType);
+                if (isReceiver)
+                    EmitConvReceiver(ilgen, Ti, Aj);
+                else if (Aj.IsGhost || Aj.IsNonPrimitiveValueType)
+                    Aj.EmitConvStackTypeToSignatureType(ilgen, Ti);
             }
 
             switch (implMethod.Kind)
@@ -734,60 +704,23 @@ namespace IKVM.Runtime
             var Ra = GetImplReturnType(implMethod);
             var Rt = instantiatedMethodType.GetRetType();
 
-            if (Ra == context.Context.PrimitiveJavaTypeFactory.BYTE)
-            {
-                ilgen.Emit(OpCodes.Conv_I1);
-            }
+            // a constructor leaves the stack type, so a value type is boxed already, and any other method its signature type
+            var isConstructor = implMethod.Kind == MethodHandleKind.NewInvokeSpecial;
 
-            if (Ra != Ru)
+            if (Rt == context.Context.PrimitiveJavaTypeFactory.VOID)
             {
-                if (Ru == context.Context.PrimitiveJavaTypeFactory.VOID)
-                {
+                if (Ra != Rt)
                     ilgen.Emit(OpCodes.Pop);
-                }
-                else if (Ra.IsGhost)
-                {
-                    Ra.EmitConvSignatureTypeToStackType(ilgen);
-                }
-                else if (Ru.IsGhost)
-                {
-                    Ru.EmitConvStackTypeToSignatureType(ilgen, Ra);
-                }
             }
-
-            if (Ra != Rt)
+            else if (isConstructor || Ra != Rt || Rt != Ru)
             {
+                // the conversions work on the stack type, like those of the arguments
+                if (!isConstructor)
+                    Ra.EmitConvSignatureTypeToStackType(ilgen);
+
                 if (Rt.IsPrimitive)
                 {
-                    if (Rt == context.Context.PrimitiveJavaTypeFactory.VOID)
-                    {
-                        // already popped
-                    }
-                    else if (!Ra.IsPrimitive)
-                    {
-                        var primitive = GetUnboxedPrimitiveType(Ra);
-                        if (primitive != null)
-                        {
-                            context.Context.Boxer.EmitUnbox(ilgen, primitive, false);
-                        }
-                        else
-                        {
-                            // If Q is not a primitive wrapper, cast Q to the base Wrapper(S); for example Number for numeric types
-                            EmitConvertingUnbox(ilgen, Rt);
-                        }
-                    }
-                    else if (Rt == context.Context.PrimitiveJavaTypeFactory.LONG)
-                    {
-                        ilgen.Emit(OpCodes.Conv_I8);
-                    }
-                    else if (Rt == context.Context.PrimitiveJavaTypeFactory.FLOAT)
-                    {
-                        ilgen.Emit(OpCodes.Conv_R4);
-                    }
-                    else if (Rt == context.Context.PrimitiveJavaTypeFactory.DOUBLE)
-                    {
-                        ilgen.Emit(OpCodes.Conv_R8);
-                    }
+                    EmitConvPrimitive(ilgen, Ra, Rt);
                 }
                 else if (Ra.IsPrimitive)
                 {
@@ -797,41 +730,77 @@ namespace IKVM.Runtime
 
                     context.Context.Boxer.EmitBox(ilgen, tw);
                 }
-                else
+                else if (Ra != Rt)
                 {
                     Rt.EmitCheckcast(ilgen);
                 }
+
+                Ru.EmitConvStackTypeToSignatureType(ilgen, Rt);
             }
+
             ilgen.EmitTailCallPrevention();
             ilgen.Emit(OpCodes.Ret);
             ilgen.DoEmit();
         }
 
         /// <summary>
-        /// Converts the receiver of the implementation method on the stack, a value of the given type, to what the method
-        /// takes: the instance methods of a ghost interface take the address of a wrapper value, and any other method,
-        /// such as a method of java.lang.Object called through a ghost interface, takes the object itself.
+        /// Converts the receiver of the implementation method on the stack, an object of the given type, to what the method
+        /// takes: the instance methods of a ghost interface take the address of a wrapper value, those of a value type the
+        /// address of the value in its box, and any other method, such as a method of java.lang.Object called through a
+        /// ghost interface, takes the object itself.
         /// </summary>
         /// <param name="ilgen"></param>
         /// <param name="type"></param>
         /// <param name="declaringType"></param>
         static void EmitConvReceiver(CodeEmitter ilgen, RuntimeJavaType type, RuntimeJavaType declaringType)
         {
-            // unwrap a wrapper value whose interface doesn't declare the method
-            if (type.IsGhost && type != declaringType)
-                type.EmitConvSignatureTypeToStackType(ilgen);
-
             if (declaringType.IsGhost)
             {
-                // a receiver of a class that implements the ghost interface, or of an interface that extends it, is an
-                // object reference, which is wrapped first
-                if (type != declaringType)
-                    declaringType.EmitConvStackTypeToSignatureType(ilgen, type);
+                declaringType.EmitConvStackTypeToSignatureType(ilgen, type);
 
                 var local = ilgen.DeclareLocal(declaringType.TypeAsSignatureType);
                 ilgen.Emit(OpCodes.Stloc, local);
                 ilgen.Emit(OpCodes.Ldloca, local);
             }
+            else if (declaringType.IsNonPrimitiveValueType)
+            {
+                ilgen.Emit(OpCodes.Unbox, declaringType.TypeAsTBD);
+            }
+        }
+
+        /// <summary>
+        /// Converts the value on the stack to the given primitive type. The value is of a primitive type that can be widened
+        /// to it, an object of the wrapper class of such a type, or an object that has to be cast to one first.
+        /// </summary>
+        /// <param name="ilgen"></param>
+        /// <param name="type"></param>
+        /// <param name="primitive"></param>
+        static void EmitConvPrimitive(CodeEmitter ilgen, RuntimeJavaType type, RuntimeJavaType primitive)
+        {
+            if (!type.IsPrimitive)
+            {
+                var unboxed = GetUnboxedPrimitiveType(type);
+                if (unboxed == null)
+                {
+                    // If Q is not a primitive wrapper, cast Q to the base Wrapper(S); for example Number for numeric types
+                    EmitConvertingUnbox(ilgen, primitive);
+                    return;
+                }
+
+                type.Context.Boxer.EmitUnbox(ilgen, unboxed, false);
+                unboxed.EmitConvSignatureTypeToStackType(ilgen);
+                type = unboxed;
+            }
+
+            // a type that is narrower than int is an int on the stack already
+            if (type == primitive)
+                return;
+            else if (primitive == ilgen.Context.PrimitiveJavaTypeFactory.LONG)
+                ilgen.Emit(OpCodes.Conv_I8);
+            else if (primitive == ilgen.Context.PrimitiveJavaTypeFactory.FLOAT)
+                ilgen.Emit(OpCodes.Conv_R4);
+            else if (primitive == ilgen.Context.PrimitiveJavaTypeFactory.DOUBLE)
+                ilgen.Emit(OpCodes.Conv_R8);
         }
 
         static void EmitConvertingUnbox(CodeEmitter ilgen, RuntimeJavaType tw)
