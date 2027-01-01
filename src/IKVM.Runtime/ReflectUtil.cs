@@ -22,6 +22,7 @@
   
 */
 using System;
+using System.Runtime.CompilerServices;
 
 #if IMPORTER || EXPORTER
 using IKVM.Reflection;
@@ -38,6 +39,15 @@ namespace IKVM.Runtime
 
     static class ReflectUtil
     {
+
+#if !IMPORTER && !EXPORTER
+
+        /// <summary>
+        /// The locks of the dynamic modules that <see cref="GetSyncRoot"/> was asked for.
+        /// </summary>
+        static readonly ConditionalWeakTable<Module, object> syncRoots = new();
+
+#endif
 
         internal static bool IsSameAssembly(Type type1, Type type2)
         {
@@ -164,6 +174,166 @@ namespace IKVM.Runtime
         internal static MethodBuilder DefineConstructor(TypeBuilder tb, MethodAttributes attribs, Type[] parameterTypes)
         {
             return tb.DefineMethod(ConstructorInfo.ConstructorName, attribs | MethodAttributes.SpecialName | MethodAttributes.RTSpecialName, null, parameterTypes);
+        }
+
+        /// <summary>
+        /// Gets the lock that .NET takes when it writes to a dynamic module.
+        /// </summary>
+        /// <remarks>
+        /// <para>
+        /// Several threads can compile classes into the same module, so whoever writes to it has to hold this lock. Most methods of Reflection.Emit take it
+        /// themselves. Those that don't are called through the methods below, and <c>CodeEmitter</c> takes it while it writes the code of a method.
+        /// Without the lock, two things go wrong:
+        /// </para>
+        /// <list type="bullet">
+        /// <item>.NET Framework and .NET before version 10 mix up the names of types, because they add the types in the signature of a constructor of another
+        /// assembly to the module without any lock.</item>
+        /// <item>Threads wait for each other forever, on every version of .NET. A method gets its token under a lock of its type, for which .NET then takes this
+        /// lock, while another thread that already holds this lock waits for the one of the type.</item>
+        /// </list>
+        /// <para>
+        /// Don't load, link or finish classes while holding it, because that takes other locks.
+        /// </para>
+        /// </remarks>
+        /// <param name="module">The module to write to.</param>
+        /// <returns>The object to lock.</returns>
+        internal static object GetSyncRoot(Module module)
+        {
+#if IMPORTER || EXPORTER
+            // only one thread writes to the module
+            return module;
+#else
+            return syncRoots.GetValue(module, static m => m.GetType().GetProperty("SyncRoot", BindingFlags.Instance | BindingFlags.NonPublic)?.GetValue(m) ?? new object());
+#endif
+        }
+
+        /// <summary>
+        /// Sets a custom attribute on a type, holding the lock of its module.
+        /// </summary>
+        /// <param name="tb">The type.</param>
+        /// <param name="cab">The attribute.</param>
+        internal static void SetCustomAttribute(TypeBuilder tb, CustomAttributeBuilder cab)
+        {
+            lock (GetSyncRoot(tb.Module))
+                tb.SetCustomAttribute(cab);
+        }
+
+        /// <summary>
+        /// Sets a custom attribute on a method, holding the lock of its module.
+        /// </summary>
+        /// <param name="mb">The method.</param>
+        /// <param name="cab">The attribute.</param>
+        internal static void SetCustomAttribute(MethodBuilder mb, CustomAttributeBuilder cab)
+        {
+            lock (GetSyncRoot(mb.Module))
+                mb.SetCustomAttribute(cab);
+        }
+
+        /// <summary>
+        /// Sets a custom attribute on a field, holding the lock of its module.
+        /// </summary>
+        /// <param name="fb">The field.</param>
+        /// <param name="cab">The attribute.</param>
+        internal static void SetCustomAttribute(FieldBuilder fb, CustomAttributeBuilder cab)
+        {
+            lock (GetSyncRoot(fb.Module))
+                fb.SetCustomAttribute(cab);
+        }
+
+        /// <summary>
+        /// Sets a custom attribute on a property, holding the lock of its module.
+        /// </summary>
+        /// <param name="pb">The property.</param>
+        /// <param name="cab">The attribute.</param>
+        internal static void SetCustomAttribute(PropertyBuilder pb, CustomAttributeBuilder cab)
+        {
+            lock (GetSyncRoot(pb.Module))
+                pb.SetCustomAttribute(cab);
+        }
+
+        /// <summary>
+        /// Sets a custom attribute on a parameter, holding the lock of its module.
+        /// </summary>
+        /// <param name="pb">The parameter, which doesn't know its module.</param>
+        /// <param name="loader">The class loader of the class that is being compiled.</param>
+        /// <param name="cab">The attribute.</param>
+        internal static void SetCustomAttribute(ParameterBuilder pb, RuntimeClassLoader loader, CustomAttributeBuilder cab)
+        {
+#if IMPORTER || EXPORTER
+            pb.SetCustomAttribute(cab);
+#else
+            lock (GetSyncRoot(loader.GetTypeWrapperFactory().ModuleBuilder))
+                pb.SetCustomAttribute(cab);
+#endif
+        }
+
+        /// <summary>
+        /// Sets the implementation flags of a method, holding the lock of its module.
+        /// </summary>
+        /// <param name="mb">The method.</param>
+        /// <param name="attributes">The flags.</param>
+        internal static void SetImplementationFlags(MethodBuilder mb, MethodImplAttributes attributes)
+        {
+            lock (GetSyncRoot(mb.Module))
+                mb.SetImplementationFlags(attributes);
+        }
+
+        /// <summary>
+        /// Defines a parameter of a method, holding the lock of its module.
+        /// </summary>
+        /// <param name="mb">The method.</param>
+        /// <param name="position">The number of the parameter, or 0 for the return value.</param>
+        /// <param name="attributes">The attributes of the parameter.</param>
+        /// <param name="name">The name of the parameter, or <c>null</c>.</param>
+        /// <returns>The parameter.</returns>
+        internal static ParameterBuilder DefineParameter(MethodBuilder mb, int position, ParameterAttributes attributes, string name)
+        {
+            lock (GetSyncRoot(mb.Module))
+                return mb.DefineParameter(position, attributes, name);
+        }
+
+        /// <summary>
+        /// Adds an interface to a type, holding the lock of its module.
+        /// </summary>
+        /// <param name="tb">The type.</param>
+        /// <param name="interfaceType">The interface that the type implements.</param>
+        internal static void AddInterfaceImplementation(TypeBuilder tb, Type interfaceType)
+        {
+            lock (GetSyncRoot(tb.Module))
+                tb.AddInterfaceImplementation(interfaceType);
+        }
+
+        /// <summary>
+        /// Sets the value of a constant, holding the lock of its module.
+        /// </summary>
+        /// <param name="fb">The field.</param>
+        /// <param name="value">The value.</param>
+        internal static void SetConstant(FieldBuilder fb, object value)
+        {
+            lock (GetSyncRoot(fb.Module))
+                fb.SetConstant(value);
+        }
+
+        /// <summary>
+        /// Sets the method that gets the value of a property, holding the lock of its module.
+        /// </summary>
+        /// <param name="pb">The property.</param>
+        /// <param name="mb">The method.</param>
+        internal static void SetGetMethod(PropertyBuilder pb, MethodBuilder mb)
+        {
+            lock (GetSyncRoot(pb.Module))
+                pb.SetGetMethod(mb);
+        }
+
+        /// <summary>
+        /// Sets the method that sets the value of a property, holding the lock of its module.
+        /// </summary>
+        /// <param name="pb">The property.</param>
+        /// <param name="mb">The method.</param>
+        internal static void SetSetMethod(PropertyBuilder pb, MethodBuilder mb)
+        {
+            lock (GetSyncRoot(pb.Module))
+                pb.SetSetMethod(mb);
         }
 
         /// <summary>

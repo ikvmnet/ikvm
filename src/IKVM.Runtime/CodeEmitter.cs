@@ -1017,6 +1017,16 @@ namespace IKVM.Runtime
         internal void DoEmit<TSink>(ref TSink sink)
             where TSink : struct, ICodeSink<TClrType, TClrField, TClrMethod>
         {
+            Optimize();
+            Replay(ref sink);
+        }
+
+        /// <summary>
+        /// Optimizes the buffered instructions. This is the first half of <see cref="DoEmit{TSink}(ref TSink)"/> and writes nothing yet.
+        /// </summary>
+        /// <exception cref="InvalidOperationException">The emitter was replayed before.</exception>
+        protected void Optimize()
+        {
             if (code == null)
                 throw new InvalidOperationException("The code emitter was replayed before.");
 
@@ -1031,7 +1041,16 @@ namespace IKVM.Runtime
 
             // last, because the other passes change the distances
             ShortenBranches();
+        }
 
+        /// <summary>
+        /// Replays the instructions into <paramref name="sink"/> after <see cref="Optimize"/>. They are gone afterwards.
+        /// </summary>
+        /// <typeparam name="TSink">The sink's type: a struct, so that every call on the sink is direct and nothing is boxed.</typeparam>
+        /// <param name="sink"></param>
+        protected void Replay<TSink>(ref TSink sink)
+            where TSink : struct, ICodeSink<TClrType, TClrField, TClrMethod>
+        {
             int lineNumber = -1;
             for (int i = 0; i < code.Count; i++)
             {

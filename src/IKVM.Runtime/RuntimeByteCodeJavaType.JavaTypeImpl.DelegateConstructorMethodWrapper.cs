@@ -65,7 +65,7 @@ namespace IKVM.Runtime
                 {
                     var attribs = MethodAttributes.HideBySig | MethodAttributes.Public;
                     var mb = ReflectUtil.DefineConstructor(typeBuilder, attribs, new Type[] { DeclaringType.Context.Types.Object, DeclaringType.Context.Types.IntPtr });
-                    mb.SetImplementationFlags(MethodImplAttributes.Runtime);
+                    ReflectUtil.SetImplementationFlags(mb, MethodImplAttributes.Runtime);
                     constructor = mb;
 
                     // the method of the nested interface, which the delegate calls on the object it is created from

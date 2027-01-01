@@ -371,7 +371,7 @@ namespace IKVM.Runtime
 
                             if (wrapper.IsDelegate)
                             {
-                                mb.SetImplementationFlags(mb.GetMethodImplementationFlags() | MethodImplAttributes.Runtime);
+                                ReflectUtil.SetImplementationFlags(mb, mb.GetMethodImplementationFlags() | MethodImplAttributes.Runtime);
                                 continue;
                             }
 
@@ -1901,7 +1901,7 @@ namespace IKVM.Runtime
                             continue;
                         }
                         // NOTE we're using TypeAsBaseType for the interfaces!
-                        typeBuilder.AddInterfaceImplementation(iface.TypeAsBaseType);
+                        ReflectUtil.AddInterfaceImplementation(typeBuilder, iface.TypeAsBaseType);
 #if IMPORTER
                         if (!wrapper.IsInterface)
                         {
@@ -2179,7 +2179,7 @@ namespace IKVM.Runtime
                 int id = nestedTypeBuilders == null ? 0 : nestedTypeBuilders.Count;
                 var tb = typeBuilder.DefineNestedType(NestedTypeName.ThreadLocal + id, TypeAttributes.NestedPrivate | TypeAttributes.Sealed, threadLocal.TypeAsBaseType);
                 var fb = tb.DefineField("field", context.Types.Object, FieldAttributes.Private | FieldAttributes.Static);
-                fb.SetCustomAttribute(new CustomAttributeBuilder(context.Resolver.ResolveCoreType(typeof(ThreadStaticAttribute).FullName).GetConstructor([]), new object[0]));
+                ReflectUtil.SetCustomAttribute(fb, new CustomAttributeBuilder(context.Resolver.ResolveCoreType(typeof(ThreadStaticAttribute).FullName).GetConstructor([]), new object[0]));
 
                 var mbGet = tb.DefineMethod("get", MethodAttributes.Public | MethodAttributes.Virtual | MethodAttributes.Final, context.Types.Object, Type.EmptyTypes);
                 var ilgen = mbGet.GetILGenerator();
