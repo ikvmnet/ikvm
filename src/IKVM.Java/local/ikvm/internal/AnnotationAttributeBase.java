@@ -29,13 +29,14 @@ import java.lang.annotation.Annotation;
 import java.lang.reflect.Array;
 import java.lang.reflect.GenericSignatureFormatError;
 import java.lang.reflect.InvocationHandler;
-import java.lang.reflect.InvocationTargetException;
 import java.lang.reflect.Method;
+import java.lang.reflect.Modifier;
 import java.lang.reflect.Proxy;
 import java.util.Arrays;
 import java.util.Iterator;
 import java.util.Map;
 import java.util.HashMap;
+import sun.reflect.annotation.AnnotationType;
 import sun.reflect.annotation.TypeNotPresentExceptionProxy;
 
 public abstract class AnnotationAttributeBase
@@ -543,8 +544,7 @@ public abstract class AnnotationAttributeBase
 
     public final boolean Equals(Object o)
     {
-        freeze();
-        return equals(annotationType, values, o);
+        return deepEquals(this, o);
     }
 
     public final int GetHashCode()
@@ -559,37 +559,54 @@ public abstract class AnnotationAttributeBase
         return toString(annotationType, values);
     }
 
-    private static boolean equals(Class type, Map memberValues, Object other)
+    private static boolean equals(Annotation annotation, Object other)
     {
+        Class type = annotation.annotationType();
         if (type.isInstance(other))
         {
-            try
+            // not all declared methods, because javac adds one for each lambda in the constants of the annotation type
+            for (Method member : AnnotationType.getInstance(type).members().values())
             {
-                Method[] methods = type.getDeclaredMethods();
-                if (methods.length == memberValues.size())
+                Object val = getMemberValue(annotation, member);
+                if (val == null || ! deepEquals(val, getMemberValue(other, member)))
                 {
-                    for (int i = 0; i < methods.length; i++)
-                    {
-                        String key = methods[i].getName();
-                        Object val = methods[i].invoke(other, new Object[0]);
-                        if (! deepEquals(memberValues.get(key), val))
-                        {
-                            return false;
-                        }
-                    }
-                    return true;
+                    return false;
                 }
             }
-            catch (IllegalAccessException e)
-            {
-                // Ignore exception, like the JDK
-            }
-            catch (InvocationTargetException e)
-            {
-                // Ignore exception, like the JDK
-            }
+            return true;
         }
         return false;
+    }
+
+    /**
+     * Returns the value of a member of an annotation, or null if it can't be read. The annotation is an attribute, a proxy
+     * from Java reflection, or an object of any other class that implements the annotation type.
+     */
+    private static Object getMemberValue(Object annotation, Method member)
+    {
+        try
+        {
+            if (annotation instanceof AnnotationAttributeBase)
+            {
+                return ((AnnotationAttributeBase)annotation).getValue(member.getName());
+            }
+            if (Proxy.isProxyClass(annotation.getClass()))
+            {
+                // the method of the proxy itself fails if the type of the member isn't public, as it does in the JDK
+                return Proxy.getInvocationHandler(annotation).invoke(annotation, member, null);
+            }
+            // the annotation type doesn't have to be public
+            if (! Modifier.isPublic(member.getDeclaringClass().getModifiers()))
+            {
+                member.setAccessible(true);
+            }
+            return member.invoke(annotation);
+        }
+        catch (Throwable t)
+        {
+            // Ignore exception, like the JDK
+            return null;
+        }
     }
 
     private static boolean deepEquals(Object o1, Object o2)
@@ -625,7 +642,23 @@ public abstract class AnnotationAttributeBase
             return Arrays.equals((double[]) o1, (double[]) o2);
 
         if (o1 instanceof Object[] && o2 instanceof Object[])
-            return Arrays.equals((Object[]) o1, (Object[]) o2);
+        {
+            Object[] a1 = (Object[]) o1;
+            Object[] a2 = (Object[]) o2;
+            if (a1.length != a2.length)
+                return false;
+
+            for (int i = 0; i < a1.length; i++)
+            {
+                if (! deepEquals(a1[i], a2[i]))
+                    return false;
+            }
+            return true;
+        }
+
+        // the equals method of the JDK's own annotations fails if the annotation type has a lambda
+        if (o1 instanceof Annotation)
+            return equals((Annotation) o1, o2);
 
         return o1.equals(o2);
     }
