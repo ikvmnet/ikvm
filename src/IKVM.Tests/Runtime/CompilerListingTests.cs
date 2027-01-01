@@ -306,8 +306,8 @@ public class CompilerListingTests
     }
 
     /// <summary>
-    /// With symbols, y, a dead store, has a local, and each variable has a scope. x has one local for both of its values
-    /// either way.
+    /// With symbols, y, a dead store, has a local, and x and y have a scope each. The argument has none, because it has no
+    /// local. x has one local for both of its values either way.
     /// </summary>
     [TestMethod]
     public void LocalsWithAndWithoutSymbols()
@@ -327,6 +327,194 @@ public class CompilerListingTests
 
         SnapshotAssert.MatchListing("CompilerSymbols.m", Compile(Build(), "m", emitSymbols: true));
         SnapshotAssert.MatchListing("CompilerSymbols.m.nosymbols", Compile(Build(), "m"));
+    }
+
+    /// <summary>
+    /// An argument has no scope, also if another variable takes its slot, because only a local needs a name.
+    /// </summary>
+    [TestMethod]
+    public void ScopeOfVariableInSlotOfArgument()
+    {
+        // iload_0 pop iconst_2 istore_0 iload_0 ireturn, at offsets 0 to 5; the store starts the variable b, in the slot
+        // that the argument a had
+        var builder = new TestClassBuilder("CompilerScopes");
+        var c = builder.Constants;
+        builder.AddMethod(AccessFlag.Static, "m", "(I)I", 1, 1, (code, handlers) => code.Iload0().Pop().Iconst2().Istore0().Iload0().Ireturn(), attributes => attributes
+            .LocalVariableTable(e => e
+                .LocalVariable(0, 3, c.GetOrAddUtf8("a"), c.GetOrAddUtf8("I"), 0)
+                .LocalVariable(4, 2, c.GetOrAddUtf8("b"), c.GetOrAddUtf8("I"), 0)));
+
+        SnapshotAssert.MatchListing("CompilerScopes.m", Compile(builder, "m", emitSymbols: true));
+    }
+
+    /// <summary>
+    /// A boolean argument is copied to a local of the type that it has on the stack, which has its name in the whole method.
+    /// </summary>
+    [TestMethod]
+    public void ArgumentThatIsCopiedToLocal()
+    {
+        // static int m(boolean b) { return b ? 1 : 2; }, as javac -g writes it
+        var builder = new TestClassBuilder("CompilerArgument");
+        var c = builder.Constants;
+        builder.AddMethod(AccessFlag.Static, "m", "(Z)I", 1, 1, (code, handlers) =>
+        {
+            var other = code.DefineLabel();
+            var end = code.DefineLabel();
+
+            code.Iload0().Ifeq(other).Iconst1().Goto(end);
+            code.MarkLabel(other).Iconst2();
+            code.MarkLabel(end).Ireturn();
+        }, attributes => attributes.LocalVariableTable(e => e.LocalVariable(0, 10, c.GetOrAddUtf8("b"), c.GetOrAddUtf8("Z"), 0)));
+
+        SnapshotAssert.MatchListing("CompilerArgument.m", Compile(builder, "m", emitSymbols: true));
+    }
+
+    /// <summary>
+    /// A variable that is assigned on two paths has an entry for each of them, and a scope for each entry names its local.
+    /// </summary>
+    [TestMethod]
+    public void ScopesOfVariableWithTwoEntries()
+    {
+        // static int m(int a) { int x; if (a > 0) x = 1; else x = 2; return x; }, as javac -g writes it
+        var builder = new TestClassBuilder("CompilerTwoEntries");
+        var c = builder.Constants;
+        builder.AddMethod(AccessFlag.Static, "m", "(I)I", 1, 2, (code, handlers) =>
+        {
+            var other = code.DefineLabel();
+            var end = code.DefineLabel();
+
+            code.Iload0().Ifle(other).Iconst1().Istore1().Goto(end);
+            code.MarkLabel(other).Iconst2().Istore1();
+            code.MarkLabel(end).Iload1().Ireturn();
+        }, attributes => attributes
+            .LocalVariableTable(e => e
+                .LocalVariable(6, 3, c.GetOrAddUtf8("x"), c.GetOrAddUtf8("I"), 1)
+                .LocalVariable(0, 13, c.GetOrAddUtf8("a"), c.GetOrAddUtf8("I"), 0)
+                .LocalVariable(11, 2, c.GetOrAddUtf8("x"), c.GetOrAddUtf8("I"), 1)));
+
+        SnapshotAssert.MatchListing("CompilerTwoEntries.m", Compile(builder, "m", emitSymbols: true));
+    }
+
+    /// <summary>
+    /// The scope of x begins in that of y and ends after it. As scopes have to be nested, x has a second one where y ends.
+    /// </summary>
+    [TestMethod]
+    public void ScopesOfOverlappingVariables()
+    {
+        // static int m(int a) { int x; if (a > 0) { x = 1; } else { int y = a; x = y; y++; } return x; }, as javac -g writes it
+        var builder = new TestClassBuilder("CompilerOverlap");
+        var c = builder.Constants;
+        builder.AddMethod(AccessFlag.Static, "m", "(I)I", 1, 3, (code, handlers) =>
+        {
+            var other = code.DefineLabel();
+            var end = code.DefineLabel();
+
+            code.Iload0().Ifle(other).Iconst1().Istore1().Goto(end);
+            code.MarkLabel(other).Iload0().Istore2().Iload2().Istore1().Iinc(2, 1);
+            code.MarkLabel(end).Iload1().Ireturn();
+        }, attributes => attributes
+            .LocalVariableTable(e => e
+                .LocalVariable(6, 3, c.GetOrAddUtf8("x"), c.GetOrAddUtf8("I"), 1)
+                .LocalVariable(11, 5, c.GetOrAddUtf8("y"), c.GetOrAddUtf8("I"), 2)
+                .LocalVariable(0, 18, c.GetOrAddUtf8("a"), c.GetOrAddUtf8("I"), 0)
+                .LocalVariable(13, 5, c.GetOrAddUtf8("x"), c.GetOrAddUtf8("I"), 1)));
+
+        SnapshotAssert.MatchListing("CompilerOverlap.m", Compile(builder, "m", emitSymbols: true));
+    }
+
+    /// <summary>
+    /// The second entry of x has a scope for each of its two locals: the one for 1 and 2, which are loaded together, and that
+    /// for 3.
+    /// </summary>
+    [TestMethod]
+    public void ScopesOfVariableInTwoLocals()
+    {
+        // static int m(int a) { int x; if (a > 0) { x = 1; a = x; } else { x = 2; } a += x; x = 3; return a + x; }, as javac -g writes it
+        var builder = new TestClassBuilder("CompilerTwoLocals");
+        var c = builder.Constants;
+        builder.AddMethod(AccessFlag.Static, "m", "(I)I", 2, 2, (code, handlers) =>
+        {
+            var other = code.DefineLabel();
+            var end = code.DefineLabel();
+
+            code.Iload0().Ifle(other).Iconst1().Istore1().Iload1().Istore0().Goto(end);
+            code.MarkLabel(other).Iconst2().Istore1();
+            code.MarkLabel(end).Iload0().Iload1().Iadd().Istore0();
+            code.Iconst3().Istore1().Iload0().Iload1().Iadd().Ireturn();
+        }, attributes => attributes
+            .LocalVariableTable(e => e
+                .LocalVariable(6, 5, c.GetOrAddUtf8("x"), c.GetOrAddUtf8("I"), 1)
+                .LocalVariable(0, 23, c.GetOrAddUtf8("a"), c.GetOrAddUtf8("I"), 0)
+                .LocalVariable(13, 10, c.GetOrAddUtf8("x"), c.GetOrAddUtf8("I"), 1)));
+
+        SnapshotAssert.MatchListing("CompilerTwoLocals.m", Compile(builder, "m", emitSymbols: true));
+    }
+
+    /// <summary>
+    /// A scope for the whole method has only one name for a local, so a second variable in the slot of a copied argument gets
+    /// a scope of its own.
+    /// </summary>
+    [TestMethod]
+    public void ScopeOfSecondVariableInSlotOfCopiedArgument()
+    {
+        // static int m(boolean b) { return b; }, if that were allowed, with an entry for c that is like the one for b
+        var builder = new TestClassBuilder("CompilerTwoNames");
+        var c = builder.Constants;
+        builder.AddMethod(AccessFlag.Static, "m", "(Z)I", 1, 1, (code, handlers) => code.Iload0().Ireturn(), attributes => attributes
+            .LocalVariableTable(e => e
+                .LocalVariable(0, 2, c.GetOrAddUtf8("b"), c.GetOrAddUtf8("Z"), 0)
+                .LocalVariable(0, 2, c.GetOrAddUtf8("c"), c.GetOrAddUtf8("Z"), 0)));
+
+        SnapshotAssert.MatchListing("CompilerTwoNames.m", Compile(builder, "m", emitSymbols: true));
+    }
+
+    /// <summary>
+    /// The code of a static synchronized method is in an exception block, and the scope of x ends in it, before the finally
+    /// block begins.
+    /// </summary>
+    [TestMethod]
+    public void ScopeInStaticSynchronizedMethod()
+    {
+        // static synchronized int m(int a) { int x = a + 1; return x; }, as javac -g writes it
+        var builder = new TestClassBuilder("CompilerSynchronized");
+        var c = builder.Constants;
+        builder.AddMethod(AccessFlag.Static | AccessFlag.Synchronized, "m", "(I)I", 2, 2, (code, handlers) => code.Iload0().Iconst1().Iadd().Istore1().Iload1().Ireturn(), attributes => attributes
+            .LocalVariableTable(e => e
+                .LocalVariable(0, 6, c.GetOrAddUtf8("a"), c.GetOrAddUtf8("I"), 0)
+                .LocalVariable(4, 2, c.GetOrAddUtf8("x"), c.GetOrAddUtf8("I"), 1)));
+
+        SnapshotAssert.MatchListing("CompilerSynchronized.m", Compile(builder, "m", emitSymbols: true));
+    }
+
+    /// <summary>
+    /// The scope of q ends before the code that leaves the try block, and that of n, which is in scope up to the last
+    /// instruction of the handler, before the end of the fault block.
+    /// </summary>
+    [TestMethod]
+    public void ScopesInTryAndFaultBlock()
+    {
+        // static int m(int a, int b) { try { int q = a + b; a = q; } finally { int n = a; b = n; } return b; }, as javac -g
+        // writes it, except that the second n ends with the handler, as kotlinc has it, and not before the exception is thrown
+        var builder = new TestClassBuilder("CompilerFault");
+        var c = builder.Constants;
+        builder.AddMethod(AccessFlag.Static, "m", "(II)I", 2, 5, (code, handlers) =>
+        {
+            var end = code.DefineLabel();
+
+            code.Iload0().Iload1().Iadd().Istore2().Iload2().Istore0();
+            code.Iload0().Istore2().Iload2().Istore1().Goto(end);
+            code.Astore3().Iload0().Istore(4).Iload(4).Istore1().Aload3().Athrow();
+            code.MarkLabel(end).Iload1().Ireturn();
+            handlers.Add((0, 6, 13, default));
+        }, attributes => attributes
+            .LocalVariableTable(e => e
+                .LocalVariable(4, 2, c.GetOrAddUtf8("q"), c.GetOrAddUtf8("I"), 2)
+                .LocalVariable(8, 2, c.GetOrAddUtf8("n"), c.GetOrAddUtf8("I"), 2)
+                .LocalVariable(17, 5, c.GetOrAddUtf8("n"), c.GetOrAddUtf8("I"), 4)
+                .LocalVariable(0, 24, c.GetOrAddUtf8("a"), c.GetOrAddUtf8("I"), 0)
+                .LocalVariable(0, 24, c.GetOrAddUtf8("b"), c.GetOrAddUtf8("I"), 1)));
+
+        SnapshotAssert.MatchListing("CompilerFault.m", Compile(builder, "m", emitSymbols: true));
     }
 
     /// <summary>

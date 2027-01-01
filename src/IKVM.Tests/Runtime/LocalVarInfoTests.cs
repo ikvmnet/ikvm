@@ -1,8 +1,11 @@
+using System;
+using System.Collections.Generic;
 using System.Linq;
 
 using FluentAssertions;
 
 using IKVM.ByteCode;
+using IKVM.ByteCode.Encoding;
 using IKVM.CoreLib.Linking;
 using IKVM.CoreLib.Verification;
 using IKVM.Runtime;
@@ -439,6 +442,173 @@ namespace IKVM.Tests.Runtime
             var n = locals.GetLocalVar(4);
             n.isArg.Should().BeTrue();
             new[] { 7, 8 }.Select(i => locals.GetLocalVar(i)).Should().AllSatisfy(i => i.Should().BeSameAs(n));
+        }
+
+        /// <summary>
+        /// Gets where the variables of a method are in scope, such as 'x 3-5 V0' for x in the first local from instruction 3 up
+        /// to 5. The locals are numbered as the ranges mention them, and 'arg' is an argument that has none.
+        /// </summary>
+        /// <param name="className"></param>
+        /// <param name="signature"></param>
+        /// <param name="table">The local variable table, with the offset at which an entry ends in place of its length, and <c>null</c> for a name that is not valid.</param>
+        /// <param name="emit"></param>
+        /// <param name="emitSymbols"></param>
+        static string[] GetRanges(string className, string signature, (string Name, ushort Slot, int Start, int End)[] table, Action<TestClassBuilder, CodeBuilder> emit, bool emitSymbols = true)
+        {
+            var name = table.Any(i => i.Name == "this") ? "<init>" : "m";
+            var c = new TestClassBuilder(className);
+            c.AddMethod(name == "m" ? AccessFlag.Static : AccessFlag.Public, name, signature, 2, 3, (code, handlers) => emit(c, code), attributes => attributes.LocalVariableTable(e =>
+            {
+                foreach (var i in table)
+                    e.LocalVariable((ushort)i.Start, (ushort)(i.End - i.Start), i.Name == null ? default : c.Constants.GetOrAddUtf8(i.Name), c.Constants.GetOrAddUtf8("I"), i.Slot);
+            }));
+
+            var m = c.Load(ClassFileParseOptions.LocalVariableTable).GetMethod(name, signature);
+            if (m.Method.HasJsr)
+                JsrInliner.InlineJsrs(m.Class.Type.ClassLoader, m.JavaMethod, m.Class.ClassFile, m.Method);
+
+            var numbers = new Dictionary<object, int>();
+            return m.Analyze().AnalyzeLocals(emitSymbols).GetRanges().Select(i =>
+            {
+                if (i.Local.isArg == false && numbers.ContainsKey(i.Local) == false)
+                    numbers.Add(i.Local, numbers.Count);
+
+                return $"{i.Name} {i.StartIndex}-{i.EndIndex} {(i.Local.isArg ? "arg" : "V" + numbers[i.Local])}";
+            }).ToArray();
+        }
+
+        /// <summary>
+        /// A range starts with the store before its entry, and an entry has a range each time its variable moves to another
+        /// local. That is after the store that it moves with.
+        /// </summary>
+        [TestMethod]
+        public void RangesFollowVariableFromLocalToLocal()
+        {
+            // int x; if (a > 0) { x = 1; a = x; } else { x = 2; } a += x; x = 3; return a + x;
+            GetRanges("LocalRanges", "(I)I", [("x", 1, 6, 11), ("a", 0, 0, 23), ("x", 1, 13, 23)], (c, code) =>
+            {
+                var other = code.DefineLabel();
+                var end = code.DefineLabel();
+                code.Iload0().Ifle(other).Iconst1().Istore1().Iload1().Istore0().Goto(end);
+                code.MarkLabel(other).Iconst2().Istore1();
+                code.MarkLabel(end).Iload0().Iload1().Iadd().Istore0();
+                code.Iconst3().Istore1().Iload0().Iload1().Iadd().Ireturn();
+            }).Should().Equal("x 3-7 V0", "a 0-19 arg", "x 8-15 V0", "x 15-19 V1");
+        }
+
+        /// <summary>
+        /// At the start of the loop, x is in the local of 1 and 2 at first, and later in that of 3. It stays where it is until
+        /// it is stored again.
+        /// </summary>
+        [TestMethod]
+        public void RangeKeepsLocalWhereAnotherReachesToo()
+        {
+            // int x; if (a > 0) { x = 1; a = x; } else { x = 2; } a += x; while (a != 0) { x = 3; a = x; } return a;
+            GetRanges("LocalRangesStay", "(I)I", [("x", 1, 6, 11), ("a", 0, 0, 30), ("x", 1, 13, 30)], (c, code) =>
+            {
+                var other = code.DefineLabel();
+                var end = code.DefineLabel();
+                var loop = code.DefineLabel();
+                var done = code.DefineLabel();
+                code.Iload0().Ifle(other).Iconst1().Istore1().Iload1().Istore0().Goto(end);
+                code.MarkLabel(other).Iconst2().Istore1();
+                code.MarkLabel(end).Iload0().Iload1().Iadd().Istore0();
+                code.MarkLabel(loop).Iload0().Ifeq(done).Iconst3().Istore1().Iload1().Istore0().Goto(loop);
+                code.MarkLabel(done).Iload0().Ireturn();
+            }).Should().Equal("x 3-7 V0", "a 0-22 arg", "x 8-17 V0", "x 17-22 V1");
+        }
+
+        /// <summary>
+        /// All three locals of x reach the start of the loop. It has an entry of its own, so x is in the local of that entry,
+        /// which it stays in for the whole loop.
+        /// </summary>
+        [TestMethod]
+        public void RangeStartsWithLocalOfItsEntry()
+        {
+            // int x; if (a > 0) { x = 1; a = x; } else { x = 2; a = x; } while (a != 0) { x = 3; a = x; } return a;
+            GetRanges("LocalRangesLoop", "(I)I", [("x", 1, 6, 11), ("x", 1, 13, 15), ("x", 1, 15, 28), ("a", 0, 0, 28)], (c, code) =>
+            {
+                var other = code.DefineLabel();
+                var loop = code.DefineLabel();
+                var body = code.DefineLabel();
+                code.Iload0().Ifle(other).Iconst1().Istore1().Iload1().Istore0().Goto(loop);
+                code.MarkLabel(other).Iconst2().Istore1().Iload1().Istore0();
+                code.MarkLabel(loop).Iload0().Ifne(body).Iload0().Ireturn();
+                code.MarkLabel(body).Iconst3().Istore1().Iload1().Istore0().Goto(loop);
+            }).Should().Equal("x 3-7 V0", "x 8-11 V1", "x 11-20 V2", "a 0-20 arg");
+        }
+
+        /// <summary>
+        /// A null has no local, so x is where the other value is, also after the if statement, and y is nowhere.
+        /// </summary>
+        [TestMethod]
+        public void NullHasNoRange()
+        {
+            // Object x, y = null; if (a > 0) { x = "s"; x; } else { x = null; } return y;
+            GetRanges("LocalRangesNull", "(I)Ljava/lang/Object;", [("x", 1, 10, 15), ("a", 0, 0, 19), ("x", 1, 17, 19), ("y", 2, 2, 19)], (c, code) =>
+            {
+                var other = code.DefineLabel();
+                var end = code.DefineLabel();
+                code.AconstNull().Astore2();
+                code.Iload0().Ifle(other).LdcW(c.Constants.GetOrAddString("s")).Astore1().Aload1().Pop().Goto(end);
+                code.MarkLabel(other).AconstNull().Astore1();
+                code.MarkLabel(end).Aload2().Areturn();
+            }).Should().Equal("x 5-9 V0", "a 0-13 arg", "x 11-13 V0");
+        }
+
+        /// <summary>
+        /// The value that an argument has at first gets no local if nothing loads it.
+        /// </summary>
+        [TestMethod]
+        public void RangeOfArgumentThatIsNotLoadedStartsAfterStore()
+        {
+            // a = 5; return a;
+            GetRanges("LocalRangesArgument", "(I)I", [("a", 0, 0, 4)], (c, code) => code.Iconst5().Istore0().Iload0().Ireturn()).Should().Equal("a 2-4 V0");
+        }
+
+        /// <summary>
+        /// A constructor keeps 'this' in a local once it is initialized, but debuggers show it anyway.
+        /// </summary>
+        [TestMethod]
+        public void ThisHasNoRange()
+        {
+            GetRanges("LocalRangesThis", "(I)V", [("this", 0, 0, 5), ("a", 1, 0, 5)], (c, code) => code
+                .Aload0().InvokeSpecial(c.Constants.GetOrAddMethodref("java/lang/Object", "<init>", "()V")).Return()).Should().Equal();
+        }
+
+        /// <summary>
+        /// The code of a subroutine is copied behind the code of the method, with the offsets that it had. The copy starts and
+        /// ends with a jump that has no offset.
+        /// </summary>
+        [TestMethod]
+        public void SubroutineCopyHasRangesOfItsOwn()
+        {
+            // int x = 1; try { return x; } finally { x++; }, more or less
+            GetRanges("LocalRangesSubroutine", "()I", [("x", 0, 2, 13)], (c, code) =>
+            {
+                var subroutine = code.DefineLabel();
+                code.Iconst1().Istore0().Jsr(subroutine).Iload0().Ireturn();
+                code.MarkLabel(subroutine).Astore1().Iinc(0, 1).Ret(1);
+            }).Should().Equal("x 1-8 V0", "x 9-10 V0", "x 11-13 V0");
+        }
+
+        /// <summary>
+        /// Without symbols, no variable has a range, because only the names in the debugging symbols need one.
+        /// </summary>
+        [TestMethod]
+        public void NoRangesWithoutSymbols()
+        {
+            GetRanges("LocalRangesNoSymbols", "()I", [("x", 0, 2, 4)], (c, code) => code.Iconst1().Istore0().Iload0().Ireturn(), emitSymbols: false).Should().BeEmpty();
+        }
+
+        /// <summary>
+        /// Entries that end before they start or after the code, that name a slot which the method does not have, or that cover
+        /// no instruction, have no range. The name of an entry for such a slot need not be valid.
+        /// </summary>
+        [TestMethod]
+        public void EntriesThatCoverNoCodeHaveNoRange()
+        {
+            GetRanges("LocalRangesInvalid", "()I", [("x", 0, 2, 2), ("x", 0, 4, 9), (null, 9, 0, 4), ("x", 0, 2, 9)], (c, code) => code.Iconst1().Istore0().Iload0().Ireturn()).Should().BeEmpty();
         }
 
     }

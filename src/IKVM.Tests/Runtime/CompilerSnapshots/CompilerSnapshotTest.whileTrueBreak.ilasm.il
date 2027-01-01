@@ -6,14 +6,14 @@
 L0:
   ldloc V_0
   ldarg.0
-  ble L1
-  br L2
+  ble.s L1
+  br.s L2
 L1:
   ldloc V_0
   ldc.i4 2
   add
   stloc V_0
-  br L0
+  br.s L0
 L2:
   ldloc V_0
   ret
