@@ -36,6 +36,10 @@ namespace IKVM.Runtime
 	{
 
 		internal readonly Label Label;
+
+		/// <summary>
+		/// What a pass of the emitter has to know about the label. Every pass that needs it sets it first.
+		/// </summary>
 		internal int Temp;
 
 		/// <summary>

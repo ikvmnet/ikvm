@@ -75,6 +75,11 @@ namespace IKVM.Runtime
         List<OpCodeWrapper> code = TakeCachedCode();
 
         /// <summary>
+        /// The number of locals created so far, which is the most that the method can have.
+        /// </summary>
+        int localCount;
+
+        /// <summary>
         /// Takes the instruction list cached on this thread, or creates one.
         /// </summary>
         /// <returns></returns>
@@ -180,10 +185,13 @@ namespace IKVM.Runtime
             internal TClrType Type => (TClrType)data;
 
             /// <summary>
-            /// Gets the most bytes that the instruction can take. It can take fewer, because the generator has shorter forms for some, such as <c>ldloc</c>.
+            /// Gets the most bytes that the instruction can take. It can take fewer, because the generator has shorter forms for some, such as <c>ldloc.0</c>.
             /// </summary>
-            internal int MaxSize => pseudo switch
+            /// <param name="localCount">The number of locals in the method. The generator has short forms for the first 256.</param>
+            /// <returns></returns>
+            internal int GetMaxSize(int localCount) => pseudo switch
             {
+                CodeType.OpCode when data is CodeEmitterLocal => localCount <= 256 ? 2 : 4, // ldloc.s or ldloc
                 CodeType.OpCode => opcode.Size + opcode.OperandType switch
                 {
                     OperandType.InlineNone => 0,
@@ -197,7 +205,9 @@ namespace IKVM.Runtime
                 CodeType.TailCallPrevention => 2, // ldnull, pop
                 CodeType.ClearStack => 2, // leave.s
                 CodeType.MemoryBarrier or CodeType.MonitorEnter or CodeType.MonitorExit => 5, // call
-                CodeType.BeginCatchBlock or CodeType.BeginFaultBlock or CodeType.BeginFinallyBlock or CodeType.EndExceptionBlock => 16, // the generator adds up to two leave
+                CodeType.BeginCatchBlock or CodeType.BeginFaultBlock => 5, // leave
+                CodeType.BeginFinallyBlock => 10, // leave, twice after a catch block
+                CodeType.EndExceptionBlock => 7, // leave or endfinally, br.s
                 _ => 0,
             };
 
@@ -522,7 +532,7 @@ namespace IKVM.Runtime
                 else if (code[i].opcode == OpCodes.Box
                     && code[i + 1].opcode == OpCodes.Unbox && IsSameType(code[i + 1].Type, code[i].Type))
                 {
-                    var local = new CodeEmitterLocal<TClrType>(code[i].Type);
+                    var local = CreateLocal(code[i].Type);
                     code[i] = new OpCodeWrapper(OpCodes.Stloc, local);
                     code[i + 1] = new OpCodeWrapper(OpCodes.Ldloca, local);
                 }
@@ -838,48 +848,79 @@ namespace IKVM.Runtime
         }
 
         /// <summary>
-        /// Gives every <c>brfalse</c> after a <c>ceq</c> its short form, if its target is near enough.
+        /// Gives every branch its short form, if its target is near enough.
         /// </summary>
         /// <remarks>
-        /// The two instructions of <see cref="EmitBne"/> are then shorter than a <c>bne.un</c>, which has a long branch. If they were longer, the JIT of .NET Framework
-        /// would no longer inline some small methods, because it goes by the length of their CIL.
+        /// The JIT decides by the length of a method's CIL, and by the size that it expects of the machine code, whether to inline the method. It counts a long branch as more
+        /// machine code than a short one.
         /// </remarks>
-        void ShortenBranchesAfterCeq()
+        void ShortenBranches()
         {
-            for (int i = 1; i < code.Count; i++)
-                if (code[i].opcode == OpCodes.Brfalse && code[i - 1].opcode == OpCodes.Ceq && IsShortBranch(i))
-                    code[i] = new OpCodeWrapper(OpCodes.Brfalse_S, code[i].Label);
+            // note where the labels are
+            for (int i = 0; i < code.Count; i++)
+                if (code[i].pseudo == CodeType.Label)
+                    code[i].Label.Temp = i;
+
+            // every branch that gets shorter can bring the target of another one near enough
+            bool shortened;
+            do
+            {
+                shortened = false;
+
+                for (int i = 0; i < code.Count; i++)
+                {
+                    if (code[i].opcode.OperandType == OperandType.InlineBrTarget && IsNear(i, code[i].Label.Temp))
+                    {
+                        code[i] = new OpCodeWrapper(GetShortForm(code[i].opcode), code[i].Label);
+                        shortened = true;
+                    }
+                }
+            }
+            while (shortened);
         }
 
         /// <summary>
         /// Gets whether the target of a branch is so near that the short form reaches it.
         /// </summary>
-        /// <param name="index"></param>
+        /// <param name="branch">The index of the branch.</param>
+        /// <param name="target">The index of the label that it leads to.</param>
         /// <returns></returns>
-        bool IsShortBranch(int index)
+        bool IsNear(int branch, int target)
         {
-            // look forward
-            int distance = 0;
-            for (int i = index + 1; i < code.Count && distance <= sbyte.MaxValue; i++)
-            {
-                if (code[i].pseudo == CodeType.Label && code[i].MatchLabel(code[index]))
-                    return true;
+            // the distance is counted from the end of the branch, so on the way back it includes the 2 bytes of the short form
+            bool isForward = target > branch;
+            int distance = isForward ? 0 : 2;
+            int reach = isForward ? sbyte.MaxValue : -sbyte.MinValue;
 
-                distance += code[i].MaxSize;
-            }
+            for (int i = Math.Min(branch, target) + 1; i < Math.Max(branch, target) && distance <= reach; i++)
+                distance += code[i].GetMaxSize(localCount);
 
-            // look back; the distance is counted from the end of the branch, so it includes the branch itself
-            distance = 0;
-            for (int i = index; i >= 0 && distance <= -sbyte.MinValue; i--)
-            {
-                if (code[i].pseudo == CodeType.Label && code[i].MatchLabel(code[index]))
-                    return true;
-
-                distance += code[i].MaxSize;
-            }
-
-            return false;
+            return distance <= reach;
         }
+
+        /// <summary>
+        /// Gets the short form of a branch.
+        /// </summary>
+        /// <param name="branch"></param>
+        /// <returns></returns>
+        static OpCode GetShortForm(OpCode branch) => branch switch
+        {
+            _ when branch == OpCodes.Br => OpCodes.Br_S,
+            _ when branch == OpCodes.Brfalse => OpCodes.Brfalse_S,
+            _ when branch == OpCodes.Brtrue => OpCodes.Brtrue_S,
+            _ when branch == OpCodes.Beq => OpCodes.Beq_S,
+            _ when branch == OpCodes.Bge => OpCodes.Bge_S,
+            _ when branch == OpCodes.Bgt => OpCodes.Bgt_S,
+            _ when branch == OpCodes.Ble => OpCodes.Ble_S,
+            _ when branch == OpCodes.Blt => OpCodes.Blt_S,
+            _ when branch == OpCodes.Bne_Un => OpCodes.Bne_Un_S,
+            _ when branch == OpCodes.Bge_Un => OpCodes.Bge_Un_S,
+            _ when branch == OpCodes.Bgt_Un => OpCodes.Bgt_Un_S,
+            _ when branch == OpCodes.Ble_Un => OpCodes.Ble_Un_S,
+            _ when branch == OpCodes.Blt_Un => OpCodes.Blt_Un_S,
+            _ when branch == OpCodes.Leave => OpCodes.Leave_S,
+            _ => throw new ArgumentException("The instruction is not a long branch.", nameof(branch)),
+        };
 
         private static bool MatchLdarg(OpCodeWrapper opc, out short arg)
         {
@@ -993,11 +1034,13 @@ namespace IKVM.Runtime
             CLRv4_x64_JIT_Workaround();
             RemoveRedundantMemoryBarriers();
             SeparateBranchesFromExceptionBlocks();
-            ShortenBranchesAfterCeq();
 
 #if IMPORTER
             OptimizeEncodings();
 #endif
+
+            // last, because the other passes change the distances
+            ShortenBranches();
         }
 
         /// <summary>
@@ -1079,6 +1122,17 @@ namespace IKVM.Runtime
                 }
             }
 
+            return CreateLocal(type);
+        }
+
+        /// <summary>
+        /// Creates a local and counts it.
+        /// </summary>
+        /// <param name="type"></param>
+        /// <returns></returns>
+        CodeEmitterLocal<TClrType> CreateLocal(TClrType type)
+        {
+            localCount++;
             return new CodeEmitterLocal<TClrType>(type);
         }
 
@@ -1124,7 +1178,7 @@ namespace IKVM.Runtime
 
         internal CodeEmitterLocal<TClrType> DeclareLocal(TClrType localType)
         {
-            var local = new CodeEmitterLocal<TClrType>(localType);
+            var local = CreateLocal(localType);
             EmitPseudoOpCode(CodeType.DeclareLocal, local);
             return local;
         }
@@ -1229,7 +1283,7 @@ namespace IKVM.Runtime
         /// <remarks>
         /// CIL has no <c>bne</c>, only <c>bne.un</c>, and after that the JIT of .NET 8 and 9, and of .NET 10 before 10.0.10, takes the numbers for unsigned: if
         /// <c>x &gt; 0</c> follows <c>x != 0</c>, it makes one comparison of the two, and every negative number is greater than 0. That doesn't happen after
-        /// <c>ceq</c>. The branch gets its short form later, see <see cref="ShortenBranchesAfterCeq"/>.
+        /// <c>ceq</c>. With the short form of the branch, the two instructions take one byte less than a long <c>bne.un</c>.
         /// </remarks>
         /// <param name="label"></param>
         internal void EmitBne(CodeEmitterLabel label)
