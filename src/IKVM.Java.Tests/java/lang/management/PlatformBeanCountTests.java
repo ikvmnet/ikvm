@@ -7,16 +7,18 @@ import java.lang.reflect.Proxy;
 import java.net.URL;
 import java.net.URLClassLoader;
 import java.util.concurrent.CountDownLatch;
+import java.util.function.BooleanSupplier;
 
 /**
- * The numbers of threads and classes that monitoring tools ask for. Other threads can start and end at any time, so the
- * tests take into account how many have started in the meantime.
+ * The numbers of threads and classes that monitoring tools ask for. All threads of the process count, so others can start
+ * and end at any time. The tests start so many threads of their own that a few others make no difference.
  */
 @cli.Microsoft.VisualStudio.TestTools.UnitTesting.TestClassAttribute.Annotation()
 public class PlatformBeanCountTests {
 
-    static final int DAEMONS = 3;
-    static final int OTHERS = 2;
+    static final int DAEMONS = 30;
+    static final int OTHERS = 20;
+    static final int ALL = DAEMONS + OTHERS;
 
     static final ThreadMXBean threads = ManagementFactory.getThreadMXBean();
 
@@ -27,10 +29,21 @@ public class PlatformBeanCountTests {
     }
 
     /**
+     * Waits until the condition holds. The operating system still counts a thread for a moment after Java has seen its end.
+     */
+    static void await(BooleanSupplier condition, String message) throws InterruptedException {
+        long end = System.nanoTime() + 30_000_000_000L;
+        while (!condition.getAsBoolean()) {
+            check(System.nanoTime() < end, message);
+            Thread.sleep(10);
+        }
+    }
+
+    /**
      * Starts threads that wait for the latch.
      */
     static Thread[] start(CountDownLatch latch) {
-        Thread[] started = new Thread[DAEMONS + OTHERS];
+        Thread[] started = new Thread[ALL];
         for (int i = 0; i < started.length; i++) {
             started[i] = new Thread(() -> {
                 try {
@@ -57,48 +70,83 @@ public class PlatformBeanCountTests {
         Thread[] started = start(latch);
         int count;
         int daemons;
-        long startedThen;
         try {
             count = threads.getThreadCount();
             daemons = threads.getDaemonThreadCount();
-            startedThen = threads.getTotalStartedThreadCount();
-            check(startedThen >= startedBefore + DAEMONS + OTHERS, "should count threads that were started");
-            check(count >= DAEMONS + OTHERS, "should count threads that wait");
+            check(count >= ALL, "should count threads that wait");
             check(daemons >= DAEMONS, "should count daemon threads");
             check(threads.getPeakThreadCount() >= count, "the peak should be at least " + count);
+            check(threads.getPeakThreadCount() >= daemons + OTHERS, "should not count other threads as daemon threads");
         } finally {
             latch.countDown();
         }
         join(started);
-        // read the numbers of live threads first, so that every thread in them has been counted as started
-        int countAfter = threads.getThreadCount();
-        int daemonsAfter = threads.getDaemonThreadCount();
-        long others = threads.getTotalStartedThreadCount() - startedThen;
-        check(countAfter <= count - DAEMONS - OTHERS + others, "should not count threads that have ended");
-        check(daemonsAfter <= daemons - DAEMONS + others, "should not count daemon threads that have ended");
+        await(() -> threads.getThreadCount() <= count - ALL / 2, "should not count threads that have ended");
+        await(() -> threads.getDaemonThreadCount() <= daemons - DAEMONS / 2, "should not count daemon threads that have ended");
         check(threads.getPeakThreadCount() >= count, "the peak should stay at " + count);
+        long startedAfter = threads.getTotalStartedThreadCount();
+        check(startedAfter >= startedBefore + ALL, "should count threads that were started");
+        check(startedAfter >= threads.getPeakThreadCount(), "at least as many threads should have started as there were");
     }
 
     @cli.Microsoft.VisualStudio.TestTools.UnitTesting.TestMethodAttribute.Annotation()
     public void canResetPeakThreadCount() throws Throwable {
         CountDownLatch latch = new CountDownLatch(1);
         Thread[] started = start(latch);
-        latch.countDown();
+        int count;
+        try {
+            count = threads.getThreadCount();
+        } finally {
+            latch.countDown();
+        }
         join(started);
-        long startedThen = threads.getTotalStartedThreadCount();
-        threads.resetPeakThreadCount();
-        int peak = threads.getPeakThreadCount();
-        int count = threads.getThreadCount();
-        long others = threads.getTotalStartedThreadCount() - startedThen;
-        check(peak >= count - others, "the peak should be at least the number of threads");
+        check(threads.getPeakThreadCount() >= count, "the peak should stay at " + count);
+        await(() -> {
+            threads.resetPeakThreadCount();
+            return threads.getPeakThreadCount() <= count - ALL / 2;
+        }, "the peak should be the number of threads after the reset");
         CountDownLatch next = new CountDownLatch(1);
         started = start(next);
         try {
-            check(threads.getPeakThreadCount() >= threads.getThreadCount() - (threads.getTotalStartedThreadCount() - startedThen - DAEMONS - OTHERS), "the peak should rise again");
+            int again = threads.getThreadCount();
+            check(threads.getPeakThreadCount() >= again, "the peak should rise again");
         } finally {
             next.countDown();
         }
         join(started);
+    }
+
+    /**
+     * A thread of .NET only gets a Thread object when it asks for one.
+     */
+    @cli.Microsoft.VisualStudio.TestTools.UnitTesting.TestMethodAttribute.Annotation()
+    public void shouldCountThreadsWithoutThreadObject() throws Throwable {
+        cli.System.Threading.ManualResetEvent stop = new cli.System.Threading.ManualResetEvent(false);
+        int count;
+        long started;
+        try {
+            for (int i = 0; i < ALL; i++) {
+                cli.System.Threading.Thread thread = new cli.System.Threading.Thread(new cli.System.Threading.ThreadStart(new cli.System.Threading.ThreadStart.Method() {
+                    public void Invoke() {
+                        stop.WaitOne();
+                    }
+                }));
+                thread.set_IsBackground(true);
+                thread.Start();
+            }
+            count = threads.getThreadCount();
+            check(count >= ALL, "should count threads that wait");
+            check(threads.getDaemonThreadCount() >= ALL, "should count background threads as daemon threads");
+            check(threads.getPeakThreadCount() >= count, "the peak should be at least " + count);
+            // the numbers of Thread objects go up by one, so this is how many there have been
+            long objects = new Thread().getId();
+            started = threads.getTotalStartedThreadCount();
+            check(started >= objects + ALL, "should count threads that were started besides " + objects + " Thread objects");
+        } finally {
+            stop.Set();
+        }
+        await(() -> threads.getThreadCount() <= count - ALL / 2, "should not count threads that have ended");
+        check(threads.getTotalStartedThreadCount() >= started, "should still count threads that have ended as started");
     }
 
     /**
