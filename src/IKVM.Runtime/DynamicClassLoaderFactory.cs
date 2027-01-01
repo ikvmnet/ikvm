@@ -24,6 +24,8 @@
 using System;
 using System.Runtime.CompilerServices;
 using System.Collections.Concurrent;
+using System.Collections.Generic;
+using System.Linq;
 
 using IKVM.CoreLib.Exceptions;
 
@@ -43,8 +45,14 @@ namespace IKVM.Runtime
     {
 
         readonly RuntimeContext context;
-        internal readonly ConcurrentDictionary<string, RuntimeJavaType> dynamicTypes = new();
+        readonly ConcurrentDictionary<string, RuntimeJavaType> dynamicTypes = new();
         DynamicClassLoader instance;
+
+        /// <summary>
+        /// The types in <see cref="dynamicTypes"/>, in the order in which they were defined. <c>null</c> unless the output
+        /// has to be deterministic.
+        /// </summary>
+        readonly List<RuntimeJavaType> definedTypes;
 
         /// <summary>
         /// Initializes a new instance.
@@ -54,6 +62,9 @@ namespace IKVM.Runtime
         public DynamicClassLoaderFactory(RuntimeContext context)
         {
             this.context = context ?? throw new ArgumentNullException(nameof(context));
+
+            if (context.Options.Deterministic)
+                definedTypes = new();
 
 #if IMPORTER == false
             // we attach to the AppDomain.TypeResolve event to be notified when the CLR cannot find a type, and we must provide it
@@ -144,6 +155,30 @@ namespace IKVM.Runtime
         public bool ReserveName(string name)
         {
             return dynamicTypes.TryAdd(name, null);
+        }
+
+        /// <summary>
+        /// Allocates a mangled name associated with the given Java type.
+        /// </summary>
+        /// <param name="javaType"></param>
+        /// <returns></returns>
+        public string AllocMangledName(RuntimeByteCodeJavaType javaType)
+        {
+            definedTypes?.Add(javaType);
+            return TypeNameMangleImpl(dynamicTypes, javaType.Name, javaType);
+        }
+
+        /// <summary>
+        /// Gets the types that have been defined so far. They are in the order in which they were defined if the output has
+        /// to be deterministic, and in no particular order otherwise.
+        /// </summary>
+        /// <remarks>
+        /// The order of the dictionary depends on the number of processors, and on .NET 6 it changes with every run.
+        /// </remarks>
+        /// <returns></returns>
+        public RuntimeJavaType[] GetTypes()
+        {
+            return definedTypes != null ? definedTypes.ToArray() : dynamicTypes.Values.Where(i => i != null).ToArray();
         }
 
         /// <summary>

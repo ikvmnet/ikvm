@@ -209,6 +209,48 @@ namespace IKVM.Tools.Importer.Tests
             ReadModuleVersionId(b).Should().NotBe(ReadModuleVersionId(a));
         }
 
+        /// <summary>
+        /// The strings of the methods are in the order of the classes in the jar, so that the assembly is the same on every
+        /// computer. The order of a hash table can depend on the number of processors, and that of threads changes with
+        /// every run.
+        /// </summary>
+        [TestMethod]
+        [DataRow("net472", "net472", ".NETFramework", "4.7.2")]
+        [DataRow("net8.0", "net8.0", ".NET", "8.0")]
+        public async Task ClassesAreCompiledInTheOrderOfTheJar(string ikvmFramework, string targetFramework, string targetFrameworkIdentifier, string targetFrameworkVersion)
+        {
+            // not sorted, so that sorting the classes by name doesn't give the order of the jar
+            var names = Enumerable.Range(0, 64).Select(i => $"Class{i * 37 % 64}").ToArray();
+
+            var entries = new Dictionary<string, byte[]>();
+            foreach (var name in names)
+            {
+                var builder = new ClassFileBuilder(new ClassFormatVersion(52, 0), AccessFlag.Public | AccessFlag.Super, $"test/{name}", "java/lang/Object");
+
+                // static String name() { return "<name of the class>"; }
+                var code = new IKVM.ByteCode.Buffers.BlobBuilder();
+                new CodeBuilder(code)
+                    .LoadConstant(builder.Constants.GetOrAddString(name))
+                    .Areturn();
+                builder.AddMethod(AccessFlag.Public | AccessFlag.Static, "name", "()Ljava/lang/String;", new AttributeTableBuilder(builder.Constants).Code(1, 0, code, e => { }, null));
+
+                var buffer = new IKVM.ByteCode.Buffers.BlobBuilder();
+                builder.Serialize(buffer);
+                entries.Add($"test/{name}.class", buffer.ToArray());
+            }
+
+            var j = WriteJar(entries);
+            var asm = await ImportIntoDirectoryAsync(j, Path.GetFileNameWithoutExtension(j), ikvmFramework, targetFramework, targetFrameworkIdentifier, targetFrameworkVersion);
+
+            using var pe = new PEReader(File.OpenRead(asm));
+            var md = pe.GetMetadataReader();
+            var strings = new List<string>();
+            for (var i = md.GetNextHandle(default(UserStringHandle)); i.IsNil == false; i = md.GetNextHandle(i))
+                strings.Add(md.GetUserString(i));
+
+            strings.Where(names.Contains).Should().Equal(names);
+        }
+
         [TestMethod]
         public async Task UnsupportedClassVersionIsSummarizedPerJar()
         {

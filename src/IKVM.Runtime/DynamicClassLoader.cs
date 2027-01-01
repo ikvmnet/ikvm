@@ -100,7 +100,7 @@ namespace IKVM.Runtime
         /// <returns></returns>
         internal override string AllocMangledName(RuntimeByteCodeJavaType javaType)
         {
-            return DynamicClassLoaderFactory.TypeNameMangleImpl(context.DynamicClassLoaderFactory.dynamicTypes, javaType.Name, javaType);
+            return context.DynamicClassLoaderFactory.AllocMangledName(javaType);
         }
 
         internal sealed override RuntimeJavaType DefineClassImpl(Dictionary<string, RuntimeJavaType> types, RuntimeJavaType host, ClassFile f, RuntimeClassLoader classLoader, ProtectionDomain protectionDomain)
@@ -258,11 +258,9 @@ namespace IKVM.Runtime
             while (more)
             {
                 more = false;
-                var l = context.DynamicClassLoaderFactory.dynamicTypes.ToArray();
-                foreach (var i in l)
+                foreach (var tw in context.DynamicClassLoaderFactory.GetTypes())
                 {
-                    var tw = i.Value;
-                    if (tw != null && !done.ContainsKey(tw))
+                    if (!done.ContainsKey(tw))
                     {
                         more = true;
                         done.Add(tw, tw);
