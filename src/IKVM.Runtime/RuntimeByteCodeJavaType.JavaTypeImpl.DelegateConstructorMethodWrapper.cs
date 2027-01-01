@@ -76,7 +76,7 @@ namespace IKVM.Runtime
                 internal override void EmitNewobj(CodeEmitter ilgen)
                 {
                     ilgen.Emit(OpCodes.Dup);
-                    ilgen.Emit(OpCodes.Ldvirtftn, invoke.GetMethod());
+                    ilgen.Emit(OpCodes.Ldvirtftn, invoke.GetMethod(baked: ilgen.IsDynamicMethod));
                     ilgen.Emit(OpCodes.Newobj, constructor);
                 }
 
