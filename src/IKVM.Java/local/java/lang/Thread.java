@@ -1819,15 +1819,7 @@ class Thread implements Runnable {
         if (obj == null) {
             throw new NullPointerException();
         }
-        try {
-            if (false) throw new cli.System.Threading.SynchronizationLockException();
-            // The 1.5 memory model (JSR133) explicitly allows spurious wake-ups from Object.wait,
-            // so we abuse Pulse to check if we own the monitor.
-            cli.System.Threading.Monitor.Pulse(obj);
-            return true;
-        } catch (cli.System.Threading.SynchronizationLockException e) {
-            return false;
-        }
+        return cli.System.Threading.Monitor.IsEntered(obj);
     }
 
     private static final StackTraceElement[] EMPTY_STACK_TRACE
