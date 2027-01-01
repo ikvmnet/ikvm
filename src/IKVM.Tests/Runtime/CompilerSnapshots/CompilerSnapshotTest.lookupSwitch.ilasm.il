@@ -1,0 +1,36 @@
+.method static int32 CompilerSnapshotTest::lookupSwitch(int32)
+{
+  ldarg.0
+  dup
+  ldc.i4 -5
+  bne.un L0
+  pop
+  br L1
+L0:
+  dup
+  ldc.i4 1
+  bne.un L2
+  pop
+  br L3
+L2:
+  dup
+  ldc.i4 1000
+  bne.un L4
+  pop
+  br L5
+L4:
+  pop
+  br L6
+L3:
+  ldc.i4 1
+  ret
+L5:
+  ldc.i4 2
+  ret
+L1:
+  ldc.i4 3
+  ret
+L6:
+  ldc.i4 0
+  ret
+}

@@ -5,6 +5,7 @@ using System.Linq;
 using IKVM.ByteCode;
 using IKVM.ByteCode.Buffers;
 using IKVM.ByteCode.Encoding;
+using IKVM.CoreLib.Compiler;
 using IKVM.Runtime;
 
 using IKVM.CoreLib.Linking;
@@ -77,6 +78,11 @@ namespace IKVM.Tests.Runtime
         public string Name { get; }
 
         public ConstantBuilder Constants => builder.Constants;
+
+        /// <summary>
+        /// Gets the attributes of the class, such as BootstrapMethods.
+        /// </summary>
+        public AttributeTableBuilder Attributes => builder.Attributes;
 
         public MethodrefConstantHandle F => Constants.GetOrAddMethodref(Name, "f", "()V");
 

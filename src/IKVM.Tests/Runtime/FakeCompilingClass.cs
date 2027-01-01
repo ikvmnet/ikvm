@@ -1,11 +1,9 @@
 ﻿using System;
-using System.Reflection;
-using System.Reflection.Emit;
 using System.Runtime.CompilerServices;
 
 using IKVM.ByteCode;
+using IKVM.CoreLib.Compiler;
 using IKVM.CoreLib.Tests.Linking;
-using IKVM.Runtime;
 
 namespace IKVM.Tests.Runtime;
 
@@ -16,7 +14,7 @@ namespace IKVM.Tests.Runtime;
 /// No test compiles code yet that needs anything outside of its method, so every member throws
 /// <see cref="NotSupportedException"/> with its name, which shows what to add.
 /// </remarks>
-sealed class FakeCompilingClass : ICompilingClass<TestJavaType, TestJavaMethod>
+sealed class FakeCompilingClass : ICompilingClass<TestJavaType, TestJavaMethod, FakeCodeEmitter, FakeClrType, FakeClrField, FakeClrMethod>
 {
 
     /// <summary>
@@ -28,47 +26,47 @@ sealed class FakeCompilingClass : ICompilingClass<TestJavaType, TestJavaMethod>
     #region Values that the class holds
 
     /// <inheritdoc />
-    public void EmitCallerID(CodeEmitter il, bool dynamic) => throw Unsupported();
+    public void EmitCallerID(FakeCodeEmitter il, bool dynamic) => throw Unsupported();
 
     /// <inheritdoc />
-    public void EmitHostCallerID(CodeEmitter il) => throw Unsupported();
+    public void EmitHostCallerID(FakeCodeEmitter il) => throw Unsupported();
 
     /// <inheritdoc />
-    public void EmitDynamicClassLiteral(CodeEmitter il, TestJavaType type, bool dynamicCallerID) => throw Unsupported();
+    public void EmitDynamicClassLiteral(FakeCodeEmitter il, TestJavaType type, bool dynamicCallerID) => throw Unsupported();
 
     /// <inheritdoc />
-    public void EmitLiveObjectLoad(CodeEmitter il, object value) => throw Unsupported();
+    public void EmitLiveObjectLoad(FakeCodeEmitter il, object value) => throw Unsupported();
+
+    /// <inheritdoc />
+    public FakeClrField GetMethodTypeField(MethodTypeConstantHandle handle) => throw Unsupported();
+
+    /// <inheritdoc />
+    public FakeClrField GetMethodTypeCacheField(MethodTypeConstantHandle handle) => throw Unsupported();
+
+    /// <inheritdoc />
+    public FakeClrField GetMethodHandleCacheField(MethodHandleConstantHandle handle) => throw Unsupported();
 
     #endregion
 
-    #region Helper types, stubs and fields
+    #region Helper types and stubs
 
     /// <inheritdoc />
     public T GetValue<T>(int key) where T : class, new() => throw Unsupported();
 
     /// <inheritdoc />
-    public MethodInfo GetInvokeSpecialStub(TestJavaMethod method) => throw Unsupported();
+    public FakeClrMethod GetInvokeSpecialStub(TestJavaMethod method) => throw Unsupported();
 
     /// <inheritdoc />
-    public bool EmitLambdaMetafactory(CodeEmitter il, InvokeDynamicConstantHandle handle) => throw Unsupported();
+    public bool EmitLambdaMetafactory(FakeCodeEmitter il, InvokeDynamicConstantHandle handle) => throw Unsupported();
 
     /// <inheritdoc />
-    public TypeBuilder DefineIndyCallSiteType() => throw Unsupported();
+    public IndyCallSiteDefinition<FakeClrField, FakeClrMethod> DefineIndyCallSite(FakeClrType delegateType, TestJavaType returnType, Action<FakeCodeEmitter, IndyCallSiteDefinition<FakeClrField, FakeClrMethod>> writeStub) => throw Unsupported();
 
     /// <inheritdoc />
-    public TypeBuilder DefineMethodTypeConstantType(MethodTypeConstantHandle handle) => throw Unsupported();
+    public FakeClrMethod DefineMethodHandleDispatchStub(TestJavaType returnType, TestJavaType[] args, bool firstArgByRef, Action<FakeCodeEmitter> writeBody) => throw Unsupported();
 
     /// <inheritdoc />
-    public MethodBuilder DefineMethodHandleDispatchStub(Type returnType, Type[] parameterTypes) => throw Unsupported();
-
-    /// <inheritdoc />
-    public FieldBuilder DefineMethodHandleInvokeCacheField(Type fieldType) => throw Unsupported();
-
-    /// <inheritdoc />
-    public FieldBuilder DefineDynamicMethodHandleCacheField() => throw Unsupported();
-
-    /// <inheritdoc />
-    public FieldBuilder DefineDynamicMethodTypeCacheField() => throw Unsupported();
+    public FakeClrField DefineMethodHandleInvokeCacheField(FakeClrType fieldType) => throw Unsupported();
 
     #endregion
 
