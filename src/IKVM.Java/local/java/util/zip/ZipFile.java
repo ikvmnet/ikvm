@@ -257,25 +257,26 @@ public class ZipFile implements ZipConstants, Closeable
     long centralSize = inp.readLeUnsignedInt();    
     long centralOffset = inp.readLeUnsignedInt();
 
-    if (centralSize == ZIP64_MAGICVAL
-        || centralOffset == ZIP64_MAGICVAL
-        || count == ZIP64_MAGICCOUNT)
+    // There can be a ZIP64 record even if all values fit into this one. Info-ZIP writes such archives.
+    long zip64end = inp.seekZip64EndOfCentralDirectory(pos);
+    if (zip64end != -1)
       {
-        inp.seek(pos - ZIP64_LOCHDR);
-        if (inp.readLeInt() == ZIP64_LOCSIG)
+        inp.skip(ZIP64_ENDTOT - 4);
+        long count64 = inp.readLeLong();
+        long centralSize64 = inp.readLeLong();
+        long centralOffset64 = inp.readLeLong();
+        if ((centralSize64 == centralSize || centralSize == ZIP64_MAGICVAL)
+            && (centralOffset64 == centralOffset || centralOffset == ZIP64_MAGICVAL)
+            && (count64 == count || count == ZIP64_MAGICCOUNT))
           {
-            inp.skip(4);
-            long zip64end = inp.readLeLong();
-            inp.seek(zip64end);
-            if (inp.readLeInt() == ZIP64_ENDSIG)
-              {
-                inp.skip(ZIP64_ENDSIZ - 4);
-                centralSize = inp.readLeLong();
-                centralOffset = inp.readLeLong();
-                if (centralSize < 0 || centralOffset < 0)
-                  throw new ZipException("Zip64 END values exceed supported size");
-                pos = zip64end;
-              }
+            if (centralSize64 < 0 || centralOffset64 < 0)
+              throw new ZipException("Zip64 END values exceed supported size");
+            if (count64 < 0 || count64 > Integer.MAX_VALUE || count64 > centralSize64 / CENHDR)
+              throw new ZipException("invalid END header (total entries count too large)");
+            count = (int) count64;
+            centralSize = centralSize64;
+            centralOffset = centralOffset64;
+            pos = zip64end;
           }
       }
 
@@ -284,6 +285,9 @@ public class ZipFile implements ZipConstants, Closeable
 
     if (centralOffset > pos - centralSize)
       throw new ZipException("invalid END header (bad central directory offset)");
+
+    if (centralSize + ENDHDR >= Integer.MAX_VALUE)
+      throw new ZipException("invalid END header (central directory size too large)");
 
     // The offsets in the central directory count from the start of the zip data. That isn't the
     // start of the file if something was put in front of it, such as a script that runs the jar.
@@ -353,20 +357,28 @@ public class ZipFile implements ZipConstants, Closeable
             pos += 4;
             if (headerID == ZIP64_EXTID)
               {
+                // if the field is too short for a value, the rest of it is skipped
                 if (entry.size == ZIP64_MAGICVAL)
                   {
+                    if (dataSize < 8 || pos + 8 > extra.length)
+                      break;
                     entry.size = decodeLeLong(extra, pos);
+                    dataSize -= 8;
                     pos += 8;
                   }
                 if (entry.csize == ZIP64_MAGICVAL)
                   {
+                    if (dataSize < 8 || pos + 8 > extra.length)
+                      break;
                     entry.csize = decodeLeLong(extra, pos);
+                    dataSize -= 8;
                     pos += 8;
                   }
                 if (entry.offset == ZIP64_MAGICVAL)
                   {
+                    if (dataSize < 8 || pos + 8 > extra.length)
+                      break;
                     entry.offset = decodeLeLong(extra, pos);
-                    pos += 8;
                   }
                 break;
               }
@@ -687,16 +699,57 @@ public class ZipFile implements ZipConstants, Closeable
       long length = rafLength;
       if (length == 0)
         throw new ZipException("zip file is empty");
-      long pos = length - ENDHDR;
-      long top = Math.max(0, pos - 65536);
-      do
+      long top = Math.max(0, length - ENDHDR - 0xFFFF);
+      for (long pos = length - ENDHDR; pos >= top; pos--)
         {
-          if (pos < top)
-            throw new ZipException("error in opening zip file");
-          seek(pos--);
+          // fill the buffer with what comes before pos, instead of once for each step
+          if (pos < bufferOffset)
+            fillBuffer(Math.max(top, pos + 4 - buffer.length));
+          seek(pos);
+          if (readLeInt() == ENDSIG && isEndOfCentralDirectory(pos))
+            {
+              seek(pos + 4);
+              return pos;
+            }
         }
-      while (readLeInt() != ENDSIG);
-      return pos + 1;
+      throw new ZipException("error in opening zip file");
+    }
+
+    // Tells whether the record at pos is the real one. A comment can contain the same signature. The comment of the real
+    // record goes up to the end of the file. If something was appended to the archive, that isn't so, but then there is a
+    // central directory and an entry at the offsets that the record gives.
+    private boolean isEndOfCentralDirectory(long pos) throws IOException
+    {
+      seek(pos + ENDSIZ);
+      long centralPos = pos - readLeUnsignedInt();
+      long firstPos = centralPos - readLeUnsignedInt();
+      if (pos + ENDHDR + readLeUnsignedShort() == rafLength)
+        return true;
+      if (firstPos < 0)
+        return false;
+      seek(centralPos);
+      if (readLeInt() != CENSIG)
+        return false;
+      seek(firstPos);
+      return readLeInt() == LOCSIG;
+    }
+
+    // Seek to the "ZIP64 end of central directory record" and position the stream after its signature. The record is found
+    // with a locator in front of the "end of central directory record" at endpos. Returns the file offset of the record, or
+    // -1 if there is none.
+    long seekZip64EndOfCentralDirectory(long endpos) throws IOException
+    {
+      if (endpos < ZIP64_LOCHDR)
+        return -1;
+      seek(endpos - ZIP64_LOCHDR);
+      if (readLeInt() != ZIP64_LOCSIG)
+        return -1;
+      skip(4);
+      long pos = readLeLong();
+      if (pos < 0 || pos > rafLength - ZIP64_ENDHDR)
+        return -1;
+      seek(pos);
+      return readLeInt() == ZIP64_ENDSIG ? pos : -1;
     }
 
     void lazyInitialSeek() throws IOException
