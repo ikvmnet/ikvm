@@ -33,11 +33,12 @@ These tasks can be done **without porting source code** to .NET.
 - A converter utility to transform Java source code to C# source code
 - A decompiler utitity to transform compiled Java bytecode to C# source code
 - A tool that runs .NET code in Java - all IKVM conversions are Java > .NET
+- A sandbox for untrusted code. A Java security manager doesn't restrict access to .NET classes.
 
 ## Support
 
 - .NET Framework 4.7.2 and higher (SDK-style projects)
-- .NET 6 and higher
+- .NET 8 and higher
 - Java SE 8
 - Windows x86/x64/ARM64
 - Linux x64/ARM/ARM64 (GLIBC and MUSL)
@@ -72,7 +73,7 @@ PM> Install-Package IKVM.Image.JRE
 PM> Install-Package IKVM.Image.JDK
 ```
 
-A standalone JDK distributable is available for download on the [Releases](https://github.com/ikvmnet/ikvm/releases) page. This directory structure should suffice as a `JAVA_HOME` path for standard Java applications.
+A standalone JDK distributable is available for download on the [Releases](https://github.com/ikvmnet/ikvm/releases) page. There is one for .NET Framework 4.7.2, and one that includes .NET 10. This directory structure should suffice as a `JAVA_HOME` path for standard Java applications.
 
 ## Usage
 

@@ -39,6 +39,34 @@ namespace IKVM.Tests.Java.java.lang
             }
             """;
 
+        const string ApartmentSource = """
+            package ikvm.tests.apartment;
+
+            public class Main {
+
+                public static void main(String[] args) throws Exception {
+                    printApartmentOfNewThread();
+                    System.setProperty("ikvm.apartmentstate", "mta");
+                    printApartmentOfNewThread();
+                }
+
+                static void printApartmentOfNewThread() throws Exception {
+                    Thread thread = new Thread(() -> {
+                        try {
+                            Class<?> type = Class.forName("cli.System.Threading.Thread");
+                            Object current = type.getMethod("get_CurrentThread").invoke(null);
+                            System.out.println(type.getMethod("GetApartmentState").invoke(current));
+                        } catch (ReflectiveOperationException e) {
+                            throw new RuntimeException(e);
+                        }
+                    });
+                    thread.start();
+                    thread.join();
+                }
+
+            }
+            """;
+
         class TestRunnable : Runnable
         {
 
@@ -134,6 +162,20 @@ namespace IKVM.Tests.Java.java.lang
             return thread;
         }
 
+        /// <summary>
+        /// Puts the current thread into a single-threaded COM apartment, as native code does.
+        /// </summary>
+        /// <param name="reserved"></param>
+        /// <returns></returns>
+        [DllImport("ole32.dll")]
+        static extern int CoInitialize(IntPtr reserved);
+
+        /// <summary>
+        /// Takes the current thread out of its COM apartment.
+        /// </summary>
+        [DllImport("ole32.dll")]
+        static extern void CoUninitialize();
+
         public TestContext TestContext { get; set; }
 
         [TestMethod]
@@ -202,12 +244,15 @@ namespace IKVM.Tests.Java.java.lang
         }
 
         /// <summary>
-        /// The java program is what names the main thread, so this has to start it.
+        /// Compiles a program, starts it with the java of the JDK image and waits for its end. The program has to succeed.
         /// </summary>
-        [TestMethod]
-        public async Task CanGetNameOfMainThread()
+        /// <param name="name">The name of the main class.</param>
+        /// <param name="source">The source of the main class.</param>
+        /// <param name="options">Options for java.</param>
+        /// <returns>What the program printed.</returns>
+        static async Task<BufferedCommandResult> RunJavaProgram(string name, string source, params string[] options)
         {
-            var compiler = new InMemoryCompiler([new InMemoryCodeUnit("ikvm.tests.mainthread.Main", MainThreadSource)]);
+            var compiler = new InMemoryCompiler([new InMemoryCodeUnit(name, source)]);
             compiler.Compile();
 
             // the permission is lost if the tests were copied from another machine
@@ -219,21 +264,116 @@ namespace IKVM.Tests.Java.java.lang
 
             try
             {
-                var jar = Path.Combine(dir, "mainthread.jar");
+                var jar = Path.Combine(dir, "program.jar");
                 compiler.WriteJar(jar);
 
                 var result = await Cli.Wrap(java)
-                    .WithArguments(["-cp", jar, "ikvm.tests.mainthread.Main"])
+                    .WithArguments([.. options, "-cp", jar, name])
                     .WithValidation(CommandResultValidation.None)
                     .ExecuteBufferedAsync();
 
                 result.ExitCode.Should().Be(0, "the program reported: {0}", result.StandardError);
-                result.StandardOutput.Split(['\r', '\n'], StringSplitOptions.RemoveEmptyEntries).Should().Equal("main", "Thread-0");
+                return result;
             }
             finally
             {
                 Directory.Delete(dir, true);
             }
+        }
+
+        /// <summary>
+        /// The java program is what names the main thread, so this has to start it.
+        /// </summary>
+        [TestMethod]
+        public async Task CanGetNameOfMainThread()
+        {
+            var result = await RunJavaProgram("ikvm.tests.mainthread.Main", MainThreadSource);
+            result.StandardOutput.Split(['\r', '\n'], StringSplitOptions.RemoveEmptyEntries).Should().Equal("main", "Thread-0");
+        }
+
+        /// <summary>
+        /// A program may hold the lock of the system properties while it waits for a thread that another one starts.
+        /// </summary>
+        [TestMethod]
+        public void CanStartThreadWhileSystemPropertiesAreLocked()
+        {
+            var locked = new CountDownLatch(1);
+            var started = new CountDownLatch(1);
+
+            var thread = new Thread(new TestRunnable(() => started.countDown()));
+            var starter = new Thread(new TestRunnable(() =>
+            {
+                locked.@await();
+                thread.start();
+            }));
+            starter.setDaemon(true);
+            starter.start();
+
+            lock (global::java.lang.System.getProperties())
+            {
+                locked.countDown();
+                started.@await(30, TimeUnit.SECONDS).Should().BeTrue();
+            }
+        }
+
+        /// <summary>
+        /// Java's own file chooser and drag and drop need this, and so do libraries that use COM.
+        /// </summary>
+        [TestMethod]
+        public void CanInitializeComInNativeCode()
+        {
+            // only Windows has COM
+            if (RuntimeInformation.IsOSPlatform(OSPlatform.Windows) == false)
+                return;
+
+            var result = -1;
+            var thread = new Thread(new TestRunnable(() =>
+            {
+                result = CoInitialize(IntPtr.Zero);
+                if (result >= 0)
+                    CoUninitialize();
+            }));
+            thread.start();
+            thread.join();
+
+            result.Should().Be(0);
+        }
+
+        /// <summary>
+        /// Code that shows windows of .NET on a Java thread needs this.
+        /// </summary>
+        [TestMethod]
+        public void CanSetApartmentStateOfCurrentThread()
+        {
+            // only Windows has COM
+            if (RuntimeInformation.IsOSPlatform(OSPlatform.Windows) == false)
+                return;
+
+            var state = global::System.Threading.ApartmentState.Unknown;
+            var thread = new Thread(new TestRunnable(() =>
+            {
+                global::System.Threading.Thread.CurrentThread.TrySetApartmentState(global::System.Threading.ApartmentState.STA);
+                state = global::System.Threading.Thread.CurrentThread.GetApartmentState();
+            }));
+            thread.start();
+            thread.join();
+
+            state.Should().Be(global::System.Threading.ApartmentState.STA);
+        }
+
+        /// <summary>
+        /// The property is deprecated, but still counts for every thread if it is set at startup. A later change doesn't.
+        /// </summary>
+        [TestMethod]
+        public async Task CanSetApartmentStateOfAllThreadsAtStartup()
+        {
+            // only Windows has COM
+            if (RuntimeInformation.IsOSPlatform(OSPlatform.Windows) == false)
+                return;
+
+            var result = await RunJavaProgram("ikvm.tests.apartment.Main", ApartmentSource, "-Dikvm.apartmentstate=sta");
+            result.StandardOutput.Split(['\r', '\n'], StringSplitOptions.RemoveEmptyEntries).Should().Equal("STA", "STA");
+            result.StandardError.Should().Contain("ikvm.apartmentstate is deprecated");
         }
 
         [TestMethod]

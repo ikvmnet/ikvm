@@ -1,6 +1,6 @@
 <Project Sdk="Microsoft.NET.Sdk">
     <PropertyGroup>
-        <TargetFrameworks>net472;net6.0;net8.0</TargetFrameworks>
+        <TargetFrameworks>net472;net8.0;net11.0</TargetFrameworks>
         <Nullable>enable</Nullable>
         <DefineConstants>$(DefineConstants);IKVM_REFLECTION</DefineConstants>
     </PropertyGroup>
@@ -37,7 +37,6 @@
     <!-- the fixture assembly, built for every target framework so each host can load each target -->
     <ItemGroup>
         <ProjectReference Include="..\IKVM.Reflection.Tests.Fixture\IKVM.Reflection.Tests.Fixture.csproj" ReferenceOutputAssembly="false" SkipGetTargetFrameworkProperties="true" SetTargetFramework="TargetFramework=net472" OutputItemType="FixtureAssembly" FixtureTargetFramework="net472" />
-        <ProjectReference Include="..\IKVM.Reflection.Tests.Fixture\IKVM.Reflection.Tests.Fixture.csproj" ReferenceOutputAssembly="false" SkipGetTargetFrameworkProperties="true" SetTargetFramework="TargetFramework=net6.0" OutputItemType="FixtureAssembly" FixtureTargetFramework="net6.0" />
         <ProjectReference Include="..\IKVM.Reflection.Tests.Fixture\IKVM.Reflection.Tests.Fixture.csproj" ReferenceOutputAssembly="false" SkipGetTargetFrameworkProperties="true" SetTargetFramework="TargetFramework=net8.0" OutputItemType="FixtureAssembly" FixtureTargetFramework="net8.0" />
     </ItemGroup>
 

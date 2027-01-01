@@ -1110,8 +1110,6 @@ java/lang/Class/forName/NonJavaNames.sh                                         
 java/lang/Class/forName/arrayClass/ExceedMaxDim.java                                                                    generic-all
 java/lang/Class/getEnclosingClass/EnclosingClassTest.java                                                               generic-all
 java/lang/ClassLoader/GetDotResource.java                                                                               generic-all
-# Thread.start() needs the lock of the system properties, which a thread of the test holds, so it can deadlock.
-java/lang/ClassLoader/deadlock/GetResource.java                                                                         generic-all
 java/lang/ClassLoader/deadlock/TestCrossDelegate.sh                                                                     generic-all
 java/lang/ClassLoader/deadlock/TestOneWayDelegate.sh                                                                    generic-all
 # The system class loader loads the class, so the test can't find a leak, but it depends on the garbage collector.
@@ -4292,7 +4290,6 @@ java/awt/Focus/6401036/InputVerifierTest2.java                                  
 # that upgrade. Carried across unchanged; none has been investigated, so the
 # reason each fails is not recorded here.
 javax/swing/DefaultButtonModel/DefaultButtonModelCrashTest.java                                                         generic-all
-javax/swing/JFileChooser/FileSystemView/Win32FolderSort.java                                                            generic-all
 lib/property/CheckWindowsProperty.java                                                                                  generic-all
 
 # SetFullScreenTest arrived with jdk8u504-b01; it does not exist in 8u482. It

@@ -2,7 +2,7 @@
 {
   ldarg.0
   switch (L0, L1, L2)
-  br L3
+  br.s L3
 L0:
   ldc.i4 10
   ret

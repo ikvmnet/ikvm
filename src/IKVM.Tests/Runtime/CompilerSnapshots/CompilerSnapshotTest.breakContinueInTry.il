@@ -2,10 +2,10 @@
 .maxstack 3
 .initlocals true
 .local [0] System.Int32
-.try IL_0002 to IL_0021 fault handler IL_0021 to IL_002f
-.try IL_004c to IL_0066 fault handler IL_0066 to IL_0074
-.try IL_0091 to IL_00a5 catch System.Exception handler IL_00a5 to IL_00bc
-.try IL_0091 to IL_00c3 fault handler IL_00c3 to IL_00d1
+.try IL_0002 to IL_0015 fault handler IL_0015 to IL_0023
+.try IL_003a to IL_004b fault handler IL_004b to IL_0059
+.try IL_0070 to IL_007e catch System.Exception handler IL_007e to IL_008f
+.try IL_0070 to IL_0096 fault handler IL_0096 to IL_00a4
 // line 51
 IL_0000: ldc.i4.0
 IL_0001: stloc.0
@@ -15,80 +15,80 @@ IL_0004: ldc.i4.1
 IL_0005: add
 IL_0006: stloc.0
 IL_0007: ldarg.0
-IL_0008: ble IL_0012
-IL_000d: br IL_0017
-IL_0012: leave IL_0031
-IL_0017: leave IL_0036
-IL_001c: leave IL_002f
-IL_0021: ldsfld System.Int32 $this::counter
-IL_0026: ldc.i4.1
-IL_0027: add
-IL_0028: stsfld System.Int32 $this::counter
-IL_002d: endfinally
-IL_002e: endfinally
-IL_002f: br.s IL_002f
-IL_0031: br IL_004c
-IL_0036: br IL_003b
-IL_003b: ldsfld System.Int32 $this::counter
-IL_0040: ldc.i4.1
-IL_0041: add
-IL_0042: stsfld System.Int32 $this::counter
-IL_0047: br IL_0106
-IL_004c: ldloc.0
-IL_004d: ldc.i4.2
-IL_004e: ceq
-IL_0050: brfalse.s IL_0057
-IL_0052: br IL_005c
-IL_0057: leave IL_0076
-IL_005c: leave IL_007b
-IL_0061: leave IL_0074
-IL_0066: ldsfld System.Int32 $this::counter
-IL_006b: ldc.i4.1
-IL_006c: add
-IL_006d: stsfld System.Int32 $this::counter
-IL_0072: endfinally
-IL_0073: endfinally
-IL_0074: br.s IL_0074
-IL_0076: br IL_0091
-IL_007b: br IL_0080
-IL_0080: ldsfld System.Int32 $this::counter
-IL_0085: ldc.i4.1
-IL_0086: add
-IL_0087: stsfld System.Int32 $this::counter
-IL_008c: br IL_0002
-IL_0091: call System.Void $this::f()
-IL_0096: br IL_009b
-IL_009b: leave IL_00d3
-IL_00a0: leave IL_00bc
-IL_00a5: ldc.i4.2
-IL_00a6: call java.lang.RuntimeException IKVM.Runtime.ByteCodeHelper::MapException<java.lang.RuntimeException>(System.Exception, IKVM.Runtime.ByteCodeHelper/MapFlags)
-IL_00ab: brtrue IL_00b2
-IL_00b0: rethrow
-IL_00b2: leave IL_00d8
-IL_00b7: leave IL_00bc
-IL_00bc: br.s IL_00bc
-IL_00be: leave IL_00d1
-IL_00c3: ldsfld System.Int32 $this::counter
-IL_00c8: ldc.i4.1
-IL_00c9: add
-IL_00ca: stsfld System.Int32 $this::counter
-IL_00cf: endfinally
-IL_00d0: endfinally
-IL_00d1: br.s IL_00d1
-IL_00d3: br IL_00de
-IL_00d8: ldnull
-IL_00d9: br IL_00ef
-IL_00de: ldsfld System.Int32 $this::counter
-IL_00e3: ldc.i4.1
-IL_00e4: add
-IL_00e5: stsfld System.Int32 $this::counter
-IL_00ea: br IL_0101
-IL_00ef: pop
-IL_00f0: ldsfld System.Int32 $this::counter
-IL_00f5: ldc.i4.1
-IL_00f6: add
-IL_00f7: stsfld System.Int32 $this::counter
-IL_00fc: br IL_0002
-IL_0101: br IL_0002
-IL_0106: ldloc.0
-IL_0107: ret
+IL_0008: ble.s IL_000c
+IL_000a: br.s IL_000e
+IL_000c: leave.s IL_0025
+IL_000e: leave.s IL_0027
+IL_0010: leave IL_0023
+IL_0015: ldsfld System.Int32 $this::counter
+IL_001a: ldc.i4.1
+IL_001b: add
+IL_001c: stsfld System.Int32 $this::counter
+IL_0021: endfinally
+IL_0022: endfinally
+IL_0023: br.s IL_0023
+IL_0025: br.s IL_003a
+IL_0027: br.s IL_0029
+IL_0029: ldsfld System.Int32 $this::counter
+IL_002e: ldc.i4.1
+IL_002f: add
+IL_0030: stsfld System.Int32 $this::counter
+IL_0035: br IL_00d0
+IL_003a: ldloc.0
+IL_003b: ldc.i4.2
+IL_003c: ceq
+IL_003e: brfalse.s IL_0042
+IL_0040: br.s IL_0044
+IL_0042: leave.s IL_005b
+IL_0044: leave.s IL_005d
+IL_0046: leave IL_0059
+IL_004b: ldsfld System.Int32 $this::counter
+IL_0050: ldc.i4.1
+IL_0051: add
+IL_0052: stsfld System.Int32 $this::counter
+IL_0057: endfinally
+IL_0058: endfinally
+IL_0059: br.s IL_0059
+IL_005b: br.s IL_0070
+IL_005d: br.s IL_005f
+IL_005f: ldsfld System.Int32 $this::counter
+IL_0064: ldc.i4.1
+IL_0065: add
+IL_0066: stsfld System.Int32 $this::counter
+IL_006b: br IL_0002
+IL_0070: call System.Void $this::f()
+IL_0075: br.s IL_0077
+IL_0077: leave.s IL_00a6
+IL_0079: leave IL_008f
+IL_007e: ldc.i4.2
+IL_007f: call java.lang.RuntimeException IKVM.Runtime.ByteCodeHelper::MapException<java.lang.RuntimeException>(System.Exception, IKVM.Runtime.ByteCodeHelper/MapFlags)
+IL_0084: brtrue.s IL_0088
+IL_0086: rethrow
+IL_0088: leave.s IL_00a8
+IL_008a: leave IL_008f
+IL_008f: br.s IL_008f
+IL_0091: leave IL_00a4
+IL_0096: ldsfld System.Int32 $this::counter
+IL_009b: ldc.i4.1
+IL_009c: add
+IL_009d: stsfld System.Int32 $this::counter
+IL_00a2: endfinally
+IL_00a3: endfinally
+IL_00a4: br.s IL_00a4
+IL_00a6: br.s IL_00ab
+IL_00a8: ldnull
+IL_00a9: br.s IL_00b9
+IL_00ab: ldsfld System.Int32 $this::counter
+IL_00b0: ldc.i4.1
+IL_00b1: add
+IL_00b2: stsfld System.Int32 $this::counter
+IL_00b7: br.s IL_00cb
+IL_00b9: pop
+IL_00ba: ldsfld System.Int32 $this::counter
+IL_00bf: ldc.i4.1
+IL_00c0: add
+IL_00c1: stsfld System.Int32 $this::counter
+IL_00c6: br IL_0002
+IL_00cb: br IL_0002
+IL_00d0: ldloc.0
+IL_00d1: ret

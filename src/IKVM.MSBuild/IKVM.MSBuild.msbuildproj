@@ -1,6 +1,6 @@
 ﻿<Project Sdk="Microsoft.Build.NoTargets">
     <PropertyGroup>
-        <TargetFrameworks>net472;net6.0;net8.0</TargetFrameworks>
+        <TargetFrameworks>net472;net8.0</TargetFrameworks>
         <PackageLicenseFile>LICENSE.md</PackageLicenseFile>
         <PackageReadmeFile>README.md</PackageReadmeFile>
         <Description>IKVM MSBuild Targets</Description>
@@ -27,10 +27,10 @@
             <Pack>true</Pack>
         </PublishProjectReference>
         <PublishProjectReference Include="..\IKVM.MSBuild.Tasks\IKVM.MSBuild.Tasks.csproj">
-            <SetTargetFramework>TargetFramework=net6.0</SetTargetFramework>
-            <PublishTargetPath Condition="$([MSBuild]::IsTargetFrameworkCompatible('$(TargetFramework)', 'net6.0'))">tasks</PublishTargetPath>
-            <CopyToOutputDirectory Condition="$([MSBuild]::IsTargetFrameworkCompatible('$(TargetFramework)', 'net6.0'))">PreserveNewest</CopyToOutputDirectory>
-            <PublishPackagePath>tasks\net6.0</PublishPackagePath>
+            <SetTargetFramework>TargetFramework=net8.0</SetTargetFramework>
+            <PublishTargetPath Condition="$([MSBuild]::IsTargetFrameworkCompatible('$(TargetFramework)', 'net8.0'))">tasks</PublishTargetPath>
+            <CopyToOutputDirectory Condition="$([MSBuild]::IsTargetFrameworkCompatible('$(TargetFramework)', 'net8.0'))">PreserveNewest</CopyToOutputDirectory>
+            <PublishPackagePath>tasks\net8.0</PublishPackagePath>
             <Pack>true</Pack>
         </PublishProjectReference>
     </ItemGroup>

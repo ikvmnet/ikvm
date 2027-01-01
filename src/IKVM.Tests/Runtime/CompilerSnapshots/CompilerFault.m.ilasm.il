@@ -11,11 +11,11 @@
     stloc V_0
     ldloc V_0
     starg.s 0
-    br L1
+    br.s L1
     // V_0 is q
     // end scope
   L1:
-    leave L2
+    leave.s L2
   }
   fault
   {
@@ -30,7 +30,7 @@
   }
   br.s -2
 L2:
-  br L3
+  br.s L3
 L3:
   ldarg.0
   // begin scope
@@ -39,7 +39,7 @@ L3:
   starg.s 1
   // V_2 is n
   // end scope
-  br L4
+  br.s L4
 L4:
   ldarg.1
   ret

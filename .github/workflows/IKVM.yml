@@ -127,10 +127,6 @@ jobs:
       run: |
         sudo apt-get update && \
         sudo apt-get install -y powershell
-    - name: Setup .NET 6.0
-      uses: actions/setup-dotnet@v6
-      with:
-        dotnet-version: 6.0.x
     - name: Setup .NET 8.0
       uses: actions/setup-dotnet@v6
       with:
@@ -139,6 +135,10 @@ jobs:
       uses: actions/setup-dotnet@v6
       with:
         dotnet-version: 10.0.x
+    - name: Setup .NET 11.0
+      uses: actions/setup-dotnet@v6
+      with:
+        dotnet-version: 11.0.x
     - name: Install Mono
       run: |
         sudo apt-get update && \
@@ -159,8 +159,9 @@ jobs:
       id: nuget-key
       run: |
         echo "hash=$(git ls-files -z '*.csproj' '*.ikvmproj' '*.msbuildproj' '*global.json' '*nuget.config' | xargs -0 sha256sum | sha256sum | cut -d ' ' -f 1)" >> $GITHUB_OUTPUT
-    - name: Cache NuGet Packages
-      uses: actions/cache@v6
+    - name: Restore NuGet Cache
+      id: nuget-cache
+      uses: actions/cache/restore@v6
       with:
         path: ${{ github.workspace }}/.nuget/packages
         key: nuget--${{ runner.os }}--${{ steps.nuget-key.outputs.hash }}
@@ -421,6 +422,14 @@ jobs:
       with:
         name: doc
         path: /tmp/doc.zip
+    # Only main saves this cache, since all pull requests can read it there. A cache that a pull request saves is
+    # visible to that pull request alone, and a few of those, at 3.75 GB each, push main's out of GitHub's 10 GB limit.
+    - name: Save NuGet Cache
+      if: github.ref == 'refs/heads/main' && steps.nuget-cache.outputs.cache-hit != 'true'
+      uses: actions/cache/save@v6
+      with:
+        path: ${{ github.workspace }}/.nuget/packages
+        key: nuget--${{ runner.os }}--${{ steps.nuget-key.outputs.hash }}
   test-vars:
     name: Test Variables
     needs:
@@ -561,16 +570,6 @@ jobs:
       if: runner.os == 'Linux'
       # By default the server resets when its last client disconnects, which also drops a test that is still connecting.
       run: /usr/bin/Xvfb :99 -noreset & disown; echo DISPLAY=:99 >> $GITHUB_ENV
-    - name: Setup .NET 6.0
-      if: matrix.sys != 'win-x86'
-      uses: actions/setup-dotnet@v6
-      with:
-        dotnet-version: 6.0.x
-    - name: Setup .NET 7.0
-      if: matrix.sys != 'win-x86'
-      uses: actions/setup-dotnet@v6
-      with:
-        dotnet-version: 7.0.x
     - name: Setup .NET 8.0
       if: matrix.sys != 'win-x86'
       uses: actions/setup-dotnet@v6
@@ -586,20 +585,6 @@ jobs:
       uses: actions/setup-dotnet@v6
       with:
         dotnet-version: 10.0.x
-    - name: Setup .NET 6.0
-      if: matrix.sys == 'win-x86'
-      uses: actions/setup-dotnet@v6
-      with:
-        dotnet-version: 6.0.x
-      env:
-        PROCESSOR_ARCHITECTURE: x86
-    - name: Setup .NET 7.0
-      if: matrix.sys == 'win-x86'
-      uses: actions/setup-dotnet@v6
-      with:
-        dotnet-version: 7.0.x
-      env:
-        PROCESSOR_ARCHITECTURE: x86
     - name: Setup .NET 8.0
       if: matrix.sys == 'win-x86'
       uses: actions/setup-dotnet@v6
@@ -766,6 +751,10 @@ jobs:
       uses: actions/setup-dotnet@v6
       with:
         dotnet-version: 10.0.x
+    - name: Setup .NET 11.0
+      uses: actions/setup-dotnet@v6
+      with:
+        dotnet-version: 11.0.x
     - name: Install GitVersion
       uses: gittools/actions/gitversion/setup@v4
       with:

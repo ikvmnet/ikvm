@@ -28,12 +28,6 @@
                 <PackageReference Include="Microsoft.Extensions.DependencyModel" Version="8.0.2" />
             </ItemGroup>
         </When>
-        <When Condition="$([MSBuild]::IsTargetFrameworkCompatible('$(TargetFramework)', 'net6.0'))">
-            <ItemGroup>
-                <PackageReference Include="System.Data.Odbc" Version="6.0.2" />
-                <PackageReference Include="Microsoft.Extensions.DependencyModel" Version="6.0.2" />
-            </ItemGroup>
-        </When>
     </Choose>
 
 </Project>

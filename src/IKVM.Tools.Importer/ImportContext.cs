@@ -210,7 +210,7 @@ namespace IKVM.Tools.Importer
             var diagnostics = provider.GetRequiredService<IDiagnosticHandler>();
             var compiler = provider.GetRequiredService<StaticCompiler>();
             var targets = new List<ImportState>();
-            var context = new RuntimeContext(new RuntimeContextOptions(), diagnostics, provider.GetRequiredService<IManagedTypeResolver>(), options.Bootstrap, compiler);
+            var context = new RuntimeContext(new RuntimeContextOptions(deterministic: options.Deterministic), diagnostics, provider.GetRequiredService<IManagedTypeResolver>(), options.Bootstrap, compiler);
 
             compiler.rootTarget = rootTarget;
             var importer = new ImportContext();

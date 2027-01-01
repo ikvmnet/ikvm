@@ -14,7 +14,7 @@
     stloc V_1
     ldloc V_1
     stloc V_2
-    leave L0
+    leave.s L0
     // V_1 is x
     // end scope
   }

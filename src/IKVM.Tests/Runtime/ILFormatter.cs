@@ -170,6 +170,16 @@ namespace IKVM.Tests.Runtime
             return sb.ToString();
         }
 
+        /// <summary>
+        /// Gets the names of the instructions of the given method.
+        /// </summary>
+        /// <param name="method"></param>
+        /// <returns></returns>
+        public static IEnumerable<string> GetInstructionNames(MethodBase method)
+        {
+            return Format(method, method.DeclaringType, offset => -1).Split('\n').Where(i => i.StartsWith("IL_")).Select(i => i.Split(' ')[1]);
+        }
+
         static string FormatMember(MemberInfo member, Type thisType)
         {
             return member switch

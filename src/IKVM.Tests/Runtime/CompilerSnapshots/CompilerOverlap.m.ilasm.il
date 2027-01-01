@@ -3,11 +3,11 @@
   .locals init (int32 V_0, int32 V_1)
   ldarg.0
   ldc.i4.0
-  ble L0
+  ble.s L0
   ldc.i4 1
   // begin scope
   stloc V_0
-  br L1
+  br.s L1
   // V_0 is x
   // end scope
 L0:

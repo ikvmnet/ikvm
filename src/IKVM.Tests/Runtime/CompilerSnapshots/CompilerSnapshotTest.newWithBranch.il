@@ -6,11 +6,11 @@ IL_0000: ldarg.0
 IL_0001: stloc.0
 // line 64
 IL_0002: ldloc.0
-IL_0003: brfalse IL_0012
-IL_0008: ldstr "a"
-IL_000d: br IL_0017
-IL_0012: ldstr "b"
-IL_0017: newobj instance void java.lang.StringBuilder::.ctor(System.String)
-IL_001c: ldnull
-IL_001d: pop
-IL_001e: ret
+IL_0003: brfalse.s IL_000c
+IL_0005: ldstr "a"
+IL_000a: br.s IL_0011
+IL_000c: ldstr "b"
+IL_0011: newobj instance void java.lang.StringBuilder::.ctor(System.String)
+IL_0016: ldnull
+IL_0017: pop
+IL_0018: ret

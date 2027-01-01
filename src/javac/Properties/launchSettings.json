@@ -3,7 +3,7 @@
         "javac": {
             "commandName": "Project",
             "environmentVariables": {
-                "IKVM_HOME_ROOT": "C:\\dev\\ikvm2\\src\\IKVM.Tests\\bin\\Debug\\net6.0\\ikvm\\"
+                "IKVM_HOME_ROOT": "C:\\dev\\ikvm2\\src\\IKVM.Tests\\bin\\Debug\\net8.0\\ikvm\\"
             }
         }
     }

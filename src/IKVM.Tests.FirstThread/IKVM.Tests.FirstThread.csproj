@@ -5,7 +5,7 @@
 
     <PropertyGroup>
         <OutputType>Exe</OutputType>
-        <TargetFrameworks>net472;net6.0;net8.0;net10.0</TargetFrameworks>
+        <TargetFrameworks>net472;net8.0;net10.0;net11.0</TargetFrameworks>
         <PlatformTarget Condition=" '$(TargetFramework)' == 'net472' ">x64</PlatformTarget>
     </PropertyGroup>
 

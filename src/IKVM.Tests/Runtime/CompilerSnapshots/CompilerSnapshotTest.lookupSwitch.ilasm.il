@@ -6,24 +6,24 @@
   ceq
   brfalse.s L0
   pop
-  br L1
+  br.s L1
 L0:
   dup
   ldc.i4 1
   ceq
   brfalse.s L2
   pop
-  br L3
+  br.s L3
 L2:
   dup
   ldc.i4 1000
   ceq
   brfalse.s L4
   pop
-  br L5
+  br.s L5
 L4:
   pop
-  br L6
+  br.s L6
 L3:
   ldc.i4 1
   ret

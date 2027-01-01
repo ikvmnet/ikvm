@@ -18,7 +18,9 @@ class UnixConstants {
 
 
 
-    static final int O_NOFOLLOW = 0400000;
+    // [IKVM] OpenJDK generates this file for each processor. This library is for all of them, and only this value differs:
+    // on ARM, 0400000 is O_LARGEFILE.
+    static final int O_NOFOLLOW = isArm() ? 0100000 : 0400000;
     static final int O_DIRECT = 00;
 
 
@@ -100,5 +102,11 @@ class UnixConstants {
     static final int POSIX_FADV_SEQUENTIAL = 2;
     static final int POSIX_FADV_NOREUSE = 5;
     static final int POSIX_FADV_WILLNEED = 3;
+
+    private static boolean isArm() {
+        int architecture = cli.System.Runtime.InteropServices.RuntimeInformation.get_ProcessArchitecture().Value;
+        return architecture == cli.System.Runtime.InteropServices.Architecture.Arm
+            || architecture == cli.System.Runtime.InteropServices.Architecture.Arm64;
+    }
 
 }

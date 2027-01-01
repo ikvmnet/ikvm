@@ -11,20 +11,28 @@
 #endif
 
         readonly string dynamicAssemblySuffixAndPublicKey;
+        readonly bool deterministic;
 
         /// <summary>
         /// Initializes a new instance.
         /// </summary>
         /// <param name="dynamicAssemblySuffixAndPublicKey"></param>
-        public RuntimeContextOptions(string dynamicAssemblySuffixAndPublicKey = null)
+        /// <param name="deterministic"></param>
+        public RuntimeContextOptions(string dynamicAssemblySuffixAndPublicKey = null, bool deterministic = false)
         {
             this.dynamicAssemblySuffixAndPublicKey = dynamicAssemblySuffixAndPublicKey ?? DefaultDynamicAssemblySuffixAndPublicKey;
+            this.deterministic = deterministic;
         }
 
         /// <summary>
         /// Gets the suffix and public key to add to dynamically generated assemblies.
         /// </summary>
         public string DynamicAssemblySuffixAndPublicKey => dynamicAssemblySuffixAndPublicKey;
+
+        /// <summary>
+        /// Gets whether the same classes always have to result in the same assembly.
+        /// </summary>
+        public bool Deterministic => deterministic;
 
     }
 
