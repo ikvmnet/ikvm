@@ -33,7 +33,7 @@ namespace IKVM.Reflection.Tests
         /// Gets the target framework of the running host.
         /// </summary>
         public static string HostTargetFramework =>
-#if NET8_0
+#if NET8_0_OR_GREATER
             "net8.0";
 #elif NET472
             "net472";
