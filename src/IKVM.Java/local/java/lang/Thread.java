@@ -171,6 +171,7 @@ class Thread implements Runnable {
     private cli.System.Threading.Thread nativeThread;
     private Throwable stillborn;
     private boolean running;    // used only for coordination with stop0(), is never set to false
+    private boolean apartmentSet; // whether start0() has chosen the COM apartment, as ikvm.apartmentstate asks for
     private volatile boolean interruptPending;
     @ikvm.lang.Internal // made available through libjvm as JVM_GetThreadInterruptEvent
     public volatile cli.System.Threading.ManualResetEvent interruptEvent = new cli.System.Threading.ManualResetEvent(false);
@@ -939,19 +940,16 @@ class Thread implements Runnable {
         nativeThread.set_IsBackground(daemon);
         nativeThread.set_Priority(cli.System.Threading.ThreadPriority.wrap(mapJavaPriorityToClr(priority)));
         
-        String apartment = AccessController.doPrivileged(
-            new PrivilegedAction<String>() {
-                public String run() {
-                    return System.getProperty("ikvm.apartmentstate", "").toLowerCase();
-                }
-            }
-        );
-
-        if ("mta".equals(apartment)) {
+        // The property is deprecated and counts as it was at startup. Reading it now would wait for the lock of the system
+        // properties, and a thread may hold that while it waits for the new thread.
+        String apartment = sun.misc.VM.getSavedProperty("ikvm.apartmentstate");
+        if ("mta".equalsIgnoreCase(apartment)) {
             nativeThread.SetApartmentState(cli.System.Threading.ApartmentState.wrap(cli.System.Threading.ApartmentState.MTA));
+            apartmentSet = true;
         }
-        else if ("sta".equals(apartment)) {
+        else if ("sta".equalsIgnoreCase(apartment)) {
             nativeThread.SetApartmentState(cli.System.Threading.ApartmentState.wrap(cli.System.Threading.ApartmentState.STA));
+            apartmentSet = true;
         }
         threadStatus = 0x0005; // JVMTI_THREAD_STATE_ALIVE + JVMTI_THREAD_STATE_RUNNABLE
         nativeThread.Start();
@@ -2517,6 +2515,12 @@ class Thread implements Runnable {
     void threadProc() {
         current = this;
         try {
+            // .NET puts every thread that it starts into the MTA, and only the thread itself can leave it again. Do so, and the
+            // code that the thread runs can choose a COM apartment, as on HotSpot, where threads start without one.
+            if (!apartmentSet) {
+                nativeThread.TrySetApartmentState(cli.System.Threading.ApartmentState.wrap(cli.System.Threading.ApartmentState.Unknown));
+            }
+
             // the body of the try block is in another method to allow the (limited) try/finally optimizer
             // to properly recognize the try/finally block, because we want to make sure that die()
             // runs in a finally block to prevent it from being asynchronously aborted.

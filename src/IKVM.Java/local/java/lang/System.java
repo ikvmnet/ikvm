@@ -554,6 +554,12 @@ public final class System {
     private static Properties props;
     private static native Properties initProperties(Properties props);
 
+    // [IKVM] Printed whenever the property is set. It isn't needed any more, because threads start without a COM apartment.
+    private static void warnAboutApartmentState() {
+        err.println("Warning: the system property ikvm.apartmentstate is deprecated and only counts at startup. "
+            + "Java threads start without a COM apartment and can choose one themselves.");
+    }
+
     /**
      * Determines the current system properties.
      * <p>
@@ -828,6 +834,11 @@ public final class System {
         if (sm != null) {
             sm.checkPermission(new PropertyPermission(key,
                 SecurityConstants.PROPERTY_WRITE_ACTION));
+        }
+
+        // [IKVM]
+        if (key.equals("ikvm.apartmentstate")) {
+            warnAboutApartmentState();
         }
 
         return (String) props.setProperty(key, value);
@@ -1248,6 +1259,11 @@ public final class System {
 
         // register shared secrets
         setJavaLangAccess();
+
+        // [IKVM]
+        if (sun.misc.VM.getSavedProperty("ikvm.apartmentstate") != null) {
+            warnAboutApartmentState();
+        }
 
         // Subsystems that are invoked during initialization can invoke
         // sun.misc.VM.isBooted() in order to avoid doing things that should
