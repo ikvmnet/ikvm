@@ -103,6 +103,16 @@ namespace IKVM.Runtime
             return DynamicClassLoaderFactory.TypeNameMangleImpl(context.DynamicClassLoaderFactory.dynamicTypes, javaType.Name, javaType);
         }
 
+#if !IMPORTER
+
+        /// <inheritdoc />
+        internal override string AllocNestedTypeName(string name, RuntimeByteCodeJavaType javaType)
+        {
+            return DynamicClassLoaderFactory.NumberedTypeNameImpl(context.DynamicClassLoaderFactory.dynamicTypes, name, javaType);
+        }
+
+#endif
+
         internal sealed override RuntimeJavaType DefineClassImpl(Dictionary<string, RuntimeJavaType> types, RuntimeJavaType host, ClassFile f, RuntimeClassLoader classLoader, ProtectionDomain protectionDomain)
         {
 #if IMPORTER

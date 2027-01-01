@@ -197,6 +197,17 @@ namespace IKVM.Tests.Runtime
             return sb.ToString();
         }
 
+        /// <summary>
+        /// Gets the name of a nested type without the number at the end. The runtime adds one to the classes that it puts into others, and it is different each time.
+        /// </summary>
+        /// <param name="type">The nested type.</param>
+        /// <returns>The name without the number.</returns>
+        internal static string GetNestedTypeName(Type type)
+        {
+            var end = type.Name.IndexOf('/');
+            return end == -1 ? type.Name : type.Name.Substring(0, end);
+        }
+
         static string FormatType(Type type, Type thisType)
         {
             if (type == null)
@@ -221,7 +232,7 @@ namespace IKVM.Tests.Runtime
                 return FormatType(type.GetGenericTypeDefinition(), thisType) + "<" + string.Join(", ", type.GetGenericArguments().Select(i => FormatType(i, thisType))) + ">";
 
             if (type.IsNested)
-                return FormatType(type.DeclaringType, thisType) + "/" + type.Name;
+                return FormatType(type.DeclaringType, thisType) + "/" + GetNestedTypeName(type);
 
             return type.FullName ?? type.Name;
         }

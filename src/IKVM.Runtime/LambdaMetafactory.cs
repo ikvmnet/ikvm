@@ -234,7 +234,7 @@ namespace IKVM.Runtime
             }
 
             // define a new anonymous class to implement the functional interface
-            var tb = context.DefineAnonymousClass();
+            var tb = context.DefineAnonymousClass([interfaceType, .. markers]);
 
             // we're not implementing the interfaces recursively (because we don't care about .NET Compact anymore),
             // but should we decide to do that, we'd need to somehow communicate to AnonymousTypeWrapper what the 'real' interface is

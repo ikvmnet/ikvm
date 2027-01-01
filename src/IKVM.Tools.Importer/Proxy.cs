@@ -363,7 +363,8 @@ namespace IKVM.Tools.Importer
         {
             var ilgen = loader.Context.CodeEmitterFactory.Create(ReflectUtil.DefineTypeInitializer(tb));
             var callerID = ilgen.DeclareLocal(loader.Context.JavaBase.TypeOfIkvmInternalCallerID.TypeAsSignatureType);
-            var tbCallerID = RuntimeByteCodeJavaType.FinishContext.EmitCreateCallerID(loader.Context, tb, ilgen);
+            var tbCallerID = tb.DefineNestedType(NestedTypeName.CallerID, TypeAttributes.Sealed | TypeAttributes.NestedPrivate, loader.Context.JavaBase.TypeOfIkvmInternalCallerID.TypeAsBaseType);
+            RuntimeByteCodeJavaType.FinishContext.EmitCreateCallerID(loader.Context, tbCallerID, ilgen);
             ilgen.Emit(OpCodes.Stloc, callerID);
             // HACK we shouldn't create the nested type here (the outer type must be created first)
             tbCallerID.CreateType();

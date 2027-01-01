@@ -210,6 +210,27 @@ namespace IKVM.Runtime
                 nestedTypeBuilders.Add(tb);
             }
 
+            /// <summary>
+            /// Defines a class that the runtime puts into the one that is being compiled, for example for a lambda.
+            /// </summary>
+            /// <param name="name">The name of the class. At run time, a number is added.</param>
+            /// <param name="attributes">The attributes of the class.</param>
+            /// <param name="parent">The base class, or <c>null</c> for <see cref="object"/>.</param>
+            /// <param name="requiredTypes">The types that .NET needs to create the class, as far as they can be unfinished.</param>
+            /// <returns>The builder of the class.</returns>
+            TypeBuilder DefineNestedType(string name, TypeAttributes attributes, Type parent = null, params RuntimeJavaType[] requiredTypes)
+            {
+#if !IMPORTER
+                name = wrapper.ClassLoader.GetTypeWrapperFactory().AllocNestedTypeName(name, wrapper);
+#endif
+                var tb = typeBuilder.DefineNestedType(name, attributes, parent);
+                RegisterNestedTypeBuilder(tb);
+#if !IMPORTER
+                wrapper.AddNestedType(name, tb, requiredTypes);
+#endif
+                return tb;
+            }
+
             internal Type FinishImpl()
             {
                 var methods = wrapper.GetMethods();
@@ -713,6 +734,7 @@ namespace IKVM.Runtime
                 try
                 {
                     type = typeBuilder.CreateType();
+#if IMPORTER
                     if (nestedTypeBuilders != null)
                     {
                         context.ClassLoaderFactory.LoadClassCritical("ikvm.internal.IntrinsicAtomicReferenceFieldUpdater").Finish();
@@ -720,7 +742,7 @@ namespace IKVM.Runtime
                         foreach (TypeBuilder tb in nestedTypeBuilders)
                             tb.CreateType();
                     }
-#if !IMPORTER
+#else
                     if (liveObjects != null)
                         typeof(IKVM.Runtime.LiveObjectHolder<>).MakeGenericType(type).GetField("values", BindingFlags.Static | BindingFlags.Public).SetValue(null, liveObjects.ToArray());
 #endif
@@ -2092,16 +2114,15 @@ namespace IKVM.Runtime
                 }
                 else
                 {
-                    RegisterNestedTypeBuilder(EmitCreateCallerID(context, typeBuilder, ilGenerator));
+                    EmitCreateCallerID(context, DefineNestedType(NestedTypeName.CallerID, TypeAttributes.Sealed | TypeAttributes.NestedPrivate, tw.TypeAsBaseType), ilGenerator);
                 }
 
                 ilGenerator.Emit(OpCodes.Stsfld, callerIDField);
             }
 
-            internal static TypeBuilder EmitCreateCallerID(RuntimeContext context, TypeBuilder typeBuilder, CodeEmitter ilGenerator)
+            internal static void EmitCreateCallerID(RuntimeContext context, TypeBuilder typeCallerID, CodeEmitter ilGenerator)
             {
                 var tw = context.JavaBase.TypeOfIkvmInternalCallerID;
-                var typeCallerID = typeBuilder.DefineNestedType(NestedTypeName.CallerID, TypeAttributes.Sealed | TypeAttributes.NestedPrivate, tw.TypeAsBaseType);
                 var cb = ReflectUtil.DefineConstructor(typeCallerID, MethodAttributes.Assembly, null);
                 var ctorIlgen = context.CodeEmitterFactory.Create(cb);
                 ctorIlgen.Emit(OpCodes.Ldarg_0);
@@ -2111,7 +2132,6 @@ namespace IKVM.Runtime
                 ctorIlgen.Emit(OpCodes.Ret);
                 ctorIlgen.DoEmit();
                 ilGenerator.Emit(OpCodes.Newobj, cb);
-                return typeCallerID;
             }
 
             void EmitConstantValueInitialization(RuntimeJavaField[] fields, CodeEmitter ilGenerator)
@@ -2175,7 +2195,7 @@ namespace IKVM.Runtime
             {
                 var threadLocal = context.ClassLoaderFactory.LoadClassCritical("ikvm.internal.IntrinsicThreadLocal");
                 int id = nestedTypeBuilders == null ? 0 : nestedTypeBuilders.Count;
-                var tb = typeBuilder.DefineNestedType(NestedTypeName.ThreadLocal + id, TypeAttributes.NestedPrivate | TypeAttributes.Sealed, threadLocal.TypeAsBaseType);
+                var tb = DefineNestedType(NestedTypeName.ThreadLocal + id, TypeAttributes.NestedPrivate | TypeAttributes.Sealed, threadLocal.TypeAsBaseType);
                 var fb = tb.DefineField("field", context.Types.Object, FieldAttributes.Private | FieldAttributes.Static);
                 ReflectUtil.SetCustomAttribute(fb, new CustomAttributeBuilder(context.Resolver.ResolveCoreType(typeof(ThreadStaticAttribute).FullName).GetConstructor([]), new object[0]));
 
@@ -2199,7 +2219,6 @@ namespace IKVM.Runtime
                 ctorilgen.Emit(OpCodes.Ret);
                 ctorilgen.DoEmit();
 
-                RegisterNestedTypeBuilder(tb);
                 return cb;
             }
 
@@ -2210,7 +2229,7 @@ namespace IKVM.Runtime
                 if (!arfuMap.TryGetValue(field, out var cb))
                 {
                     RuntimeJavaType arfuTypeWrapper = context.ClassLoaderFactory.LoadClassCritical("ikvm.internal.IntrinsicAtomicReferenceFieldUpdater");
-                    TypeBuilder tb = typeBuilder.DefineNestedType(NestedTypeName.AtomicReferenceFieldUpdater + arfuMap.Count, TypeAttributes.NestedPrivate | TypeAttributes.Sealed, arfuTypeWrapper.TypeAsBaseType);
+                    TypeBuilder tb = DefineNestedType(NestedTypeName.AtomicReferenceFieldUpdater + arfuMap.Count, TypeAttributes.NestedPrivate | TypeAttributes.Sealed, arfuTypeWrapper.TypeAsBaseType);
                     AtomicReferenceFieldUpdaterEmitter.EmitImpl(context, tb, field.GetField());
                     cb = ReflectUtil.DefineConstructor(tb, MethodAttributes.Assembly, Type.EmptyTypes);
                     arfuMap.Add(field, cb);
@@ -2221,7 +2240,6 @@ namespace IKVM.Runtime
                     basector.EmitCall(ctorilgen);
                     ctorilgen.Emit(OpCodes.Ret);
                     ctorilgen.DoEmit();
-                    RegisterNestedTypeBuilder(tb);
                 }
                 return cb;
             }
@@ -2233,26 +2251,24 @@ namespace IKVM.Runtime
             public TypeBuilder DefineIndyCallSiteType()
             {
                 int id = nestedTypeBuilders == null ? 0 : nestedTypeBuilders.Count;
-                var tb = typeBuilder.DefineNestedType(NestedTypeName.IndyCallSite + id, TypeAttributes.NestedPrivate | TypeAttributes.Abstract | TypeAttributes.Sealed | TypeAttributes.BeforeFieldInit);
-                RegisterNestedTypeBuilder(tb);
-                return tb;
+                return DefineNestedType(NestedTypeName.IndyCallSite + id, TypeAttributes.NestedPrivate | TypeAttributes.Abstract | TypeAttributes.Sealed | TypeAttributes.BeforeFieldInit);
             }
 
             /// <inheritdoc />
             public TypeBuilder DefineMethodTypeConstantType(MethodTypeConstantHandle handle)
             {
-                var tb = typeBuilder.DefineNestedType(NestedTypeName.MethodTypeConstant + handle.Slot, TypeAttributes.NestedPrivate | TypeAttributes.Sealed | TypeAttributes.Abstract | TypeAttributes.BeforeFieldInit);
-                RegisterNestedTypeBuilder(tb);
-                return tb;
+                return DefineNestedType(NestedTypeName.MethodTypeConstant + handle.Slot, TypeAttributes.NestedPrivate | TypeAttributes.Sealed | TypeAttributes.Abstract | TypeAttributes.BeforeFieldInit);
             }
 
-            // this is used to define intrinsified anonymous classes (in the Unsafe.defineAnonymousClass() sense)
-            internal TypeBuilder DefineAnonymousClass()
+            /// <summary>
+            /// Defines an intrinsified anonymous class (in the Unsafe.defineAnonymousClass() sense).
+            /// </summary>
+            /// <param name="interfaces">The interfaces that the class implements.</param>
+            /// <returns>The builder of the class.</returns>
+            internal TypeBuilder DefineAnonymousClass(RuntimeJavaType[] interfaces)
             {
                 int id = nestedTypeBuilders == null ? 0 : nestedTypeBuilders.Count;
-                var tb = typeBuilder.DefineNestedType(NestedTypeName.IntrinsifiedAnonymousClass + id, TypeAttributes.NestedPrivate | TypeAttributes.Sealed | TypeAttributes.SpecialName | TypeAttributes.BeforeFieldInit);
-                RegisterNestedTypeBuilder(tb);
-                return tb;
+                return DefineNestedType(NestedTypeName.IntrinsifiedAnonymousClass + id, TypeAttributes.NestedPrivate | TypeAttributes.Sealed | TypeAttributes.SpecialName | TypeAttributes.BeforeFieldInit, null, interfaces);
             }
 
             MethodBuilder DefineHelperMethod(string name, Type returnType, Type[] parameterTypes)
@@ -2270,6 +2286,29 @@ namespace IKVM.Runtime
             public FieldBuilder DefineMethodHandleInvokeCacheField(Type fieldType)
             {
                 return typeBuilder.DefineField("__<>invokeCache", fieldType, FieldAttributes.Static | FieldAttributes.PrivateScope);
+            }
+
+            /// <summary>
+            /// Defines the field for the cache of a call of <c>MethodHandle.invoke</c>.
+            /// </summary>
+            /// <remarks>
+            /// The cache is a structure, so .NET needs all types in the signature of the call to create the class with the field. If one of them is unfinished at run
+            /// time, the field is in a class of its own.
+            /// </remarks>
+            /// <param name="fieldType">The type of the cache.</param>
+            /// <param name="signatureTypes">The types in the signature of the call.</param>
+            /// <returns>The field.</returns>
+            internal FieldInfo DefineInvokeCacheField(Type fieldType, RuntimeJavaType[] signatureTypes)
+            {
+#if !IMPORTER
+                if (ReflectUtil.ContainsTypeBuilder(fieldType))
+                {
+                    var tb = DefineNestedType(NestedTypeName.InvokeCache, TypeAttributes.NestedPrivate | TypeAttributes.Sealed | TypeAttributes.Abstract | TypeAttributes.BeforeFieldInit, null, signatureTypes);
+                    return tb.DefineField("value", fieldType, FieldAttributes.Assembly | FieldAttributes.Static);
+                }
+#endif
+
+                return DefineMethodHandleInvokeCacheField(fieldType);
             }
 
             /// <inheritdoc />
