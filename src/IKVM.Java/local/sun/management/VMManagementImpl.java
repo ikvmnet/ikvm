@@ -116,12 +116,8 @@ class VMManagementImpl implements VMManagement {
         long count = getTotalClassCount() - getUnloadedClassCount();
         return (int) count;
     }
-    public long getTotalClassCount() {
-        throw new Error("Not implemented");
-    }
-    public long getUnloadedClassCount() {
-        throw new Error("Not implemented");
-    }
+    public native long getTotalClassCount();
+    public native long getUnloadedClassCount();
 
     public boolean getVerboseClass() {
         return false;
@@ -186,7 +182,7 @@ class VMManagementImpl implements VMManagement {
     }
 
     public long getUptime() {
-        return cli.System.DateTime.get_Now().Subtract(cli.System.Diagnostics.Process.GetCurrentProcess().get_StartTime()).get_Ticks() / 10000L;
+        return getUptime0();
     }
 
     private List<String> vmArgs = null;
@@ -206,6 +202,7 @@ class VMManagementImpl implements VMManagement {
     public long getStartupTime() {
         return (long)(cli.System.Diagnostics.Process.GetCurrentProcess().get_StartTime().ToUniversalTime().Subtract(new cli.System.DateTime(1970, 1, 1))).get_TotalMilliseconds();
     }
+    private native long getUptime0();
     public int getAvailableProcessors() {
         return cli.System.Environment.get_ProcessorCount();
     }
@@ -225,18 +222,10 @@ class VMManagementImpl implements VMManagement {
     }
 
     // Thread Subsystem
-    public long getTotalThreadCount() {
-        throw new Error("Not implemented");
-    }
-    public int  getLiveThreadCount() {
-        throw new Error("Not implemented");
-    }
-    public int  getPeakThreadCount() {
-        throw new Error("Not implemented");
-    }
-    public int  getDaemonThreadCount() {
-        throw new Error("Not implemented");
-    }
+    public native long getTotalThreadCount();
+    public native int  getLiveThreadCount();
+    public native int  getPeakThreadCount();
+    public native int  getDaemonThreadCount();
 
     // Operating System
     public String getOsName() {

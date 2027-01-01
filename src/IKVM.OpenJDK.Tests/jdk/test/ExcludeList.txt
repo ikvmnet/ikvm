@@ -1288,8 +1288,7 @@ java/lang/management/OperatingSystemMXBean/TestSystemLoadAvg.sh                 
 java/lang/management/RuntimeMXBean/GetSystemProperties.java                                                             generic-all
 java/lang/management/RuntimeMXBean/PropertiesTest.java                                                                  generic-all
 java/lang/management/RuntimeMXBean/TestInputArgument.sh                                                                 generic-all
-# RuntimeMXBean.getUptime() follows the system clock, which can run differently from System.nanoTime().
-java/lang/management/RuntimeMXBean/UpTime.java                                                                          generic-all
+# ThreadMXBean.getThreadCount() counts all threads of the process, not only those that getAllThreadIds() returns.
 java/lang/management/ThreadMXBean/AllThreadIds.java                                                                     generic-all
 java/lang/management/ThreadMXBean/FindDeadlocks.java                                                                    generic-all
 java/lang/management/ThreadMXBean/FindMonitorDeadlock.java                                                              generic-all
@@ -1297,12 +1296,11 @@ java/lang/management/ThreadMXBean/LockedMonitors.java                           
 java/lang/management/ThreadMXBean/LockedSynchronizers.java                                                              generic-all
 java/lang/management/ThreadMXBean/Locks.java                                                                            generic-all
 java/lang/management/ThreadMXBean/MyOwnSynchronizer.java                                                                generic-all
-java/lang/management/ThreadMXBean/ResetPeakThreadCount.java                                                             generic-all
 java/lang/management/ThreadMXBean/SynchronizationStatistics.java                                                        generic-all
 java/lang/management/ThreadMXBean/ThreadBlockedCount.java                                                               generic-all
-java/lang/management/ThreadMXBean/ThreadCounts.java                                                                     generic-all
 java/lang/management/ThreadMXBean/ThreadCpuTime.java                                                                    generic-all
 java/lang/management/ThreadMXBean/ThreadInfoArray.java                                                                  generic-all
+# Expects getThreadCount() to be the number of Thread objects, see AllThreadIds.
 java/lang/management/ThreadMXBean/ThreadLists.java                                                                      generic-all
 java/lang/management/ThreadMXBean/ThreadMXBeanStateTest.java                                                            generic-all
 java/lang/management/ThreadMXBean/ThreadStackTrace.java                                                                 generic-all

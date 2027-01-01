@@ -17,6 +17,7 @@ namespace IKVM.Runtime.Accessors.Java.Lang
 
         FieldAccessor<object> current;
         FieldAccessor<object, Thread> nativeThread;
+        FieldAccessor<long> threadSeqNumber;
         MethodAccessor<Func<object>> currentThread;
 
         MethodAccessor<Func<object, object>> init;
@@ -49,6 +50,12 @@ namespace IKVM.Runtime.Accessors.Java.Lang
         /// </summary>
         /// <returns></returns>
         public Thread GetNativeThread(object self) => GetField(ref nativeThread, nameof(nativeThread)).GetValue(self);
+
+        /// <summary>
+        /// Gets the value of the 'threadSeqNumber' field.
+        /// </summary>
+        /// <returns></returns>
+        public long GetThreadSeqNumber() => GetField(ref threadSeqNumber, nameof(threadSeqNumber)).GetValue();
 
         /// <summary>
         /// Invokes the 'currentThread' method.

@@ -275,6 +275,10 @@ namespace IKVM.Runtime
 
                     // MONOBUG Interlocked.Exchange is broken on Mono, so we use CompareExchange
                     System.Threading.Interlocked.CompareExchange(ref classObject, clazz, null);
+
+                    // classes from class files are counted when they are defined
+                    if (IsPrimitive == false && IsArray == false)
+                        context.ClassLoaderFactory.CountLoadedClass();
 #endif
                 }
             }
