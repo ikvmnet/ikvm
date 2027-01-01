@@ -165,7 +165,7 @@ namespace IKVM.Runtime
 
         internal void MarkSerializable(TypeBuilder tb)
         {
-            tb.SetCustomAttribute(SerializableAttribute);
+            ReflectUtil.SetCustomAttribute(tb, SerializableAttribute);
         }
 
         internal void AddGetObjectData(TypeBuilder tb)
@@ -174,9 +174,9 @@ namespace IKVM.Runtime
             var attr = tb.IsSealed
                 ? MethodAttributes.Private | MethodAttributes.Virtual | MethodAttributes.NewSlot | MethodAttributes.Final
                 : MethodAttributes.Family | MethodAttributes.Virtual | MethodAttributes.NewSlot | MethodAttributes.CheckAccessOnOverride;
-            tb.AddInterfaceImplementation(context.Resolver.ResolveCoreType(typeof(ISerializable).FullName));
+            ReflectUtil.AddInterfaceImplementation(tb, context.Resolver.ResolveCoreType(typeof(ISerializable).FullName));
             var getObjectData = tb.DefineMethod(name, attr, null, new Type[] { context.Resolver.ResolveCoreType(typeof(SerializationInfo).FullName), context.Resolver.ResolveCoreType(typeof(StreamingContext).FullName) });
-            getObjectData.SetCustomAttribute(SecurityCriticalAttribute);
+            ReflectUtil.SetCustomAttribute(getObjectData, SecurityCriticalAttribute);
             context.AttributeHelper.HideFromJava(getObjectData);
             tb.DefineMethodOverride(getObjectData, context.Resolver.ResolveCoreType(typeof(ISerializable).FullName).GetMethod("GetObjectData"));
             CodeEmitter ilgen = context.CodeEmitterFactory.Create(getObjectData);
@@ -225,9 +225,9 @@ namespace IKVM.Runtime
             var mw = wrapper.GetMethod("readResolve", "()Ljava.lang.Object;", false);
             if (mw != null && !wrapper.IsSubTypeOf(TypeOfIObjectReference))
             {
-                tb.AddInterfaceImplementation(wrapper.Context.Resolver.ResolveCoreType(typeof(IObjectReference).FullName));
+                ReflectUtil.AddInterfaceImplementation(tb, wrapper.Context.Resolver.ResolveCoreType(typeof(IObjectReference).FullName));
                 var getRealObject = tb.DefineMethod("IObjectReference.GetRealObject", MethodAttributes.Private | MethodAttributes.Virtual | MethodAttributes.NewSlot | MethodAttributes.Final, wrapper.Context.Types.Object, new Type[] { wrapper.Context.Resolver.ResolveCoreType(typeof(StreamingContext).FullName) });
-                getRealObject.SetCustomAttribute(SecurityCriticalAttribute);
+                ReflectUtil.SetCustomAttribute(getRealObject, SecurityCriticalAttribute);
                 wrapper.Context.AttributeHelper.HideFromJava(getRealObject);
                 tb.DefineMethodOverride(getRealObject, wrapper.Context.Resolver.ResolveCoreType(typeof(IObjectReference).FullName).GetMethod("GetRealObject"));
                 var ilgen = context.CodeEmitterFactory.Create(getRealObject);
@@ -254,9 +254,9 @@ namespace IKVM.Runtime
 
         void RemoveReadResolve(TypeBuilder tb)
         {
-            tb.AddInterfaceImplementation(context.Resolver.ResolveCoreType(typeof(IObjectReference).FullName));
+            ReflectUtil.AddInterfaceImplementation(tb, context.Resolver.ResolveCoreType(typeof(IObjectReference).FullName));
             MethodBuilder getRealObject = tb.DefineMethod("IObjectReference.GetRealObject", MethodAttributes.Private | MethodAttributes.Virtual | MethodAttributes.NewSlot | MethodAttributes.Final, context.Types.Object, [context.Resolver.ResolveCoreType(typeof(StreamingContext).FullName)]);
-            getRealObject.SetCustomAttribute(SecurityCriticalAttribute);
+            ReflectUtil.SetCustomAttribute(getRealObject, SecurityCriticalAttribute);
             context.AttributeHelper.HideFromJava(getRealObject);
             tb.DefineMethodOverride(getRealObject, context.Resolver.ResolveCoreType(typeof(IObjectReference).FullName).GetMethod("GetRealObject"));
             CodeEmitter ilgen = context.CodeEmitterFactory.Create(getRealObject);
