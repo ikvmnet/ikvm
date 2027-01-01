@@ -4,6 +4,8 @@ import java.lang.annotation.Inherited;
 import java.lang.annotation.Repeatable;
 import java.lang.annotation.Retention;
 import java.lang.annotation.RetentionPolicy;
+import java.util.function.Function;
+import java.util.function.Supplier;
 
 /**
  * Annotation types for AnnotationTypeTests, and classes that use them. The values say what an annotation is on.
@@ -159,6 +161,43 @@ public class AnnotationTypeTestClasses {
     @KeptInSource
     @WithoutRetention
     public static class RetentionUser {
+
+    }
+
+    // annotation types that have a constant with a lambda, for which javac adds a method that isn't a member
+
+    @Inherited
+    @Retention(RetentionPolicy.RUNTIME)
+    public @interface LambdaWithParameter {
+
+        Function<String, String> CONSTANT = s -> s + "!";
+
+        String value() default "default of LambdaWithParameter";
+
+    }
+
+    @Retention(RetentionPolicy.RUNTIME)
+    public @interface LambdaWithoutParameter {
+
+        Supplier<String> CONSTANT = () -> "!";
+
+        String value() default "default of LambdaWithoutParameter";
+
+    }
+
+    @LambdaWithParameter
+    @LambdaWithoutParameter
+    public static class LambdaUser {
+
+    }
+
+    public static class DerivedLambdaUser extends LambdaUser {
+
+    }
+
+    @LambdaWithParameter("LambdaUserWithValues")
+    @LambdaWithoutParameter("LambdaUserWithValues")
+    public static class LambdaUserWithValues {
 
     }
 
