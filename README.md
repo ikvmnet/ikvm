@@ -38,7 +38,7 @@ These tasks can be done **without porting source code** to .NET.
 ## Support
 
 - .NET Framework 4.7.2 and higher (SDK-style projects)
-- .NET 6 and higher
+- .NET 8 and higher
 - Java SE 8
 - Windows x86/x64/ARM64
 - Linux x64/ARM/ARM64 (GLIBC and MUSL)

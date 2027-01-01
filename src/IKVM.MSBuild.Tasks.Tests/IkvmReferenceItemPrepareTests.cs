@@ -438,17 +438,6 @@ namespace IKVM.MSBuild.Tasks.Tests
         }
 
         [TestMethod]
-        public void Should_assign_identity_to_jar_for_net60()
-        {
-            var t = BuildTestTask("net6.0", "0.0.0");
-            var i1 = BuildItem(HELLOWORLD1_JAR, "helloworld", "0.0.0.0");
-            t.Items = [i1];
-            t.Execute().Should().BeTrue();
-            i1.GetMetadata(IkvmReferenceItemMetadata.IkvmIdentity).Should().BeLowerCased();
-            i1.GetMetadata(IkvmReferenceItemMetadata.IkvmIdentity).Should().HaveLength(32);
-        }
-
-        [TestMethod]
         public void Should_assign_identity_to_jar_for_net80()
         {
             var t = BuildTestTask("net8.0", "0.0.0");
@@ -468,24 +457,6 @@ namespace IKVM.MSBuild.Tasks.Tests
             t.Execute().Should().BeTrue();
             i1.GetMetadata(IkvmReferenceItemMetadata.IkvmIdentity).Should().BeLowerCased();
             i1.GetMetadata(IkvmReferenceItemMetadata.IkvmIdentity).Should().HaveLength(32);
-        }
-
-        [TestMethod]
-        public void Should_assign_consistent_identity_to_jar_for_net60()
-        {
-            var t1 = BuildTestTask("net6.0", "0.0.0");
-            var i1 = BuildItem(HELLOWORLD1_JAR, "helloworld", "0.0.0.0");
-            t1.Items = [i1];
-            t1.Execute().Should().BeTrue();
-
-            var t2 = BuildTestTask("net6.0", "0.0.0");
-            var i2 = BuildItem(HELLOWORLD1_JAR, "helloworld", "0.0.0.0");
-            t2.Items = [i2];
-            t2.Execute().Should().BeTrue();
-
-            var identity1 = i1.GetMetadata(IkvmReferenceItemMetadata.IkvmIdentity);
-            var identity2 = i2.GetMetadata(IkvmReferenceItemMetadata.IkvmIdentity);
-            identity1.Should().Be(identity2);
         }
 
         [TestMethod]
@@ -532,12 +503,12 @@ namespace IKVM.MSBuild.Tasks.Tests
             t1.Items = [i1];
             t1.Execute().Should().BeTrue();
 
-            var t2 = BuildTestTask("net6.0", "0.0.0");
+            var t2 = BuildTestTask("net8.0", "0.0.0");
             var i2 = BuildItem(HELLOWORLD1_JAR, "helloworld", "0.0.0.0");
             t2.Items = [i2];
             t2.Execute().Should().BeTrue();
 
-            var t3 = BuildTestTask("net8.0", "0.0.0");
+            var t3 = BuildTestTask("net10.0", "0.0.0");
             var i3 = BuildItem(HELLOWORLD1_JAR, "helloworld", "0.0.0.0");
             t3.Items = [i3];
             t3.Execute().Should().BeTrue();
@@ -556,12 +527,12 @@ namespace IKVM.MSBuild.Tasks.Tests
         [TestMethod]
         public void Should_vary_by_tool_version()
         {
-            var t1 = BuildTestTask("net6.0", "0.0.0");
+            var t1 = BuildTestTask("net8.0", "0.0.0");
             var i1 = BuildItem(HELLOWORLD1_JAR, "helloworld", "0.0.0.0");
             t1.Items = [i1];
             t1.Execute().Should().BeTrue();
 
-            var t2 = BuildTestTask("net6.0", "0.0.1");
+            var t2 = BuildTestTask("net8.0", "0.0.1");
             var i2 = BuildItem(HELLOWORLD1_JAR, "helloworld", "0.0.0.0");
             t2.Items = [i2];
             t2.Execute().Should().BeTrue();
@@ -574,12 +545,12 @@ namespace IKVM.MSBuild.Tasks.Tests
         [TestMethod]
         public void Should_vary_by_assembly_name()
         {
-            var t1 = BuildTestTask("net6.0", "0.0.0");
+            var t1 = BuildTestTask("net8.0", "0.0.0");
             var i1 = BuildItem(HELLOWORLD1_JAR, "helloworld1", "0.0.0.0");
             t1.Items = [i1];
             t1.Execute().Should().BeTrue();
 
-            var t2 = BuildTestTask("net6.0", "0.0.0");
+            var t2 = BuildTestTask("net8.0", "0.0.0");
             var i2 = BuildItem(HELLOWORLD1_JAR, "helloworld2", "0.0.0.0");
             t2.Items = [i2];
             t2.Execute().Should().BeTrue();
@@ -592,12 +563,12 @@ namespace IKVM.MSBuild.Tasks.Tests
         [TestMethod]
         public void Should_vary_by_assembly_version()
         {
-            var t1 = BuildTestTask("net6.0", "0.0.0");
+            var t1 = BuildTestTask("net8.0", "0.0.0");
             var i1 = BuildItem(HELLOWORLD1_JAR, "helloworld", "0.0.0.0");
             t1.Items = [i1];
             t1.Execute().Should().BeTrue();
 
-            var t2 = BuildTestTask("net6.0", "0.0.1");
+            var t2 = BuildTestTask("net8.0", "0.0.1");
             var i2 = BuildItem(HELLOWORLD1_JAR, "helloworld", "0.0.0.0");
             t2.Items = [i2];
             t2.Execute().Should().BeTrue();
@@ -610,13 +581,13 @@ namespace IKVM.MSBuild.Tasks.Tests
         [TestMethod]
         public void Should_vary_by_debug()
         {
-            var t1 = BuildTestTask("net6.0", "0.0.0");
+            var t1 = BuildTestTask("net8.0", "0.0.0");
             var i1 = BuildItem(HELLOWORLD1_JAR, "helloworld", "0.0.0.0");
             i1.SetMetadata(IkvmReferenceItemMetadata.Debug, "none");
             t1.Items = [i1];
             t1.Execute().Should().BeTrue();
 
-            var t2 = BuildTestTask("net6.0", "0.0.0");
+            var t2 = BuildTestTask("net8.0", "0.0.0");
             var i2 = BuildItem(HELLOWORLD1_JAR, "helloworld", "0.0.0.0");
             i2.SetMetadata(IkvmReferenceItemMetadata.Debug, "portable");
             t2.Items = [i2];
@@ -630,13 +601,13 @@ namespace IKVM.MSBuild.Tasks.Tests
         [TestMethod]
         public void Should_not_discard_pdbonly_debug()
         {
-            var t1 = BuildTestTask("net6.0", "0.0.0");
+            var t1 = BuildTestTask("net8.0", "0.0.0");
             var i1 = BuildItem(HELLOWORLD1_JAR, "helloworld", "0.0.0.0");
             i1.SetMetadata(IkvmReferenceItemMetadata.Debug, "none");
             t1.Items = [i1];
             t1.Execute().Should().BeTrue();
 
-            var t2 = BuildTestTask("net6.0", "0.0.0");
+            var t2 = BuildTestTask("net8.0", "0.0.0");
             var i2 = BuildItem(HELLOWORLD1_JAR, "helloworld", "0.0.0.0");
             i2.SetMetadata(IkvmReferenceItemMetadata.Debug, "pdbonly");
             t2.Items = [i2];
@@ -651,13 +622,13 @@ namespace IKVM.MSBuild.Tasks.Tests
         [TestMethod]
         public void Should_vary_by_static()
         {
-            var t1 = BuildTestTask("net6.0", "0.0.0");
+            var t1 = BuildTestTask("net8.0", "0.0.0");
             var i1 = BuildItem(HELLOWORLD1_JAR, "helloworld", "0.0.0.0");
             i1.SetMetadata(IkvmReferenceItemMetadata.Static, "false");
             t1.Items = [i1];
             t1.Execute().Should().BeTrue();
 
-            var t2 = BuildTestTask("net6.0", "0.0.0");
+            var t2 = BuildTestTask("net8.0", "0.0.0");
             var i2 = BuildItem(HELLOWORLD1_JAR, "helloworld", "0.0.0.0");
             i2.SetMetadata(IkvmReferenceItemMetadata.Static, "true");
             t2.Items = [i2];
@@ -678,13 +649,13 @@ namespace IKVM.MSBuild.Tasks.Tests
             File.WriteAllText(a, "a");
             File.WriteAllText(b, "b");
 
-            var t1 = BuildTestTask("net6.0", "0.0.0");
+            var t1 = BuildTestTask("net8.0", "0.0.0");
             var i1 = BuildItem("ordered", "ordered", "0.0.0.0");
             i1.SetMetadata(IkvmReferenceItemMetadata.Compile, string.Join(IkvmReferenceItemMetadata.PropertySeperatorString, a, b));
             t1.Items = [i1];
             t1.Execute().Should().BeTrue();
 
-            var t2 = BuildTestTask("net6.0", "0.0.0");
+            var t2 = BuildTestTask("net8.0", "0.0.0");
             var i2 = BuildItem("ordered", "ordered", "0.0.0.0");
             i2.SetMetadata(IkvmReferenceItemMetadata.Compile, string.Join(IkvmReferenceItemMetadata.PropertySeperatorString, b, a));
             t2.Items = [i2];
@@ -698,13 +669,13 @@ namespace IKVM.MSBuild.Tasks.Tests
         [TestMethod]
         public void Should_not_vary_by_full_or_portable_debug()
         {
-            var t1 = BuildTestTask("net6.0", "0.0.0");
+            var t1 = BuildTestTask("net8.0", "0.0.0");
             var i1 = BuildItem(HELLOWORLD1_JAR, "helloworld", "0.0.0.0");
             i1.SetMetadata(IkvmReferenceItemMetadata.Debug, "full");
             t1.Items = [i1];
             t1.Execute().Should().BeTrue();
 
-            var t2 = BuildTestTask("net6.0", "0.0.0");
+            var t2 = BuildTestTask("net8.0", "0.0.0");
             var i2 = BuildItem(HELLOWORLD1_JAR, "helloworld", "0.0.0.0");
             i2.SetMetadata(IkvmReferenceItemMetadata.Debug, "portable");
             t2.Items = [i2];
@@ -718,13 +689,13 @@ namespace IKVM.MSBuild.Tasks.Tests
         [TestMethod]
         public void Should_vary_by_strict_final_field_semantics()
         {
-            var t1 = BuildTestTask("net6.0", "0.0.0");
+            var t1 = BuildTestTask("net8.0", "0.0.0");
             var i1 = BuildItem(HELLOWORLD1_JAR, "helloworld", "0.0.0.0");
             i1.SetMetadata(IkvmReferenceItemMetadata.StrictFinalFieldSemantics, "false");
             t1.Items = [i1];
             t1.Execute().Should().BeTrue();
 
-            var t2 = BuildTestTask("net6.0", "0.0.0");
+            var t2 = BuildTestTask("net8.0", "0.0.0");
             var i2 = BuildItem(HELLOWORLD1_JAR, "helloworld", "0.0.0.0");
             i2.SetMetadata(IkvmReferenceItemMetadata.StrictFinalFieldSemantics, "true");
             t2.Items = [i2];
@@ -738,13 +709,13 @@ namespace IKVM.MSBuild.Tasks.Tests
         [TestMethod]
         public void Should_vary_by_remove_assertions()
         {
-            var t1 = BuildTestTask("net6.0", "0.0.0");
+            var t1 = BuildTestTask("net8.0", "0.0.0");
             var i1 = BuildItem(HELLOWORLD1_JAR, "helloworld", "0.0.0.0");
             i1.SetMetadata(IkvmReferenceItemMetadata.RemoveAssertions, "false");
             t1.Items = [i1];
             t1.Execute().Should().BeTrue();
 
-            var t2 = BuildTestTask("net6.0", "0.0.0");
+            var t2 = BuildTestTask("net8.0", "0.0.0");
             var i2 = BuildItem(HELLOWORLD1_JAR, "helloworld", "0.0.0.0");
             i2.SetMetadata(IkvmReferenceItemMetadata.RemoveAssertions, "true");
             t2.Items = [i2];
@@ -758,13 +729,13 @@ namespace IKVM.MSBuild.Tasks.Tests
         [TestMethod]
         public void Should_vary_by_optimize()
         {
-            var t1 = BuildTestTask("net6.0", "0.0.0");
+            var t1 = BuildTestTask("net8.0", "0.0.0");
             var i1 = BuildItem(HELLOWORLD1_JAR, "helloworld", "0.0.0.0");
             i1.SetMetadata(IkvmReferenceItemMetadata.Optimize, "false");
             t1.Items = [i1];
             t1.Execute().Should().BeTrue();
 
-            var t2 = BuildTestTask("net6.0", "0.0.0");
+            var t2 = BuildTestTask("net8.0", "0.0.0");
             var i2 = BuildItem(HELLOWORLD1_JAR, "helloworld", "0.0.0.0");
             i2.SetMetadata(IkvmReferenceItemMetadata.Optimize, "true");
             t2.Items = [i2];
@@ -784,7 +755,7 @@ namespace IKVM.MSBuild.Tasks.Tests
         public void Should_be_deterministic_unless_turned_off(string deterministic, string expected)
         {
             // items that other SDKs add, such as those of MavenReference, never set the metadata
-            var t = BuildTestTask("net6.0", "0.0.0");
+            var t = BuildTestTask("net8.0", "0.0.0");
             var i = BuildItem(HELLOWORLD1_JAR, "helloworld", "0.0.0.0");
             if (deterministic != null)
                 i.SetMetadata(IkvmReferenceItemMetadata.Deterministic, deterministic);
@@ -797,13 +768,13 @@ namespace IKVM.MSBuild.Tasks.Tests
         [TestMethod]
         public void Should_vary_by_deterministic()
         {
-            var t1 = BuildTestTask("net6.0", "0.0.0");
+            var t1 = BuildTestTask("net8.0", "0.0.0");
             var i1 = BuildItem(HELLOWORLD1_JAR, "helloworld", "0.0.0.0");
             i1.SetMetadata(IkvmReferenceItemMetadata.Deterministic, "true");
             t1.Items = [i1];
             t1.Execute().Should().BeTrue();
 
-            var t2 = BuildTestTask("net6.0", "0.0.0");
+            var t2 = BuildTestTask("net8.0", "0.0.0");
             var i2 = BuildItem(HELLOWORLD1_JAR, "helloworld", "0.0.0.0");
             i2.SetMetadata(IkvmReferenceItemMetadata.Deterministic, "false");
             t2.Items = [i2];
@@ -817,7 +788,7 @@ namespace IKVM.MSBuild.Tasks.Tests
         [TestMethod]
         public void Should_sort_by_reference_order()
         {
-            var t = BuildTestTask("net6.0", "0.0.0");
+            var t = BuildTestTask("net8.0", "0.0.0");
 
             var i1 = new TaskItem("helloworld1");
             i1.SetMetadata(IkvmReferenceItemMetadata.Compile, HELLOWORLD1_JAR);

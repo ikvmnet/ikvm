@@ -4,7 +4,7 @@
     <Import Project="$(MSBuildThisFileDirectory)..\IKVM.MSBuild\buildTransitive\IKVM.MSBuild.props" />
 
     <PropertyGroup>
-        <TargetFrameworks>net472;net6.0;net8.0;net10.0</TargetFrameworks>
+        <TargetFrameworks>net472;net8.0;net10.0</TargetFrameworks>
         <AllowUnsafeBlocks>true</AllowUnsafeBlocks>
         <PreserveCompilationContext>true</PreserveCompilationContext>
         <ErrorOnDuplicatePublishOutputFiles>false</ErrorOnDuplicatePublishOutputFiles>
@@ -95,20 +95,6 @@
                 </IncludeProjectReference>
             </ItemGroup>
         </When>
-        <When Condition="$([MSBuild]::IsTargetFrameworkCompatible('$(TargetFramework)', 'net6.0'))">
-            <ItemGroup>
-                <IncludeProjectReference Include="..\IKVM.Runtime\IKVM.Runtime.csproj">
-                    <SetTargetFramework>TargetFramework=net6.0</SetTargetFramework>
-                    <IncludeTargetPath>lib\net6.0\</IncludeTargetPath>
-                    <CopyToOutputDirectory>PreserveNewest</CopyToOutputDirectory>
-                </IncludeProjectReference>
-                <IncludeProjectReference Include="..\IKVM.Java\IKVM.Java.ikvmproj">
-                    <SetTargetFramework>TargetFramework=net6.0</SetTargetFramework>
-                    <IncludeTargetPath>lib\net6.0\</IncludeTargetPath>
-                    <CopyToOutputDirectory>PreserveNewest</CopyToOutputDirectory>
-                </IncludeProjectReference>
-            </ItemGroup>
-        </When>
     </Choose>
 
     <Choose>
@@ -140,7 +126,7 @@
                 </PublishProjectReference>
             </ItemGroup>
         </When>
-        <When Condition="$([MSBuild]::IsTargetFrameworkCompatible('$(TargetFramework)', 'net6.0'))">
+        <When Condition="$([MSBuild]::IsTargetFrameworkCompatible('$(TargetFramework)', 'net8.0'))">
             <ItemGroup>
                 <PublishProjectReference Include="..\ikvmc\ikvmc.csproj" Condition="$(_EnabledToolRuntimes.Contains(';win-x64;'))">
                     <SetTargetFramework>TargetFramework=net10.0</SetTargetFramework>

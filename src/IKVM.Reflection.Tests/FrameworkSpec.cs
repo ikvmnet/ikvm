@@ -21,7 +21,6 @@ namespace IKVM.Reflection.Tests
         [
             new FrameworkSpec("net472", ".NETFramework", "4.7.2"),
             new FrameworkSpec("net481", ".NETFramework", "4.8.1"),
-            new FrameworkSpec("net6.0", ".NET", "6.0"),
             new FrameworkSpec("net8.0", ".NET", "8.0"),
         ];
 

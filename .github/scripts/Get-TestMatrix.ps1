@@ -141,7 +141,6 @@ $tfm = @('net472', 'net8.0')
 
 if ($AllPlatforms) {
     $sys += @('linux-arm64', 'osx-x64', 'osx-arm64')
-    $tfm += @('net6.0')
 }
 
 $run = @(

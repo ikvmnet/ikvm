@@ -127,10 +127,6 @@ jobs:
       run: |
         sudo apt-get update && \
         sudo apt-get install -y powershell
-    - name: Setup .NET 6.0
-      uses: actions/setup-dotnet@v6
-      with:
-        dotnet-version: 6.0.x
     - name: Setup .NET 8.0
       uses: actions/setup-dotnet@v6
       with:
@@ -561,16 +557,6 @@ jobs:
       if: runner.os == 'Linux'
       # By default the server resets when its last client disconnects, which also drops a test that is still connecting.
       run: /usr/bin/Xvfb :99 -noreset & disown; echo DISPLAY=:99 >> $GITHUB_ENV
-    - name: Setup .NET 6.0
-      if: matrix.sys != 'win-x86'
-      uses: actions/setup-dotnet@v6
-      with:
-        dotnet-version: 6.0.x
-    - name: Setup .NET 7.0
-      if: matrix.sys != 'win-x86'
-      uses: actions/setup-dotnet@v6
-      with:
-        dotnet-version: 7.0.x
     - name: Setup .NET 8.0
       if: matrix.sys != 'win-x86'
       uses: actions/setup-dotnet@v6
@@ -586,20 +572,6 @@ jobs:
       uses: actions/setup-dotnet@v6
       with:
         dotnet-version: 10.0.x
-    - name: Setup .NET 6.0
-      if: matrix.sys == 'win-x86'
-      uses: actions/setup-dotnet@v6
-      with:
-        dotnet-version: 6.0.x
-      env:
-        PROCESSOR_ARCHITECTURE: x86
-    - name: Setup .NET 7.0
-      if: matrix.sys == 'win-x86'
-      uses: actions/setup-dotnet@v6
-      with:
-        dotnet-version: 7.0.x
-      env:
-        PROCESSOR_ARCHITECTURE: x86
     - name: Setup .NET 8.0
       if: matrix.sys == 'win-x86'
       uses: actions/setup-dotnet@v6
