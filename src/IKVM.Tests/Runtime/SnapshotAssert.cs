@@ -21,9 +21,8 @@ namespace IKVM.Tests.Runtime
     /// <remarks>
     /// .NET Framework's ILGenerator encodes the same IL differently (for example, it does not use the short forms of
     /// ldc.i4, and it computes a different max stack), so tests running on .NET Framework use their own snapshots,
-    /// named '{name}.netfx.il'. The ILGenerator of .NET 6 computes a larger max stack than those of later versions, so
-    /// the max stack is not compared there. An ILASM listing that <see cref="IlasmSink"/> writes is the same on every
-    /// framework; its snapshot is '{name}.ilasm.il'.
+    /// named '{name}.netfx.il'. An ILASM listing that <see cref="IlasmSink"/> writes is the same on every framework; its
+    /// snapshot is '{name}.ilasm.il'.
     /// </remarks>
     static class SnapshotAssert
     {
@@ -75,10 +74,6 @@ namespace IKVM.Tests.Runtime
             actual = Normalize(actual);
             if (IsUpdating)
             {
-                // the max stack of .NET 6 is not the one to record
-                if (Environment.Version.Major == 6)
-                    return;
-
                 var path = Path.Combine(Path.GetDirectoryName(callerFilePath), "CompilerSnapshots", fileName);
                 Directory.CreateDirectory(Path.GetDirectoryName(path));
                 File.WriteAllText(path, actual);
@@ -86,9 +81,6 @@ namespace IKVM.Tests.Runtime
             }
 
             var expected = Read(fileName);
-            if (Environment.Version.Major == 6)
-                (expected, actual) = (RemoveMaxStack(expected), RemoveMaxStack(actual));
-
             if (expected != actual)
                 Assert.Fail($"Snapshot '{fileName}' does not match. If the change is intended, run the test with {UpdateVariable}=true to update it.\n\nExpected:\n{expected}\nActual:\n{actual}");
         }
@@ -109,14 +101,6 @@ namespace IKVM.Tests.Runtime
         static string Normalize(string text)
         {
             return text.Replace("\r\n", "\n");
-        }
-
-        /// <summary>
-        /// Removes the lines with the max stack from a listing.
-        /// </summary>
-        static string RemoveMaxStack(string text)
-        {
-            return Regex.Replace(text, @"^\.maxstack \d+\n", "", RegexOptions.Multiline);
         }
 
     }

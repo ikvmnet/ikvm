@@ -40,10 +40,8 @@ static class TestImporter
     /// </summary>
 #if NETFRAMEWORK
     const string LibraryFramework = "net472";
-#elif NET8_0_OR_GREATER
-    const string LibraryFramework = "net8.0";
 #else
-    const string LibraryFramework = "net6.0";
+    const string LibraryFramework = "net8.0";
 #endif
 
     /// <summary>
@@ -63,10 +61,8 @@ static class TestImporter
     static IEnumerable<string> ReferencePaths => DotNetSdkUtil.GetPathToReferenceAssemblies("net472", ".NETFramework", "4.7.2");
 #elif NET10_0_OR_GREATER
     static IEnumerable<string> ReferencePaths => DotNetSdkUtil.GetPathToReferenceAssemblies("net10.0", ".NET", "10.0");
-#elif NET8_0_OR_GREATER
-    static IEnumerable<string> ReferencePaths => DotNetSdkUtil.GetPathToReferenceAssemblies("net8.0", ".NET", "8.0");
 #else
-    static IEnumerable<string> ReferencePaths => DotNetSdkUtil.GetPathToReferenceAssemblies("net6.0", ".NET", "6.0");
+    static IEnumerable<string> ReferencePaths => DotNetSdkUtil.GetPathToReferenceAssemblies("net8.0", ".NET", "8.0");
 #endif
 
     /// <summary>
