@@ -43,6 +43,7 @@
 
     <ItemGroup>
         <ProjectReference Include="..\IKVM.Java.Extensions\IKVM.Java.Extensions.csproj" />
+        <ProjectReference Include="..\IKVM.Java.Tools\IKVM.Java.Tools.ikvmproj" />
         <ProjectReference Include="..\IKVM.Image\IKVM.Image.csproj" />
         <ProjectReference Include="..\IKVM.Image.JRE\IKVM.Image.JRE.csproj" />
         <ProjectReference Include="..\IKVM.Image.JDK\IKVM.Image.JDK.csproj" />

@@ -11,16 +11,6 @@
         <MSBuildAllProjects>$(MSBuildAllProjects);$(MSBuildThisFileFullPath)</MSBuildAllProjects>
     </PropertyGroup>
 
-    <!--
-    The many OpenJDK items are only arranged for display in an IDE: Link metadata, and None items for the sources,
-    classes and resources. Outside an IDE they are left out, since computing them is a large part of evaluating these
-    projects, which happens on every build.
-    -->
-    <PropertyGroup>
-        <_IkvmJavaShowOpenJdkItems Condition=" '$(BuildingInsideVisualStudio)' == 'true' Or '$(DesignTimeBuild)' == 'true' ">true</_IkvmJavaShowOpenJdkItems>
-        <SetLinkMetadataAutomatically Condition=" '$(SetLinkMetadataAutomatically)' == '' And '$(_IkvmJavaShowOpenJdkItems)' != 'true' ">false</SetLinkMetadataAutomatically>
-    </PropertyGroup>
-
     <PropertyGroup>
         <OpenJdkTargetOsApiDir Condition=" '$(IkvmJavaRuntimeIdentifier)' == 'win' Or '$(IkvmJavaRuntimeIdentifier)' == 'ref' ">windows</OpenJdkTargetOsApiDir>
         <OpenJdkTargetOsApiDir Condition=" '$(IkvmJavaRuntimeIdentifier)' == 'linux' Or '$(IkvmJavaRuntimeIdentifier)' == 'osx' ">solaris</OpenJdkTargetOsApiDir>
@@ -37,6 +27,7 @@
     <Import Project="IKVM.Java.runtime.nashorn.props" />
     <Import Project="IKVM.Java.runtime.jaxp.props" />
     <Import Project="IKVM.Java.runtime.jaxws.props" />
+    <Import Project="IKVM.Java.openjdk.props" />
 
     <PropertyGroup>
         <AssemblyName>IKVM.Java</AssemblyName>
@@ -78,16 +69,6 @@
         <ServiceFile Include="$(MSBuildThisFileDirectory)local\META-INF\services\*" />
         <Transform Include="$(MSBuildThisFileDirectory)\local\META-INF\MANIFEST.MF.tt" TargetPath="$(IntermediateOutputPath)transform\local\META-INF\MANIFEST.MF" />
         <JavaResource Include="$(IntermediateOutputPath)transform\local\META-INF\MANIFEST.MF" Visible="False" ResourcePath="META-INF/MANIFEST.MF" Link="local\META-INF\MANIFEST.MF" />
-    </ItemGroup>
-
-    <ItemGroup>
-        <None Include="@(OpenJdkSource)" LinkBase="openjdk\%(PackagePath)" Condition=" '$(_IkvmJavaShowOpenJdkItems)' == 'true' " />
-        <Compile Include="@(OpenJdkSource)" LinkBase="openjdk\%(PackagePath)" />
-        <None Include="@(OpenJdkClass)" LinkBase="openjdk\%(PackagePath)" Condition=" '$(_IkvmJavaShowOpenJdkItems)' == 'true' " />
-        <Convert Include="@(OpenJdkClass)" LinkBase="openjdk\%(PackagePath)" />
-        <None Include="@(OpenJdkResource)" Link="openjdk\%(ResourcePath)" Condition=" '$(_IkvmJavaShowOpenJdkItems)' == 'true' " />
-        <JavaResource Include="@(OpenJdkResource)" Link="openjdk\%(ResourcePath)" />
-        <ExcludeRegex Include="@(OpenJdkExcludeRegex)" />
     </ItemGroup>
 
     <ItemGroup>

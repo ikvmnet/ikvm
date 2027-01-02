@@ -75,6 +75,14 @@ PM> Install-Package IKVM.Image.JDK
 
 A standalone JDK distributable is available for download on the [Releases](https://github.com/ikvmnet/ikvm/releases) page. There is one for .NET Framework 4.7.2, and one that includes .NET 10. This directory structure should suffice as a `JAVA_HOME` path for standard Java applications.
 
+### JDK Tools
+
+The tools of the JDK, such as javac, javadoc and wsimport, are in a package of their own. A program that runs them in its own process, for example with `javax.tools.ToolProvider`, or that uses classes such as those of `com.sun.source`, needs the `IKVM.Java.Tools` package. `IKVM.Image.JDK` brings it along.
+
+```console
+PM> Install-Package IKVM.Java.Tools
+```
+
 ## Usage
 
 IKVM supports integration with .NET SDK-style projects as well as low level tools for running compiled Java code directly or for advanced build scenarios. The 2 main entry points for integration with the .NET SDK-style projects are `IkvmReference` and `MavenReference`. .NET SDK-style projects can be built on the command line directly or using an IDE that supports them, such as recent versions [Visual Studio](https://visualstudio.microsoft.com/downloads/) or [JetBrains Rider](https://www.jetbrains.com/rider/).

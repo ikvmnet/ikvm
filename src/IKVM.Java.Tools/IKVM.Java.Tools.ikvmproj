@@ -1,0 +1,35 @@
+<Project>
+    <Import Project="$(MSBuildThisFileDirectory)..\IKVM.NET.Sdk\Sdk\Sdk.props" />
+    <Import Project="$(MSBuildThisFileDirectory)..\IKVM.MSBuild\buildTransitive\IKVM.MSBuild.props" />
+
+    <PropertyGroup>
+        <TargetFrameworks>net472;net6.0;net8.0</TargetFrameworks>
+        <EnableDefaultItems>false</EnableDefaultItems>
+        <ProduceReferenceAssembly>false</ProduceReferenceAssembly>
+        <DisableFastUpToDateCheck>true</DisableFastUpToDateCheck>
+        <OpenJdkTargetOsDir>windows</OpenJdkTargetOsDir>
+        <PackageLicenseFile>LICENSE.md</PackageLicenseFile>
+        <PackageReadmeFile>README.md</PackageReadmeFile>
+        <Description>The tools of the JDK, such as javac and javadoc, for use inside of a .NET program</Description>
+        <SuppressDependenciesWhenPacking>true</SuppressDependenciesWhenPacking>
+    </PropertyGroup>
+
+    <ItemGroup>
+        <None Include="*.props" />
+        <None Include="*.targets" />
+        <None Include="..\..\LICENSE.md" Pack="true" PackagePath="." />
+        <None Include="README.md" Pack="true" PackagePath="." />
+        <None Include="buildTransitive\**\*" Pack="true" PackagePath="buildTransitive\%(RecursiveDir)%(Filename)%(Extension)" />
+    </ItemGroup>
+
+    <ItemGroup>
+        <ProjectReference Include="$(MSBuildThisFileDirectory)..\IKVM.Java\IKVM.Java.ikvmproj" Private="False" PrivateAssets="All" />
+        <ProjectReference Include="$(MSBuildThisFileDirectory)..\IKVM.Runtime\IKVM.Runtime.csproj" Private="False" PrivateAssets="All" />
+    </ItemGroup>
+
+    <Import Project="IKVM.Java.Tools.props" />
+    <Import Project="..\IKVM.Java\IKVM.Java.openjdk.props" />
+    <Import Project="$(MSBuildThisFileDirectory)..\IKVM.NET.Sdk\Sdk\Sdk.targets" />
+    <Import Project="..\IKVM.Java\IKVM.Java.openjdk.targets" />
+    <Import Project="IKVM.Java.Tools.targets" />
+</Project>

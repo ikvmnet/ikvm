@@ -3,6 +3,8 @@ using System.Collections.Generic;
 using System.Linq;
 using System.Threading;
 
+using com.sun.tools.javac.api;
+
 using java.io;
 using java.lang;
 using java.util;
@@ -213,10 +215,7 @@ namespace IKVM.MSBuild.Tasks
             var diagnostics = new MSBuildDiagnosticListener(Log);
             var javacArgLog = new List<string>();
 
-            var compiler = ToolProvider.getSystemJavaCompiler();
-            if (compiler == null)
-                throw new IkvmTaskException("Could not find Java compiler.");
-
+            JavaCompiler compiler = JavacTool.create();
             var fileManager = compiler.getStandardFileManager(diagnostics, null, null);
             if (fileManager == null)
                 throw new IkvmTaskException("Could not find standard file manager.");
