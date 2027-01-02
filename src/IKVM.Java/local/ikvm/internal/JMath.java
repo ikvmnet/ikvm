@@ -738,10 +738,11 @@ public final class JMath {
         long iy = Double.doubleToLongBits(y);
         if (k >= -1021) {
             iy += ((long) k << 52);
+            return Double.longBitsToDouble(iy);
         } else {
             iy += ((k + 1000L) << 52);
+            return Double.longBitsToDouble(iy) * twom1000;
         }
-        return Double.longBitsToDouble(iy);
     }
 
     static private final double ln2_hi = 0x1.62e42feep-1; /* 6.93147180369123816490e-01 */

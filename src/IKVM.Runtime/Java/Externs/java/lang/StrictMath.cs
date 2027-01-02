@@ -83,23 +83,17 @@ namespace IKVM.Java.Externs.java.lang
 
         public static double exp(double d)
         {
-#if FIRST_PASS
-            return 0;
-#else
-            return global::ikvm.@internal.JMath.exp(d);
-#endif
+            return fdlibm.__ieee754_exp(d);
         }
 
         public static double log(double d)
         {
-            // FPU behavior is correct
-            return Math.Log(d);
+            return fdlibm.__ieee754_log(d);
         }
 
         public static double log10(double d)
         {
-            // FPU behavior is correct
-            return Math.Log10(d);
+            return fdlibm.__ieee754_log10(d);
         }
 
         public static double sqrt(double d)
@@ -138,17 +132,17 @@ namespace IKVM.Java.Externs.java.lang
 
         public static double sinh(double d)
         {
-            return Math.Sinh(d);
+            return fdlibm.__ieee754_sinh(d);
         }
 
         public static double cosh(double d)
         {
-            return Math.Cosh(d);
+            return fdlibm.__ieee754_cosh(d);
         }
 
         public static double tanh(double d)
         {
-            return Math.Tanh(d);
+            return fdlibm.tanh(d);
         }
 
         public static double hypot(double a, double b)

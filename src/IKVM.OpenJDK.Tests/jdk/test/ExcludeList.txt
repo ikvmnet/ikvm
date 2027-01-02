@@ -1126,8 +1126,6 @@ java/lang/ProcessBuilder/SiblingIOEHandle.java                                  
 java/lang/Runtime/exec/SetCwd.java                                                                                      generic-all
 java/lang/Runtime/shutdown/ShutdownHooks.sh                                                                             generic-all
 java/lang/SecurityManager/CheckPackageAccess.java                                                                       generic-all
-java/lang/StrictMath/HyperbolicTests.java                                                                               generic-all
-java/lang/StrictMath/Log10Tests.java                                                                                    generic-all
 java/lang/String/StringJoinTest.java                                                                                    generic-all
 java/lang/StringBuffer/TestSynchronization.java                                                                         generic-all
 java/lang/StringCoding/CheckEncodings.sh                                                                                generic-all
