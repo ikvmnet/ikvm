@@ -8,10 +8,10 @@
   dup
   ldc.i4.m1
   conv.i8
-  bne.un L0
+  bne.un.s L0
   pop
   neg
-  br L1
+  br.s L1
 L0:
   div
 L1:
@@ -21,12 +21,12 @@ L1:
   dup
   ldc.i4.m1
   conv.i8
-  bne.un L2
+  bne.un.s L2
   pop
   pop
   ldc.i4.0
   conv.i8
-  br L3
+  br.s L3
 L2:
   rem
 L3:
