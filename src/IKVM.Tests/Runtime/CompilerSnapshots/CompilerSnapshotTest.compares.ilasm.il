@@ -5,7 +5,7 @@
   stloc V_0
   ldarg.0
   ldarg.1
-  bge L0
+  bge.s L0
   ldloc V_0
   ldc.i4 1
   add
@@ -15,7 +15,7 @@ L0:
   conv.r8
   ldarg.3
   conv.r8
-  ble.un L1
+  ble.un.s L1
   ldloc V_0
   ldc.i4 2
   add
@@ -25,7 +25,7 @@ L1:
   conv.r8
   ldarg.3
   conv.r8
-  bgt.un L2
+  bgt.un.s L2
   ldloc V_0
   ldc.i4 4
   add
@@ -35,7 +35,7 @@ L2:
   conv.r4
   ldarg.s 5
   conv.r4
-  bge.un L3
+  bge.un.s L3
   ldloc V_0
   ldc.i4 8
   add
@@ -45,7 +45,7 @@ L3:
   conv.r4
   ldarg.s 5
   conv.r4
-  blt.un L4
+  blt.un.s L4
   ldloc V_0
   ldc.i4 16
   add

@@ -5,7 +5,7 @@
   switch (L0, L1)
 L1:
   ldarg.0
-  brtrue L0
+  brtrue.s L0
   // begin scope
   .try
   {
