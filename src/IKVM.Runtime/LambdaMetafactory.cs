@@ -667,8 +667,7 @@ namespace IKVM.Runtime
                 Ui.EmitConvSignatureTypeToStackType(ilgen);
 
                 // instantiation type does not equal interface type
-                // (a ghost interface isn't checked here, because its methods check the object when they are called)
-                if (Ti != Ui && !Ti.IsGhost)
+                if (Ti != Ui)
                     Ti.EmitCheckcast(ilgen);
 
                 // implementation type does not equal instantiation type
@@ -730,12 +729,14 @@ namespace IKVM.Runtime
 
                     context.Context.Boxer.EmitBox(ilgen, tw);
                 }
-                else if (Ra != Rt)
+                else if (Ra != Ru && Ru != context.Context.JavaBase.TypeOfJavaLangObject && !Ru.IsUnloadable)
                 {
-                    Rt.EmitCheckcast(ilgen);
+                    // only the type that the interface method returns is checked, as in OpenJDK
+                    // (a bridge method can return a type that the class loader of its interface doesn't find)
+                    Ru.EmitCheckcast(ilgen);
                 }
 
-                Ru.EmitConvStackTypeToSignatureType(ilgen, Rt);
+                Ru.EmitConvStackTypeToSignatureType(ilgen, Ru);
             }
 
             ilgen.EmitTailCallPrevention();
