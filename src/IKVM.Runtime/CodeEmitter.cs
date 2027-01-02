@@ -116,6 +116,12 @@ namespace IKVM.Runtime
             DeclareLocal,
             ReleaseTempLocal,
             SequencePoint,
+
+            /// <summary>
+            /// The <c>nop</c> of a sequence point. The passes don't take it for an instruction, so it doesn't change what they do.
+            /// </summary>
+            SequencePointNop,
+
             LineNumber,
             Label,
             BeginExceptionBlock,
@@ -201,7 +207,7 @@ namespace IKVM.Runtime
                     OperandType.InlineSwitch => 4 + 4 * Labels.Length,
                     _ => 4,
                 },
-                CodeType.SequencePoint => 1, // nop
+                CodeType.SequencePointNop => 1, // nop
                 CodeType.TailCallPrevention => 2, // ldnull, pop
                 CodeType.ClearStack => 2, // leave.s
                 CodeType.MemoryBarrier or CodeType.MonitorEnter or CodeType.MonitorExit => 5, // call
@@ -306,9 +312,7 @@ namespace IKVM.Runtime
                     break;
                 case CodeType.ReleaseTempLocal:
                     break;
-                case CodeType.SequencePoint:
-                    sink.MarkSequencePoint((int)data);
-                    // we emit a nop to make sure we always have an instruction associated with the sequence point
+                case CodeType.SequencePointNop:
                     sink.Emit(OpCodes.Nop);
                     break;
                 case CodeType.Label:
@@ -848,6 +852,40 @@ namespace IKVM.Runtime
         }
 
         /// <summary>
+        /// Puts a <c>nop</c> at the beginning of a method whose code comes from several lines, so that offset 0 has no line number.
+        /// </summary>
+        /// <remarks>
+        /// The JIT doesn't know for all machine code which instruction it belongs to, for example behind a method that it inlined, and .NET then gives 0 as the offset. If that
+        /// were the offset of the first line, a stack trace would show this line, which is most likely wrong.
+        /// </remarks>
+        void ReserveOffsetZero()
+        {
+            // without symbols, or with code in front of the first line, there is nothing to do
+            if (code.Count < 2 || code[0].pseudo != CodeType.SequencePoint || code[1].pseudo == CodeType.SequencePointNop)
+                return;
+
+            int firstLine = -1;
+            int line = -1;
+            for (int i = 0; i < code.Count; i++)
+            {
+                if (code[i].pseudo == CodeType.LineNumber)
+                    line = code[i].ValueInt32;
+
+                // a line that only returns doesn't count, because no stack trace leads there
+                if (code[i].pseudo != CodeType.OpCode || code[i].opcode == OpCodes.Ret || line == firstLine)
+                    continue;
+
+                if (firstLine != -1)
+                {
+                    code.Insert(1, new OpCodeWrapper(CodeType.SequencePointNop, null));
+                    return;
+                }
+
+                firstLine = line;
+            }
+        }
+
+        /// <summary>
         /// Gives every branch its short form, if its target is near enough.
         /// </summary>
         /// <remarks>
@@ -1029,13 +1067,24 @@ namespace IKVM.Runtime
             OptimizeEncodings();
 #endif
 
+            ReserveOffsetZero();
+
             // last, because the other passes change the distances
             ShortenBranches();
 
             int lineNumber = -1;
+            int sequencePoint = -1;
             for (int i = 0; i < code.Count; i++)
             {
                 var instruction = code[i];
+
+                // a sequence point waits for the next code, because two can't have the same offset: a line without code of its own gives way to the next one
+                if (sequencePoint != -1 && instruction.GetMaxSize(localCount) > 0)
+                {
+                    sink.MarkSequencePoint(sequencePoint);
+                    sequencePoint = -1;
+                }
+
                 switch (instruction.pseudo)
                 {
                     case CodeType.OpCode:
@@ -1050,6 +1099,9 @@ namespace IKVM.Runtime
                         break;
                     case CodeType.LineNumber:
                         lineNumber = instruction.ValueInt32;
+                        break;
+                    case CodeType.SequencePoint:
+                        sequencePoint = instruction.ValueInt32;
                         break;
                     default:
                         RealEmitPseudoOpCode(instruction.pseudo, instruction.data, ref sink);
@@ -1387,9 +1439,14 @@ namespace IKVM.Runtime
         /// <summary>
         /// Marks a sequence point for a source line, for the debugging symbols.
         /// </summary>
-        protected void MarkSequencePoint(int line)
+        /// <param name="line"></param>
+        /// <param name="nop">Whether to emit a <c>nop</c> for it, so that it has an instruction of its own even if the line has no code.</param>
+        protected void MarkSequencePoint(int line, bool nop)
         {
             EmitPseudoOpCode(CodeType.SequencePoint, line);
+
+            if (nop)
+                EmitPseudoOpCode(CodeType.SequencePointNop, null);
         }
 
         /// <summary>

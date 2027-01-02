@@ -2036,7 +2036,10 @@ namespace IKVM.Runtime
 
                 var classLoader = wrapper.ClassLoader;
                 if (classLoader.EmitSymbols && classFile.SourcePath != null)
+                {
                     ilGenerator.DefineSymbolDocument(classLoader.GetTypeWrapperFactory().ModuleBuilder, classFile.SourcePath, SymLanguageType.Java, Guid.Empty, SymDocumentType.Text);
+                    ilGenerator.EmitNopForEveryLine = classLoader.EnableOptimizations == false;
+                }
 
                 Compiler.Compile(context.TypeSystem, this, host, wrapper, methods[methodIndex], classFile, m, ilGenerator, classLoader.EmitSymbols, classLoader.EmitStackTraceInfo, out var result);
                 switch (result.Error)

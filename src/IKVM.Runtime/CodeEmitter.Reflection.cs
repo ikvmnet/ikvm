@@ -49,6 +49,14 @@ sealed class CodeEmitter : CodeEmitter<Type, FieldInfo, MethodBase>
     ISymbolDocumentWriter _symbols;
 
     /// <summary>
+    /// Gets or sets whether the code of every line in the debugging symbols begins with a <c>nop</c>, so that a debugger can stop at each of them.
+    /// </summary>
+    /// <remarks>
+    /// Optimized code does without: the JIT counts a <c>nop</c> like any other instruction when it decides whether to inline a method.
+    /// </remarks>
+    internal bool EmitNopForEveryLine { get; set; }
+
+    /// <summary>
     /// Initializes a new instance.
     /// </summary>
     /// <param name="context"></param>
@@ -134,7 +142,7 @@ sealed class CodeEmitter : CodeEmitter<Type, FieldInfo, MethodBase>
     {
 #if NETFRAMEWORK || IMPORTER
         if (_symbols != null)
-            MarkSequencePoint(line);
+            MarkSequencePoint(line, EmitNopForEveryLine);
 #endif
 
         base.SetLineNumber(line);

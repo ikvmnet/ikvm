@@ -10,21 +10,21 @@
   ldarg.1
   dup
   ldc.i4.m1
-  bne.un L0
+  bne.un.s L0
   pop
   neg
-  br L1
+  br.s L1
 L0:
   div
 L1:
   ldc.i4 7
   dup
   ldc.i4.m1
-  bne.un L2
+  bne.un.s L2
   pop
   pop
   ldc.i4.0
-  br L3
+  br.s L3
 L2:
   rem
 L3:
