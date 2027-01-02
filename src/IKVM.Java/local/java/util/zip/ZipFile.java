@@ -42,6 +42,7 @@ package java.util.zip;
 import java.io.Closeable;
 import java.io.EOFException;
 import java.io.File;
+import java.io.FileDescriptor;
 import java.io.IOException;
 import java.io.InputStream;
 import java.io.RandomAccessFile;
@@ -200,8 +201,19 @@ public class ZipFile implements ZipConstants, Closeable
     if (charset == null)
       throw new NullPointerException("charset is null");
     if ((mode & OPEN_DELETE) != 0)
-      file.deleteOnExit();
-    this.raf = new RandomAccessFile(file, "r");
+      {
+        SecurityManager sm = System.getSecurityManager();
+        if (sm != null)
+          sm.checkDelete(file.getPath());
+      }
+    RandomAccessFile raf = new RandomAccessFile(file, "r");
+    if ((mode & OPEN_DELETE) != 0 && !deleteOnClose(raf.getFD(), file.getPath()))
+      {
+        raf.close();
+        raf = new RandomAccessFile(file, "r");
+        file.deleteOnExit();
+      }
+    this.raf = raf;
     this.rafLength = raf.length();
     this.name = file.getPath();
     this.charset = charset;
@@ -234,6 +246,12 @@ public class ZipFile implements ZipConstants, Closeable
         }
       }
   }
+
+  /**
+   * Has an open file deleted when it is closed, or when the process ends. Its contents can be read until then. If this
+   * returns false, that isn't possible, and the file has to be opened again.
+   */
+  private static native boolean deleteOnClose(FileDescriptor fd, String path);
 
   /**
    * Checks if file is closed and throws an exception.
