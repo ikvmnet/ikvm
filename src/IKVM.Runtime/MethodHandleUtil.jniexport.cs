@@ -360,6 +360,14 @@ namespace IKVM.Runtime
                 var owner = tw.TypeAsBaseType;
                 var newobj = mw.IsConstructor && RequiresNewobj(tw);
                 var dm = new DynamicMethodBuilder(context, "MemberName:" + mw.DeclaringType.Name + "::" + mw.Name + mw.Signature, type, null, mw.HasCallerID ? DynamicCallerIDProvider.Instance : null, null, owner, true);
+
+                // a call without virtual dispatch would run the method on null
+                if (!doDispatch && !mw.IsStatic && !mw.IsConstructor)
+                {
+                    dm.Ldarg(0);
+                    dm.ilgen.EmitNullCheck();
+                }
+
                 for (int i = 0, count = type.parameterCount(); i < count; i++)
                 {
                     if (i == 0 && !mw.IsStatic && (tw.IsGhost || tw.IsNonPrimitiveValueType || tw.IsRemapped) && !newobj)

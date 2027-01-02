@@ -238,4 +238,69 @@ public class MethodHandleTests {
         return true;
     }
 
+    interface Greeter {
+
+        String name();
+
+        default String greet() {
+            return "Hello from " + name();
+        }
+
+        // doesn't use "this", so it could run on null
+        default String wave() {
+            return "waved";
+        }
+
+    }
+
+    interface PoliteGreeter extends Greeter { }
+
+    static class Robot implements Greeter, PoliteGreeter {
+
+        public String name() {
+            return "Robot";
+        }
+
+        public String greet() {
+            return "Beep";
+        }
+
+        static MethodHandle findSuper(Class<?> type, String name) throws Throwable {
+            return MethodHandles.lookup().findSpecial(type, name, MethodType.methodType(String.class), Robot.class);
+        }
+
+    }
+
+    @cli.Microsoft.VisualStudio.TestTools.UnitTesting.TestMethodAttribute.Annotation()
+    public void canInvokeInheritedDefaultMethod() throws Throwable {
+        String s = (String)Robot.findSuper(PoliteGreeter.class, "greet").invokeExact(new Robot());
+        if (!s.equals("Hello from Robot")) {
+            throw new Exception(s);
+        }
+    }
+
+    @cli.Microsoft.VisualStudio.TestTools.UnitTesting.TestMethodAttribute.Annotation()
+    public void cannotFindSpecialOfAbstractMethod() throws Throwable {
+        MethodHandle mh;
+        try {
+            mh = Robot.findSuper(Greeter.class, "name");
+        } catch (IllegalAccessException e) {
+            return;
+        }
+
+        throw new Exception(mh.toString());
+    }
+
+    @cli.Microsoft.VisualStudio.TestTools.UnitTesting.TestMethodAttribute.Annotation()
+    public void cannotInvokeSpecialOnNull() throws Throwable {
+        String s;
+        try {
+            s = (String)Robot.findSuper(Greeter.class, "wave").invokeExact((Robot)null);
+        } catch (NullPointerException e) {
+            return;
+        }
+
+        throw new Exception(s);
+    }
+
 }
