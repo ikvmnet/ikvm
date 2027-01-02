@@ -1590,7 +1590,7 @@ namespace IKVM.Java.Externs.sun.misc
 
                 // if this happens, the OpenJDK is probably trying to load an OpenJDK class file as a resource,
                 // make sure the build process includes the original class file as a resource in that case
-                if (cf.IKVMAssemblyAttribute != null)
+                if (cf.IKVMAssemblyAttribute != null || cf.ReferencedType != null || cf.ForwardedType != null)
                     throw new global::java.lang.ClassFormatError("Trying to define anonymous class based on stub class: " + cf.Name);
 
                 return cl.GetTypeWrapperFactory().DefineClassImpl(null, tw, cf, cl, hostClass.pd).ClassObject;

@@ -297,6 +297,45 @@ namespace IKVM.Tools.Importer.Tests
             summary.Args[3].Should().Be("test.B");
         }
 
+        /// <summary>
+        /// A class that is forwarded to a .NET type has no code. The message names the assembly to reference instead. ikvmstub
+        /// writes both annotations.
+        /// </summary>
+        /// <param name="annotations"></param>
+        [TestMethod]
+        [DataRow("@ikvm.lang.ClassForwardedTo(\"test.Outer+Forwarded, Example, Version=1.0.0.0\")")]
+        [DataRow("@ikvm.lang.ReferenceClass(\"test.Outer+Forwarded, Example, Version=1.0.0.0\") @ikvm.lang.ClassForwardedTo(\"test.Outer+Forwarded, Example, Version=1.0.0.0\")")]
+        public async Task ForwardedClassIsAnError(string annotations)
+        {
+            var c = new InMemoryCompiler([new InMemoryCodeUnit("test.Forwarded", $"package test; {annotations} public class Forwarded {{ }}")]);
+            c.Compile();
+
+            var (ret, diagnostics) = await ImportWithDiagnosticsAsync(WriteJar(new() { ["test/Forwarded.class"] = c.GetClassBytes("test.Forwarded") }));
+            ret.Should().NotBe(0);
+            diagnostics.Should().ContainSingle(i => i.Id == 4024).Which.Args.Should().Equal("test.Forwarded", "Example, Version=1.0.0.0");
+        }
+
+        /// <summary>
+        /// A class that was only generated to compile against is left out, and the assembly of its type is referenced.
+        /// </summary>
+        [TestMethod]
+        public async Task ReferenceClassIsReplacedByReference()
+        {
+            var assembly = System.Reflection.AssemblyName.GetAssemblyName(Path.Combine(TESTBASE, "lib", "net8.0", "IKVM.Java.dll")).FullName;
+            var c = new InMemoryCompiler([new InMemoryCodeUnit("javax.xml.ws.soap.AddressingFeature", $"package javax.xml.ws.soap; @ikvm.lang.ReferenceClass(\"javax.xml.ws.soap.AddressingFeature, {assembly}\") public class AddressingFeature {{ }}")]);
+            c.Compile();
+
+            var j = WriteJar(new()
+            {
+                ["test/A.class"] = BuildClass(52, "test/A"),
+                ["javax/xml/ws/soap/AddressingFeature.class"] = c.GetClassBytes("javax.xml.ws.soap.AddressingFeature"),
+            });
+
+            var (ret, diagnostics) = await ImportWithDiagnosticsAsync(j);
+            ret.Should().Be(0);
+            diagnostics.Should().ContainSingle(i => i.Id == 134).Which.Args.Should().Equal(assembly);
+        }
+
         [TestMethod]
         public async Task NoJarStubsLeavesNoTraceOfCompiledClassesInJar()
         {

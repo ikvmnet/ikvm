@@ -44,7 +44,8 @@ namespace IKVM.Runtime.StubGen
         /// <param name="includeNonPublicMembers"></param>
         /// <param name="includeParameterNames"></param>
         /// <param name="includeSerialVersionUID"></param>
-        internal void Write(Stream stream, RuntimeJavaType type, bool includeNonPublicTypes, bool includeNonPublicInterfaces, bool includeNonPublicMembers, bool includeParameterNames, bool includeSerialVersionUID)
+        /// <param name="classForwarding">Whether the class is not only to compile against, but is forwarded to the type when it is loaded.</param>
+        internal void Write(Stream stream, RuntimeJavaType type, bool includeNonPublicTypes, bool includeNonPublicInterfaces, bool includeNonPublicMembers, bool includeParameterNames, bool includeSerialVersionUID, bool classForwarding = false)
         {
             var name = type.Name.Replace('.', '/');
 
@@ -54,14 +55,16 @@ namespace IKVM.Runtime.StubGen
             else if (type.BaseTypeWrapper != null)
                 super = type.BaseTypeWrapper.Name.Replace('.', '/');
 
-            var builder = new ClassFileBuilder(new ClassFormatVersion(includeParameterNames ? (ushort)52 : (ushort)49, 0), (AccessFlag)type.Modifiers, name, super);
+            // parameter names and interfaces that have methods with code came with Java 8
+            var isJava8 = includeParameterNames || (type.IsInterface && Array.Exists(type.GetMethods(), i => i.IsAbstract == false));
+            var builder = new ClassFileBuilder(new ClassFormatVersion(isJava8 ? (ushort)52 : (ushort)49, 0), (AccessFlag)type.Modifiers, name, super);
 
             AddInterfaces(builder, type, includeNonPublicInterfaces);
             AddMethods(builder, type, includeNonPublicMembers, includeParameterNames);
             AddFields(builder, type, includeNonPublicMembers, includeSerialVersionUID);
             AddInnerClassesAttribute(builder, type, name, includeNonPublicTypes);
             AddSignatureAttribute(builder, type);
-            AddAssemblyAttribute(builder, type);
+            AddReferenceClassAnnotation(builder, type, classForwarding);
             AddDeprecatedAttribute(builder, type);
             AddRuntimeVisibleAnnotationsAttribute(builder, type);
             AddRuntimeVisibleTypeAnnotationsAttribute(builder, type);
@@ -101,11 +104,12 @@ namespace IKVM.Runtime.StubGen
 
                 if (method.IsHideFromReflection == false && (method.IsPublic || method.IsProtected || includeNonPublicMembers))
                 {
+                    // constructors and methods of interfaces can't be native
                     // HACK javac has a bug in com.sun.tools.javac.code.Types.isSignaturePolymorphic() where it assumes that
                     // MethodHandle doesn't have any native methods with an empty argument list
                     // (or at least it throws a NPE when it examines the signature of a method without any parameters when it
                     // accesses argtypes.tail.tail)
-                    if (method.Name == "<init>" || (type == context.JavaBase.TypeOfJavaLangInvokeMethodHandle && (method.Modifiers & Modifiers.Native) == 0))
+                    if (method.Name == "<init>" || (type.IsInterface && method.IsAbstract == false) || (type == context.JavaBase.TypeOfJavaLangInvokeMethodHandle && (method.Modifiers & Modifiers.Native) == 0))
                     {
                         // generate the method code which throws a UnsatisfiedLinkError.
                         var codeBlob = new BlobBuilder();
@@ -210,7 +214,7 @@ namespace IKVM.Runtime.StubGen
         {
             var blob = new BlobBuilder();
             var encoder = new AnnotationTableEncoder(blob);
-            if (EncodeAnnotations(builder, ref encoder, type.TypeAsBaseType) ||
+            if (EncodeAnnotations(builder, ref encoder, type, type.TypeAsBaseType) ||
                 EncodeAnnotationsForType(builder, ref encoder, type))
                 builder.Attributes.Attribute(AttributeName.RuntimeVisibleAnnotations, blob);
         }
@@ -289,17 +293,29 @@ namespace IKVM.Runtime.StubGen
         }
 
         /// <summary>
-        /// Adds the IKVM.NET.Assembly attribute for a type.
+        /// Adds the annotation <c>ikvm.lang.ReferenceClass</c>, which names the .NET type that the class is generated from, and
+        /// <c>ikvm.lang.ClassForwardedTo</c> if the class is forwarded to it.
         /// </summary>
         /// <param name="builder"></param>
         /// <param name="javaType"></param>
-        void AddAssemblyAttribute(ClassFileBuilder builder, RuntimeJavaType javaType)
+        /// <param name="classForwarding"></param>
+        void AddReferenceClassAnnotation(ClassFileBuilder builder, RuntimeJavaType javaType, bool classForwarding)
         {
+            // the interface of a delegate and other classes that IKVM makes up have no .NET type, but belong to one
+            while (javaType.IsFakeNestedType)
+                javaType = javaType.DeclaringTypeWrapper;
 
-            // consists of a U2 constant pointing to the full name of the assembly
-            var assemblyAttributeBlob = new BlobBuilder();
-            new ClassFormatWriter(assemblyAttributeBlob.ReserveBytes(ClassFormatWriter.U2).GetBytes()).WriteU2(builder.Constants.GetOrAddUtf8(GetAssemblyName(javaType)).Slot);
-            builder.Attributes.Encoder.Attribute(builder.Constants.GetOrAddUtf8("IKVM.NET.Assembly"), assemblyAttributeBlob);
+            var type = javaType.IsRemapped ? javaType.TypeAsBaseType : javaType.TypeAsTBD;
+            var typeName = builder.Constants.GetOrAddUtf8(type.AssemblyQualifiedName);
+            var element = builder.Constants.GetOrAddUtf8("value");
+
+            var blob = new BlobBuilder();
+            var encoder = new AnnotationTableEncoder(blob);
+            encoder.Annotation(builder.Constants.GetOrAddUtf8("Likvm/lang/ReferenceClass;"), e => e.String(element, typeName));
+            if (classForwarding)
+                encoder.Annotation(builder.Constants.GetOrAddUtf8("Likvm/lang/ClassForwardedTo;"), e => e.String(element, typeName));
+
+            builder.Attributes.Attribute(AttributeName.RuntimeInvisibleAnnotations, blob);
         }
 
         /// <summary>
@@ -429,7 +445,7 @@ namespace IKVM.Runtime.StubGen
         {
             var blob = new BlobBuilder();
             var encoder = new ParameterAnnotationTableEncoder(blob);
-            if (EncodeParameterAnnotations(builder, ref encoder, method.GetMethod()))
+            if (EncodeParameterAnnotations(builder, ref encoder, type, method.GetMethod()))
                 attributes.Attribute(AttributeName.RuntimeVisibleParameterAnnotations, blob);
         }
 
@@ -459,7 +475,7 @@ namespace IKVM.Runtime.StubGen
         {
             var blob = new BlobBuilder();
             var encoder = new AnnotationTableEncoder(blob);
-            if (EncodeAnnotations(builder, ref encoder, method.GetMethod()))
+            if (EncodeAnnotations(builder, ref encoder, type, method.GetMethod()))
                 attributes.Attribute(AttributeName.RuntimeVisibleAnnotations, blob);
         }
 
@@ -571,8 +587,25 @@ namespace IKVM.Runtime.StubGen
         {
             var blob = new BlobBuilder();
             var encoder = new AnnotationTableEncoder(blob);
-            if (EncodeAnnotations(builder, ref encoder, field.GetField()))
+            if (EncodeAnnotations(builder, ref encoder, type, field.GetField()))
                 attributes.Attribute(AttributeName.RuntimeVisibleAnnotations, blob);
+        }
+
+        /// <summary>
+        /// Gets whether the custom attributes of the type and its members can be annotations.
+        /// </summary>
+        /// <remarks>
+        /// The exporter leaves the attributes of .NET types alone. Their types may not be among the references.
+        /// </remarks>
+        /// <param name="type"></param>
+        /// <returns></returns>
+        static bool CanHaveAnnotations(RuntimeJavaType type)
+        {
+#if EXPORTER
+            return type is RuntimeManagedByteCodeJavaType;
+#else
+            return true;
+#endif
         }
 
         /// <summary>
@@ -580,13 +613,14 @@ namespace IKVM.Runtime.StubGen
         /// </summary>
         /// <param name="builder"></param>
         /// <param name="encoder"></param>
+        /// <param name="type"></param>
         /// <param name="source"></param>
-        bool EncodeAnnotations(ClassFileBuilder builder, ref AnnotationTableEncoder encoder, MemberInfo source)
+        bool EncodeAnnotations(ClassFileBuilder builder, ref AnnotationTableEncoder encoder, RuntimeJavaType type, MemberInfo source)
         {
             var any = false;
 
-#if !FIRST_PASS && !EXPORTER
-            if (source != null)
+#if !FIRST_PASS
+            if (source != null && CanHaveAnnotations(type))
             {
                 foreach (var cad in CustomAttributeData.GetCustomAttributes(source))
                 {
@@ -608,13 +642,14 @@ namespace IKVM.Runtime.StubGen
         /// </summary>
         /// <param name="builder"></param>
         /// <param name="encoder"></param>
+        /// <param name="type"></param>
         /// <param name="source"></param>
-        bool EncodeParameterAnnotations(ClassFileBuilder builder, ref ParameterAnnotationTableEncoder encoder, MethodBase source)
+        bool EncodeParameterAnnotations(ClassFileBuilder builder, ref ParameterAnnotationTableEncoder encoder, RuntimeJavaType type, MethodBase source)
         {
             var any = false;
 
-#if !FIRST_PASS && !EXPORTER
-            if (source != null)
+#if !FIRST_PASS
+            if (source != null && CanHaveAnnotations(type))
             {
                 var parameters = source.GetParameters();
                 if (parameters.Length > 0)
@@ -818,7 +853,22 @@ namespace IKVM.Runtime.StubGen
 
         }
 
-#if !FIRST_PASS && !EXPORTER
+#if !FIRST_PASS
+
+        /// <summary>
+        /// Gets whether the type is the .NET attribute of a Java annotation.
+        /// </summary>
+        /// <param name="type"></param>
+        /// <returns></returns>
+        static bool IsAnnotationAttribute(Type type)
+        {
+#if EXPORTER
+            if (type.__IsMissing)
+                return false;
+#endif
+
+            return type.BaseType is { } baseType && baseType.FullName == "ikvm.internal.AnnotationAttributeBase";
+        }
 
         /// <summary>
         /// Extracts our internal annotation format data from a custom attribute.
@@ -828,12 +878,13 @@ namespace IKVM.Runtime.StubGen
         object[] GetAnnotation(CustomAttributeData cad)
         {
             // attribute is either a AnnotationAttributeBase or a DynamicAnnotationAttribute with a single object[] in our internal annotation format
-            if (cad.ConstructorArguments.Count == 1 && cad.ConstructorArguments[0].ArgumentType == typeof(object[]) && (cad.Constructor.DeclaringType.BaseType == typeof(ikvm.@internal.AnnotationAttributeBase) || cad.Constructor.DeclaringType == typeof(DynamicAnnotationAttribute)))
+            if (cad.ConstructorArguments.Count == 1 && cad.ConstructorArguments[0].ArgumentType == context.Types.Object.MakeArrayType() && (IsAnnotationAttribute(cad.Constructor.DeclaringType) || cad.Constructor.DeclaringType == context.Resolver.ResolveRuntimeType(typeof(DynamicAnnotationAttribute).FullName)))
             {
                 return UnpackArray((IList<CustomAttributeTypedArgument>)cad.ConstructorArguments[0].Value);
             }
 
-            if (cad.Constructor.DeclaringType.BaseType == typeof(ikvm.@internal.AnnotationAttributeBase))
+#if !EXPORTER
+            if (IsAnnotationAttribute(cad.Constructor.DeclaringType))
             {
                 var annotationType = GetAnnotationInterface(cad);
                 if (annotationType != null)
@@ -859,9 +910,12 @@ namespace IKVM.Runtime.StubGen
                     return list.ToArray();
                 }
             }
+#endif
 
             return null;
         }
+
+#if !EXPORTER
 
         string GetAnnotationInterface(CustomAttributeData cad)
         {
@@ -913,6 +967,8 @@ namespace IKVM.Runtime.StubGen
 
             return arg.Value;
         }
+
+#endif
 
         /// <summary>
         /// Encodes multiple objects in our internal annotation format.
@@ -1102,16 +1158,6 @@ namespace IKVM.Runtime.StubGen
 
             return null;
 #endif
-        }
-
-        string GetAssemblyName(RuntimeJavaType tw)
-        {
-            var loader = tw.ClassLoader;
-            var acl = loader as RuntimeAssemblyClassLoader;
-            if (acl != null)
-                return acl.GetAssembly(tw).FullName;
-            else
-                return ((RuntimeGenericClassLoader)loader).GetName();
         }
 
         bool IsSerializable(RuntimeJavaType tw)

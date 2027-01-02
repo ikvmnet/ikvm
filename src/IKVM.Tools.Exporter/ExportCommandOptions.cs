@@ -47,6 +47,11 @@ namespace IKVM.Tools.Exporter
         public bool Forwarders { get; set; }
 
         /// <summary>
+        /// Whether to forward the classes to the types of the assembly at run time.
+        /// </summary>
+        public bool ClassForwarding { get; set; }
+
+        /// <summary>
         /// Whether to export parameter names.
         /// </summary>
         public bool IncludeParameterNames { get; set; }

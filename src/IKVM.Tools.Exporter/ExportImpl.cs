@@ -174,12 +174,6 @@ namespace IKVM.Tools.Exporter
                     context = new RuntimeContext(new RuntimeContextOptions(), diagnostics, new ManagedTypeResolver(compiler, baseAssembly), false, compiler);
                 }
 
-                if (context.AttributeHelper.IsJavaModule(assembly.ManifestModule))
-                {
-                    diagnostics.ExportingImportsNotSupported();
-                    return 1;
-                }
-
                 if (options.Output == null)
                     options.Output = assembly.GetName().Name + ".jar";
 
@@ -341,7 +335,7 @@ namespace IKVM.Tools.Exporter
             entry.LastWriteTime = new DateTime(1980, 01, 01, 0, 0, 0, DateTimeKind.Utc);
             using Stream stream = entry.Open();
 
-            javaType.Context.StubGenerator.Write(stream, javaType, options.IncludeNonPublicTypes, options.IncludeNonPublicInterfaces, options.IncludeNonPublicMembers, options.IncludeParameterNames, options.SerialVersionUID);
+            javaType.Context.StubGenerator.Write(stream, javaType, options.IncludeNonPublicTypes, options.IncludeNonPublicInterfaces, options.IncludeNonPublicMembers, options.IncludeParameterNames, options.SerialVersionUID, options.ClassForwarding);
         }
 
         bool ExportNamespace(IList<string> namespaces, Type type)

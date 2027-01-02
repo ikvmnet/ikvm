@@ -397,10 +397,16 @@ namespace IKVM.CoreLib.Linking
         /// <returns></returns>
         static bool HasStubMarker(ByteCode.Decoding.ClassFile reader)
         {
-            // the data of a UTF-8 constant starts with its length, in two bytes
             foreach (var handle in reader.Constants)
-                if (handle.Kind == ConstantKind.Utf8 && reader.Constants[handle].Data.Span.Slice(2).SequenceEqual("IKVM.NET.Assembly"u8))
+            {
+                if (handle.Kind != ConstantKind.Utf8)
+                    continue;
+
+                // the data of a UTF-8 constant starts with its length, in two bytes
+                var text = reader.Constants[handle].Data.Span.Slice(2);
+                if (text.SequenceEqual("Likvm/lang/ReferenceClass;"u8) || text.SequenceEqual("IKVM.NET.Assembly"u8))
                     return true;
+            }
 
             return false;
         }
@@ -420,6 +426,8 @@ namespace IKVM.CoreLib.Linking
         readonly string? _sourceFile;
         string? _sourcePath;
         readonly string? _ikvmAssembly;
+        readonly string? _referencedType;
+        readonly string? _forwardedType;
         readonly InnerClass[]? _innerClasses;
         readonly object[]? _annotations;
         readonly string? _signature;
@@ -632,6 +640,14 @@ namespace IKVM.CoreLib.Linking
                                 {
                                     _accessFlags &= ~ClassFileAccessFlags.AccessMask;
                                     _flags |= ClassFileFlags.MASK_INTERNAL;
+                                }
+                                else if (annot[1].Equals("Likvm/lang/ReferenceClass;") && annot.Length == 4 && annot[2].Equals("value"))
+                                {
+                                    _referencedType = annot[3] as string;
+                                }
+                                else if (annot[1].Equals("Likvm/lang/ClassForwardedTo;") && annot.Length == 4 && annot[2].Equals("value"))
+                                {
+                                    _forwardedType = annot[3] as string;
                                 }
                             }
 
@@ -1187,7 +1203,23 @@ namespace IKVM.CoreLib.Linking
             return _constants.GetRuntimeValues();
         }
 
+        /// <summary>
+        /// Gets the full name of the assembly that the class is a stub for, or <c>null</c> if it does not have the
+        /// IKVM.NET.Assembly attribute. Only stubs of older versions have it.
+        /// </summary>
         internal string? IKVMAssemblyAttribute => _ikvmAssembly;
+
+        /// <summary>
+        /// Gets the assembly qualified name of the .NET type that the class was generated from, or <c>null</c> if it does not
+        /// have the <c>ikvm.lang.ReferenceClass</c> annotation.
+        /// </summary>
+        internal string? ReferencedType => _referencedType;
+
+        /// <summary>
+        /// Gets the assembly qualified name of the .NET type to load in place of the class, or <c>null</c> if it does not have
+        /// the <c>ikvm.lang.ClassForwardedTo</c> annotation.
+        /// </summary>
+        internal string? ForwardedType => _forwardedType;
 
         internal bool DeprecatedAttribute => (_flags & ClassFileFlags.MASK_DEPRECATED) != 0;
 

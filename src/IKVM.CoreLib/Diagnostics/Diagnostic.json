@@ -1069,6 +1069,21 @@
         "message": "Exporting previously imported assemblies is not supported.",
         "args": []
     },
+    "ForwardedClassNotSupported": {
+        "id": 4024,
+        "level": "Error",
+        "message": "Class '{arg0}' is forwarded to a type in assembly '{arg1}' and cannot be compiled. Add a reference to that assembly instead.",
+        "args": [
+            {
+                "name": "arg0",
+                "type": "string"
+            },
+            {
+                "name": "arg1",
+                "type": "string"
+            }
+        ]
+    },
     "ResponseFileDepthExceeded": {
         "id": 5000,
         "level": "Fatal",
