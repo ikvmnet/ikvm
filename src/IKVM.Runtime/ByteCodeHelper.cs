@@ -810,11 +810,7 @@ namespace IKVM.Runtime
         /// <returns></returns>
         public static bool SkipFinalizer()
         {
-#if FIRST_PASS
-            throw new NotImplementedException();
-#else
-            return Environment.HasShutdownStarted && !global::java.lang.Shutdown.runFinalizersOnExit;
-#endif
+            return Environment.HasShutdownStarted;
         }
 
         /// <summary>
