@@ -21,7 +21,8 @@ namespace IKVM.Tests.Java.sun.reflect.annotation;
 
 /// <summary>
 /// Annotation types can annotate each other. Before the annotations of a class can be read, the runtime needs to know the
-/// retention of their types, and that is an annotation, too. An endless recursion there ends the process.
+/// retention of their types, and that is an annotation, too. An endless recursion there ends the process. It also has to tell
+/// the members of an annotation type from the methods that javac adds for lambdas.
 /// </summary>
 [TestClass]
 public class AnnotationTypeTests
@@ -110,11 +111,14 @@ public class AnnotationTypeTests
     /// <summary>
     /// Describes annotations by their type and values, such as "Retention(RUNTIME)".
     /// </summary>
+    /// <remarks>
+    /// Only the abstract methods of the type have a value. The one that javac adds for a lambda is static.
+    /// </remarks>
     /// <param name="annotations"></param>
     /// <returns></returns>
     static string[] Describe(Annotation[] annotations)
     {
-        return annotations.Select(i => $"{i.annotationType().getSimpleName()}({string.Join(", ", i.annotationType().getDeclaredMethods().Select(m => DescribeValue(m.invoke(i))))})").ToArray();
+        return annotations.Select(i => $"{i.annotationType().getSimpleName()}({string.Join(", ", i.annotationType().getDeclaredMethods().Where(m => Modifier.isAbstract(m.getModifiers())).Select(m => DescribeValue(m.invoke(i))))})").ToArray();
     }
 
     /// <summary>
@@ -281,6 +285,54 @@ public class AnnotationTypeTests
         var type = AnnotationType.getInstance(global::java.lang.Class.forName("cli.System.ObsoleteAttribute$Annotation"));
         type.retention().Should().Be(RetentionPolicy.RUNTIME);
         type.isInherited().Should().BeFalse();
+    }
+
+    /// <summary>
+    /// The annotations of a class, and those that a derived class inherits, can be read if the type of one has a constant with a
+    /// lambda, with or without a parameter.
+    /// </summary>
+    /// <param name="origin"></param>
+    [TestMethod]
+    [DataRow(ClassOrigin.ClassLoader)]
+    [DataRow(ClassOrigin.Importer)]
+    public void CanHaveLambda(ClassOrigin origin)
+    {
+        var classes = GetClasses(origin, "LambdaUser", "LambdaUserWithValues", "DerivedLambdaUser");
+        Describe(classes[0].getAnnotations()).Should().BeEquivalentTo("LambdaWithParameter(default of LambdaWithParameter)", "LambdaWithoutParameter(default of LambdaWithoutParameter)");
+        Describe(classes[1].getAnnotations()).Should().BeEquivalentTo("LambdaWithParameter(LambdaUserWithValues)", "LambdaWithoutParameter(LambdaUserWithValues)");
+        Describe(classes[2].getAnnotations()).Should().Equal("LambdaWithParameter(default of LambdaWithParameter)");
+    }
+
+    /// <summary>
+    /// The method that javac adds to an annotation type for a lambda isn't one of its members.
+    /// </summary>
+    /// <param name="origin"></param>
+    /// <param name="name"></param>
+    [TestMethod]
+    [DataRow(ClassOrigin.ClassLoader, "LambdaWithParameter")]
+    [DataRow(ClassOrigin.ClassLoader, "LambdaWithoutParameter")]
+    [DataRow(ClassOrigin.Importer, "LambdaWithParameter")]
+    [DataRow(ClassOrigin.Importer, "LambdaWithoutParameter")]
+    public void KnowsMembersOfTypeWithLambda(ClassOrigin origin, string name)
+    {
+        var type = GetClasses(origin, name)[0];
+        type.getDeclaredMethods().Should().HaveCount(2);
+
+        var annotationType = AnnotationType.getInstance(type);
+        annotationType.members().keySet().toArray().Should().Equal("value");
+        annotationType.memberTypes().keySet().toArray().Should().Equal("value");
+        annotationType.memberDefaults().get("value").Should().Be("default of " + name);
+    }
+
+    /// <summary>
+    /// The annotation of a .NET attribute has members, although there are no methods in .NET for them.
+    /// </summary>
+    [TestMethod]
+    public void KnowsMembersOfAttribute()
+    {
+        var type = AnnotationType.getInstance(global::java.lang.Class.forName("cli.System.ObsoleteAttribute$Annotation"));
+        type.members().containsKey("value").Should().BeTrue();
+        type.memberDefaults().get("value").Should().Be("");
     }
 
     /// <summary>

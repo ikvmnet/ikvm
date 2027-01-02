@@ -24,11 +24,13 @@ public class DefaultMethodHandleTests
     /// </summary>
     const string Source = """
         import java.lang.invoke.MethodHandle;
+        import java.lang.invoke.MethodHandleProxies;
         import java.lang.invoke.MethodHandles;
         import java.lang.invoke.MethodType;
         import java.lang.reflect.Constructor;
         import java.lang.reflect.Method;
         import java.lang.reflect.Proxy;
+        import java.util.Comparator;
 
         public class DefaultMethodHandleTest {
 
@@ -102,6 +104,73 @@ public class DefaultMethodHandleTests
                 });
 
                 return greeter.greet("you");
+            }
+
+            /** Only inherits the method. */
+            interface Polite extends Greeter { }
+
+            interface Loud extends Greeter {
+
+                default String greet(String guest) {
+                    return "HELLO " + guest;
+                }
+
+            }
+
+            /** Inherits the method twice, but that of Loud overrides the other one. */
+            interface PoliteAndLoud extends Polite, Loud { }
+
+            interface Hidden {
+
+                default String greet(String guest) {
+                    return "Psst, " + guest;
+                }
+
+            }
+
+            /** The runtime gives this interface a method of its own, because classes elsewhere can't use that of Hidden. */
+            public interface Shown extends Hidden { }
+
+            static class Butler extends Robot implements Polite { }
+
+            static class Crier extends Robot implements PoliteAndLoud { }
+
+            static class Agent implements Shown {
+
+                public String greet(String guest) {
+                    return "Beep";
+                }
+
+            }
+
+            static Object callInherited(Class<?> type, Class<?> implementation) throws Throwable {
+                return MethodHandles.lookup().in(implementation)
+                    .findSpecial(type, "greet", MethodType.methodType(String.class, String.class), implementation)
+                    .invokeWithArguments(implementation.newInstance(), "you");
+            }
+
+            public static Object inheritedMethod() throws Throwable {
+                return callInherited(Polite.class, Butler.class);
+            }
+
+            public static Object mostSpecificMethod() throws Throwable {
+                return callInherited(PoliteAndLoud.class, Crier.class);
+            }
+
+            public static Object methodOfHiddenInterface() throws Throwable {
+                return callInherited(Shown.class, Agent.class);
+            }
+
+            public interface ByLength extends Comparator<String> { }
+
+            static int compareLength(String a, String b) {
+                return a.length() - b.length();
+            }
+
+            /** The class library makes a handle for the default method that ByLength inherits. */
+            public static Object methodHandleProxy() throws Throwable {
+                MethodHandle target = MethodHandles.lookup().findStatic(DefaultMethodHandleTest.class, "compareLength", MethodType.methodType(int.class, String.class, String.class));
+                return "" + MethodHandleProxies.asInterfaceInstance(ByLength.class, target).reversed().compare("a", "abc");
             }
 
             /** The default method returns an object of a class that inherits it. */
@@ -192,6 +261,21 @@ public class DefaultMethodHandleTests
     public void HandleRunsDefaultMethod(string testCase)
     {
         Run(testCase).Should().Be("Hello you, I am Robot");
+    }
+
+    /// <summary>
+    /// The interface can also inherit the default method. If it inherits several, the most specific one runs.
+    /// </summary>
+    /// <param name="testCase"></param>
+    /// <param name="expected"></param>
+    [TestMethod]
+    [DataRow("inheritedMethod", "Hello you, I am Robot")]
+    [DataRow("mostSpecificMethod", "HELLO you")]
+    [DataRow("methodOfHiddenInterface", "Psst, you")]
+    [DataRow("methodHandleProxy", "2")]
+    public void HandleRunsInheritedMethod(string testCase, string expected)
+    {
+        Run(testCase).Should().Be(expected);
     }
 
     /// <summary>

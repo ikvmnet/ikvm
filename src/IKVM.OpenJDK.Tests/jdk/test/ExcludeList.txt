@@ -3444,9 +3444,6 @@ java/nio/channels/Selector/StackOverflowTest.java                               
 javax/swing/JTextPane/JTextPaneDocumentAlignment.java                                                                   generic-all
 javax/swing/JTextPane/JTextPaneDocumentWrapping.java                                                                    generic-all
 
-# Bug 538
-java/lang/invoke/MethodHandlesProxiesTest.java                                                                          generic-all
-
 # Related to CLDR/COMPAT/etc?
 java/text/Format/DateFormat/DateFormatTest.java                                                                         generic-all
 java/text/Format/DateFormat/NonGregorianFormatTest.java                                                                 generic-all

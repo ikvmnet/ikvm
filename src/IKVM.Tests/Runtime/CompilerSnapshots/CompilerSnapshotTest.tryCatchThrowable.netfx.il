@@ -2,25 +2,25 @@
 .maxstack 7
 .initlocals true
 .local [0] System.Int32
-.try IL_0000 to IL_0017 catch System.Exception handler IL_0017 to IL_002b
+.try IL_0000 to IL_0011 catch System.Exception handler IL_0011 to IL_0022
 // line 43
 IL_0000: call System.Void $this::f()
 IL_0005: ldarg.0
-IL_0006: br IL_000c
-IL_000b: ldloc.0
-IL_000c: stloc.0
-IL_000d: leave IL_002d
-IL_0012: leave IL_002b
-IL_0017: ldc.i4 2
-IL_001c: call System.Exception IKVM.Runtime.ByteCodeHelper::MapException<System.Exception>(System.Exception, IKVM.Runtime.ByteCodeHelper/MapFlags)
-IL_0021: leave IL_0033
-IL_0026: leave IL_002b
-IL_002b: br.s IL_002b
-IL_002d: ldloc.0
-IL_002e: br IL_0039
-IL_0033: ldnull
-IL_0034: br IL_003a
-IL_0039: ret
-IL_003a: pop
-IL_003b: ldc.i4 -1
-IL_0040: ret
+IL_0006: br.s IL_0009
+IL_0008: ldloc.0
+IL_0009: stloc.0
+IL_000a: leave.s IL_0024
+IL_000c: leave IL_0022
+IL_0011: ldc.i4 2
+IL_0016: call System.Exception IKVM.Runtime.ByteCodeHelper::MapException<System.Exception>(System.Exception, IKVM.Runtime.ByteCodeHelper/MapFlags)
+IL_001b: leave.s IL_0027
+IL_001d: leave IL_0022
+IL_0022: br.s IL_0022
+IL_0024: ldloc.0
+IL_0025: br.s IL_002a
+IL_0027: ldnull
+IL_0028: br.s IL_002b
+IL_002a: ret
+IL_002b: pop
+IL_002c: ldc.i4 -1
+IL_0031: ret

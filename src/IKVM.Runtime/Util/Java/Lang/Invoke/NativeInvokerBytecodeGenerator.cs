@@ -576,6 +576,13 @@ namespace IKVM.Runtime.Util.Java.Lang.Invoke
          */
         void emitStaticInvoke(java.lang.invoke.MemberName member, Name name)
         {
+            // [IKVM] a call without virtual dispatch would run the method on null
+            if (member.isMethod() && member.getReferenceKind() == MethodHandleNatives.Constants.REF_invokeSpecial)
+            {
+                emitPushArgument(name, 0);
+                ilgen.EmitNullCheck();
+            }
+
             // push arguments
             emitPushArguments(name);
 
@@ -1142,7 +1149,11 @@ namespace IKVM.Runtime.Util.Java.Lang.Invoke
 
         private RuntimeJavaMethod GetMethodWrapper(java.lang.invoke.MemberName member)
         {
-            return RuntimeJavaType.FromClass(member.getDeclaringClass()).GetMethod(member.getName(), member.getSignature().Replace('/', '.'), true);
+            var type = RuntimeJavaType.FromClass(member.getDeclaringClass());
+            var sig = member.getSignature().Replace('/', '.');
+            return type.IsInterface && member.getReferenceKind() == MethodHandleNatives.Constants.REF_invokeSpecial
+                ? global::IKVM.Java.Externs.java.lang.invoke.MethodHandleNatives.FindSpecialInterfaceMethod(type, member.getName(), sig)
+                : type.GetMethod(member.getName(), sig, true);
         }
 
         private bool IsStaticallyInvocable(RuntimeJavaMethod mw)

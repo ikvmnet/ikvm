@@ -60,17 +60,17 @@ namespace IKVM.Runtime
 
         protected override void CallImpl(CodeEmitter ilgen)
         {
-            ilgen.Emit(OpCodes.Call, GetMethod());
+            ilgen.Emit(OpCodes.Call, GetMethod(baked: ilgen.IsDynamicMethod));
         }
 
         protected override void CallvirtImpl(CodeEmitter ilgen)
         {
-            ilgen.Emit(OpCodes.Callvirt, GetMethod());
+            ilgen.Emit(OpCodes.Callvirt, GetMethod(baked: ilgen.IsDynamicMethod));
         }
 
         protected override void NewobjImpl(CodeEmitter ilgen)
         {
-            ilgen.Emit(OpCodes.Newobj, GetMethod());
+            ilgen.Emit(OpCodes.Newobj, GetMethod(baked: ilgen.IsDynamicMethod));
         }
 
 #endif 
