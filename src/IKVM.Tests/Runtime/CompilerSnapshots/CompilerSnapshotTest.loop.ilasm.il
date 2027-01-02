@@ -8,7 +8,7 @@
 L0:
   ldloc V_1
   ldarg.0
-  bge L1
+  bge.s L1
   ldloc V_0
   ldloc V_1
   add
@@ -17,7 +17,7 @@ L0:
   ldc.i4 1
   add
   stloc V_1
-  br L0
+  br.s L0
 L1:
   ldloc V_0
   ret

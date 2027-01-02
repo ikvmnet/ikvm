@@ -173,7 +173,7 @@ namespace IKVM.Runtime
         /// to be deterministic, and in no particular order otherwise.
         /// </summary>
         /// <remarks>
-        /// The order of the dictionary depends on the number of processors, and on .NET 6 it changes with every run.
+        /// The order of the dictionary depends on the number of processors.
         /// </remarks>
         /// <returns></returns>
         public RuntimeJavaType[] GetTypes()
